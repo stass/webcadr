@@ -146,6 +146,9 @@ uint64_t lm_cadr_fetch_generation(const lm_cadr_fetch_t *fetch);
  */
 uint64_t lm_cadr_fetch_word(const lm_cadr_fetch_t *fetch, uint32_t upc);
 
+/* The control-store word at the low 14 bits of address, whatever the mode. */
+uint64_t lm_cadr_fetch_control_word(const lm_cadr_fetch_t *fetch, uint32_t address);
+
 /* Stores the low 48 bits of word at the low 14 bits of address. */
 void lm_cadr_fetch_store(lm_cadr_fetch_t *fetch, uint32_t address, uint64_t word);
 
@@ -529,6 +532,9 @@ bool lm_cadr_power_on(lm_cadr_t *m, lm_cadr_fetch_t *fetch, lm_cadr_measure_t *m
 
 /* The profile's PROM image, sys/ubin/promh.mcr, in bytes (sources.lock). */
 #define LM_CADR_PROM_IMAGE_BYTES 20480u
+
+/* The SHA-256 of the profile's PROM image (sources.lock). */
+extern const uint8_t lm_cadr_prom_sha256[LM_SHA256_BYTES];
 
 /*
  * The PROM image reader: true, with prom set (0 past the image's words)

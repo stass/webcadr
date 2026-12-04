@@ -3,22 +3,23 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Writes to standard output the C header of the register classification
-# and A-memory exclusions (tools/lib/lm/gen/state_layout.rb).
+# Writes the C field tables of state image version 3 to standard output,
+# from PROFILE-DIR/state-image.json and PROFILE-DIR/devices.json, after
+# checking that every byte of every layout is in exactly one field and
+# that the layout tables of CONTRACT (docs/state-contract.md) give the
+# same offsets and widths. Fails on any disagreement.
 #
-#   tools/gen-state-layout profiles/100/state.json > include/lm/state_layout.h
-#
-# The header is committed; `make generate` rewrites it and `make check`
-# fails while it differs from this script's output.
+#   tools/gen-state-layout PROFILE-DIR CONTRACT
 
 require "json"
 require_relative "lib/lm/gen/state_layout"
 
-abort "usage: tools/gen-state-layout STATE-JSON" unless ARGV.size == 1
-path = ARGV.first
+abort "usage: tools/gen-state-layout PROFILE-DIR CONTRACT" unless ARGV.size == 2
+profile, contract = ARGV
 begin
-  state = JSON.parse(File.read(path), symbolize_names: true)
-  print LM::Gen::StateLayout.call(state:, profile: File.basename(File.dirname(path)))
-rescue LM::Error, JSON::ParserError, SystemCallError => e
+  model = LM::StateLayout.load(profile)
+  LM::StateLayout.check_contract(model, File.read(contract))
+  print LM::Gen::StateLayout.call(model:)
+rescue LM::Error, JSON::ParserError, KeyError, SystemCallError => e
   abort "gen-state-layout: #{e.message}"
 end

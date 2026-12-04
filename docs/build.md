@@ -23,14 +23,14 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band`, `lm census` and `lm state` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`, `test_lm_state.rb`), the check that `lm state` accepts and rewrites every state image seed (`test_state_image_seeds.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
 | `check-release-disk` | runs `lm label`, `lm band`, `lm census` and `lm disasm --band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` and `S1.8.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`, `test_release_census.rb`); prints a message and passes when the image is absent. Not part of `check` |
-| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports (version 2, from the pinned fork) under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md` and the version 2 contract (`docs/state-contract.md` at the git tag `macro-interpreter`), then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
+| `check-seeded` | the seeded failures of the state image readers (`docs/state-contract.md` 7, Reader rules): builds the C reader with `LM_STATE_SEEDED` (`tests/seeded/state_image_seeded.c`) and, for each reader rule, leaves out that rule's check in it and in the Ruby validator (`tests/seeded/state_image_seeded.rb`) and requires the rule's sample test to fail; names every rule whose seed was not caught. Not part of `check` |
 | `check-microload-fixtures` | rebuilds the PROM and `MCR1` fixtures of `tests/fixtures/100/microload` from the pinned release artifacts in `LM_SOURCES` (`tools/extract-microload --check`) and fails unless the files and their `profiles/100/sources.lock` entries are byte-identical; prints a message and passes when the artifacts are absent. Not part of `check` |
 | `check-micro-lockstep` | gate G1p: `tools/micro-lockstep` records the PROM's whole run from power-on on T0 and on the reference build in `LM_REF`, and fails unless the micro records are the same (`docs/micro-record.md` 5); the run directory is made under `LM_REF`. Prints a message and passes when `LM_REF` holds no build. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
@@ -69,7 +69,6 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
 | `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
-| `ORACLE_TRACES` | `var/ref/traces` | the directory holding `s07v2-first/first.lmstate` and `s07v2-listener/listener.lmstate`, the S0.7 exports from the pinned fork, which `check-oracle-state` reads |
 | `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures` reads |
 | `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
@@ -226,17 +225,17 @@ fails rather than write output from a malformed one. The set:
   kind or does not cover its field, a symbol layout that differs from its
   size rule, and a string packing other than a byte a character.
 * `include/lm/state_layout.h`, which `tools/gen-state-layout`
-  (`tools/lib/lm/gen/state_layout.rb`) writes from
-  `profiles/100/state.json`: M-AP's M-memory index (`LM_M_MEM_AP`), the
-  PDL buffer's size (`LM_PDL_BUFFER_WORDS`), and the A-memory sets of
-  `docs/state-contract.md` at the git tag `macro-interpreter`
-  (sections 1.1-1.2 and 5) as range tables: the
-  words the A-memory window serves (`lm_state_window_a`), the words
-  a checkpoint compares (`lm_state_compared_a`), the X2 words, X1's word
-  and bit and X3's physical words. It refuses a table whose words do not
-  cover A-memory once each, an unknown set or exclusion, an X5 on a
-  compared word or none on another, and an X1 bit outside a Lisp-visible
-  word.
+  (`tools/lib/lm/gen/state_layout.rb`, over the model of
+  `tools/lib/lm/state_layout.rb`) writes from
+  `profiles/100/state-image.json` and `profiles/100/devices.json` `devs`:
+  the offset, element count and mask of every field of state image
+  version 3, a field table per layout, the section table and the device
+  record's blocks and fields, which the C reader and writer take. The Ruby
+  validator and the reader-rule samples read the same model. It refuses a
+  layout with a byte in no field or in two, a device block of an odd
+  number of u32, and a layout whose offsets or widths differ from the
+  layout tables of `docs/state-contract.md` sections 2 and 3, which it
+  reads.
 * `include/lm/cadr_table.h`, `src/cadr/alu_table.h` and
   `tests/unit/cadr_alu_vectors.h`, which `tools/gen-cadr-tables`
   (`tools/lib/lm/gen/cadr_tables.rb`) writes from `profiles/100/cadr.json`
@@ -314,7 +313,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
-| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer and either load or be refused with a `FAULT` report (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to about 138,000 bytes (the largest carry a DEVS record), so a run needs `-max_len=262144` |
+| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired, in a machine of 4 frames and a disk of 8 blocks with a host limit of 1 MiB; an accepted image must read into a machine and be written back byte for byte (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, the base images and reader-rule samples of `docs/state-contract.md` 4, of about 340,000 bytes each, so a run needs `-max_len=1048576` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 
 Run a target with finite limits, for example
@@ -323,10 +322,10 @@ CORPUS_DIR`, with the corpus outside the repository. A target with a seed genera
 its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
 `build/fuzz/fuzz-objects -max_total_time=600 -max_len=4096
 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `-max_len` must exceed the
-largest seed, or libFuzzer truncates it: the smallest valid state image is
-4,640 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
+largest seed, or libFuzzer truncates it: the state image seeds are about
+340,000 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
--max_len=262144 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
+-max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
 
 ## Reproducibility
 
@@ -369,8 +368,7 @@ lands.
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
-| `src/image/state_image.c`, `src/core/sha256.c`, `tools/lm/state.c`, `tools/lm/state_records.c` | `lm-tests state_image_... sha256_...`, `LM=build/native/lm ruby tests/integration/test_lm_state.rb`, `make check-oracle-state` | `make check`, a `fuzz-state-image` run |
-| `src/image/load.c` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests load_...` (DIR from `tests/fuzz/state-image-seeds DIR`) | `make check`, a `fuzz-state-image` run |
+| `src/image/state_image.c`, `src/core/sha256.c`, `profiles/100/state-image.json`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |

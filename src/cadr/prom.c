@@ -12,7 +12,7 @@
 #include "lm/sha256.h"
 
 /* profiles/100/sources.lock, fixture tests/fixtures/100/microload/promh.mcr. */
-static const uint8_t prom_sha256[LM_SHA256_BYTES] = {
+const uint8_t lm_cadr_prom_sha256[LM_SHA256_BYTES] = {
     0x2c, 0x66, 0x7f, 0x99, 0xf0, 0x14, 0xa7, 0x13, 0x0a, 0x55, 0xb2, 0x55, 0xd3, 0x1d, 0xf0, 0x25,
     0x88, 0xd9, 0x39, 0x6b, 0xea, 0xce, 0x78, 0xab, 0xfe, 0x93, 0x25, 0x26, 0x9e, 0x4f, 0xf3, 0xe6};
 
@@ -42,7 +42,7 @@ lm_cadr_prom_read(const uint8_t *image, size_t size, uint64_t prom[LM_CADR_PROM_
 		return false;
 	lm_sha256(image, size, digest);
 	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
-		differ |= digest[i] ^ prom_sha256[i];
+		differ |= digest[i] ^ lm_cadr_prom_sha256[i];
 	if (differ != 0)
 		return false;
 

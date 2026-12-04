@@ -117,6 +117,12 @@ lm_cadr_fetch_word(const lm_cadr_fetch_t *fetch, uint32_t upc)
 	return address < LM_CADR_PROM_WORDS ? fetch->prom[address] : 0;
 }
 
+uint64_t
+lm_cadr_fetch_control_word(const lm_cadr_fetch_t *fetch, uint32_t address)
+{
+	return fetch->control_store[address & CS_MASK];
+}
+
 void
 lm_cadr_fetch_store(lm_cadr_fetch_t *fetch, uint32_t address, uint64_t word)
 {

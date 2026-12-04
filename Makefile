@@ -62,7 +62,7 @@ WASM_VALIDATE_FEATURES := \
 	wasm1,bulk-memory,sign-extension,mutable-global,saturating-float-to-int
 # A frame past 24 KiB would crowd the 64 KiB stack (WASM_LDFLAGS). The
 # largest frame is lm_band_decode's band_t, about 19 KiB, at the top of a
-# boot; a state image (lm_state_image_t, about 136 KiB) never goes on it.
+# boot.
 WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-Wframe-larger-than=24576 \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
@@ -75,10 +75,10 @@ WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
 LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
-# The unit tests also cover the lockstep record, trace, event log,
-# checkpoint comparison and the micro-record machine (tools/lm).
-TEST_TOOL_SRCS := tools/lm/state_records.c tools/lm/lockstep.c \
-	tools/lm/events.c tools/lm/checkpoint.c tools/lm/tv_dump.c \
+# The unit tests also cover the lockstep record, trace, event log and the
+# micro-record machine (tools/lm).
+TEST_TOOL_SRCS := tools/lm/lockstep.c \
+	tools/lm/events.c tools/lm/tv_dump.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
@@ -114,7 +114,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-oracle-state check-microload-fixtures check-micro-lockstep fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep fuzz FORCE
 
 all: native wasm
 
@@ -217,7 +217,7 @@ $(BUILD)/gen/include/lm/objects_table.h: FORCE
 
 $(BUILD)/gen/include/lm/state_layout.h: FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-state-layout profiles/100/state.json > $@.tmp
+	$(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/cadr_table.h: FORCE
@@ -284,9 +284,8 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
-# lm disasm, lm band, lm census and lm state, in the current VARIANT. The
-# unit tests load the state-image seeds, which are written fresh for each
-# run.
+# lm disasm, lm band and lm census, in the current VARIANT. The unit tests
+# read the state-image samples, which are written fresh for each run.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	rm -rf $(O)/state-image-seeds
 	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
@@ -296,8 +295,6 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
-		tests/integration/test_lm_state.rb \
-		tests/integration/test_state_image_seeds.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
 		tests/integration/test_micro_lockstep.rb
 
@@ -359,22 +356,29 @@ check-release-disk: $(LM_BIN)
 		echo "check-release-disk: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
 	fi
 
-# lm state on the two S0.7 oracle exports, checked against the facts in
-# profiles/100/evidence/S0.7.md, and lm state --rewrite reproducing each
-# byte for byte. Not part of check: the images are run data outside the
-# repository. Skipped, with a message, when either image is absent.
-ORACLE_TRACES ?= var/ref/traces
-ORACLE_STATE_IMAGES := $(ORACLE_TRACES)/s07v2-first/first.lmstate \
-	$(ORACLE_TRACES)/s07v2-listener/listener.lmstate
+# The seeded failures of the state image readers (docs/state-contract.md
+# 7, Reader rules): for each reader rule, the C reader built with
+# LM_STATE_SEEDED and the Ruby validator each leave out that rule's
+# check, and the rule's sample test must then fail. Fails naming any
+# rule whose seed the test did not catch.
+SEEDED := $(BUILD)/seeded
+$(SEEDED)/state-image-seeded: tests/seeded/state_image_seeded.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(CC) $(WARNINGS) -O1 -DLM_STATE_SEEDED -Iinclude -o $@ \
+		tests/seeded/state_image_seeded.c $(CORE_SRCS)
 
-check-oracle-state: $(LM_BIN)
-	@if [ -f "$(word 1,$(ORACLE_STATE_IMAGES))" ] && \
-	    [ -f "$(word 2,$(ORACLE_STATE_IMAGES))" ]; then \
-		LM=$(LM_BIN) ORACLE_TRACES="$(ORACLE_TRACES)" \
-			$(RUBY) tests/integration/test_oracle_state.rb; \
-	else \
-		echo "check-oracle-state: skipped: no S0.7 images under $(ORACLE_TRACES) (set ORACLE_TRACES)"; \
-	fi
+check-seeded: $(SEEDED)/state-image-seeded
+	rm -rf $(SEEDED)/state-image-samples
+	$(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
+	@uncaught=; for rule in `cut -d' ' -f2 $(SEEDED)/state-image-samples/MANIFEST | sort -u`; do \
+		$(SEEDED)/state-image-seeded $(SEEDED)/state-image-samples $$rule 2>/dev/null; status=$$?; \
+		if [ $$status -eq 0 ]; then uncaught="$$uncaught $$rule"; \
+		elif [ $$status -eq 2 ]; then echo "check-seeded: cannot run $$rule" >&2; exit 1; fi; \
+	done; \
+	if [ -n "$$uncaught" ]; then echo "check-seeded: C reader: not caught:$$uncaught" >&2; exit 1; fi; \
+	echo "check-seeded: C reader: every seed caught"
+	$(RUBY) tests/seeded/state_image_seeded.rb
 
 # Gate G1p: tools/micro-lockstep records the PROM's whole run, 1,352,365
 # steps from power-on, on T0 and on the reference in LM_REF, and requires
@@ -430,12 +434,10 @@ $(F)/fuzz-band: tests/fuzz/fuzz_band.c $(CORE_SRCS) \
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_band.c $(CORE_SRCS)
 
-$(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c tools/lm/state_records.c \
-		tools/lm/state_records.h $(CORE_SRCS) \
+$(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_state_image.c \
-		tools/lm/state_records.c $(CORE_SRCS)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_state_image.c $(CORE_SRCS)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h $(CORE_SRCS) \

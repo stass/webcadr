@@ -1,0 +1,165 @@
+{
+  "table": "state-image",
+  "archive": { "name": "sys-100-0.tar.gz", "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d" },
+  "documents": {},
+  "contract": "docs/state-contract.md 2 and 3",
+  "scope": "The fixed layouts of state image version 3, machine-readable. Each layout lists its fields in offset order; every byte of a layout belongs to exactly one field. A field has an offset, a type (u8, u16, u32, u64 or bytes with a byte count), an optional count for a run of elements, and one kind: value (with mask, the bits it may hold, octal; rule W1), reserved (rule R1), checked (with the rule that bounds it) or any. A field with layout instead of type is that layout, in place, its fields named with the field's name as prefix. A layout with table is the n-th layout table (first cell Offset) of the contract's sections 2 and 3, and the generator checks offsets and widths against it. The device record's layout is devices.json devs (device contract 2).",
+  "version": 3,
+  "sections": [
+    { "tag": "IDNT", "layout": "idnt" },
+    { "tag": "CPU", "layout": "cpu" },
+    { "tag": "AMEM", "layout": "amem" },
+    { "tag": "PDLB", "layout": "pdlb" },
+    { "tag": "MAPS", "layout": "maps" },
+    { "tag": "IMEM", "layout": "imem", "optional": true },
+    { "tag": "DMEM", "layout": "dmem", "optional": true },
+    { "tag": "PMEM", "layout": "pmem" },
+    { "tag": "DISK", "layout": "disk" },
+    { "tag": "DEVS", "devices": "devices.json" },
+    { "tag": "END", "layout": "end" }
+  ],
+  "layouts": {
+    "header": {
+      "table": 1,
+      "fields": [
+        { "name": "magic", "offset": 0, "type": "bytes", "bytes": 8, "kind": "checked", "rule": "F3" },
+        { "name": "version", "offset": 8, "type": "u32", "kind": "checked", "rule": "F4" },
+        { "name": "count", "offset": 12, "type": "u32", "kind": "checked", "rule": "F6" },
+        { "name": "size", "offset": 16, "type": "u64", "kind": "checked", "rule": "F1" },
+        { "name": "reserved", "offset": 24, "type": "u64", "kind": "checked", "rule": "F5" }
+      ]
+    },
+    "section": {
+      "table": 2,
+      "fields": [
+        { "name": "tag", "offset": 0, "type": "bytes", "bytes": 4, "kind": "checked", "rule": "F10" },
+        { "name": "reserved", "offset": 4, "type": "u32", "kind": "checked", "rule": "F9" },
+        { "name": "length", "offset": 8, "type": "u64", "kind": "checked", "rule": "F7" }
+      ]
+    },
+    "idnt": {
+      "table": 3,
+      "fields": [
+        { "name": "profile", "offset": 0, "type": "bytes", "bytes": 16, "kind": "checked", "rule": "I1" },
+        { "name": "block_bytes", "offset": 16, "type": "u32", "kind": "checked", "rule": "I2" },
+        { "name": "disk_blocks", "offset": 20, "type": "u32", "kind": "checked", "rule": "I3" },
+        { "name": "reserved", "offset": 24, "type": "u64", "kind": "reserved" },
+        { "name": "disk_sha256", "offset": 32, "type": "bytes", "bytes": 32, "kind": "any" },
+        { "name": "band", "offset": 64, "layout": "partition" },
+        { "name": "microload", "offset": 112, "layout": "partition" },
+        { "name": "prom_sha256", "offset": 160, "type": "bytes", "bytes": 32, "kind": "checked", "rule": "I5" },
+        { "name": "imem_sha256", "offset": 192, "type": "bytes", "bytes": 32, "kind": "checked", "rule": "M2" },
+        { "name": "dmem_sha256", "offset": 224, "type": "bytes", "bytes": 32, "kind": "checked", "rule": "M2" }
+      ]
+    },
+    "partition": {
+      "table": 4,
+      "fields": [
+        { "name": "name", "offset": 0, "type": "bytes", "bytes": 4, "kind": "checked", "rule": "I4" },
+        { "name": "first", "offset": 4, "type": "u32", "kind": "checked", "rule": "I4" },
+        { "name": "length", "offset": 8, "type": "u32", "kind": "checked", "rule": "I4" },
+        { "name": "reserved", "offset": 12, "type": "u32", "kind": "reserved" },
+        { "name": "sha256", "offset": 16, "type": "bytes", "bytes": 32, "kind": "any" }
+      ]
+    },
+    "cpu": {
+      "table": 5,
+      "fields": [
+        { "name": "steps", "offset": 0, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "icount", "offset": 8, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "vtime", "offset": 16, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "next_tick", "offset": 24, "type": "u64", "kind": "checked", "rule": "C3" },
+        { "name": "timer_due", "offset": 32, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "events_delivered", "offset": 40, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "oa", "offset": 48, "type": "u64", "kind": "value", "mask": "7777777777777777" },
+        { "name": "cs_word", "offset": 56, "type": "u64", "kind": "value", "mask": "7777777777777777" },
+        { "name": "flags", "offset": 64, "type": "u32", "kind": "value", "mask": "1" },
+        { "name": "bits", "offset": 68, "type": "u32", "kind": "value", "mask": "157" },
+        { "name": "q", "offset": 72, "type": "u32", "kind": "value", "mask": "37777777777" },
+        { "name": "vma", "offset": 76, "type": "u32", "kind": "value", "mask": "37777777777" },
+        { "name": "md", "offset": 80, "type": "u32", "kind": "value", "mask": "37777777777" },
+        { "name": "md_word", "offset": 84, "type": "u32", "kind": "value", "mask": "37777777777" },
+        { "name": "lc", "offset": 88, "type": "u32", "kind": "value", "mask": "377777777" },
+        { "name": "intctl", "offset": 92, "type": "u32", "kind": "value", "mask": "7400000000" },
+        { "name": "upc", "offset": 96, "type": "u16", "kind": "value", "mask": "37777" },
+        { "name": "unpc", "offset": 98, "type": "u16", "kind": "value", "mask": "37777" },
+        { "name": "cs_address", "offset": 100, "type": "u16", "kind": "value", "mask": "37777" },
+        { "name": "dispatch_constant", "offset": 102, "type": "u16", "kind": "value", "mask": "1777" },
+        { "name": "pdl_pointer", "offset": 104, "type": "u16", "kind": "value", "mask": "1777" },
+        { "name": "pdl_index", "offset": 106, "type": "u16", "kind": "value", "mask": "1777" },
+        { "name": "spc_pointer", "offset": 108, "type": "u8", "kind": "value", "mask": "37" },
+        { "name": "md_due", "offset": 109, "type": "u8", "kind": "checked", "rule": "C1" },
+        { "name": "mode", "offset": 110, "type": "u8", "kind": "value", "mask": "377" },
+        { "name": "reserved", "offset": 111, "type": "u8", "kind": "reserved" },
+        { "name": "opc", "offset": 112, "type": "u16", "count": 8, "kind": "value", "mask": "37777" },
+        { "name": "spc", "offset": 128, "type": "u32", "count": 32, "kind": "value", "mask": "1777777" },
+        { "name": "m", "offset": 256, "type": "u32", "count": 32, "kind": "value", "mask": "37777777777" }
+      ]
+    },
+    "amem": {
+      "fields": [
+        { "name": "words", "offset": 0, "type": "u32", "count": 1024, "kind": "any" }
+      ]
+    },
+    "pdlb": {
+      "fields": [
+        { "name": "words", "offset": 0, "type": "u32", "count": 1024, "kind": "any" }
+      ]
+    },
+    "maps": {
+      "fields": [
+        { "name": "level_1", "offset": 0, "type": "u8", "count": 2048, "kind": "value", "mask": "37" },
+        { "name": "level_2", "offset": 2048, "type": "u32", "count": 1024, "kind": "value", "mask": "77777777" }
+      ]
+    },
+    "imem": {
+      "fields": [
+        { "name": "words", "offset": 0, "type": "u64", "count": 16384, "kind": "value", "mask": "7777777777777777" }
+      ]
+    },
+    "dmem": {
+      "fields": [
+        { "name": "words", "offset": 0, "type": "u32", "count": 2048, "kind": "value", "mask": "377777" }
+      ]
+    },
+    "pmem": {
+      "table": 6,
+      "records": { "offset": 16, "layout": "frame" },
+      "fields": [
+        { "name": "frame_words", "offset": 0, "type": "u32", "kind": "checked", "rule": "P1" },
+        { "name": "frames", "offset": 4, "type": "u32", "kind": "checked", "rule": "P2" },
+        { "name": "recorded", "offset": 8, "type": "u32", "kind": "checked", "rule": "P3" },
+        { "name": "reserved", "offset": 12, "type": "u32", "kind": "reserved" }
+      ]
+    },
+    "frame": {
+      "fields": [
+        { "name": "number", "offset": 0, "type": "u32", "kind": "checked", "rule": "P4" },
+        { "name": "reserved", "offset": 4, "type": "u32", "kind": "reserved" },
+        { "name": "words", "offset": 8, "type": "u32", "count": 256, "kind": "any" }
+      ]
+    },
+    "disk": {
+      "table": 7,
+      "records": { "offset": 32, "layout": "block" },
+      "fields": [
+        { "name": "block_bytes", "offset": 0, "type": "u32", "kind": "checked", "rule": "K1" },
+        { "name": "recorded", "offset": 4, "type": "u32", "kind": "checked", "rule": "K2" },
+        { "name": "generation", "offset": 8, "type": "u64", "kind": "checked", "rule": "C4" },
+        { "name": "overlay", "offset": 16, "type": "bytes", "bytes": 16, "kind": "checked", "rule": "K6" }
+      ]
+    },
+    "block": {
+      "fields": [
+        { "name": "number", "offset": 0, "type": "u32", "kind": "checked", "rule": "K3" },
+        { "name": "reserved", "offset": 4, "type": "u32", "kind": "reserved" },
+        { "name": "bytes", "offset": 8, "type": "u8", "count": 1024, "kind": "any" }
+      ]
+    },
+    "end": {
+      "fields": [
+        { "name": "sha256", "offset": 0, "type": "bytes", "bytes": 32, "kind": "checked", "rule": "D1" }
+      ]
+    }
+  }
+}

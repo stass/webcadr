@@ -3,87 +3,60 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Validates a state image of version 2 (design 10.3, state contract 2.2)
-# against the profile in profiles/100 and prints a summary. Exits 1 with
-# the first problem found when the image is malformed.
+# Validates a state image of version 3 (docs/state-contract.md 2 to 4)
+# against the layout in profiles/100 and prints a summary. Exits 1 with
+# the first broken reader rule, by its identifier, when the image is
+# malformed.
 #
 #   tools/state-image IMAGE
 
 require_relative "lib/lm/state_image"
+require_relative "lib/lm/state_samples"
 
 PROFILE = File.expand_path("../profiles/100", __dir__)
-GEOMETRY = LM::StateImage.geometry(PROFILE)
 
 def octal(value) = format("%o", value)
 
-def partition(part) = "#{part.name.inspect} blocks #{part.start} + #{part.size}, sha256 #{part.sha256}"
+def hex(bytes) = bytes.unpack1("H*")
 
-# Runs of consecutive numbers, as "first-last" strings.
-def runs(numbers) =
-  numbers.slice_when { _2 != _1 + 1 }.map { _1.size == 1 ? _1.first.to_s : "#{_1.first}-#{_1.last}" }
+def partition(part) = "#{part.name.inspect} blocks #{part.first} + #{part.length}, sha256 #{hex(part.sha256)}"
 
 def identity(id)
-  puts "profile       #{id.profile.inspect}"
-  puts "microcode     #{id.microcode_version & 0o177777777} (A-VERSION word #{octal(id.microcode_version)})"
-  puts "disk          #{id.disk_blocks} blocks of #{id.block_bytes} bytes, sha256 #{id.disk_sha256}"
-  puts "band          #{partition(id.band)}"
-  puts "microload     #{partition(id.microload)}"
+  puts "disk          #{id[:disk_blocks]} blocks, sha256 #{hex(id[:disk_sha256])}"
+  puts "band          #{partition(id[:band])}"
+  puts "microload     #{partition(id[:microload])}"
+  %i[prom imem dmem].each { puts format("%-13s %s", "#{_1} sha256", hex(id[:"#{_1}_sha256"])) }
 end
 
-# The byte address of state contract section 2 at tag macro-interpreter; the pointer field is the
-# bits below the data type.
-def byte_address(mach) = (4 * (mach.fef & ((1 << GEOMETRY.data_type_field.begin) - 1))) + (2 * mach.pc)
-
-def words(values) = values.map { octal(_1) }.join(" ")
-
-def machine(mach)
-  puts "icount        #{mach.icount}"
-  puts "time          #{time(mach)}"
-  puts "image         #{mach.partial ? "partial: unrecorded frames and blocks are absent" : "complete"}"
-  puts "fef           #{octal(mach.fef)}"
-  puts "pc            #{octal(mach.pc)} (halfword index; byte address #{octal(byte_address(mach))})"
-  %i[ap ipmark sp sb t trap_ap_level].each { puts format("%-13s %s", _1, octal(mach.public_send(_1))) }
-  puts "sb request    #{mach.sb_request ? "yes" : "no"}"
-  puts "scons cache   #{words(mach.scons_cache)}"
-  puts "lcons cache   #{words(mach.lcons_cache)}"
-  puts "page scans    findcore #{octal(mach.findcore_scan)}, aging #{octal(mach.aging_scan)}"
-  puts "scavenger     #{words(mach.scav)}"
-  puts "tv clock      #{octal(mach.tv_clock_counter)}"
-  puts "bus status    #{octal(mach.bus_status)}"
+def cpu(c)
+  timer = c[:timer_due].zero? ? "timer off" : "timer at #{c[:timer_due]}"
+  puts "upc           #{octal(c[:upc])}, steps #{c[:steps]}, icount #{c[:icount]}"
+  puts "time          vtime #{c[:vtime]}, next tick at #{c[:next_tick]}, #{timer}, " \
+       "#{c[:events_delivered]} events delivered"
+  puts "halted        #{c[:bits][2] == 1 ? 'yes' : 'no'}"
 end
 
-def time(mach)
-  return "host clock (not deterministic)" unless mach.deterministic
-
-  timer = mach.timer_due.zero? ? "timer off" : "timer at #{mach.timer_due}"
-  "deterministic: vtime #{mach.vtime} (#{mach.vtime - mach.icount} clock reads), next tick at #{mach.next_tick}, " \
-    "#{timer}, #{mach.events_delivered} events delivered"
-end
-
-def contents(image)
-  puts "A-memory      #{image.a_memory.a.size} words at #{octal(image.a_memory.address)}"
-  puts "memory        #{image.memory.frames.size} of #{image.memory.total} frames recorded"
-  puts "disk overlay  #{overlay(image.overlay)}"
-end
-
-def overlay(overlay)
-  if overlay.identifier
-    "host overlay #{overlay.identifier} at generation #{overlay.generation}"
-  else
-    spans = runs(overlay.blocks.keys)
-    "#{overlay.blocks.size} blocks recorded (generation #{overlay.generation}): " \
-      "#{spans.first(8).join(", ")}#{" ..." if spans.size > 8}"
-  end
+def contents(summary)
+  disk = if summary.overlay
+           "host overlay #{summary.overlay} at generation #{summary.generation}"
+         else
+           "#{summary.recorded_blocks} blocks recorded (generation #{summary.generation})"
+         end
+  puts "memory        #{summary.recorded_frames} of #{summary.frames} frames recorded"
+  puts "disk          #{disk}"
 end
 
 path = ARGV.fetch(0) { abort "usage: tools/state-image IMAGE" }
+model = LM::StateLayout.load(PROFILE)
+validator = LM::StateImage::Validator.new(model:, prom_sha256: LM::StateSamples.prom_sha256(PROFILE))
 begin
-  abort "#{path}: over the #{LM::StateImage::MAX_BYTES}-byte limit" if File.size(path) > LM::StateImage::MAX_BYTES
-  image = LM::StateImage.parse(File.binread(path), geometry: GEOMETRY)
+  abort "#{path}: F2: over the #{validator.max_bytes}-byte maximum" if File.size(path) > validator.max_bytes
+  summary = validator.call(File.binread(path))
 rescue LM::Error, Errno::ENOENT, Errno::EACCES, Errno::EISDIR => e
   abort "#{path}: #{e.message}"
 end
-puts "state image   #{path}, #{File.size(path)} bytes, valid (sha256 #{image.sha256})"
-identity(image.identity)
-machine(image.machine)
-contents(image)
+puts "state image   #{path}, #{summary.size} bytes, valid, #{summary.partial ? 'partial' : 'complete'} " \
+     "(#{summary.tags.join(' ')})"
+identity(summary.identity)
+cpu(summary.cpu)
+contents(summary)

@@ -599,20 +599,10 @@ that falls outside or between its packages.
 
 ### Boot
 
-- [Medium] src/image/save.c `save_a_memory` and src/image/load.c: the
-  A-memory registers lm_load reads facts from and lm_save writes are two
-  hand-kept lists; a fact added to one side round-trips as 0 unnoticed. Put the pair
-  side by side (one register table both walk) and compare whole structs
-  with a named exclusion set. The same table should give
-  tools/lm/checkpoint.c `engine_a` its words: it restates lm_save's
-  encoding of `A-DISK-OFFSET` and `A-DISK-MAXIMUM`.
 - [Medium] src/host/: the browser host does not attach a loaded image's
-  disk. `lm_load_disk` (include/lm/load.h) refuses an image naming a
-  persistent overlay, and the IDNT digest is the release image's, not
+  disk. A loaded image naming a persistent overlay has no attach path, and the IDNT digest is the release image's, not
   that image with the saved overlay applied (design 11.2); define how
   the host verifies its base and resumes its overlay's write generation.
-- [Low] tools/lm/state.c `lm_state_write_file`: a short write skips
-  `close(fd)` and leaks the descriptor.
 - [Medium] src/cadr/fetch.c `lm_cadr_fetch_lookup`: the caller passes
   the microload records in, so code holding the array can read a
   record's boundary without the lookup, and engine 3.6's "a fact of one
@@ -640,42 +630,56 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] include/lm/state_image.h, src/image/state_image.c: `lm_state_image_t`
-  embeds the whole DEVS record, TV memory included (about 136 KiB), so the
-  writer's read-back image is a non-reentrant static, the image is zeroed
-  in place, and every holder keeps it off a small stack (the Wasm build's
-  `-Wframe-larger-than` enforces the last). The TV memory takes any value,
-  so it could travel like frames and blocks, through the sink and source,
-  leaving about 1 KiB of record in the image and none of those rules.
-- [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
-  `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
-  from `ap`; add an export at a boundary with an open call block.
-- [Medium] src/image/state_image.c, disk layer: absent disk blocks of a
-  partial state image. `lm_state_store_sink` loads frames only; the
-  runtime has no disk layer to take the DISK section's blocks. When it
-  lands, a partial image's unrecorded blocks are absent and a transfer,
-  read or write, that touches one stops with `FAULT` naming the block
-  (docs/state-contract.md 3.7), as an absent frame does with
-  `LM_MEM_ABSENT`.
+- [Medium] tests/seeded/, src/image/state_image.c `REJECT_IF`,
+  tools/lib/lm/state_image.rb `reject_if`: `make check-seeded` leaves out a
+  whole rule, so its samples can never be reported under that rule and
+  every seed is caught by construction. Seed each check site instead
+  (a site id per `REJECT_IF`, the caller's location in Ruby), require
+  every site's skip to change a sample's verdict, and require a sample to
+  be accepted with its own rule left out where the contract allows no
+  overlap.
+- [Low] src/image/state_image.c `put_cpu`, `lm_state_view_cpu`: the two
+  hand-kept lists of `lm_cadr_t` fields are tested by a round trip over
+  every field, but nothing derives them from the layout file; a CPU field
+  added to the layout and to only one list fails only that test.
+- [Low] tools/lib/lm/state_layout.rb: the model does not check that a
+  `value` field is u8 to u64, that a mask fits its type, or that a
+  `bounds` field has count 1; nothing breaks today.
+- [Low] docs/microcode-engine.md (kept-code list), docs/lockstep.md 3,
+  profiles/100/README.md (the `state.json` description),
+  docs/microcode-notes/*.md: still name src/image/load.c, save.c,
+  load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
+  image code replaced (spec role).
+
+- [Medium] profiles/100/devices.json `devs_fields`, src/image/state_image.c
+  `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and
+  `chaosnet`: the device record's cross-field rules (V4: the disk
+  controller's reset condition and CCW cycle, the Chaosnet receive
+  pointer, `receive_empty` and csr bit 15) are prose in `devs_fields`,
+  so both readers restate them by hand and the samples choose their
+  values; only `bounds` is machine-readable. Give each rule a
+  machine-readable form the generator can emit (spec role).
+- [Low] docs/state-contract.md 4.3 L2: the `short-devs` sample cuts DEVS
+  to 4 bytes, which breaks F8 first; the samples cut it to 0, the only
+  aligned length below 8. Fix the sample's text (spec role).
+- [Low] docs/state-contract.md 3: the layout file's check reads each
+  table row's width from a leading type or the first byte count the
+  field cell states ("Magic, the 8 bytes"), not only a leading one as
+  the text says, and treats "n frame records" and the section header's
+  "The payload" rows as the record list and the end. Say so in the
+  text (spec role).
+- [Medium] src/cadr/disk.c, S2.3b: absent disk blocks of a partial state
+  image. The version 3 reader delivers DISK's block records
+  (`lm_state_view_block`), but the disk model has no set of present
+  blocks; when the loader lands, a partial image's unrecorded blocks are
+  absent and a transfer, read or write, that touches one stops `FAULT`
+  naming the block (docs/state-contract.md 3.7).
 - [Medium] src/cadr/bus.c `lm_cadr_physical_load`, `lm_cadr_physical_store`:
   T0's physical memory has no set of present frames, so a partial state
   image's unrecorded frame reads as zero instead of stopping `FAULT`
   (docs/state-contract.md 3.6). Add the set, and a `FAULT` result from
   both routines, when the version 3 loader fills physical memory. That
-  loader fills `lm_cadr_physical_t`; the version 2 image code still loads
-  and saves src/core/mem.c's store, which T0 never reads, and goes with it.
-- [Low] Version 2 image code (`include/lm/state.h`, `state_image.h`,
-  `devices.h`, `save.h`, `src/image/state_image.c`, `load.c`,
-  `tools/lib/lm/state_image.rb`, `tools/state-image`,
-  `tests/fuzz/state-image-seeds`, `tools/lm/state.c`, `checkpoint.c`):
-  comments cite state contract sections by their version 2 numbers
-  without the tag `macro-interpreter`. S2.3a rewrites this code; until
-  then a reader following a citation lands in the version 3 contract.
-- [Low] src/image/load.c `localp_derived`: the derivation takes the
-  frame from MACH `ap` and the index from A-memory M-AP without checking
-  that they name the same frame; with `A-PDL-BUFFER-VIRTUAL-ADDRESS` and
-  `A-PDL-BUFFER-HEAD` (A 431, 432) in the table, the loader could convert
-  `A-LOCALP` to a virtual address and compare it directly.
+  loader fills `lm_cadr_physical_t`.
 
 ### Machine description and load
 
@@ -687,25 +691,7 @@ that falls outside or between its packages.
   whether either word executes, before the gate that runs past them; the
   H12 counter counts only forms OA modification builds and does not
   answer it (engine 4.5).
-- [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
-  state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
-  without a report and leaves `localp_known` clear. Make the derivation's
-  read name an absent frame (refuse the load with `LM_MEM_ABSENT`).
 
-- [Medium] src/image/load.c (`lm_load`): the PDL bounds `A-QLPDLO`,
-  `A-QLPDLH`, `A-QLBNDO`, `A-QLBNDH` and `A-QLBNDRH` come from the image's
-  A-memory, checked only for order, the paged space and the frame
-  pointers, so a crafted image can set a limit
-  past its stack group's array and let pushes and the leave's micro-stack
-  block write past it (inside guest memory). Derive them from A 46 as
-  docs/microcode-notes/stack-group-contract.md 5 step 2 does and refuse an image whose words disagree,
-  accepting `A-QLBNDH` equal to `A-QLBNDRH` (a trap raises it). Open:
-  whether the load's reads may fault (no disk is attached at
-  load) or must peek, and whether an image whose stack-group pages are
-  not resident is refused or loaded unverified; every synthetic test
-  image and state-image seed then needs a stack group. The bound is origin + min(length,
-  limit) for both PDLs, the rule of boot contract B14 and stack-group
-  contract 5 step 2 (uc-stack-groups 186-188, 200-204).
 
 ### Run loop and lockstep
 
@@ -800,20 +786,13 @@ that falls outside or between its packages.
 - [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
-- [High] src/image/save.c, src/image/load.c, tools/lm/checkpoint.c,
-  tools/lm/state.c: kept image-parsing and comparison code has no test
-  until S2.3a: `lm_save_describe` and `lm_save_write`, `lm_load_disk`,
-  `lm_checkpoint_compare` with `lm_record_take`, and the detach-on-refusal
-  path in `lm_load`. Nothing in the tree boots an image or
-  holds a version 2 fixture to test them with. Write them against the version 3 sections.
-- [Medium] tools/lm/lockstep.c, tools/lm/checkpoint.c: the comparison
-  library has no caller until S2.7c returns `lm compare`.
+- [Medium] tools/lm/lockstep.c: the comparison library has no caller
+  until S2.7c returns `lm compare`.
 - [Low] src/core/mem.c, include/lm/mem.h: the pager hooks
   (`lm_mem_set_pager`, `lm_mem_stop_pager`, `pager_takes`, `LM_MEM_PAGER`,
   `lm_xlate_get`) are unreached; S2.6a's rewrite of mem.c removes them,
-  and with them src/core/pht.c, which `lm_load` still reaches through
-  `localp_derived`, `lm_mem_peek` and `lm_pht_search`.
-- [Low] include/lm/interp.h, include/lm/state.h, src/image/save.c,
+  and with them src/core/pht.c.
+- [Low] include/lm/interp.h, include/lm/state.h,
   src/dev/disk.c, src/dev/chaos.c, src/dev/devices.c,
   tests/unit/test_lockstep.c: dead declarations and leftovers:
   `LM_MICRO_STACK_DEPTH`, the tokens and the activation in interp.h; the

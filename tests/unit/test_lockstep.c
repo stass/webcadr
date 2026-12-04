@@ -4,9 +4,7 @@
 /*
  * The lockstep pieces of tools/lm (docs/lockstep.md 3, 5.3, 9): the
  * digest against a byte-wise FNV-1a written here, the trace line parser
- * and stream reader, the event log reader, and the record and checkpoint
- * comparison on a committed fixture's entry image, read from the
- * repository root.
+ * and stream reader, and the event log reader.
  */
 
 #include <stdbool.h>
@@ -15,12 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../tools/lm/checkpoint.h"
 #include "../../tools/lm/events.h"
 #include "../../tools/lm/lockstep.h"
-#include "../../tools/lm/state_records.h"
 #include "lm/address_layout.h"
-#include "lm/load.h"
 #include "lm/pht.h"
 #include "lm_test.h"
 

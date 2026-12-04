@@ -12,7 +12,7 @@
 #include <string.h>
 
 #include "lm/cadr.h"
-#include "state.h"
+#include "file.h"
 
 /* The name of each census form. */
 static const char *const form_names[LM_CADR_FORMS] = {
@@ -86,7 +86,7 @@ census_prom(const char *path)
 	size_t count = 0;
 	bool ok;
 
-	if (!lm_state_read_file(path, LM_CADR_PROM_IMAGE_BYTES, &file))
+	if (!lm_read_file(path, LM_CADR_PROM_IMAGE_BYTES, &file))
 		return 2;
 	ok = lm_cadr_prom_read(file.bytes, file.size, words, &count);
 	free(file.bytes);
@@ -138,7 +138,7 @@ census_imem(const char *path, const char *count_text)
 	size_t count;
 	int status = 2;
 
-	if (!lm_state_read_file(path, IMEM_BYTES, &file))
+	if (!lm_read_file(path, IMEM_BYTES, &file))
 		return 2;
 	count = file.size / 8u;
 	if (file.size % 8u != 0)

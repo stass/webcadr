@@ -2,245 +2,149 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "../error"
-require_relative "emit"
+require_relative "../state_layout"
 
 module LM
   module Gen
-    # Turns a profile's state table (profiles/*/state.json), parsed with
-    # symbolized keys, into the C header include/lm/state_layout.h: the
-    # register facts the loader reads (M-AP's M-memory index, the PDL
-    # buffer's size), and the A-memory index sets of docs/state-contract.md
-    # sections 1 and 5 as ranges, which the A-memory window and lm compare
-    # read:
-    #
-    # * the window set, the words the guest names: Lisp-visible, plus the
-    #   Lisp-named words the runtime keeps but never writes;
-    # * the compared set, the Lisp-visible and device-model words, which
-    #   include the X2 words; a comparison tests X2 first;
-    # * the X2 words, X1's word and bit, and the X3 physical words;
-    # * each named word's index, LM_AM_ and its ucadr.sym name in C form
-    #   (A-V-NIL is LM_AM_A_V_NIL, M-FLAGS LM_AM_M_FLAGS), one define per
-    #   name, so code names a word as the sources do.
-    #
-    # Every other A-memory word is X5's. Indexes below the M-memory size
-    # are the M words (the table's shadow rule), so the M entries join the
-    # A entries by address.
+    # Writes include/lm/state_layout.h, the C reader's and writer's field
+    # tables for state image version 3, from the layout model
+    # (LM::StateLayout): an offset macro per field, a field table per
+    # layout, the section table, and the device record's blocks and fields.
+    # The model has already checked that every byte is in exactly one
+    # field and that the contract's tables agree.
     module StateLayout
-      Define = Emit::Define
-      Block = Emit::Block
-      Table = Emit::Table
-      Row = Emit::Row
+      KIND = { "value" => "LM_STATE_VALUE", "reserved" => "LM_STATE_RESERVED",
+               "checked" => "LM_STATE_CHECKED", "any" => "LM_STATE_ANY" }.freeze
 
-      SETS = %w[lisp_visible hidden device_model derived not_modelled].freeze
-      COMPARED = %w[lisp_visible device_model].freeze
-      EXCLUSIONS = %w[X2 X5].freeze
-      # The physical word limit X3 may name (the 24-bit physical address).
-      PHYSICAL_LIMIT = 1 << 24
-      # Bounds that keep the emitted values in their C types: A-memory
-      # indexes are uint16_t, M-memory indexes lie below the A-memory words
-      # that shadow them, and the PDL buffer size is an index range.
-      A_SIZE_LIMIT = 1 << 16
-      M_WORDS_LIMIT = 1 << 8
-      PDL_LIMIT = 1 << 16
+      module_function
 
-      # One A-memory word, flattened from a word or block entry.
-      Word = Data.define(:address, :name, :set, :exclusion, :lisp_named)
-
-      extend self
-
-      def call(state:, profile:)
-        raise LM::Error, "not a state table" unless state.is_a?(Hash) && state[:table] == "state"
-        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(Emit::PROFILE_NAME)
-
-        words = a_words(state)
-        blocks = [register_block(section(state, :registers), m_size: section(state, :m_memory)[:size]),
-                  x1_block(section(state, :registers), words:),
-                  x3_block(section(state, :memory_exclusions)),
-                  range_block(words.select { _1.set == "lisp_visible" || _1.lisp_named }, "WINDOW_A",
-                              "The A-memory window's words: Lisp-visible and Lisp-named (contract 1.1-1.2)."),
-                  range_block(words.select { COMPARED.include?(_1.set) }, "COMPARED_A",
-                              "Compared AMEM words: Lisp-visible and device-model (contract 1.1-1.2); " \
-                              "X2 is tested first; every other word outside is X5's."),
-                  x2_block(words.select { _1.exclusion == "X2" }),
-                  names_block(state)]
-        Emit.check_unique(blocks + [Block.new(comment: "", note: nil,
-                                              items: [Define.new(name: "LM_STATE_LAYOUT_H", value: "", note: nil)])])
-        render(profile:, blocks:)
+      def call(model:)
+        [prologue, *model.layouts.values.map { layout(_1) }, sections(model), devs(model.devs),
+         "#endif /* LM_STATE_LAYOUT_H */\n"].join("\n")
       end
 
-      private
+      def ident(*parts) = parts.join("_").upcase.gsub(/[^A-Z0-9_]/, "_")
 
-      def section(table, key) =
-        table.fetch(key) { raise LM::Error, "missing section #{key}" }
-             .then { _1.is_a?(Hash) ? _1 : raise(LM::Error, "#{key}: not an object") }
+      def define(name, value) = "#define #{name} #{value}\n"
 
-      # Every A-memory word, in address order, exactly once: the M entries
-      # (through the shadow) then the A entries, words and blocks.
-      def a_words(state)
-        a = section(state, :a_memory)
-        m = section(state, :m_memory)
-        size = a[:size]
-        raise LM::Error, "a_memory: size is not 1 to #{A_SIZE_LIMIT}" unless size.is_a?(Integer) && (1..A_SIZE_LIMIT).cover?(size)
+      def prologue = <<~C
+        /* SPDX-License-Identifier: MIT */
+        /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-        words = [m, a].flat_map { |memory| Emit.entries(memory, :entries).flat_map { expand(_1) } }
-        raise LM::Error, "a_memory: words are not 0 to #{size - 1} once each" unless words.map(&:address) == (0...size).to_a
+        /*
+         * Generated by tools/gen-state-layout from profiles/100/state-image.json
+         * and profiles/100/devices.json; do not edit. The layouts of state image
+         * version 3 (docs/state-contract.md 2 and 3, device contract 2).
+         */
 
-        words
-      end
+        #ifndef LM_STATE_LAYOUT_H
+        #define LM_STATE_LAYOUT_H
 
-      def expand(entry)
-        set, exclusion = entry.values_at(:set, :exclusion)
-        raise LM::Error, "#{label(entry)}: set #{set.inspect}" unless SETS.include?(set)
-        raise LM::Error, "#{label(entry)}: exclusion #{exclusion.inspect}" unless exclusion.nil? || EXCLUSIONS.include?(exclusion)
-        raise LM::Error, "#{label(entry)}: X5 on a compared word, or none on another" unless
-          (exclusion == "X5") == !COMPARED.include?(set) || exclusion == "X2"
+        #include <stdbool.h>
+        #include <stdint.h>
 
-        lisp_named = entry[:lisp_named] == true
-        case entry
-        in {address: Integer => address, names: [{name: String => name}, *]}
-          [Word.new(address:, name:, set:, exclusion:, lisp_named:)]
-        in {first: Integer => first, last: Integer => last, what: String => what} if first <= last
-          (first..last).map { Word.new(address: _1, name: what, set:, exclusion:, lisp_named:) }
-        else
-          raise LM::Error, "#{label(entry)}: malformed entry"
+        /* What a reader checks of a field (state contract 3). */
+        typedef enum lm_state_kind {
+        \tLM_STATE_VALUE,    /* mask: rule W1 rejects any other bit */
+        \tLM_STATE_RESERVED, /* rule R1 rejects any nonzero byte */
+        \tLM_STATE_CHECKED,  /* a section rule bounds it */
+        \tLM_STATE_ANY,      /* every value is valid */
+        } lm_state_kind_t;
+
+        /* count elements of size bytes (1, 2, 4 or 8 for a value) at offset. */
+        typedef struct lm_state_field {
+        \tconst char *name;
+        \tuint32_t offset;
+        \tuint32_t size;
+        \tuint32_t count;
+        \tlm_state_kind_t kind;
+        \tuint64_t mask;
+        } lm_state_field_t;
+
+        /* A section in file order: its fixed part's fields and length. */
+        typedef struct lm_state_section_layout {
+        \tchar tag[4];
+        \tbool optional;          /* only IMEM and DMEM, in a partial image */
+        \tbool variable;          /* PMEM, DISK, DEVS: length L2, not L1 */
+        \tuint32_t bytes;         /* the payload, or its fixed part */
+        \tconst lm_state_field_t *fields;
+        \tuint32_t nfields;
+        } lm_state_section_layout_t;
+
+        /* A device field: count u32 at word of its block's fields. */
+        typedef struct lm_state_devs_field {
+        \tconst char *name;
+        \tuint32_t word;
+        \tuint32_t count;
+        \tuint32_t mask;
+        \tbool reserved;
+        \tbool bounded;
+        \tuint32_t max;           /* when bounded: the largest valid value */
+        } lm_state_devs_field_t;
+
+        typedef struct lm_state_devs_block {
+        \tchar tag[4];
+        \tuint32_t field_words;
+        \tuint32_t first;         /* index of its first field */
+        \tuint32_t nfields;
+        } lm_state_devs_block_t;
+      C
+
+      def layout(layout)
+        name = ident(layout.name)
+        defines = layout.fields.flat_map do |f|
+          [define("LM_STATE_#{name}_#{ident(f.name)}_AT", "#{f.offset}u"),
+           (define("LM_STATE_#{name}_#{ident(f.name)}_COUNT", "#{f.count}u") if f.count > 1),
+           (define("LM_STATE_#{name}_#{ident(f.name)}_MASK", "UINT64_C(0x#{f.mask.to_s(16)})") if f.kind == "value")]
+            .compact
         end
-      end
-
-      def label(entry) = entry.dig(:names, 0, :name) || entry[:what] || "entry"
-
-      def register_block(registers, m_size:)
-        m_ap = registers[:m_ap]
-        pdl = registers[:pdl_buffer_words]
-        case m_ap
-        in {name: "M-AP", memory: "M-MEM", value: Integer => ap} if m_size.is_a?(Integer) && (0...m_size).cover?(ap)
-        else raise LM::Error, "m_ap: not an M-memory index"
+        records = layout.records ? [define("LM_STATE_#{name}_RECORDS", "#{layout.records.offset}u")] : []
+        rows = layout.fields.map do |f|
+          "\t{ \"#{f.name}\", #{f.offset}u, #{f.size}u, #{f.count}u, #{KIND.fetch(f.kind)}, " \
+            "UINT64_C(0x#{(f.mask || 0).to_s(16)}) },\n"
         end
-        case pdl
-        in {value: Integer => words} if (1..PDL_LIMIT).cover?(words) && (words & (words - 1)).zero?
-        else raise LM::Error, "pdl_buffer_words: not a power of two"
+        "/* Layout #{layout.name}: #{layout.bytes} bytes. */\n" + define("LM_STATE_#{name}_SIZE", "#{layout.bytes}u") +
+          defines.join + records.join +
+          "static const lm_state_field_t lm_state_fields_#{layout.name}[] = {\n#{rows.join}};\n" +
+          define("LM_STATE_FIELDS_#{name}", layout.fields.size.to_s + "u")
+      end
+
+      def sections(model)
+        rows = model.sections.map do |s|
+          if s.devices
+            "\t{ #{tag(s.tag)}, false, true, 8u, 0, 0u },\n"
+          else
+            l = model.layout(s.layout)
+            "\t{ #{tag(s.tag)}, #{s.optional}, #{!l.records.nil?}, #{l.bytes}u, " \
+              "lm_state_fields_#{l.name}, LM_STATE_FIELDS_#{ident(l.name)} },\n"
+          end
         end
-
-        Block.new(comment: "M-AP's M-memory index (#{cite(m_ap)}) and the PDL buffer's words (#{pdl[:constant]}, " \
-                           "#{cite(pdl)}).",
-                  note: nil,
-                  items: [Define.new(name: "LM_M_MEM_AP", value: octal(m_ap[:value]), note: nil),
-                          Define.new(name: "LM_PDL_BUFFER_WORDS", value: "#{pdl[:value]}u", note: nil)])
+        indexes = model.sections.each_with_index.map { |s, i| define("LM_STATE_SECTION_#{ident(s.tag)}", "#{i}u") }
+        "/* The sections in the order they appear. */\n#{indexes.join}" +
+          define("LM_STATE_SECTIONS", "#{model.sections.size}u") +
+          "static const lm_state_section_layout_t lm_state_sections[LM_STATE_SECTIONS] = {\n#{rows.join}};\n"
       end
 
-      def x1_block(registers, words:)
-        x1 = registers[:x1]
-        word, position = case x1
-                         in {exclusion: "X1", word: {value: Integer => word}, position: Integer => position} if
-                           (0...Emit::WORD_BITS).cover?(position) && (0...M_WORDS_LIMIT).cover?(word) &&
-                           words[word]&.set == "lisp_visible"
-                           [word, position]
-                         else raise LM::Error, "x1: not a bit of a Lisp-visible word"
-                         end
+      def tag(name) = "{ #{name.ljust(4, "\0").bytes.map { "'#{_1.zero? ? '\\0' : _1.chr}'" }.join(', ')} }"
 
-        Block.new(comment: "X1: bit #{x1[:field].to_s.delete_prefix("%%")} of #{x1.dig(:word, :name)} " \
-                           "(#{cite(x1)}).",
-                  note: nil,
-                  items: [Define.new(name: "LM_STATE_X1_WORD", value: octal(word), note: nil),
-                          Define.new(name: "LM_STATE_X1_MASK", value: format("0x%08xu", 1 << position), note: nil)])
-      end
-
-      # X3 is one range of physical words; a table with another X3 entry
-      # is refused, since the header and the comparison hold one range.
-      def x3_block(exclusions)
-        x3, *more = Emit.entries(exclusions, :memory_exclusions).select { _1[:exclusion] == "X3" }
-        raise LM::Error, "memory_exclusions: more than one X3 range" unless more.empty?
-
-        first, last = case x3
-                      in {first: Integer => first, last: Integer => last, what: String} if
-                        first <= last && (0...PHYSICAL_LIMIT).cover?(first) && last < PHYSICAL_LIMIT
-                        [first, last]
-                      else raise LM::Error, "memory_exclusions: no well-formed X3"
-                      end
-
-        Block.new(comment: "X3: #{x3[:what]} (#{cite(x3)}), physical words.",
-                  note: nil,
-                  items: [Define.new(name: "LM_STATE_X3_FIRST", value: octal(first), note: nil),
-                          Define.new(name: "LM_STATE_X3_LAST", value: octal(last), note: nil)])
-      end
-
-      # The words as ranges of consecutive addresses, each row noting its
-      # first and last name.
-      def range_block(words, name, comment)
-        runs = words.slice_when { _1.address + 1 != _2.address }.to_a
-        rows = runs.each_with_index.map do |run, index|
-          names = [run.first.name, run.last.name].uniq.join(" to ")
-          Row.new(index:, value: "{#{octal(run.first.address)}, #{octal(run.last.address)}}", note: names)
+      def devs(devs)
+        firsts = devs.blocks.each_with_object([0]) { |b, acc| acc << (acc.last + b.fields.size) }
+        blocks = devs.blocks.zip(firsts).map do |b, first|
+          "\t{ #{tag(b.tag)}, #{b.field_words}u, #{first}u, #{b.fields.size}u },\n"
         end
-        Block.new(comment:, note: nil,
-                  items: [Define.new(name: "LM_STATE_#{name}_RANGES", value: rows.size.to_s, note: nil),
-                          Table.new(name: "lm_state_#{name.downcase}", c_type: "lm_a_range_t",
-                                    size: "LM_STATE_#{name}_RANGES", rows:)])
-      end
-
-      def x2_block(words)
-        raise LM::Error, "no X2 words" if words.empty?
-
-        rows = words.each_with_index.map { |w, index| Row.new(index:, value: octal(w.address), note: w.name) }
-        Block.new(comment: "X2: meters of hardware the runtime lacks, and microcode temporaries.", note: nil,
-                  items: [Define.new(name: "LM_STATE_X2_COUNT", value: rows.size.to_s, note: nil),
-                          Table.new(name: "lm_state_x2_words", c_type: "uint16_t", size: "LM_STATE_X2_COUNT", rows:)])
-      end
-
-      # One define per name of each single-word entry, M entries first.
-      def names_block(state)
-        defines = %i[m_memory a_memory].flat_map { Emit.entries(section(state, _1), :entries) }
-                                        .flat_map { entry_names(_1) }
-        Block.new(comment: "A/M-memory words by their ucadr.sym names.", note: nil, items: defines)
-      end
-
-      def entry_names(entry)
-        case entry
-        in {address: Integer => address, names: Array => names}
-          names.map { Define.new(name: Emit.c_name(_1.fetch(:name)).sub("LM_", "LM_AM_"), value: octal(address), note: nil) }
-        else []
+        fields = devs.blocks.flat_map do |b|
+          b.fields.map do |f|
+            max = f.bounds&.fetch("max")
+            "\t{ \"#{b.tag}.#{f.name}\", #{f.word}u, #{f.count}u, 0x#{f.mask.to_s(16)}u, #{f.reserved}, " \
+              "#{!max.nil?}, #{max || 0}u },\n"
+          end
         end
-      end
-
-      def cite(entry)
-        case entry
-        in {citation: {file: String => file, line: Integer => line}} then "#{file}:#{line}"
-        in {word: {citation: {file: String => file, line: Integer => line}}} then "#{file}:#{line}"
-        else raise LM::Error, "entry without citation"
-        end
-      end
-
-      def octal(value) = value.zero? ? "0" : format("0%o", value)
-
-      def render(profile:, blocks:)
-        <<~C
-          /* SPDX-License-Identifier: MIT */
-          /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
-          /* Generated by tools/gen-state-layout from profiles/#{profile}/state.json; do not edit. */
-          /* Run `make generate` after changing the profile tables. */
-
-          /*
-           * The register classification of docs/state-contract.md sections 1.1
-           * and 1.2 and the A-memory exclusions of its section 5, as the
-           * runtime reads them. A-memory indexes and physical words are
-           * octal, as the contract writes them; an index below the M-memory
-           * size is the M word of that index.
-           */
-
-          #ifndef LM_STATE_LAYOUT_H
-          #define LM_STATE_LAYOUT_H
-
-          #include <stdint.h>
-
-          /* A run of A-memory indexes, first to last inclusive. */
-          typedef struct lm_a_range {
-          	uint16_t first, last;
-          } lm_a_range_t;
-
-          #{blocks.map { Emit.render_block(_1) }.join("\n\n")}
-
-          #endif
-        C
+        words = devs.blocks.flat_map { |b| b.fields.map { define("LM_STATE_DEVS_#{ident(b.tag, _1.name)}", "#{_1.word}u") } }
+        "/* The device record (devices.json devs): word indexes within each block's fields. */\n" +
+          define("LM_STATE_DEVS_VERSION", "#{devs.version}u") + define("LM_STATE_DEVS_BYTES", "#{devs.bytes}u") +
+          define("LM_STATE_DEVS_BLOCKS", "#{devs.blocks.size}u") + words.join +
+          "static const lm_state_devs_block_t lm_state_devs_blocks[LM_STATE_DEVS_BLOCKS] = {\n#{blocks.join}};\n" +
+          "static const lm_state_devs_field_t lm_state_devs_fields[] = {\n#{fields.join}};\n"
       end
     end
   end

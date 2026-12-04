@@ -10,9 +10,8 @@
  * number. The wired size is the word %SYS-COM-WIRED-SIZE of the system
  * communication area, in words, read at its physical address as lm_load
  * reads it (the area lies in wired memory). These are the one statement
- * of that rule: the funnel's lookup (src/core/mem.c), lm_load
- * (src/image/load.c) and the tools that read a state image (tools/lm) all
- * use them, so every reader translates a page as the engine does. Pure:
+ * of that rule: the funnel's lookup (src/core/mem.c) and the tools
+ * (tools/lm) use them, so every reader translates a page as the engine does. Pure:
  * no state, no I/O.
  */
 
