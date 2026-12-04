@@ -30,13 +30,21 @@ that falls outside or between its packages.
   loses characters, most likely by outrunning the guest's keyboard buffer
   (E10's first run). Scripts pace input by hand (docs/reference.md); a per-character
   minimum interval in the event would make `type` safe for any length.
-- [Medium] usim fork (`adapter-events.c`): deterministic mode ignores the
-  mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
-  `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
-  it as an event delivered at a boundary.
-- [Medium] usim fork: model the mouse as the I/O board's counter registers
-  instead of writing A memory; settles `profiles/100/devices.json` iob
-  `mouse_input` (docs/device-contract.md 7.3).
+- [Medium] usim fork (`iob.c`, `sdl3-mouse.c`, `adapter-events.c`): the
+  mouse backends write `A-MOUSE-X/Y` and `A-MOUSE-WAKEUP` instead of
+  moving the I/O board's counters (the `mouse_input` deviation,
+  docs/device-contract.md 7.3), the SDL3 switches read 0 when pressed,
+  and deterministic mode ignores the mouse. Apply the `mouse` event to
+  the counters, log and record it, and feed live input through the
+  same queue; the change, its tests and an owner decision on pointer
+  capture are in docs/todo-mouse.md section 1.
+- [Low] usim fork (`sdl3-keyboard.c`, `iob.c`): live keys are applied
+  from the SDL main thread (`iob_set_keyboard_ready`) while the CPU
+  thread clears CSR bit 5 on a read of 764100, both read-modify-writes
+  of `iob_csr`, so a race can restore bit 5 and deliver a word twice
+  (inferred from the code; the thread structure is not traced). Queue
+  live keys to the CPU thread as docs/todo-mouse.md section 1 does for
+  the mouse.
 - [Medium] usim fork: a keyboard boot code delivered at a boundary calls
   `machine_control_boot` inside the dispatch microinstruction, whose `dsp()`
   then overwrites `npc`; the reboot starts only after `npc` wraps. Apply the
@@ -51,7 +59,7 @@ that falls outside or between its packages.
   microcode mouse path are unobserved; the fork runs them because it sets
   the TV vertical flag at every tick, so a watched run (method in E12)
   over a boot and session would observe them and settle the mouse and
-  clock rows.
+  clock rows; the S4.2 pointer session is such a run for the mouse.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer
@@ -82,10 +90,8 @@ that falls outside or between its packages.
   (`iob.c`) re-arms the 60 Hz `ITIMER_REAL` as a one-shot running the 60 Hz
   handler, so the tick stops and vector 274 is never raised. Give the
   interval timer its own deadline.
-- [Low] usim fork: the SDL3 mouse encoding in `iob_set_mouse_ready` masks
-  coordinates with `0x7777` where the other backends use `07777` (`iob.c`
-  125-126; latent while the SDL3 build passes counts of 0);
-  `cold_boot_scancode`/`warm_boot_scancode` (`sdl3-keyboard.c`) use `<`
+- [Low] usim fork: `cold_boot_scancode`/`warm_boot_scancode`
+  (`sdl3-keyboard.c`) use `<`
   where `<<` is meant; `uch11_get_csr` masks the lost count to 0.
 - [Low] usim fork, triage: which Chaosnet CSR bits a write leaves as
   written rests on `CHAOS_CSR_LOST_COUNT`, which `uch11-backend.h` gives as
@@ -869,21 +875,17 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [Medium] include/lm/events.h, src/cadr/iob.c,
-  tests/integration/test_s4_windows.rb: S4.2's scripted pointer session
-  (plan.md) cannot be written, so test_s4_windows.rb drives the window
-  system from the keyboard only. T0 needs a `mouse` event kind in its log
-  (it has `key`, `type` and `chaos` lines only) and a run loop that
-  delivers it at a boundary: `lm_cadr_iob_mouse`, the one entry, refuses
-  input whenever the machine is deterministic, so log-driven delivery
-  needs that refusal changed. Prerequisites in the usim fork items above:
-  its record/replay log carries no mouse event (deterministic mode ignores
-  the mouse), it applies the mouse to A memory as well as the I/O board
-  registers where T0 writes only the counter registers (the two must
-  apply an event the same way, or the first image after it differs). The
-  line's format is the fork's to define; T0 follows it. `TRACK-MOUSE`
-  runs only at Xbus interrupt entries after a tick, since nothing enables
-  the frame interrupt.
+- [Medium] include/lm/events.h, src/core/events.c, include/lm/cadr.h,
+  src/cadr/iob.c: T0's event log has no `mouse` line, and the run loop
+  delivers keyboard words only. Parse the line as
+  docs/device-contract.md 7.3 gives it, carry it in the run loop's log
+  and deliver it at a boundary like a key (docs/todo-mouse.md section 2).
+- [Medium] tests/integration/test_s4_windows.rb: S4.2's scripted pointer
+  session (plan.md) cannot be written until both mouse items land;
+  test_s4_windows.rb drives the window system from the keyboard only.
+  docs/todo-mouse.md section 3 sketches it: home the cursor, move it,
+  click the right button twice for the System menu, and compare in
+  lockstep with the reference.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
   peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
   `lm_cadr_chaos_offer`), so the machine sees only its own loopback and

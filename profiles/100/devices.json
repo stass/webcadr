@@ -61,6 +61,21 @@
       "file": "sys/network/chaos/chsncp.lisp",
       "sha256": "5eff2295f6cf9c62d8e54f534a76d5da523260cb00e46369d83dd18e793f3f7c"
     },
+    "mouse_lisp": {
+      "title": "Lisp mouse handling",
+      "file": "sys/window/mouse.lisp",
+      "sha256": "711b95e6c5c56f62ef7f6520fe7f1d21aac2f59b1514dae12967a5cf5ba5eeab"
+    },
+    "rddefs": {
+      "title": "Reader definitions (character names)",
+      "file": "sys/io/rddefs.lisp",
+      "sha256": "9bf50a19a9c21d2385246b5ba5f4ca704bfc27e37e5dd9fb00bbc7e745e811bb"
+    },
+    "serial": {
+      "title": "Serial interface",
+      "file": "sys/io1/serial.lisp",
+      "sha256": "5aeef843a550770981a487673372aabfa7156a5299966e79d99f33035f00277b"
+    },
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
@@ -2507,8 +2522,15 @@
         },
         {
           "name": "mouse_input",
-          "statement": "The host offers mouse motion as signed X and Y counts and the three switch states. The device adds the counts to the 12-bit X and Y counters modulo 4096 (decimal), stores the switches in mouse_y bits 12-14, sets CSR bit 4 and, if CSR bit 1 is set, raises vector 264. The microcode's TRACK-MOUSE reads the counters at each 60 Hz interrupt and moves the cursor by their 12-bit differences (uc-track-mouse 137-182). Under deterministic time the host offers no mouse input.",
+          "statement": "A mouse event carries a signed X count dx and Y count dy, each -2048 to 2047 (decimal), and the switch state b, 0 to 7 (bit 0 tail, 1 middle, 2 head; 1 pressed). The device adds dx and dy to the 12-bit X and Y counters modulo 4096 (decimal), sets mouse_y bits 14-12 to b, sets CSR bit 4 and, if CSR bit 1 is set, raises vector 264; every event does all of this, one that changes nothing included: a convention, since the board sets bit 4 only for a change (iob 46-47); a logged event is a change by definition, and System 100 does not read CSR bit 4 for the mouse. Events feed the counters whatever CSR bit 0 (remote mouse) holds; the one Lisp write of 764112 in a boot stores 4, leaving bits 0 and 1 clear (profiles/100/evidence/E12.md), and the release's other writes read it first and keep the bits they do not set (serial.lisp 359). The guest polls: TRACK-MOUSE, from the 60-cycle work of the Xbus interrupt handler (uc-interrupt 320), reads 764104 then 764106, records a change of bits 14-12 in its buttons buffer, and moves the cursor by each counter's 12-bit difference since its last reading, bit 11 the sign, scaled by speed (uc-track-mouse 137-280); derived from those lines and the default scale factors, a positive dx moves the cursor right and a positive dy down. Lisp reads bits 14-12 as buttons 0-2, MOUSE-L, MOUSE-M and MOUSE-R. Under interactive time the host offers events between slices; under deterministic time they come only from the event log as mouse lines (docs/reference.md), delivered at a boundary in log order with keyboard words and packets, and the counters take every event.",
           "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                37,
+                47
+              ]
+            },
             {
               "doc": "iob",
               "lines": [
@@ -2520,7 +2542,7 @@
               "doc": "uc_track_mouse",
               "lines": [
                 137,
-                182
+                280
               ]
             },
             {
@@ -2528,6 +2550,41 @@
               "lines": [
                 320,
                 320
+              ]
+            },
+            {
+              "doc": "mouse_lisp",
+              "lines": [
+                120,
+                135
+              ]
+            },
+            {
+              "doc": "mouse_lisp",
+              "lines": [
+                222,
+                236
+              ]
+            },
+            {
+              "doc": "mouse_lisp",
+              "lines": [
+                803,
+                806
+              ]
+            },
+            {
+              "doc": "rddefs",
+              "lines": [
+                212,
+                217
+              ]
+            },
+            {
+              "doc": "serial",
+              "lines": [
+                348,
+                359
               ]
             },
             {
@@ -2542,8 +2599,16 @@
               "doc": "usim",
               "file": "sdl3-mouse.c",
               "lines": [
-                54,
-                75
+                55,
+                121
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "mouse.c",
+              "lines": [
+                37,
+                52
               ]
             },
             {
@@ -2556,8 +2621,8 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4. Its counter encoding masks a count with hex 7777 where octal 7777 is meant (iob.c 125-126), which would drop counter bits 3, 7 and 11 and pass bits 12-14; it is latent while the SDL3 build passes counts of 0. The documents give 12-bit counter registers; a host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3), and the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference.",
-          "confirm": "An interactive test: the cursor follows host motion at the Listener; the counter direction against TRACK-MOUSE's sign is provisional until it does",
+          "discrepancy": "usim's mouse backends write the host pointer's position into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leave the I/O board counters 0, setting only the switches and CSR bit 4; this bypasses the bus and TRACK-MOUSE's scaling, hysteresis and buttons buffer, so it is not equivalent to the counters. The SDL3 backend stores a switch as 0 when pressed and 1 when released, against iob.text and TV:MOUSE-BUTTONS (1 for each button held down), and its counter encoding masks a count with hex 7777 where octal 7777 is meant (iob.c 125-126). The fork ignores the mouse under deterministic time, so lockstep cannot see the difference; TODO.md holds the fork's change to the counters and the mouse event line.",
+          "confirm": "The S4.2 pointer session in lockstep with the fork once it applies mouse lines to the counters: its micro records show TRACK-MOUSE reading the counters and moving A-MOUSE-X and A-MOUSE-Y, and the session's screens show the cursor and the menu it clicks for. No release source found enables vector 264 for the mouse (the serial channel uses 264); a register trace of a session with CSR writes would show whether any sets CSR bit 1. A register trace of the CSR writes over a session would confirm that none sets bit 0.",
           "default": "The documents' counters.",
           "default_basis": "deviation"
         },

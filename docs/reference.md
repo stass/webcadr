@@ -336,7 +336,8 @@ function of the disk, the configuration and the event log
   packets are delivered just before a macroinstruction is dispatched,
   when the device can take them (keyboard buffer or receive buffer empty).
   Disk transfers are synchronous in usim and are not inputs. The mouse is
-  not handled: live mouse input is ignored. Record and replay require
+  not handled: live mouse input is ignored, and a `mouse` line is
+  refused (below). Record and replay require
   `[chaos] backend = local` (the `daemon` and `udp` backends change the
   receive buffer in ways the log does not capture, and reach real hosts).
 - **The record is private data.** It holds every keystroke and received
@@ -355,6 +356,20 @@ decimal and do not decrease:
 | `N key NAME` | press and release the Space Cadet key `NAME` (`return`, `space`, `a`, ...; the fork's `sdl3-keyboard-cadet-scancodes.defs`) |
 | `N type TEXT` | press and release the key for each character of `TEXT`, up to the end of the line (letters, with Shift for capitals; digits; space and the punctuation that has its own key) |
 | `N chaos W...` | a received packet: the receive buffer's 16-bit words, octal |
+| `N mouse DX DY B` | specified, not taken: mouse motion `DX`, `DY` (decimal, -2048 to 2047) added to the I/O board's counters and the switches pressed `B` (0-7: 1 `MOUSE-L`, 2 middle, 4 `MOUSE-R`); `docs/device-contract.md` 7.3 gives its form and meaning |
+
+The pinned fork and T0 refuse a `mouse` line as an unknown kind
+(`adapter-events.c` 309, `src/core/events.c`); `TODO.md` holds the fork's
+change and T0's, which keep the header at version 2, since a reader
+without the kind refuses a log that has it rather than misreading it.
+
+The guest reads the mouse only when `TRACK-MOUSE` runs, at an Xbus
+interrupt entry after a 60 Hz tick (device contract 7.3), so a script
+spaces mouse changes: events 16667 counts apart have a tick between
+them, since each count is at least one microsecond of virtual time, but
+whether an interrupt entry also falls between them depends on what the
+guest is doing (`profiles/100/evidence/E12.md`), and a recorded run
+shows what the guest saw.
 
 An event waits at or after its count until its device can take it, and
 later events wait behind it. A recorded log therefore replays each event at

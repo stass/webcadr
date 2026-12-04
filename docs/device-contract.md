@@ -471,11 +471,11 @@ is a boot word the boot signal is raised first (`microcode-engine.md`
 3.7); then `keyboard_word` becomes w, CSR bit 5 sets, and with CSR bit 2
 set vector 260 is raised. The host offers its queued words one at a time
 and only while CSR bit 5 is clear, between slices under interactive
-time. Under deterministic time keyboard words and packets are one log,
-delivered in order: at each boundary the engine takes events whose
-count has been reached while the head event's device can take it, so a
-word that cannot be taken holds back a later packet and the reverse
-(`adapter-events.c` 617-619). A word not taken
+time. Under deterministic time keyboard words, mouse events (7.3) and
+packets are one log, delivered in order: at each boundary the engine
+takes events whose count has been reached while the head event's device
+can take it, so a word or packet its device cannot take holds back every
+later event (`adapter-events.c` 617-619). A word not taken
 stays in the host's queue, outside the record. The microcode's handler
 reads 764102 and then 764100 (`uc-interrupt` 120-128), which clears
 bit 5 and lets the next word in.
@@ -485,23 +485,94 @@ The boot words are usim's, 077600046 cold and 077600062 warm
 word at once, whatever CSR bit 5 holds, so a hung guest cannot refuse the
 host's reset; a host keyboard word equal to either is taken the same way,
 when bit 5 is clear. A host keyboard word wider than 24 bits, and a
-mouse count outside -4096 to 4096 (decimal), are refused at the host
-interface. The microcode's own code, from location 10, reads bit 5 and
+mouse count outside -2048 to 2047 (decimal, 7.3), are refused at the
+host interface. The microcode's own code, from location 10, reads bit 5 and
 the low six bits to choose cold or warm.
 
 ### 7.3 Mouse
 
-The host offers motion as signed X and Y counts and the three switches
-(`mouse_input`). The device adds the counts to the 12-bit counters
-modulo 4096 (decimal), stores the switches, sets CSR bit 4 and, with
-CSR bit 1 set, raises vector 264. The microcode reads the counters at
-each 60 Hz interrupt and moves the cursor by their 12-bit differences
-(`uc-track-mouse` 137-182). usim instead writes the cursor position into
-A memory from the host; the runtime gives no host service that path (a
-deviation, settled by a fork change in `TODO.md`), and since the oracle
-ignores the mouse under deterministic time, lockstep cannot see the
-difference. Which direction of a counter moves the cursor
-which way is provisional until an interactive test at the Listener.
+On the CADR the mouse reaches the guest only through the I/O board: a
+12-bit X and a 12-bit Y counter that follow the mouse's motion, the
+three switches in 764104 bits 12-14 (1 pressed: 12 tail, 13 middle,
+14 head), and CSR bit 4, set by any change and cleared by a read of
+764104 (`iob` 80-95). The board holds no position; the cursor position
+and the button history are the guest's, kept in A memory by the
+microcode.
+
+The guest polls the counters. The 60-cycle work of the Xbus interrupt
+handler calls `TRACK-MOUSE` (`uc-interrupt` 320), so it runs at an
+interrupt entry after a tick, not at every tick (section 8.2;
+`profiles/100/evidence/E12.md`). Unless the cursor is disabled
+(`A-MOUSE-CURSOR-STATE` 0, `uc-track-mouse` 137-139) it reads 764104
+and then 764106 (140-148). When bits 12-14 differ from its last reading
+it sets `A-MOUSE-WAKEUP` and appends the microsecond clock,
+`A-MOUSE-X`, `A-MOUSE-Y` and the three bits to the buttons buffer
+(149-172). It takes each counter's change since its last reading as a
+12-bit difference with bit 11 its sign, -2048 to 2047 (173-182), scales
+it by speed-dependent factors Lisp sets (`MOUSE-SPEED-HACK`,
+`sys/window/mouse.lisp` 222-236, positive by default) into an internal
+position, and moves `A-MOUSE-X` and `A-MOUSE-Y`, the cursor's column and
+row, when that position has moved more than one pixel, waking the mouse
+process (183-280). A positive change of the X counter moves the cursor
+right and of the Y counter down: derived from those lines and the
+default factors, and seen once the S4.2 pointer session runs. Lisp reads 764104 itself
+for the switches when the buttons buffer is empty (`TV:MOUSE-BUTTONS`,
+`mouse.lisp` 120-135, observed in E12), as a word with a 1 for each
+button held down: bit 12 is button 0, `MOUSE-L`, 13 `MOUSE-M` and 14
+`MOUSE-R` (`sys/io/rddefs.lisp` 212-214). A press and its release
+between two readings are therefore not seen.
+
+The device (`mouse_input`) takes a mouse event: a signed X count dx and
+Y count dy, each -2048 to 2047 (decimal), and the switch state b, 0 to
+7, bit 0 the tail switch. It adds dx and dy to the counters modulo 4096
+(decimal), sets 764104 bits 14-12 to b, sets CSR bit 4 and, with CSR
+bit 1 set, raises vector 264. Every event does all of this, one that
+changes nothing included: a convention, since the board sets bit 4 only
+for a change (`iob` 46-47). A logged event is a change by definition,
+so delivery never depends on the counters' state; System 100 does not
+read CSR bit 4 for the mouse (`TRACK-MOUSE` reads 764104 whatever it
+holds), and usim sets it at every call (`iob.c` 127). The range is what one `TRACK-MOUSE` reading
+can carry; events taken between two readings add, and their sum reads
+as itself only while it stays in the range, as on the CADR. The runtime
+has no remote mouse (CSR bit 0, the mouse through the keyboard, `iob`
+37-38): events feed the counters whatever bit 0 holds. The one Lisp
+write of 764112 in a boot stores 4, leaving bits 0 and 1 clear
+(`profiles/100/evidence/E12.md`), and the release's other writes read
+it first and keep the bits they do not set (`sys/io1/serial.lisp` 359);
+provisional until a register trace of the CSR writes over a session
+shows none sets bit 0. 764106 bits 15-12, the
+raw encoder inputs, read 0 (`mouse_x`).
+
+Under interactive time the host offers mouse events between slices
+(`lm_cadr_iob_mouse`). Under deterministic time they come only from the
+event log, as `mouse` lines, delivered at a boundary in log order with keyboard words and packets
+(7.2); the counters take every event, so a mouse event waits only
+behind an earlier event its device cannot take. The host interface
+refuses mouse input under deterministic time.
+
+The event line (`docs/reference.md`, Deterministic mode) is
+`COUNT mouse DX DY B`, separated as the log's other lines: `DX` and `DY`
+match `0|-?[1-9][0-9]*`, -2048 to 2047; `B` is one digit 0-7, the switches pressed (1 tail,
+`MOUSE-L`; 2 middle; 4 head, `MOUSE-R`). A reader refuses any other
+spelling (`+5`, `05`, `-0`, a two-digit `B`) and any value out of range.
+The fork writes the line with single spaces. Separators differ between
+the readers as for every line: the fork accepts runs of spaces and tabs,
+T0 exactly one space; this changes which lines are accepted, never what
+an accepted line does.
+
+usim's SDL3 backend, the reference build's, instead writes the host
+pointer's position into `A-MOUSE-X` and `A-MOUSE-Y` and sets
+`A-MOUSE-WAKEUP`, passing counters of 0 to the board (`sdl3-mouse.c`
+55-75, `iob.c` 113-133); the X11 and SDL2 backends write A memory the
+same way (`mouse.c` 37-52). The SDL3 backend stores a switch as 0 when pressed and 1 when released
+(`sdl3-mouse.c` 103-121). That is not equivalent: it bypasses the bus
+and `TRACK-MOUSE`'s scaling, hysteresis and buttons buffer, so the
+cursor and the guest's A memory differ from what the counters produce.
+It is a deviation (`mouse_input`), and `TODO.md` holds the fork's change
+to the counters; the fork ignores the mouse under deterministic time, so
+lockstep cannot see the difference.
+No release source found enables vector 264 for the mouse; the serial
+interface's channel uses vector 264 (`sys/io1/serial.lisp` 348-358).
 
 ### 7.4 Clocks, interval timer and beeper
 
@@ -733,14 +804,14 @@ guest a path, URL or host file.
 |---|---|---|---|
 | Keyboard | I/O board | host to guest | 24-bit words, queued by the host and offered while CSR bit 5 is clear (7.2) |
 | Boot signal | I/O board | host to guest | `lm_boot_signal` cold or warm (7.2) |
-| Mouse | I/O board | host to guest | signed X and Y counts and three switches; interactive time only (7.3) |
+| Mouse | I/O board | host to guest | signed X and Y counts and three switches; under deterministic time from the log only (7.3) |
 | Audio | I/O board | guest to host | a click per reference to 764110, with its virtual time (7.4) |
 | Time | I/O board, TV | host to guest | monotonic time under interactive time (`microcode-engine.md` 9.2) |
 | Display | TV | guest to host | the memory and mode bit 2, read by the host (8.3) |
 | Network | Chaosnet | both | packets of 1 to 10000 words offered while `receive_empty` is set; transmitted packets to `net_send`, dropped without a peer (9.2, 9.4) |
 
-Under deterministic time the logged keyboard words and packets are the
-only inputs, and no mouse input arrives.
+Under deterministic time the logged keyboard words, mouse events (7.3)
+and packets are the only inputs.
 
 ## 11. Unverified points
 
