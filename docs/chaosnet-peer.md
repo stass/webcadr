@@ -165,8 +165,12 @@ in delivery order, at the count of the boundary that delivered it
 holds exactly the inputs `events_delivered` counts, and the count is
 always the number of record entries so far. A key held back behind a
 busy keyboard is recorded where it was taken, so a peer packet
-delivered meanwhile keeps its place; a logged event the run skips is
-recorded too, and a replay skips it again.
+delivered meanwhile keeps its place. The run skips a logged event only
+when it is of no known kind, outside its device's ranges, or a packet
+the interface refuses; the log's reader refuses every such event before
+a run starts (`include/lm/cadr.h`), and a run with the peer has no
+logged packets. A run that records therefore skips nothing, and the
+record needs no form for a skip.
 
 The record replays without the peer, in T0 and in the reference
 (section 8). By induction on the boundaries, the replay's machine equals
@@ -184,8 +188,20 @@ image load takes, sets it to the image's `events_delivered`: the
 position in a log that holds every input the saving run delivered,
 which is the saving run's record or, for a run without the peer, the
 log it replayed. No host sets it, except as the continuation rule below
-says. With the peer attached, the position falls behind
-`events_delivered` by the packets the peer delivered.
+says. Each kind of run starts the two values as follows and advances
+them separately:
+
+| Run | `events_delivered` starts at | The position starts at |
+|---|---|---|
+| from power-on | 0 | 0 |
+| from an image, replaying its record or log | the image's count | the image's count |
+| from an image, with a continuation script | the image's count | 0 |
+
+From there each logged input delivered or skipped advances both, and
+each peer packet advances `events_delivered` alone. The difference
+between them is therefore the peer's packets in a run from power-on,
+0 in a replay from an image, which has no peer, and the image's count
+plus the peer's packets in a continuation.
 
 Before a log runs from a loaded image, the run checks that the position
 is sound: at most the log's length, and, when it is not 0, the entry
@@ -920,6 +936,15 @@ once in a table, never changes or leaves it. Each entry has:
 * and a read function `read(entry, offset, count, dst)`, which answers
   with the bytes, with failure, or with pending (section 5.4).
 
+An entry's **index** is its position in the table, given when the entry
+enters it and never changed: the upload store appends each entry it
+adds after the existing ones. An open file holds its entry's index, so
+an entry added while files are open cannot redirect their reads. The
+lookup below therefore relies on no order in the table: it compares the
+name with each entry in turn, at most 4,096 of them (section 10). The
+pack's sorted order (section 6.2) serves its reproducible build, its
+check for equal names and its read-ahead, not the lookup.
+
 The peer resolves a guest path by comparison against that table, after
 collapsing runs of `/` and ignoring ASCII case. A path names a mount by
 starting with it (`/tree/`, `/upload/` or `/download/`, ASCII case
@@ -1007,7 +1032,11 @@ The reader, shared by every host, checks the index before use:
 * that every flag bit but bit 0, and every reserved bit, is zero;
 * the limits of section 10.
 
-It refuses the pack whole on any failure. Each entry's data is then
+It refuses the pack whole on any failure. An entry of length 0 is
+verified with the index, since its data is known without reading: its
+digest must be the SHA-256 of no bytes and its QFASL flag clear. Such
+an entry is present from the start in every store and is never
+fetched. Every other entry's data is then
 **verified** once, before the store answers any read of it with bytes:
 its SHA-256 must equal the entry's digest, and its QFASL flag must be
 set exactly when the data is at least 4 bytes long and its first two
@@ -1038,8 +1067,14 @@ The upload store holds files the user hands to the machine, read-only,
 under `/upload/`:
 
 * **In the browser**, files the user drops on the page or picks with a
-  file chooser, at any time. The page reads each whole into memory and
-  adds it to the store between slices.
+  file chooser, at any time. The page takes the files one at a time, in
+  the order given. Before reading a file it checks the file's name, its
+  `File.size` against the entry size, and the store's file count and
+  total with this file added, against the limits of section 10; it
+  reads only a file that passes, so no file past the limits is ever in
+  memory. It then adds the bytes to the store between slices, which
+  checks them again, and refuses a file whose read did not give exactly
+  `File.size` bytes.
 * **Natively**, each file named with `lm boot --upload FILE` (the option
   repeats). `lm` opens each before the run without blocking or following
   a final symbolic link, checks on the descriptor that it is a regular
@@ -1056,7 +1091,9 @@ refused, and since an entry never changes, a file edited on the host is
 uploaded again under a new name. The store computes each entry's QFASL
 flag when it adds the entry. An entry's modification time is the time
 it was added: the run's start time under deterministic time, the host
-clock otherwise, so no host file time reaches the guest. The store
+clock otherwise, so no host file time reaches the guest. An entry's
+time counts seconds from 1970 (section 6.2), so `lm boot` refuses
+`--upload` with a start time before 1970-01-01. The store
 holds the bytes, so its reads never answer pending and never fail.
 Section 5.6 says which files a copy carries unchanged.
 
@@ -1078,7 +1115,7 @@ The limits are split by who can see them (section 10). The peer
 enforces those that depend only on the guest: the download file limit,
 the open writes' total, and the session's count of files and bytes. The
 sink enforces what only the host sees, through its refusals: in the
-browser, the files awaiting the user's answer. `append` copies exactly
+browser, the files it holds for the user. `append` copies exactly
 the bytes it is given into memory the file owns, so no other memory can
 reach a saved file.
 
@@ -1091,9 +1128,19 @@ reach a saved file.
   suggested name; No, or closing the question, drops them. A third
   answer, refusing further downloads, makes the sink refuse every later
   `begin` for the rest of the session. Downloads are otherwise always
-  enabled in the page. The sink refuses a new file while 16 await an
-  answer, so the guest can tell, from `NMR`, only that the user has not
-  answered yet.
+  enabled in the page. The sink holds a file from its `begin` until the
+  user answers or the peer discards it, open and awaiting files alike,
+  and counts what it holds: it refuses a `begin` while it holds 16
+  files, and an `append` that would take their bytes past 32 MiB. Every
+  file is counted from the moment it exists, so no number of writes
+  open at once can pass either limit.
+
+  The guest can therefore learn from `NMR` that the sink is full or that
+  the user refused further downloads, and that is the contract: both
+  tell it how the user handles the session's downloads, not what
+  became of a file. It cannot
+  learn whether the user saved a file or dropped it, since Yes and No
+  give the peer the same replies.
 * **Natively** downloads are enabled only by `lm boot --download-dir
   DIR`; without it every write gets `ACC`. Under deterministic time it
   needs `--start-time`, since the replies' dates come from it. `lm`
@@ -1133,9 +1180,12 @@ index's length L and the file's size. At start the page:
    `ETag`, else the `Last-Modified`, else none;
 2. hashes the bytes and compares them with the manifest's digest;
 3. hands the index to the core, which checks it with the shared reader
-   (section 6.2) and opens a lazy store in which every entry is absent.
+   (section 6.2) and opens a lazy store in which every entry is absent but the empty
+   ones, which are present (section 6.2).
 
-If any step fails, the page attaches no peer and says why: the machine
+The index request is bounded, timed and retried like an entry's fetch
+(below). If any step fails, the last attempt included, the page
+attaches no peer and says why: the machine
 runs, asks for the date at boot and cannot load `LOCAL-FILE`.
 
 Each entry of the lazy store is in one of five states:
@@ -1155,8 +1205,19 @@ by the read-ahead below. Every entry in the range becomes fetching, so
 no other request asks for it. The page fetches the range with one Range
 request. The response must have status 206, the exact range asked for,
 the manifest's total, the recorded validator when both it and the first
-response carry one, and exactly the bytes asked for. A network error or
-a 5xx status is retried twice, after 1 s and 2 s. A server that answers
+response carry one, and exactly the bytes asked for. The page reads every body of this
+section as a stream into a buffer of the length asked for, and aborts
+the request at the first byte past it, so a server cannot make it hold
+more. Each attempt has a
+deadline of 30 s from its start to the body's last byte; at the
+deadline the page aborts the request, and the attempt counts as a
+network error. A network error or a 5xx status is retried twice, after
+1 s and 2 s, so a range whose every attempt stalls fails after at most
+93 s and the read waiting on it fails (below). The deadline is
+**provisional**, settled by P7's page session, which records the
+slowest request of the `LOCAL-FILE` load; if the session cannot measure
+it, 30 s stays: a 256 KiB range that takes longer is below 9 KB/s. A
+server that answers
 with the whole file (status 200) fails the request, and the page
 reports that the server does not serve ranges.
 
@@ -1201,7 +1262,7 @@ The peer's C interface, in `include/lm/peer.h`:
 | `lm_peer_next` | The oldest packet not yet delivered, for the run loop to offer; `lm_peer_taken` after the interface took it | |
 | `lm_peer_resend` | Marks each connection's oldest unacknowledged packet for delivery again; the CHUDP front end's timer calls it | |
 | `lm_pack_open` (`include/lm/pack.h`; the store interface is `include/lm/store.h`) | Validates a whole pack in caller memory and returns its store, whose reads never answer pending | any check of section 6.2 |
-| `lm_pack_open_index` | Validates a pack's index in caller memory, with the file's size, and returns a lazy store in which every entry is absent (section 6.5) | any check of section 6.2 |
+| `lm_pack_open_index` | Validates a pack's index in caller memory, with the file's size, and returns a lazy store in which every nonempty entry is absent (section 6.5) | any check of section 6.2 |
 | `lm_pack_wanted` | Takes the oldest wanted entry of a lazy store and returns its fetch: the first and last entry and the byte range in the file, read-ahead included (section 6.5); every entry in it becomes fetching | |
 | `lm_pack_supply` | Copies and verifies one fetching entry's bytes; it becomes present, or failed on a mismatch | an entry that is not fetching; a length other than the entry's |
 | `lm_pack_fetch_failed` | The host could not fetch a range that `lm_pack_wanted` returned: its first entry becomes failed and the rest, still fetching, absent | a range it did not return |
@@ -1415,10 +1476,16 @@ bytes, so both are untrusted:
   replaced;
 * the guest cannot read back what it wrote (`/download/` is never
   found), cannot learn whether the user saved a file or whether the
-  native write succeeded, and cannot probe the host's directory: every
-  reply is sent before the host acts. In the browser an `NMR` tells it
-  only that answers are still awaited;
-* at most 16 files wait for the user's answer, a session takes at most
+  native write succeeded, and cannot probe the host's directory: no
+  reply's contents depend on what the host does with a file. The
+  native sink writes a file inside `lm_peer_step` at its `CLOSE`,
+  before the reply is offered, so under interactive time the guest
+  could time that write, as it can time any host work; under
+  deterministic time host work takes no virtual time. In the browser an `NMR` tells it
+  only that the sink is full or that the user refused further downloads
+  (section 6.4);
+* the browser's sink holds at most 16 files, open or awaiting the
+  user's answer, a session takes at most
   256 downloads, and the user can refuse every further download, so a
   guest that writes without end meets `NMR`, not a flood of questions
   or a full disk;
@@ -1451,12 +1518,12 @@ catch.
 | Store entries | 4,096 | the store is refused at attach |
 | Entry size | 16 MiB (the largest release file is under 4 MiB) | the store is refused at attach |
 | Pack size | 64 MiB, the whole file; it also bounds the lazy store's present entries | the pack is refused |
-| Uploads | 256 files, each within the entry size, 64 MiB in all | the file is refused and the page or `lm` says so |
+| Uploads | 256 files, each within the entry size, 64 MiB in all; the page checks `File.size` against them before reading a file | the file is refused, unread in the page, and the page or `lm` says so |
 | Download file | 16 MiB, **provisional** (section 12) | `ESTIMATED-LENGTH` above it gets `NMR`; data past it fails the write (LOS) |
 | Open writes | 32 MiB in all, counted by the peer | `OPEN WRITE` gets `NMR`; data past it fails the write (LOS) |
 | Downloads per session | 256 files and 256 MiB, counted by the peer at `OPEN WRITE` and as data arrives | `OPEN WRITE` gets `NMR`; data past it fails the write (LOS) |
-| Downloads awaiting the user (browser) | 16 files, at most 32 MiB, counted by the sink | the sink refuses: `NMR` or LOS |
-| Lazy fetch | a request of at most 256 KiB with read-ahead, or one entry's data without; 4 requests in flight; 2 retries | the read-ahead stops; requests wait; the entry fails |
+| Downloads held by the browser's sink | 16 files, at most 32 MiB, open and awaiting the user's answer together, counted from `begin` | the sink refuses: `NMR` at `begin`, LOS at `append` |
+| Lazy fetch | a request of at most 256 KiB with read-ahead, or one entry's data without; 4 requests in flight; 2 retries; 30 s an attempt, **provisional** (section 12) | the read-ahead stops; requests wait; the attempt is aborted and retried; the entry fails |
 
 The UDP front end is a development tool on the loopback interface only.
 It accepts datagrams only from its connected peer address. It refuses a
@@ -1512,7 +1579,9 @@ with hand-built packets:
   an output handle; data, EOF and marks on a connection with no output
   file consumed and ignored; `/download/` never found by a read;
 * the upload store: each refusal of section 6.3, the QFASL flag, an
-  entry added between slices found by the next `OPEN`;
+  entry added between slices found by the next `OPEN`; an entry whose
+  name sorts first, added while a later entry is being read, leaves
+  that read's bytes unchanged;
 * `UKC`, `ACC` and `IBS`;
 * every name rule;
 * every limit of section 10 reached.
@@ -1522,7 +1591,9 @@ refuses each malformed form: truncation, an offset past its area, an
 overflowing length, unsorted or equal names, a bad name, version 1, a
 nonzero reserved bit or flag bit. An entry whose data does not match its
 digest, or whose QFASL flag does not match its data, fails its first
-read. A lazy store opened from an index moves through the states of
+read. An empty entry whose digest is not that of no bytes, or whose
+QFASL flag is set, refuses the pack; a valid one reads as an empty
+file in both forms without a fetch. A lazy store opened from an index moves through the states of
 section 6.5: absent, wanted, fetching, present; a supplied mismatch and
 a reported fetch failure each answer failure once and return the entry
 to absent; read-ahead supplies an absent entry. A deterministic peer
@@ -1546,8 +1617,20 @@ directory, a file over the limit and a file that grows while it is read
 file exclusively, refuses to follow a link, reports an existing name
 without touching it, and removes a file whose write failed;
 `--download-dir` and `--upload` need `--start-time` under deterministic
-time. `fuzz_peer` runs with a store, an upload store and a sink
-attached.
+time, and `--upload` refuses one before 1970. `fuzz_peer` runs with a
+store, an upload store and a sink attached.
+
+**Browser tests** (P7). The sink refuses the seventeenth `begin` while
+16 files are open or await an answer, however many are open at once,
+and an `append` past 32 MiB held, and frees a file's place when the user
+answers or the peer discards it. The page refuses an upload whose
+`File.size`, name, or count or total with it added breaks a limit
+without reading it. A Range request that never completes, headers or
+body, is aborted at the deadline, retried, and ends in
+`lm_pack_fetch_failed`, so the guest's read fails and a later read
+fetches the entry again; a stalled index request ends with no peer
+attached. A body longer than its range is aborted at the first byte
+past it.
 
 **CHUDP tests.** `tests/unit/test_chudp.c` checks the encoder's bytes,
 the decoder at every legal length and on each malformed field, and the
@@ -1610,8 +1693,9 @@ configuration 2, is the S4.4 lockstep.
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
 | Whether the loaded file system works in `FILE` | E11 part 3 in the reference (P6) | design 11.1's fallback: files live only on the peer |
 | `COPY-FILE` completing past the `UKC` to `CHANGE-PROPERTIES` (5.6) | P10's session copies a file to `/download/` | `UKC`; if the copy stops there, a success reply that ignores the properties |
-| Download file limit, 16 MiB (10) | the page's memory budget, set with S5's page packages | 16 MiB, four times the largest release file |
+| Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory | 16 MiB, four times the largest release file |
 | Read-ahead window, 256 KiB (6.5) | P7's page session counts the `LOCAL-FILE` load's requests and bytes | 256 KiB |
+| Fetch deadline, 30 s an attempt (6.5) | P7's page session records the `LOCAL-FILE` load's slowest request | 30 s |
 | How the guest presents a failed write (5.6) | P10's tests drive a write past the file limit in a session | LOS on the data connection and `UKC` to the `CLOSE` that follows |
 | How the guest packs 8-bit binary packets (5.6) | a study of the guest's binary output stream (`qfile.lisp` 1628, `chuse.lisp`) | 8-bit binary gets `IBS` |
 
@@ -1633,10 +1717,10 @@ suite runs once, before the commit.
 | P6a | `lm peer --chudp` | Impl | P4 | A unit test round-trips datagrams through a loopback socket pair |
 | P6b | The fork changes of section 9 | Reference | - | The fork builds; its own checks pass; a short datagram is rejected; a scripted run with the `udp` backend records keys and packets |
 | P6c | E11 part 3 in the reference with P6a; the S4.4 session recorded and run in lockstep; section 12's provisional values settled in this document | Spec | P5, P6a, P6b | E11 records the result; lockstep of the session agrees, or its first divergence is filed |
-| P7 | The browser: the peer in the Wasm core; the pack fetched on demand with the manifest's index pin, the Range and validator checks, retries and read-ahead of section 6.5; uploads by drop and pick; the download question | Impl | P5, P9, P10, S5.1, S5.5 | After S5.1 (the worker loop) and S5.5 (asset supply, to which it adds the pack); the page session loads `LOCAL-FILE` through the lazy pack, reports its requests and bytes, and saves a download after the question |
-| P8 | Replay counting (section 3.1): the peer's packets count in `events_delivered`; the log's position kept in the machine beside its image state, set to 0 by power-on and to the image's count by `lm_load_state`, advanced only by logged delivery; the soundness check and the continuation script; `lm boot`, `lm cut` and the Wasm core's checkpoint load on that one rule; the comments of `include/lm/cadr.h` and the old one-field difference asserted by `tests/integration/test_s4_peer.rb` brought to the new rule | Impl | P5 | Section 11's counting tests pass: the session's run and its record's replay give identical images, and a mid-session checkpoint resumes from the record to the same image |
-| P9 | Pack version 2 and the pending store, native part: the builder's digests and QFASL flags, the reader (version 2 only), per-entry verification, the three read answers, the lazy store and its host calls (section 7) driven by unit tests, the peer deferring a pending read, taking the QFASL flag from the table and refusing a binary read of an odd-length file; `fuzz_pack` over both forms; `include/lm/pack.h` and its tests moved from version 1. The browser's fetch is P7 | Impl | P4 | Section 11's pack tests and pending-read tests pass; the session test passes with a version 2 pack |
-| P10 | Uploads and downloads: the upload store, the sink interface, the FILE write subset of section 5.6, the mounts of section 6.1 (removing `LM_PEER_MOUNT_USER` and its `/user/` tests, and correcting `src/peer/file.c`'s reference to section 5.7), `lm boot --upload FILE` and `--download-dir DIR` with the native sink and the native host tests of section 11; a session test that uploads an ASCII text file holding tabs and form feeds, copies it with `COPY-FILE` from `/upload/NAME` to `/download/NAME` on the peer's host, passing `:CHARACTERS T`, and finds the same bytes in the download directory | Impl | P9 | Section 11's write and upload tests pass; the session test passes and settles section 12's `CHANGE-PROPERTIES` row |
+| P7 | The browser: the peer in the Wasm core; the pack fetched on demand with the manifest's index pin, the Range and validator checks, retries, deadline and read-ahead of section 6.5; uploads by drop and pick, checked before they are read; the sink counting each file from `begin`, and the download question | Impl | P5, P9, P10, S5.1, S5.5 | After S5.1 (the worker loop) and S5.5 (asset supply, to which it adds the pack); the page session loads `LOCAL-FILE` through the lazy pack, reports its requests and bytes, and saves a download after the question |
+| P8 | Replay counting (section 3.1): the peer's packets count in `events_delivered`; the log's position kept in the machine beside its image state, set to 0 by power-on and to the image's count by `lm_load_state`, advanced only by logged delivery; the soundness check and the continuation script; `lm boot`, `lm cut` and the Wasm core's checkpoint load on that one rule; the comments of `include/lm/cadr.h` and the assertions of `tests/integration/test_s4_peer.rb` stating this rule | Impl | P5 | Section 11's counting tests pass: the session's run and its record's replay give identical images, and a mid-session checkpoint resumes from the record to the same image |
+| P9 | Pack version 2 and the pending store, native part: the builder's digests and QFASL flags, the reader (version 2 only), per-entry verification, the three read answers, the lazy store and its host calls (section 7) driven by unit tests, the peer deferring a pending read, taking the QFASL flag from the table and refusing a binary read of an odd-length file; `fuzz_pack` over both forms; `include/lm/pack.h` and its tests for version 2. The browser's fetch is P7 | Impl | P4 | Section 11's pack tests and pending-read tests pass; the session test passes with a version 2 pack |
+| P10 | Uploads and downloads: the upload store, appending each entry, and `lm_store_find` comparing with each entry in turn instead of bisecting (section 6.1), the sink interface, the FILE write subset of section 5.6, the three mounts of section 6.1 and no other, with `src/peer/file.c` citing section 5.7, `lm boot --upload FILE` and `--download-dir DIR` with the native sink and the native host tests of section 11; a session test that uploads an ASCII text file holding tabs and form feeds, copies it with `COPY-FILE` from `/upload/NAME` to `/download/NAME` on the peer's host, passing `:CHARACTERS T`, and finds the same bytes in the download directory | Impl | P9 | Section 11's write and upload tests pass; the session test passes and settles section 12's `CHANGE-PROPERTIES` row |
 
 S4.4's done-when needs only the pack. P8-P10 follow it in S4.5 natively;
 P7 takes their browser side to S5.
