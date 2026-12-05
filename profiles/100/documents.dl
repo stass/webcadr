@@ -139,6 +139,6 @@ release_file(doc: pagefault, file: "sys/ucadr/uc-page-fault.lisp",
 cites_by(doc: pagefault, form: lines).
 
 document(doc: usim, title: "usim, the reference simulator (project fork)").
-commit(doc: usim, commit: "f650bdb1fe3afafa6ee9d08259bab87b4c676a76").
+commit(doc: usim, commit: "08563b839afb4cbec33d1f5add396cae2c283da1").
 pin(doc: usim, file: "reference/usim.pin").
 cites_by(doc: usim, form: file).

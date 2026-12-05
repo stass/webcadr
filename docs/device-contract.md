@@ -475,7 +475,7 @@ time. Under deterministic time keyboard words, mouse events (7.3) and
 packets are one log, delivered in order: at each boundary the engine
 takes events whose count has been reached while the head event's device
 can take it, so a word or packet its device cannot take holds back every
-later event (`adapter-events.c` 734-736). A word not taken
+later event (`adapter-events.c` 760-762). A word not taken
 stays in the host's queue, outside the record. The microcode's handler
 reads 764102 and then 764100 (`uc-interrupt` 120-128), which clears
 bit 5 and lets the next word in.
@@ -568,7 +568,7 @@ an accepted line does.
 The reference fork applies a mouse event exactly so, through one entry
 (`iob.c` 111-134), and nothing in it writes A memory. Its event log
 takes and records the `mouse` line in this form (`adapter-events.c`
-40-50, 439-446). Its host backends turn pointer motion and button changes
+40-50, 449-456). Its host backends turn pointer motion and button changes
 into events (`mouse.c` 30-52, `sdl3-mouse.c` 19-30, 88-140), which the
 SDL3 backend queues for the CPU thread to apply, at a boundary under
 deterministic time and from `iob_poll` under live time

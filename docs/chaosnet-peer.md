@@ -130,7 +130,7 @@ the peer consume its inbound queue. Then, while the interface's
 `receive_empty` is set, it offers the peer's oldest outbound packet with
 `lm_cadr_chaos_offer` (`cadr_chaos.h` 124-133). This is the rule logged
 packets already follow: an input is delivered at the first boundary at
-which its device can take it (`adapter-events.c` 32-36 in the fork;
+which its device can take it (`adapter-events.c` 46-50 in the fork;
 device contract 10). The peer's work is therefore a function of the
 guest's packets and the virtual time at which they were sent, so a
 deterministic run with the peer attached is reproducible.
@@ -818,8 +818,8 @@ Three configurations use the peer:
    (section 9): the recording run for lockstep. The fork replays the
    session's script for its keys while polling the peer for packets, and
    records both (fork change 5). The fork's adapter
-   records every packet it receives as a `chaos` event at its delivery
-   count (`adapter-events.c` 32-36, 323-351, 371-376 in the fork).
+   records every packet a backend delivers as a `chaos` event at its delivery
+   count (`adapter-events.c` 38-39, 437-447, 512-518 in the fork).
 3. **Lockstep**: neither engine has a peer. Both replay the reference's
    recorded log, keys and packets alike, as design 11.1 requires for the
    TIME answer. The engines' transmissions go to no one. Lockstep
@@ -848,11 +848,12 @@ construction.
 
 **Transport.** usim's `udp` Chaosnet backend sends each packet to one
 configured UDP address as a CHUDP datagram. The datagram is a 4-byte
-header, version 1 and function 1 (`uch11-udp.c` 135, 221), then the
-packet's words with the hardware trailer, each word most significant
-byte first (`uch11-udp.c` 161, 243, 333). On receipt usim takes the
+header, version 1 and function 1 (`uch11-udp.c` 147-150, 222-223), then
+the packet's words with the hardware trailer, each word most significant
+byte first (`uch11-udp.c` 178-184, 240, 332). On receipt usim takes the
 trailer's destination from the third word from the end (`uch11-udp.c`
-337-339).
+333). Fork line numbers throughout this document are of the commit
+`reference/usim.pin` names.
 
 `lm peer --chudp` runs the peer behind one UDP socket:
 
@@ -862,36 +863,69 @@ trailer's destination from the third word from the end (`uch11-udp.c`
 
 usim is configured with backend `udp`, bridge address 127.0.0.1, and
 bridge Chaosnet address 3060, which usim writes into the trailer's
-destination (`uch11-udp.c` 94-100, 230-240). `udp_local_hybrid` must be
-off: with it on, usim hands packets for its configured server to its
-local backend instead (`uch11-udp.c` 183-189).
+destination (`uch11-udp.c` 84-91, 230-237). The bridge address must be
+an IPv4 address equal to 127.0.0.1, its default: usim does not look up
+host names and stops on any other address (`uch11-udp.c` 73-83). `bridgeport` is the
+peer's port; usim's own port, `bridgeport_local`, defaults to 42043 and
+must differ from `bridgeport`, or usim stops (`uch11-udp.c` 114-115,
+`ucfg.defs`). `udp_local_hybrid` must be off: with it on, usim hands
+packets for its configured server to its local backend instead
+(`uch11-udp.c` 191-198), and record and replay refuse it
+(`adapter-events.c` 692-693).
 
-usim discards a datagram that arrives while its receive buffer is full
-(`uch11-udp.c` 297). The front end therefore calls `lm_peer_resend` each 0.5 s of wall
-time, the guest's own interval. The front end's TIME answer is its configured start time plus
+usim reads a datagram only while its receive buffer is empty; until then
+the datagram waits in the socket (`uch11-udp.c` 274-281), and one that
+finds the socket's queue full is lost there. The front end therefore
+calls `lm_peer_resend` each 0.5 s of wall time, the guest's own
+interval. The front end's TIME answer is its configured start time plus
 the wall seconds since it started, or the host clock if it has none. The
-answer only has to be plausible: the recording keeps it, and every replay
-delivers the recorded value.
+answer only has to be plausible: the recording keeps it, and every
+replay delivers the recorded value.
 
-**Fork changes** (reference work, in the fork):
+**Fork changes** (package P6b, reference work in the fork):
 
-1. Bind and connect the UDP socket to 127.0.0.1, not any address
-   (`uch11-udp.c` 112-120).
-2. Reject datagrams shorter than the CHUDP header plus the trailer
-   (`TODO.md` [High], `uch11-udp.c` 320-333).
-3. Let record mode run with the `udp` backend
-   (`adapter-events.c` 421-422).
-4. In replay without a live peer, poll no backend (`TODO.md` [Medium],
-   the replay sink).
-5. A mode that replays a script's keys while polling the `udp` backend,
-   recording keys and packets at their delivery counts. Replay alone turns
-   live Chaosnet polling off (`adapter-events.c` 384, 477-480).
-6. Poll the `udp` backend only while the receive buffer is empty, leaving
-   a datagram in the socket otherwise. usim overwrites a receive buffer
-   that is not empty when its done bit is clear (`uch11-udp.c` 293-305),
-   and records a packet only when the buffer was empty before the poll
-   (`adapter-events.c` 371-376), so such a packet would be delivered
-   unrecorded. The rule is also T0's (section 3.1).
+1. The UDP socket is bound to 127.0.0.1 and connected to the peer at
+   127.0.0.1. Datagrams queued between bind and connect ahead of the
+   peer's first one are discarded; one another local process queues
+   behind the peer's first datagram in that window is kept and checked
+   as any other (`uch11-udp.c` 100-136).
+2. A datagram is read into a buffer of its own and taken only if it
+   is:
+   * at least the CHUDP header and the hardware trailer long, at most the
+     longest CHUDP datagram, and an even number of bytes;
+   * version 1 and function 1;
+   * addressed to this machine or broadcast.
+
+   Anything else leaves the receive buffer as it was (`uch11-udp.c`
+   296-340). On transmit a packet
+   must hold the trailer and fit the datagram buffer after the CHUDP
+   header, or it is not sent; the trailer is the packet's last three
+   words (`uch11-udp.c` 199-237).
+3. Record mode runs with the `udp` backend; the daemon backend and the
+   hybrid with the local one are refused (`adapter-events.c` 67-73,
+   692-695).
+4. A replay configured with the local backend runs with none
+   (`UCH11_BACKEND_NONE`): it delivers its log's packets, its
+   transmissions go to no one, and nothing is polled (`adapter-events.c`
+   75-78, 697-704).
+5. A replay with the `udp` backend plays a script's keys and mouse events
+   while polling the peer every 1024 counts, as record mode does, and
+   with record set logs both at their delivery counts. The peer is its
+   only packet source, so a script holding a `chaos` event is refused
+   (`adapter-events.c` 120, 665-672, 697-701, 767-768).
+6. The `udp` backend is polled only while the receive buffer is empty,
+   leaving a datagram in the socket otherwise (`uch11-udp.c` 274-281).
+   The adapter records a packet only when the buffer was empty before
+   the poll (`adapter-events.c` 512-518), so a packet taken into a
+   buffer that was not empty would be delivered unrecorded. The rule is
+   also T0's (section 3.1).
+7. The interface's own packets follow the device contract's rule
+   (`device-contract.md` 9.4) for every backend: a packet sent with
+   loopback set or with this host as the header's destination is
+   received at once by `uch11_xmit_pkt`, and anything else goes to the
+   backend (`uch11.c` 180-194). So a broadcast goes to the peer and is
+   not received back, the same as when the run's log is replayed with
+   no backend.
 
 ## 10. Security and limits
 
@@ -903,7 +937,9 @@ Every guest packet is untrusted. The peer:
 
 Its only reachable data is its stores' tables, and it gives the guest no
 host path, descriptor, environment or time other than the time of day.
-Logins are accepted without a password because the peer protects
+usim's side of the transport sends every guest transmission to
+whatever process on this host holds the peer's port (`docs/reference.md`,
+Host exposure). Logins are accepted without a password because the peer protects
 nothing: the release pack is public and read-only, and the user directory
 is what the user chose to expose.
 

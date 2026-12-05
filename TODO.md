@@ -57,12 +57,22 @@ that falls outside or between its packages.
   the step it was delivered in still makes its stream advance (the due
   advance of `f650bdb`). Apply the boot between `uexec_step` calls
   (deterministic in record and replay, but not clean).
-- [Low] usim fork: the `errx` stops (`f650bdb`) end the process
+- [Medium] profiles/100 (`cite_file(doc: usim, ...)` in `devices.dl` and the
+  fork line numbers the docs cite): nothing checks a cited range against the
+  pinned fork, so moving `reference/usim.pin` leaves ranges pointing at
+  unrelated code unless each is remapped by hand. Record each cited range's
+  text digest and have the profile check compare it with the pinned commit
+  when `LM_USIM_REPO` is set, so a repin fails loudly.
+- [Low] usim fork: the `errx` stops end the process
   without closing the trace and micro records, so a run that stops that
   way leaves them truncated. Close them on the stop path.
-- [Medium] usim fork: in replay the local Chaosnet backend still queues
-  answers to the guest's requests that are never polled, so its queue grows
-  for the run; give replay a sink instead of a backend.
+- [Medium] usim fork: every path that delivers a Chaosnet packet (the
+  local, `udp` and daemon polls, `uch11_xmit_pkt`'s own packets and the
+  adapter's logged packets) writes the receive buffer and tests it empty
+  in its own way or not at all (`uch11_xmit_pkt` overwrites it), and the adapter infers a delivered packet from the
+  buffer going from empty to full. One receive entry point that every
+  path calls would make the recording rule hold by construction rather
+  than by each path following it.
 - [Low] E12 (`profiles/100/evidence/E12.md`, Open): the 60-cycle handler
   (the Chaosnet retry, the disk idle count, `TRACK-MOUSE`, the
   sequence-break clock) and the microcode mouse path run at an idle
@@ -132,8 +142,8 @@ that falls outside or between its packages.
   upstream's removed host-wide server. Packets move in the reference (the
   fork's level Chaosnet interrupt); how far `make-system` gets without a
   server is in E11 part 3. The peer and the fork changes it needs are
-  `docs/chaosnet-peer.md` section 9, built by packages P6a-P6c of its
-  section 13.
+  `docs/chaosnet-peer.md` section 9; the fork changes (package P6b) are
+  in the pinned fork, and packages P6a and P6c of its section 13 remain.
 - [Medium] docs/chaosnet-peer.md section 6.3: the peer serves the user
   directory read-only, so files cannot be written out of the machine
   (design 11.1, getting files out). Design `OPEN WRITE`, the write
@@ -162,11 +172,6 @@ that falls outside or between its packages.
   `export_upc` triggers only on an I-memory word, so no state of the PROM
   run can be exported, while engine 7.5 asks for an image at a micro-PC.
   Accept a PROM address too (the fetch source then selects it).
-- [High] usim fork (upstream code): `chaos_poll_udp` (`uch11-udp.c`) does not
-  reject datagrams shorter than the CHUDP header plus the hardware trailer
-  before `memmove(..., ret - sizeof header)`; a short datagram to the bound
-  UDP port wraps the length and crashes usim or reads out of bounds. Not
-  reachable with the local backend that `run-usim.sh` configures.
 - [Medium] usim fork (upstream code, `uexec.c` `writeDest`): an A-memory
   destination is indexed with instruction bits 24-14 (11 bits) into the
   1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes

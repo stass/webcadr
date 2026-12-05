@@ -46,6 +46,7 @@ conversion, with history, of the upstream fossil repository
 | Write state image version 3 at an export | State image export below: the export and the fixture windows write version 3, the machine between two steps with its pending group, PDL buffer and device registers (`adapter-devs.c`), and `export_upc` exports before the first boundary; reset clears, and a mode-register write records, the whole mode byte |
 | Set the TV vertical flag at every tick, as the CADR does | The TV sets mode bit 4 at every 60 Hz tick whatever bit 3 holds and raises the Xbus interrupt only with bit 3 set; a bus reset clears bit 4 (device contract 8.2, 8.3). The microcode's 60-cycle work (the Chaosnet retry, the disk idle count, mouse tracking, the sequence-break clock) runs at the first Xbus interrupt entry after a tick |
 | Apply mouse events to the I/O board's counters; log and replay them | Every backend turns host pointer motion and button changes into mouse events applied to the counters and switches (switch 1 when pressed), and nothing writes A memory (device contract 7.3); the SDL3 backend queues them for the CPU thread, and deterministic mode takes, records and replays `mouse` lines (Deterministic mode below) |
+| Confine and check the `udp` Chaosnet backend; record and replay with it; one rule for the interface's own packets | The `udp` backend binds and connects only to 127.0.0.1 (`bridgeip` must be an IPv4 address equal to it; `bridgeport_local` defaults to 42043 and must differ from `bridgeport`), takes a well-formed datagram addressed to this machine or broadcast only into an empty receive buffer, and sends only a packet that fits its datagram; record runs with it, a replay with it plays a script's keys while polling the peer, and a replay with the local backend runs with no backend; every backend receives a looped-back packet or one whose header destination is this host in `uch11_xmit_pkt`, as device contract 9.4 says (`docs/chaosnet-peer.md` section 9) |
 | Advance the instruction stream at the end of the step after a main-loop return, as the CADR does | A return through an SPC word with bit 14 forces bit 1 of its target from need-fetch at the pop and makes the advance due; the next step, executed or inhibited, makes it at its end from the LC, need-fetch and byte mode it began with, and the fetch's VMA replaces a VMA that step wrote. A DISPATCH with bit 24 advances at the end of its own step, a step advances at most once, and reset clears a due advance, which the CPU record carries as `bits` bit 4. A due step that writes LC, or starts a memory cycle while the advance fetches, exits with a report (machine contract 7.2 rule 3, 10.2; `profiles/100/evidence/H17.md`) |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -144,10 +145,12 @@ release tree or the project's own files. The fork therefore
 removes both servers rather than confining their paths.
 
 Other paths out of the machine are configuration choices that
-`run-usim.sh` does not make: the `daemon` and `udp` Chaosnet backends
-forward guest traffic to whatever bridge is configured, which may itself
-serve files, and the built-in lashup debugger opens a UDP socket when
-`lashup_target_port` is set (off by default).
+`run-usim.sh` does not make. The `daemon` Chaosnet backend forwards
+guest traffic to whatever bridge is configured, which may itself serve
+files. The `udp` backend reaches whatever process holds its peer's port
+on this host: the peer of `docs/chaosnet-peer.md` section 9, or any
+local user while the peer is not running. The built-in lashup debugger
+opens a UDP socket when `lashup_target_port` is set (off by default).
 
 ## Chaosnet interrupt
 
@@ -329,9 +332,9 @@ function of the disk, the configuration and the event log
   server does not answer and the boot asks for the date. In
   deterministic mode the host clock never reaches the machine. The
   answer is a received packet and goes into the record like any other, so a replay
-  needs no `start_time`. Replay does not poll the local backend, so a replayed
-  script gets no TIME answer: copy the `chaos` line of the answer from a
-  record run into the script (the boot's request and its connection index
+  needs no `start_time`. A replay configured with the local backend runs
+  with none and polls nothing, so a replayed script gets no TIME answer:
+  copy the `chaos` line of the answer from a record run into the script (the boot's request and its connection index
   are the same in every run). In live mode `start_time` is ignored with a
   warning, and TIME answers the host clock.
 - **Inputs arrive at boundaries.** Keyboard codes, mouse events and
@@ -340,15 +343,25 @@ function of the disk, the configuration and the event log
   receive buffer empty; the mouse counters take every event). Live mouse
   input is queued and applied at a boundary like a live key. Disk
   transfers are synchronous in usim and are not inputs. Record and replay require
-  `[chaos] backend = local` (the `daemon` and `udp` backends change the
-  receive buffer in ways the log does not capture, and reach real hosts).
+  `[chaos] backend = local` or `udp` with `udp_local_hybrid` off. The
+  `udp` backend reaches only a process on this host (Host exposure) and takes a packet only
+  into an empty receive buffer, so each packet it delivers is a change of
+  the buffer from empty to full and is recorded as a `chaos` event. The
+  `daemon` backend is refused: it changes the receive buffer in ways the
+  log does not capture, and reaches real hosts.
 - **The record is private data.** It holds every keystroke, mouse event
   and received packet (mouse events reveal menu choices as keystrokes
   reveal text), and is created readable by its owner only.
 - **record** writes each delivered input with the count it was delivered
-  at. **replay** delivers a log's events and ignores live input. With both,
-  the record holds the replay's inputs as delivered, which turns a script
-  into a plain log.
+  at. **replay** delivers a log's events and ignores live keys and mouse
+  events. A replay configured with the local backend runs with none: its packets
+  come from the log and what the machine sends goes to no one. With the
+  `udp` backend a replay plays a script's keys and mouse events while
+  polling the peer every 1024 counts, as record does; the peer is its
+  only packet source, so a script holding a `chaos` event is refused.
+  With both record and replay, the record holds the replay's inputs as
+  delivered, the peer's packets included, which turns a script into a
+  plain log that replays with the local backend.
 
 The event log is text, one event per line, `#` comment lines; counts are
 decimal and do not decrease:
@@ -361,7 +374,7 @@ decimal and do not decrease:
 | `N chaos W...` | a received packet: the receive buffer's 16-bit words, octal |
 | `N mouse DX DY B` | mouse motion `DX`, `DY` (decimal, -2048 to 2047) added to the I/O board's counters and the switches pressed `B` (0-7: 1 `MOUSE-L`, 2 middle, 4 `MOUSE-R`); `docs/device-contract.md` 7.3 gives its form and meaning |
 
-T0 (`src/core/events.c`) and the fork (`adapter-events.c` 362-373) take
+T0 (`src/core/events.c`) and the fork (`adapter-events.c` 372-383) take
 a `mouse` line, and the fork records each delivered mouse event as one
 with single spaces. The header stays at version 2, since a reader without the
 kind refuses a log that has it rather than misreading it.
