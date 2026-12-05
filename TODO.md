@@ -676,6 +676,12 @@ that falls outside or between its packages.
 
 ### Core words
 
+- [Low] docs/microcode-notes/instruction-contract.md 62, 1697: "the CADR's
+  map ignores the carry" rests on an experiment the deleted transport
+  table recorded, not on the lines it cited; confirm it with a lockstep
+  vector or a hardware-document citation. profiles/100/evidence/
+  trans-monitor.md is linked from nothing and no contract states its
+  I-ARG bit-0 fact for `TRANS-MONITOR`: link it from U5 or 4.1.
 - [Low] tools/lib/lm/gen/word_table.rb, profiles/100/rules/word.dl:
   `lm_array_elements_per_q` and `lm_array_bits_per_element` hold 0 both
   where word.dl gives NIL (an `array_type_entry` without an
