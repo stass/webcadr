@@ -37,7 +37,7 @@ module CatalogFixture
 
   def build(contracts: {}, histogram: histogram(["000000 0 0"], boot: 0, listener: 0)) =
     LM::Catalog::Build.call(isa: ISA, misc: MISC, contracts: {"table" => "catalog-contracts", "rows" => contracts},
-                            histogram:, digests: {"isa.dl" => "0" * 64})
+                            histogram:, digests: {"strata/isa.dl" => "0" * 64})
 end
 
 class TestCatalogDecoder < Minitest::Test
@@ -177,12 +177,12 @@ class TestCatalogBuild < Minitest::Test
   end
 
   # The committed catalog names its inputs, the isa table first as
-  # isa.dl, each with the digest of the committed file: check-generated
+  # strata/isa.dl, each with the digest of the committed file: check-generated
   # compares only bytes, which a regeneration from a wrong input would
   # still match.
   def test_the_committed_catalog_names_each_input_with_its_digest
     inputs = table("catalog/catalog").fetch("inputs")
-    assert_equal %w[isa.dl misc.json catalog/contracts.json evidence/S0.11-histogram.txt], inputs.map { _1.fetch("input") }
+    assert_equal %w[strata/isa.dl misc.json catalog/contracts.json evidence/S0.11-histogram.txt], inputs.map { _1.fetch("input") }
     inputs.each do |input|
       assert_equal Digest::SHA256.file(File.join(PROFILE, input.fetch("input"))).hexdigest, input.fetch("sha256"),
                    input.fetch("input")

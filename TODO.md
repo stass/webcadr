@@ -252,15 +252,13 @@ that falls outside or between its packages.
   facts syntax accepts a few inputs awklog then refuses (`x:-4`, a block
   headed by an aggregate word, mixed named and positional arguments, raw
   control bytes in strings, a comment between a column name and its
-  colon); none gets past awklog. The isa round-trip test compares sorted
-  lines, so it would not notice a fact moving between blocks. Both go
-  away when isa and the other extracted tables move to Strata
-  (docs/strata-trial.md section 4).
+  colon); none gets past awklog. It goes away when the extracted tables
+  still read with awklog move to Strata (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard`, `state-image`, `word` and `disk` live
-  only in Strata; the remaining tables move one change at a time
-  (section 4): `isa`, `fef` and `objects`, then the awklog paths of `devices`
+  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk` and
+  `isa` live only in Strata; the remaining tables move one change at a
+  time (section 4): `fef` and `objects`, then the awklog paths of `devices`
   and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
@@ -286,6 +284,9 @@ that falls outside or between its packages.
   include/lm/word_table.h names profiles/100/word.dl, which is
   profiles/100/strata/word.dl: change the text
   tools/lib/lm/gen/word_table.rb writes with them.
+  profiles/100/catalog/catalog.json names its isa input strata/isa.dl,
+  with that file's digest: an input record, not a comment, so it follows
+  the file.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
@@ -306,7 +307,7 @@ that falls outside or between its packages.
   `page_hash_table` status marks) from the generator, or name the engine
   code that will read them and say so in the comment.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
-  tools/lib/lm/profile/isa_facts.rb, rules/isa.dl (`lap_repeated`): the
+  tools/lib/lm/profile/isa_facts.rb, strata/rules/isa.dl (`lap_repeated`): the
   extractor keeps a fields or lap_symbols name defined twice, marked
   unverified with `conflicts_with` `{name, line}`; the mapping refuses
   it, while `lap_repeated` states it is kept. The pinned sources define
@@ -345,22 +346,22 @@ that falls outside or between its packages.
   does not read back (a fast type, a dispatch entry, a field list's
   header) is accepted and lost. The mapping never writes either; a
   hand-edited fef.dl could.
-- [Medium] profiles/100/rules/isa.dl: `field_of_variable` and
+- [Medium] profiles/100/strata/rules/isa.dl: `field_of_variable` and
   `field_of_value` accept a tested field inside any read of its variable
   (`isa_inside`), in any function and word, not the read the condition's
   function makes: OP is read 9,4 and 9,5, so a narrow OP test at bit 10
   passes on the wide read. Join the condition to its own function's read
   (the length clauses' OP and DISP are pinned by `length_opcode` and
   `length_displacement`).
-- [Medium] profiles/100/rules/isa.dl, tools/lib/lm/isa.rb (`dispatch`,
+- [Medium] profiles/100/strata/rules/isa.dl, tools/lib/lm/isa.rb (`dispatch`,
   `source_header`): no rule requires the three dispatch sections
-  (`DISPATCHES`), so an isa.dl without `isa_branches` passes the rules and
+  (`DISPATCHES`), so a strata/isa.dl without `isa_branches` passes the rules and
   the loader raises NoMethodError instead of LM::Error. Require each
   section by rule and have the loader raise LM::Error.
-- [Low] profiles/100/rules/isa.dl (`isa_micro_test`): the tested register
+- [Low] profiles/100/strata/rules/isa.dl (`isa_micro_test`): the tested register
   is not tied to the register the cited load writes (the load source
   records only its field). Record the load's register to tie them.
-- [Medium] profiles/100/rules/isa.dl, tools/lib/lm/catalog/decoder.rb: an
+- [Medium] profiles/100/strata/rules/isa.dl, tools/lib/lm/catalog/decoder.rb: an
   extra opcode cited in `misc_encoding`'s derived_from loads, and the
   catalog decoder (`misc_clause?`) then reads that opcode as MISC. Require
   every cited opcode word to be `misc` or `misc1 + extension`, or have the
@@ -500,7 +501,7 @@ that falls outside or between its packages.
   disassembler prints none (a `(RETURN)` after UNBIND and PDL-POP with
   destination 0, `(SETQ DEST NIL)` in the FLOOR clauses). This is
   display, not decoding; record it if E2's disassembly comparison needs it.
-- [Medium] profiles/100/isa.dl: the mapped instance-variable index
+- [Medium] profiles/100/strata/isa.dl: the mapped instance-variable index
   disagrees between sources: the disassembler names mapped variable
   offset - 40 octal (`address_modes`), while QADPDLT-MAPPED indexes
   SELF's mapping table with the offset itself (sys/ucadr/uc-macrocode.lisp
@@ -539,7 +540,7 @@ that falls outside or between its packages.
   misc-number offsets (ASETI, UNBIND, POPPDL) and destinations as
   instruction words, which reads oddly; consider decoding only opcode
   symbols.
-- [Low] profiles/100/isa.dl: the opcode, register and branch dispatch
+- [Low] profiles/100/strata/isa.dl: the opcode, register and branch dispatch
   tables leave out the START-DISPATCH default flags that the microcode
   assembler adds to every entry (QADCM1's is P-BIT, so every register
   entry is a call). `Profile.dispatch` returns them as `default`; record
@@ -686,7 +687,7 @@ that falls outside or between its packages.
   and index from the second, so a stop report or a disassembly names it
   AR-1. The microcode runs AREFI-NEW from the first halfword alone; decode
   it so.
-- [Low] src/isa/decode.c: `isa_required` (isa.dl) is not
+- [Low] src/isa/decode.c: `isa_required` (strata/isa.dl) is not
   applied: a misc instruction with a destination its entry does not allow
   decodes legal.
 
@@ -701,9 +702,8 @@ that falls outside or between its packages.
   different `TZ` and umask.
 - [Low] profiles/100/rules, profiles/100/strata/rules: constraint labels
   are unique per file only; `field_in_word` is in both
-  strata/rules/layout.dl and strata/rules/word.dl, and `no_default` and
-  `no_default_source` in both rules/isa.dl and rules/layout.dl, so a run
-  or program naming two of them fails with "label ... is
+  strata/rules/layout.dl and strata/rules/word.dl, so a program naming
+  both fails with "label ... is
   used twice" (section 4 of docs/profile-datalog.md names both files of a
   table whose checks read another). Prefix the labels with their table
   and add a test that no label repeats across rules files.

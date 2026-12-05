@@ -1,11 +1,11 @@
-% SPDX-License-Identifier: MIT
-% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
-%
-% The isa table, written by profiles/100/extract from the
-% System 100 release; do not edit. rules/isa.dl and rules/metadata.dl
-% say what must hold of these facts; docs/profile-datalog.md is the design.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The isa table, written by profiles/100/extract from the System 100
+# release; do not edit. strata/rules/isa.dl, extracted.dl and metadata.dl
+# say what must hold of these facts; docs/profile-datalog.md is the design.
 
-archive(name: "sys-100-0.tar.gz",
+extracted_from(name: "sys-100-0.tar.gz",
     sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
 cited_file(file: "sys/cold/defmic.lisp",
     sha256: "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e").
@@ -20,363 +20,363 @@ cited_file(file: "sys/ucadr/uc-macrocode.lisp",
 cited_file(file: "sys/ucadr/uc-parameters.lisp",
     sha256: "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
 
-% instruction
-isa_instruction(id: isa_instruction, bits: 16) {
-  status(status: derived).
+# instruction
+isa_instruction(id: :isa_instruction, bits: 16) {
+  status(status: :derived).
   rule(text: "the end of the highest field the disassembler reads from an "
         "instruction word (WD)").
   confirm(text: "E2: compare our disassembly with the guest's DISASSEMBLE on "
         "a FEF corpus in the booted LOD2 world").
 }
-source(id: isa_instruction_from0, kind: variable, name: "SUBOP") {
+source(id: :isa_instruction_from0, kind: :variable, name: "SUBOP") {
   cite_line(file: "sys/sys2/disass.lisp", line: 52).
 }
-derived_from(fact: isa_instruction, source: isa_instruction_from0).
-source(id: isa_instruction_from1, kind: variable, name: "DEST") {
+derived_from(fact: :isa_instruction, source: :isa_instruction_from0).
+source(id: :isa_instruction_from1, kind: :variable, name: "DEST") {
   cite_line(file: "sys/sys2/disass.lisp", line: 53).
 }
-derived_from(fact: isa_instruction, source: isa_instruction_from1).
+derived_from(fact: :isa_instruction, source: :isa_instruction_from1).
 
-% fields
-isa_header(section: fields, key: form, name: "DEF-BIT-FIELD-IN-REG").
-isa_header(section: fields, key: register, name: "M-INST-BUFFER").
-isa_field(id: isa_field_m_inst_dest, ordinal: 0, name: "M-INST-DEST",
+# fields
+isa_header(section: :fields, key: :form, name: "DEF-BIT-FIELD-IN-REG").
+isa_header(section: :fields, key: :register, name: "M-INST-BUFFER").
+isa_field(id: :isa_field_m_inst_dest, ordinal: 0, name: "M-INST-DEST",
     position: 14, size: 2) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 519).
 }
-isa_field(id: isa_field_m_inst_sub_opcode, ordinal: 1,
+isa_field(id: :isa_field_m_inst_sub_opcode, ordinal: 1,
     name: "M-INST-SUB-OPCODE", position: 13, size: 3) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 520).
 }
-isa_field(id: isa_field_m_inst_op, ordinal: 2, name: "M-INST-OP", position: 9,
+isa_field(id: :isa_field_m_inst_op, ordinal: 2, name: "M-INST-OP", position: 9,
     size: 5) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 523).
 }
-isa_field(id: isa_field_m_inst_adr, ordinal: 3, name: "M-INST-ADR", position: 0,
-    size: 9) {
+isa_field(id: :isa_field_m_inst_adr, ordinal: 3, name: "M-INST-ADR",
+    position: 0, size: 9) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 524).
 }
-isa_field(id: isa_field_m_inst_adr_2_x, ordinal: 4, name: "M-INST-ADR-*2+X",
+isa_field(id: :isa_field_m_inst_adr_2_x, ordinal: 4, name: "M-INST-ADR-*2+X",
     position: 31, size: 10) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 525).
 }
-isa_field(id: isa_field_m_inst_register, ordinal: 5, name: "M-INST-REGISTER",
+isa_field(id: :isa_field_m_inst_register, ordinal: 5, name: "M-INST-REGISTER",
     position: 6, size: 3) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 526).
 }
-isa_field(id: isa_field_m_inst_delta, ordinal: 6, name: "M-INST-DELTA",
+isa_field(id: :isa_field_m_inst_delta, ordinal: 6, name: "M-INST-DELTA",
     position: 0, size: 6) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 527).
 }
 
-% destination_field
-isa_destination_field(id: isa_destination_field, name: "%%MACRO-DEST-FIELD",
+# destination_field
+isa_destination_field(id: :isa_destination_field, name: "%%MACRO-DEST-FIELD",
     value: 898, position: 14, size: 2) {
   cite_line(file: "sys/cold/defmic.lisp", line: 614).
 }
 
-% disassembler_fields
-isa_header(section: disassembler_fields, key: form, name: "LDB").
-isa_ldb(id: isa_ldb_0, ordinal: 0, function: "DISASSEMBLE-INSTRUCTION",
+# disassembler_fields
+isa_header(section: :disassembler_fields, key: :form, name: "LDB").
+isa_ldb(id: :isa_ldb_0, ordinal: 0, function: "DISASSEMBLE-INSTRUCTION",
     variable: "OP", word: "WD", position: 9, size: 4) {
   cite_line(file: "sys/sys2/disass.lisp", line: 51).
 }
-isa_ldb(id: isa_ldb_1, ordinal: 1, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_1, ordinal: 1, function: "DISASSEMBLE-INSTRUCTION",
     variable: "SUBOP", word: "WD", position: 13, size: 3) {
   cite_line(file: "sys/sys2/disass.lisp", line: 52).
 }
-isa_ldb(id: isa_ldb_2, ordinal: 2, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_2, ordinal: 2, function: "DISASSEMBLE-INSTRUCTION",
     variable: "DEST", word: "WD", position: 14, size: 2) {
   cite_line(file: "sys/sys2/disass.lisp", line: 53).
 }
-isa_ldb(id: isa_ldb_3, ordinal: 3, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_3, ordinal: 3, function: "DISASSEMBLE-INSTRUCTION",
     variable: "DISP", word: "WD", position: 0, size: 9) {
   cite_line(file: "sys/sys2/disass.lisp", line: 54).
 }
-isa_ldb(id: isa_ldb_4, ordinal: 4, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_4, ordinal: 4, function: "DISASSEMBLE-INSTRUCTION",
     variable: "REG", word: "WD", position: 6, size: 3) {
   cite_line(file: "sys/sys2/disass.lisp", line: 55).
 }
-isa_ldb(id: isa_ldb_5, ordinal: 5, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_5, ordinal: 5, function: "DISASSEMBLE-INSTRUCTION",
     variable: "REG", word: "SECOND-WORD", position: 6, size: 3) {
   cite_line(file: "sys/sys2/disass.lisp", line: 62).
 }
-isa_ldb(id: isa_ldb_6, ordinal: 6, function: "DISASSEMBLE-INSTRUCTION",
+isa_ldb(id: :isa_ldb_6, ordinal: 6, function: "DISASSEMBLE-INSTRUCTION",
     variable: "OP", word: "WD", position: 9, size: 5) {
   cite_line(file: "sys/sys2/disass.lisp", line: 65).
 }
-isa_ldb(id: isa_ldb_7, ordinal: 7, function: "FEF-INSTRUCTION-LENGTH",
+isa_ldb(id: :isa_ldb_7, ordinal: 7, function: "FEF-INSTRUCTION-LENGTH",
     variable: "OP", word: "WD", position: 9, size: 4) {
   cite_line(file: "sys/sys/qfasl.lisp", line: 974).
 }
-isa_ldb(id: isa_ldb_8, ordinal: 8, function: "FEF-INSTRUCTION-LENGTH",
+isa_ldb(id: :isa_ldb_8, ordinal: 8, function: "FEF-INSTRUCTION-LENGTH",
     variable: "DISP", word: "WD", position: 0, size: 9) {
   cite_line(file: "sys/sys/qfasl.lisp", line: 975).
 }
 
-% opcodes
-source(id: isa_opcodes, kind: dispatch, name: "OPDTB") {
+# opcodes
+source(id: :isa_opcodes, kind: :dispatch, name: "OPDTB") {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 91).
   isa_dispatch_field(field: "M-INST-OP").
 }
-isa_dispatch(id: isa_opcodes_0, section: isa_opcodes, value: 0) {
+isa_dispatch(id: :isa_opcodes_0, section: :isa_opcodes, value: 0) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 91).
   isa_entry(ordinal: 0, label: "QICALL").
 }
-isa_dispatch(id: isa_opcodes_1, section: isa_opcodes, value: 1) {
+isa_dispatch(id: :isa_opcodes_1, section: :isa_opcodes, value: 1) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 92).
   isa_entry(ordinal: 0, label: "QICAL0").
 }
-isa_dispatch(id: isa_opcodes_2, section: isa_opcodes, value: 2) {
+isa_dispatch(id: :isa_opcodes_2, section: :isa_opcodes, value: 2) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 93).
   isa_entry(ordinal: 0, label: "QIMOVE").
 }
-isa_dispatch(id: isa_opcodes_3, section: isa_opcodes, value: 3) {
+isa_dispatch(id: :isa_opcodes_3, section: :isa_opcodes, value: 3) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 94).
   isa_entry(ordinal: 0, label: "QICAR").
 }
-isa_dispatch(id: isa_opcodes_4, section: isa_opcodes, value: 4) {
+isa_dispatch(id: :isa_opcodes_4, section: :isa_opcodes, value: 4) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 95).
   isa_entry(ordinal: 0, label: "QICDR").
 }
-isa_dispatch(id: isa_opcodes_5, section: isa_opcodes, value: 5) {
+isa_dispatch(id: :isa_opcodes_5, section: :isa_opcodes, value: 5) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 96).
   isa_entry(ordinal: 0, label: "QICADR").
 }
-isa_dispatch(id: isa_opcodes_6, section: isa_opcodes, value: 6) {
+isa_dispatch(id: :isa_opcodes_6, section: :isa_opcodes, value: 6) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 97).
   isa_entry(ordinal: 0, label: "QICDDR").
 }
-isa_dispatch(id: isa_opcodes_7, section: isa_opcodes, value: 7) {
+isa_dispatch(id: :isa_opcodes_7, section: :isa_opcodes, value: 7) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 98).
   isa_entry(ordinal: 0, label: "QICDAR").
 }
-isa_dispatch(id: isa_opcodes_8, section: isa_opcodes, value: 8) {
+isa_dispatch(id: :isa_opcodes_8, section: :isa_opcodes, value: 8) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 99).
   isa_entry(ordinal: 0, label: "QICAAR").
 }
-isa_dispatch(id: isa_opcodes_9, section: isa_opcodes, value: 9) {
+isa_dispatch(id: :isa_opcodes_9, section: :isa_opcodes, value: 9) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 100).
   isa_entry(ordinal: 0, label: "QIND1").
 }
-isa_dispatch(id: isa_opcodes_10, section: isa_opcodes, value: 10) {
+isa_dispatch(id: :isa_opcodes_10, section: :isa_opcodes, value: 10) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 101).
   isa_entry(ordinal: 0, label: "QIND2").
 }
-isa_dispatch(id: isa_opcodes_11, section: isa_opcodes, value: 11) {
+isa_dispatch(id: :isa_opcodes_11, section: :isa_opcodes, value: 11) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 102).
   isa_entry(ordinal: 0, label: "QIND3").
 }
-isa_dispatch(id: isa_opcodes_12, section: isa_opcodes, value: 12) {
+isa_dispatch(id: :isa_opcodes_12, section: :isa_opcodes, value: 12) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 103).
   isa_entry(ordinal: 0, label: "QIBRN").
 }
-isa_dispatch(id: isa_opcodes_13, section: isa_opcodes, value: 13) {
+isa_dispatch(id: :isa_opcodes_13, section: :isa_opcodes, value: 13) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 104).
   isa_entry(ordinal: 0, label: "MISC").
 }
-isa_dispatch(id: isa_opcodes_14, section: isa_opcodes, value: 14) {
+isa_dispatch(id: :isa_opcodes_14, section: :isa_opcodes, value: 14) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 105).
   isa_entry(ordinal: 0, label: "QIND4").
 }
-isa_dispatch(id: isa_opcodes_15, section: isa_opcodes, value: 15) {
+isa_dispatch(id: :isa_opcodes_15, section: :isa_opcodes, value: 15) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 106).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_16, section: isa_opcodes, value: 16) {
+isa_dispatch(id: :isa_opcodes_16, section: :isa_opcodes, value: 16) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 107).
   isa_entry(ordinal: 0, label: "AREFI-NEW").
 }
-isa_dispatch(id: isa_opcodes_17, section: isa_opcodes, value: 17) {
+isa_dispatch(id: :isa_opcodes_17, section: :isa_opcodes, value: 17) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 108).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_18, section: isa_opcodes, value: 18) {
+isa_dispatch(id: :isa_opcodes_18, section: :isa_opcodes, value: 18) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 109).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_19, section: isa_opcodes, value: 19) {
+isa_dispatch(id: :isa_opcodes_19, section: :isa_opcodes, value: 19) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 110).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_20, section: isa_opcodes, value: 20) {
+isa_dispatch(id: :isa_opcodes_20, section: :isa_opcodes, value: 20) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 111).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_21, section: isa_opcodes, value: 21) {
+isa_dispatch(id: :isa_opcodes_21, section: :isa_opcodes, value: 21) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 112).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_22, section: isa_opcodes, value: 22) {
+isa_dispatch(id: :isa_opcodes_22, section: :isa_opcodes, value: 22) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 113).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_23, section: isa_opcodes, value: 23) {
+isa_dispatch(id: :isa_opcodes_23, section: :isa_opcodes, value: 23) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 114).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_24, section: isa_opcodes, value: 24) {
+isa_dispatch(id: :isa_opcodes_24, section: :isa_opcodes, value: 24) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 115).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
-isa_dispatch(id: isa_opcodes_25, section: isa_opcodes, value: 25) {
+isa_dispatch(id: :isa_opcodes_25, section: :isa_opcodes, value: 25) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 116).
   isa_entry(ordinal: 0, label: "QIND1").
 }
-isa_dispatch(id: isa_opcodes_26, section: isa_opcodes, value: 26) {
+isa_dispatch(id: :isa_opcodes_26, section: :isa_opcodes, value: 26) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 117).
   isa_entry(ordinal: 0, label: "QIND2").
 }
-isa_dispatch(id: isa_opcodes_27, section: isa_opcodes, value: 27) {
+isa_dispatch(id: :isa_opcodes_27, section: :isa_opcodes, value: 27) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 118).
   isa_entry(ordinal: 0, label: "QIND3").
 }
-isa_dispatch(id: isa_opcodes_28, section: isa_opcodes, value: 28) {
+isa_dispatch(id: :isa_opcodes_28, section: :isa_opcodes, value: 28) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 119).
   isa_entry(ordinal: 0, label: "QIBRN").
 }
-isa_dispatch(id: isa_opcodes_29, section: isa_opcodes, value: 29) {
+isa_dispatch(id: :isa_opcodes_29, section: :isa_opcodes, value: 29) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 120).
   isa_entry(ordinal: 0, label: "MISC1").
 }
-isa_dispatch(id: isa_opcodes_30, section: isa_opcodes, value: 30) {
+isa_dispatch(id: :isa_opcodes_30, section: :isa_opcodes, value: 30) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 121).
   isa_entry(ordinal: 0, label: "QIND4").
 }
-isa_dispatch(id: isa_opcodes_31, section: isa_opcodes, value: 31) {
+isa_dispatch(id: :isa_opcodes_31, section: :isa_opcodes, value: 31) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 122).
   isa_entry(ordinal: 0, label: "P-BIT").
   isa_entry(ordinal: 1, label: "INHIBIT-XCT-NEXT-BIT").
   isa_entry(ordinal: 2, label: "TRAP").
 }
 
-% registers
-source(id: isa_registers, kind: dispatch, name: "QADCM1") {
+# registers
+source(id: :isa_registers, kind: :dispatch, name: "QADCM1") {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 130).
   isa_dispatch_field(field: "M-INST-REGISTER").
 }
-isa_dispatch(id: isa_registers_0, section: isa_registers, value: 0) {
+isa_dispatch(id: :isa_registers_0, section: :isa_registers, value: 0) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 130).
   isa_entry(ordinal: 0, label: "QAFE").
 }
-isa_dispatch(id: isa_registers_1, section: isa_registers, value: 1) {
+isa_dispatch(id: :isa_registers_1, section: :isa_registers, value: 1) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 131).
   isa_entry(ordinal: 0, label: "QAFE").
 }
-isa_dispatch(id: isa_registers_2, section: isa_registers, value: 2) {
+isa_dispatch(id: :isa_registers_2, section: :isa_registers, value: 2) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 132).
   isa_entry(ordinal: 0, label: "QAFE").
 }
-isa_dispatch(id: isa_registers_3, section: isa_registers, value: 3) {
+isa_dispatch(id: :isa_registers_3, section: :isa_registers, value: 3) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 133).
   isa_entry(ordinal: 0, label: "QAFE").
 }
-isa_dispatch(id: isa_registers_4, section: isa_registers, value: 4) {
+isa_dispatch(id: :isa_registers_4, section: :isa_registers, value: 4) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 134).
   isa_entry(ordinal: 0, label: "QAQT").
 }
-isa_dispatch(id: isa_registers_5, section: isa_registers, value: 5) {
+isa_dispatch(id: :isa_registers_5, section: :isa_registers, value: 5) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 135).
   isa_entry(ordinal: 0, label: "QADLOC").
 }
-isa_dispatch(id: isa_registers_6, section: isa_registers, value: 6) {
+isa_dispatch(id: :isa_registers_6, section: :isa_registers, value: 6) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 136).
   isa_entry(ordinal: 0, label: "QADARG").
 }
-isa_dispatch(id: isa_registers_7, section: isa_registers, value: 7) {
+isa_dispatch(id: :isa_registers_7, section: :isa_registers, value: 7) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 137).
   isa_entry(ordinal: 0, label: "QADPDL").
 }
 
-% branches
-source(id: isa_branches, kind: dispatch, name: "BRDTAB") {
+# branches
+source(id: :isa_branches, kind: :dispatch, name: "BRDTAB") {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 537).
   isa_dispatch_field(field: "M-INST-SUB-OPCODE").
 }
-isa_dispatch(id: isa_branches_0, section: isa_branches, value: 0) {
+isa_dispatch(id: :isa_branches_0, section: :isa_branches, value: 0) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 537).
   isa_entry(ordinal: 0, label: "QBRALW").
 }
-isa_dispatch(id: isa_branches_1, section: isa_branches, value: 1) {
+isa_dispatch(id: :isa_branches_1, section: :isa_branches, value: 1) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 538).
   isa_entry(ordinal: 0, label: "QBRNL").
 }
-isa_dispatch(id: isa_branches_2, section: isa_branches, value: 2) {
+isa_dispatch(id: :isa_branches_2, section: :isa_branches, value: 2) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 539).
   isa_entry(ordinal: 0, label: "QBRNNL").
 }
-isa_dispatch(id: isa_branches_3, section: isa_branches, value: 3) {
+isa_dispatch(id: :isa_branches_3, section: :isa_branches, value: 3) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 540).
   isa_entry(ordinal: 0, label: "QBRNLP").
 }
-isa_dispatch(id: isa_branches_4, section: isa_branches, value: 4) {
+isa_dispatch(id: :isa_branches_4, section: :isa_branches, value: 4) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 541).
   isa_entry(ordinal: 0, label: "QBRNNP").
 }
-isa_dispatch(id: isa_branches_5, section: isa_branches, value: 5) {
+isa_dispatch(id: :isa_branches_5, section: :isa_branches, value: 5) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 542).
   isa_entry(ordinal: 0, label: "QBRAT").
 }
-isa_dispatch(id: isa_branches_6, section: isa_branches, value: 6) {
+isa_dispatch(id: :isa_branches_6, section: :isa_branches, value: 6) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 543).
   isa_entry(ordinal: 0, label: "QBRNAT").
 }
-isa_dispatch(id: isa_branches_7, section: isa_branches, value: 7) {
+isa_dispatch(id: :isa_branches_7, section: :isa_branches, value: 7) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 544).
   isa_entry(ordinal: 0, label: "ILLOP").
 }
 
-% microcode_tests
+# microcode_tests
 isa_test_block(ordinal: 0, label: "QBRALW").
 isa_test_block(ordinal: 1, label: "QBRLZ1").
 isa_test_block(ordinal: 2, label: "QADPDL1").
 isa_test_block(ordinal: 3, label: "QADPDLT").
 isa_test_block(ordinal: 4, label: "QADPDLT-MAPPED").
-isa_test(id: isa_test_0, ordinal: 0, label: "QBRALW",
+isa_test(id: :isa_test_0, ordinal: 0, label: "QBRALW",
     instruction: "CALL-IF-BIT-SET") {
   isa_operand_bits(ordinal: 0, position: 9, size: 1).
   isa_operand_name(ordinal: 1, name: "M-B").
   isa_operand_name(ordinal: 2, name: "QBRLZ1").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 549).
 }
-isa_test(id: isa_test_1, ordinal: 1, label: "QBRLZ1",
+isa_test(id: :isa_test_1, ordinal: 1, label: "QBRLZ1",
     instruction: "POPJ-LESS-THAN-XCT-NEXT") {
   isa_operand_name(ordinal: 0, name: "M-B").
   isa_operand_constant(ordinal: 1, value: 1022).
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 555).
 }
-isa_test(id: isa_test_2, ordinal: 2, label: "QBRLZ1",
+isa_test(id: :isa_test_2, ordinal: 2, label: "QBRLZ1",
     instruction: "POPJ-IF-BIT-CLEAR") {
   isa_operand_bits(ordinal: 0, position: 16, size: 1).
   isa_operand_name(ordinal: 1, name: "M-B").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 562).
 }
-isa_test(id: isa_test_3, ordinal: 3, label: "QADPDL1",
+isa_test(id: :isa_test_3, ordinal: 3, label: "QADPDL1",
     instruction: "CALL-NOT-EQUAL") {
   isa_operand_name(ordinal: 0, name: "M-1").
   isa_operand_constant(ordinal: 1, value: 63).
   isa_operand_name(ordinal: 2, name: "QADPDLT").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 259).
 }
-isa_test(id: isa_test_4, ordinal: 4, label: "QADPDLT",
+isa_test(id: :isa_test_4, ordinal: 4, label: "QADPDLT",
     instruction: "CALL-NOT-EQUAL") {
   isa_operand_name(ordinal: 0, name: "M-T").
   isa_operand_form(ordinal: 1, form: "BYTE-VALUE").
@@ -385,21 +385,21 @@ isa_test(id: isa_test_4, ordinal: 4, label: "QADPDLT",
   isa_operand_name(ordinal: 2, name: "TRAP").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 267).
 }
-isa_test(id: isa_test_5, ordinal: 5, label: "QADPDLT",
+isa_test(id: :isa_test_5, ordinal: 5, label: "QADPDLT",
     instruction: "JUMP-IF-BIT-SET") {
   isa_operand_bits(ordinal: 0, position: 5, size: 1).
   isa_operand_name(ordinal: 1, name: "M-1").
   isa_operand_name(ordinal: 2, name: "QADPDLT-MAPPED").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 272).
 }
-isa_test(id: isa_test_6, ordinal: 6, label: "QADPDLT-MAPPED",
+isa_test(id: :isa_test_6, ordinal: 6, label: "QADPDLT-MAPPED",
     instruction: "CALL-GREATER-OR-EQUAL") {
   isa_operand_name(ordinal: 0, name: "M-1").
   isa_operand_constant(ordinal: 1, value: 56).
   isa_operand_name(ordinal: 2, name: "TRAP").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 278).
 }
-isa_test(id: isa_test_7, ordinal: 7, label: "QADPDLT-MAPPED",
+isa_test(id: :isa_test_7, ordinal: 7, label: "QADPDLT-MAPPED",
     instruction: "JUMP-IF-BIT-CLEAR") {
   isa_operand_bits(ordinal: 0, position: 0, size: 1).
   isa_operand_name(ordinal: 1, name: "M-1").
@@ -407,10 +407,10 @@ isa_test(id: isa_test_7, ordinal: 7, label: "QADPDLT-MAPPED",
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 284).
 }
 
-% instruction_length
-isa_header(section: instruction_length, key: function,
+# instruction_length
+isa_header(section: :instruction_length, key: :function,
     name: "FEF-INSTRUCTION-LENGTH").
-isa_length(id: isa_length_0, ordinal: 0, halfwords: 2) {
+isa_length(id: :isa_length_0, ordinal: 0, halfwords: 2) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 12).
   isa_when_word(ordinal: 0, word: "WD").
@@ -421,7 +421,7 @@ isa_length(id: isa_length_0, ordinal: 0, halfwords: 2) {
   isa_when_bits(ordinal: 1, position: 0, size: 9).
   cite_line(file: "sys/sys/qfasl.lisp", line: 976).
 }
-isa_length(id: isa_length_1, ordinal: 1, halfwords: 2) {
+isa_length(id: :isa_length_1, ordinal: 1, halfwords: 2) {
   isa_when(ordinal: 0, variable: "OP", test: "<").
   isa_when_value(ordinal: 0, value: 12).
   isa_when_word(ordinal: 0, word: "WD").
@@ -432,13 +432,13 @@ isa_length(id: isa_length_1, ordinal: 1, halfwords: 2) {
   isa_when_bits(ordinal: 1, position: 0, size: 9).
   cite_line(file: "sys/sys/qfasl.lisp", line: 977).
 }
-isa_length(id: isa_length_2, ordinal: 2, halfwords: 1) {
+isa_length(id: :isa_length_2, ordinal: 2, halfwords: 1) {
   cite_line(file: "sys/sys/qfasl.lisp", line: 978).
 }
 
-% lap_symbols
-isa_header(section: lap_symbols, key: form, name: "DEFPROP QLVAL").
-isa_lap_symbol(id: isa_lap_0, ordinal: 0, name: "CALL", value: 0) {
+# lap_symbols
+isa_header(section: :lap_symbols, key: :form, name: "DEFPROP QLVAL").
+isa_lap_symbol(id: :isa_lap_0, ordinal: 0, name: "CALL", value: 0) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -447,7 +447,7 @@ isa_lap_symbol(id: isa_lap_0, ordinal: 0, name: "CALL", value: 0) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 479).
 }
-isa_lap_symbol(id: isa_lap_1, ordinal: 1, name: "CALL0", value: 512) {
+isa_lap_symbol(id: :isa_lap_1, ordinal: 1, name: "CALL0", value: 512) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 1).
@@ -456,7 +456,7 @@ isa_lap_symbol(id: isa_lap_1, ordinal: 1, name: "CALL0", value: 512) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 481).
 }
-isa_lap_symbol(id: isa_lap_2, ordinal: 2, name: "MOVE", value: 1024) {
+isa_lap_symbol(id: :isa_lap_2, ordinal: 2, name: "MOVE", value: 1024) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 2).
@@ -465,7 +465,7 @@ isa_lap_symbol(id: isa_lap_2, ordinal: 2, name: "MOVE", value: 1024) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 483).
 }
-isa_lap_symbol(id: isa_lap_3, ordinal: 3, name: "CAR", value: 1536) {
+isa_lap_symbol(id: :isa_lap_3, ordinal: 3, name: "CAR", value: 1536) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 3).
@@ -474,7 +474,7 @@ isa_lap_symbol(id: isa_lap_3, ordinal: 3, name: "CAR", value: 1536) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 485).
 }
-isa_lap_symbol(id: isa_lap_4, ordinal: 4, name: "CDR", value: 2048) {
+isa_lap_symbol(id: :isa_lap_4, ordinal: 4, name: "CDR", value: 2048) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 4).
@@ -483,7 +483,7 @@ isa_lap_symbol(id: isa_lap_4, ordinal: 4, name: "CDR", value: 2048) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 487).
 }
-isa_lap_symbol(id: isa_lap_5, ordinal: 5, name: "CADR", value: 2560) {
+isa_lap_symbol(id: :isa_lap_5, ordinal: 5, name: "CADR", value: 2560) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 5).
@@ -492,7 +492,7 @@ isa_lap_symbol(id: isa_lap_5, ordinal: 5, name: "CADR", value: 2560) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 489).
 }
-isa_lap_symbol(id: isa_lap_6, ordinal: 6, name: "CDDR", value: 3072) {
+isa_lap_symbol(id: :isa_lap_6, ordinal: 6, name: "CDDR", value: 3072) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 6).
@@ -501,7 +501,7 @@ isa_lap_symbol(id: isa_lap_6, ordinal: 6, name: "CDDR", value: 3072) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 491).
 }
-isa_lap_symbol(id: isa_lap_7, ordinal: 7, name: "CDAR", value: 3584) {
+isa_lap_symbol(id: :isa_lap_7, ordinal: 7, name: "CDAR", value: 3584) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 7).
@@ -510,7 +510,7 @@ isa_lap_symbol(id: isa_lap_7, ordinal: 7, name: "CDAR", value: 3584) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 493).
 }
-isa_lap_symbol(id: isa_lap_8, ordinal: 8, name: "CAAR", value: 4096) {
+isa_lap_symbol(id: :isa_lap_8, ordinal: 8, name: "CAAR", value: 4096) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 8).
@@ -519,7 +519,7 @@ isa_lap_symbol(id: isa_lap_8, ordinal: 8, name: "CAAR", value: 4096) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 495).
 }
-isa_lap_symbol(id: isa_lap_9, ordinal: 9, name: "*PLUS", value: 12800) {
+isa_lap_symbol(id: :isa_lap_9, ordinal: 9, name: "*PLUS", value: 12800) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 25).
@@ -528,7 +528,7 @@ isa_lap_symbol(id: isa_lap_9, ordinal: 9, name: "*PLUS", value: 12800) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 499).
 }
-isa_lap_symbol(id: isa_lap_10, ordinal: 10, name: "*DIF", value: 20992) {
+isa_lap_symbol(id: :isa_lap_10, ordinal: 10, name: "*DIF", value: 20992) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 9).
@@ -537,7 +537,7 @@ isa_lap_symbol(id: isa_lap_10, ordinal: 10, name: "*DIF", value: 20992) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 500).
 }
-isa_lap_symbol(id: isa_lap_11, ordinal: 11, name: "*TIMES", value: 29184) {
+isa_lap_symbol(id: :isa_lap_11, ordinal: 11, name: "*TIMES", value: 29184) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 3).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 25).
@@ -546,7 +546,7 @@ isa_lap_symbol(id: isa_lap_11, ordinal: 11, name: "*TIMES", value: 29184) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 501).
 }
-isa_lap_symbol(id: isa_lap_12, ordinal: 12, name: "*QUO", value: 37376) {
+isa_lap_symbol(id: :isa_lap_12, ordinal: 12, name: "*QUO", value: 37376) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 4).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 9).
@@ -555,7 +555,7 @@ isa_lap_symbol(id: isa_lap_12, ordinal: 12, name: "*QUO", value: 37376) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 502).
 }
-isa_lap_symbol(id: isa_lap_13, ordinal: 13, name: "*LOGAND", value: 45568) {
+isa_lap_symbol(id: :isa_lap_13, ordinal: 13, name: "*LOGAND", value: 45568) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 5).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 25).
@@ -564,7 +564,7 @@ isa_lap_symbol(id: isa_lap_13, ordinal: 13, name: "*LOGAND", value: 45568) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 503).
 }
-isa_lap_symbol(id: isa_lap_14, ordinal: 14, name: "*LOGXOR", value: 53760) {
+isa_lap_symbol(id: :isa_lap_14, ordinal: 14, name: "*LOGXOR", value: 53760) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 6).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 9).
@@ -573,7 +573,7 @@ isa_lap_symbol(id: isa_lap_14, ordinal: 14, name: "*LOGXOR", value: 53760) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 504).
 }
-isa_lap_symbol(id: isa_lap_15, ordinal: 15, name: "*LOGIOR", value: 61952) {
+isa_lap_symbol(id: :isa_lap_15, ordinal: 15, name: "*LOGIOR", value: 61952) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 7).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 25).
@@ -582,7 +582,7 @@ isa_lap_symbol(id: isa_lap_15, ordinal: 15, name: "*LOGIOR", value: 61952) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 505).
 }
-isa_lap_symbol(id: isa_lap_16, ordinal: 16, name: "INTERNAL-=", value: 5120) {
+isa_lap_symbol(id: :isa_lap_16, ordinal: 16, name: "INTERNAL-=", value: 5120) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 10).
@@ -591,7 +591,7 @@ isa_lap_symbol(id: isa_lap_16, ordinal: 16, name: "INTERNAL-=", value: 5120) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 508).
 }
-isa_lap_symbol(id: isa_lap_17, ordinal: 17, name: "INTERNAL->", value: 13312) {
+isa_lap_symbol(id: :isa_lap_17, ordinal: 17, name: "INTERNAL->", value: 13312) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 26).
@@ -600,7 +600,7 @@ isa_lap_symbol(id: isa_lap_17, ordinal: 17, name: "INTERNAL->", value: 13312) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 509).
 }
-isa_lap_symbol(id: isa_lap_18, ordinal: 18, name: "INTERNAL-<", value: 21504) {
+isa_lap_symbol(id: :isa_lap_18, ordinal: 18, name: "INTERNAL-<", value: 21504) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 10).
@@ -609,7 +609,7 @@ isa_lap_symbol(id: isa_lap_18, ordinal: 18, name: "INTERNAL-<", value: 21504) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 510).
 }
-isa_lap_symbol(id: isa_lap_19, ordinal: 19, name: "EQ", value: 29696) {
+isa_lap_symbol(id: :isa_lap_19, ordinal: 19, name: "EQ", value: 29696) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 3).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 26).
@@ -618,7 +618,7 @@ isa_lap_symbol(id: isa_lap_19, ordinal: 19, name: "EQ", value: 29696) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 511).
 }
-isa_lap_symbol(id: isa_lap_20, ordinal: 20, name: "BINDNIL", value: 13824) {
+isa_lap_symbol(id: :isa_lap_20, ordinal: 20, name: "BINDNIL", value: 13824) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 27).
@@ -627,7 +627,7 @@ isa_lap_symbol(id: isa_lap_20, ordinal: 20, name: "BINDNIL", value: 13824) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 519).
 }
-isa_lap_symbol(id: isa_lap_21, ordinal: 21, name: "BINDPOP", value: 22016) {
+isa_lap_symbol(id: :isa_lap_21, ordinal: 21, name: "BINDPOP", value: 22016) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 11).
@@ -636,7 +636,7 @@ isa_lap_symbol(id: isa_lap_21, ordinal: 21, name: "BINDPOP", value: 22016) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 520).
 }
-isa_lap_symbol(id: isa_lap_22, ordinal: 22, name: "SETNIL", value: 30208) {
+isa_lap_symbol(id: :isa_lap_22, ordinal: 22, name: "SETNIL", value: 30208) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 3).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 27).
@@ -645,7 +645,7 @@ isa_lap_symbol(id: isa_lap_22, ordinal: 22, name: "SETNIL", value: 30208) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 521).
 }
-isa_lap_symbol(id: isa_lap_23, ordinal: 23, name: "SETZERO", value: 38400) {
+isa_lap_symbol(id: :isa_lap_23, ordinal: 23, name: "SETZERO", value: 38400) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 4).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 11).
@@ -654,7 +654,7 @@ isa_lap_symbol(id: isa_lap_23, ordinal: 23, name: "SETZERO", value: 38400) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 522).
 }
-isa_lap_symbol(id: isa_lap_24, ordinal: 24, name: "PUSH-E", value: 46592) {
+isa_lap_symbol(id: :isa_lap_24, ordinal: 24, name: "PUSH-E", value: 46592) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 5).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 27).
@@ -663,7 +663,7 @@ isa_lap_symbol(id: isa_lap_24, ordinal: 24, name: "PUSH-E", value: 46592) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 523).
 }
-isa_lap_symbol(id: isa_lap_25, ordinal: 25, name: "MOVEM", value: 54784) {
+isa_lap_symbol(id: :isa_lap_25, ordinal: 25, name: "MOVEM", value: 54784) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 6).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 11).
@@ -672,7 +672,7 @@ isa_lap_symbol(id: isa_lap_25, ordinal: 25, name: "MOVEM", value: 54784) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 524).
 }
-isa_lap_symbol(id: isa_lap_26, ordinal: 26, name: "POP", value: 62976) {
+isa_lap_symbol(id: :isa_lap_26, ordinal: 26, name: "POP", value: 62976) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 7).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 27).
@@ -681,7 +681,7 @@ isa_lap_symbol(id: isa_lap_26, ordinal: 26, name: "POP", value: 62976) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 525).
 }
-isa_lap_symbol(id: isa_lap_27, ordinal: 27, name: "MISC", value: 6656) {
+isa_lap_symbol(id: :isa_lap_27, ordinal: 27, name: "MISC", value: 6656) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 13).
@@ -690,7 +690,7 @@ isa_lap_symbol(id: isa_lap_27, ordinal: 27, name: "MISC", value: 6656) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 530).
 }
-isa_lap_symbol(id: isa_lap_28, ordinal: 28, name: "MISC1", value: 14336) {
+isa_lap_symbol(id: :isa_lap_28, ordinal: 28, name: "MISC1", value: 14336) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 28).
@@ -699,7 +699,7 @@ isa_lap_symbol(id: isa_lap_28, ordinal: 28, name: "MISC1", value: 14336) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 531).
 }
-isa_lap_symbol(id: isa_lap_29, ordinal: 29, name: "STACK-CLOSURE-DISCONNECT",
+isa_lap_symbol(id: :isa_lap_29, ordinal: 29, name: "STACK-CLOSURE-DISCONNECT",
     value: 7168) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
@@ -709,7 +709,7 @@ isa_lap_symbol(id: isa_lap_29, ordinal: 29, name: "STACK-CLOSURE-DISCONNECT",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 535).
 }
-isa_lap_symbol(id: isa_lap_30, ordinal: 30, name: "STACK-CLOSURE-UNSHARE",
+isa_lap_symbol(id: :isa_lap_30, ordinal: 30, name: "STACK-CLOSURE-UNSHARE",
     value: 15360) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
@@ -719,7 +719,7 @@ isa_lap_symbol(id: isa_lap_30, ordinal: 30, name: "STACK-CLOSURE-UNSHARE",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 536).
 }
-isa_lap_symbol(id: isa_lap_31, ordinal: 31, name: "MAKE-STACK-CLOSURE",
+isa_lap_symbol(id: :isa_lap_31, ordinal: 31, name: "MAKE-STACK-CLOSURE",
     value: 23552) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
@@ -729,7 +729,8 @@ isa_lap_symbol(id: isa_lap_31, ordinal: 31, name: "MAKE-STACK-CLOSURE",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 537).
 }
-isa_lap_symbol(id: isa_lap_32, ordinal: 32, name: "PUSH-NUMBER", value: 31744) {
+isa_lap_symbol(id: :isa_lap_32, ordinal: 32, name: "PUSH-NUMBER",
+    value: 31744) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 3).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 30).
@@ -738,7 +739,7 @@ isa_lap_symbol(id: isa_lap_32, ordinal: 32, name: "PUSH-NUMBER", value: 31744) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 538).
 }
-isa_lap_symbol(id: isa_lap_33, ordinal: 33,
+isa_lap_symbol(id: :isa_lap_33, ordinal: 33,
     name: "STACK-CLOSURE-DISCONNECT-FIRST", value: 39936) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 4).
@@ -748,7 +749,7 @@ isa_lap_symbol(id: isa_lap_33, ordinal: 33,
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 539).
 }
-isa_lap_symbol(id: isa_lap_34, ordinal: 34, name: "PUSH-CDR-IF-CAR-EQUAL",
+isa_lap_symbol(id: :isa_lap_34, ordinal: 34, name: "PUSH-CDR-IF-CAR-EQUAL",
     value: 48128) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 5).
@@ -758,7 +759,7 @@ isa_lap_symbol(id: isa_lap_34, ordinal: 34, name: "PUSH-CDR-IF-CAR-EQUAL",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 540).
 }
-isa_lap_symbol(id: isa_lap_35, ordinal: 35, name: "PUSH-CDR-STORE-CAR-IF-CONS",
+isa_lap_symbol(id: :isa_lap_35, ordinal: 35, name: "PUSH-CDR-STORE-CAR-IF-CONS",
     value: 56320) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 6).
@@ -768,7 +769,7 @@ isa_lap_symbol(id: isa_lap_35, ordinal: 35, name: "PUSH-CDR-STORE-CAR-IF-CONS",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 541).
 }
-isa_lap_symbol(id: isa_lap_36, ordinal: 36, name: "AREFI", value: 8192) {
+isa_lap_symbol(id: :isa_lap_36, ordinal: 36, name: "AREFI", value: 8192) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 16).
@@ -777,7 +778,8 @@ isa_lap_symbol(id: isa_lap_36, ordinal: 36, name: "AREFI", value: 8192) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 544).
 }
-isa_lap_symbol(id: isa_lap_37, ordinal: 37, name: "AREFI-LEADER", value: 8256) {
+isa_lap_symbol(id: :isa_lap_37, ordinal: 37, name: "AREFI-LEADER",
+    value: 8256) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 16).
@@ -786,7 +788,7 @@ isa_lap_symbol(id: isa_lap_37, ordinal: 37, name: "AREFI-LEADER", value: 8256) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 545).
 }
-isa_lap_symbol(id: isa_lap_38, ordinal: 38, name: "AREFI-INSTANCE",
+isa_lap_symbol(id: :isa_lap_38, ordinal: 38, name: "AREFI-INSTANCE",
     value: 8320) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
@@ -796,7 +798,7 @@ isa_lap_symbol(id: isa_lap_38, ordinal: 38, name: "AREFI-INSTANCE",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 546).
 }
-isa_lap_symbol(id: isa_lap_39, ordinal: 39, name: "AREFI-COMMON-LISP",
+isa_lap_symbol(id: :isa_lap_39, ordinal: 39, name: "AREFI-COMMON-LISP",
     value: 8384) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
@@ -806,7 +808,7 @@ isa_lap_symbol(id: isa_lap_39, ordinal: 39, name: "AREFI-COMMON-LISP",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 547).
 }
-isa_lap_symbol(id: isa_lap_40, ordinal: 40, name: "AREFI-SET", value: 8448) {
+isa_lap_symbol(id: :isa_lap_40, ordinal: 40, name: "AREFI-SET", value: 8448) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 16).
@@ -815,7 +817,7 @@ isa_lap_symbol(id: isa_lap_40, ordinal: 40, name: "AREFI-SET", value: 8448) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 548).
 }
-isa_lap_symbol(id: isa_lap_41, ordinal: 41, name: "AREFI-SET-LEADER",
+isa_lap_symbol(id: :isa_lap_41, ordinal: 41, name: "AREFI-SET-LEADER",
     value: 8512) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
@@ -825,7 +827,7 @@ isa_lap_symbol(id: isa_lap_41, ordinal: 41, name: "AREFI-SET-LEADER",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 549).
 }
-isa_lap_symbol(id: isa_lap_42, ordinal: 42, name: "AREFI-SET-INSTANCE",
+isa_lap_symbol(id: :isa_lap_42, ordinal: 42, name: "AREFI-SET-INSTANCE",
     value: 8576) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 1).
@@ -835,7 +837,7 @@ isa_lap_symbol(id: isa_lap_42, ordinal: 42, name: "AREFI-SET-INSTANCE",
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 550).
 }
-isa_lap_symbol(id: isa_lap_43, ordinal: 43, name: "ASETI", value: 64) {
+isa_lap_symbol(id: :isa_lap_43, ordinal: 43, name: "ASETI", value: 64) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -844,7 +846,7 @@ isa_lap_symbol(id: isa_lap_43, ordinal: 43, name: "ASETI", value: 64) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 555).
 }
-isa_lap_symbol(id: isa_lap_44, ordinal: 44, name: "ASETI-LEADER", value: 80) {
+isa_lap_symbol(id: :isa_lap_44, ordinal: 44, name: "ASETI-LEADER", value: 80) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -853,7 +855,8 @@ isa_lap_symbol(id: isa_lap_44, ordinal: 44, name: "ASETI-LEADER", value: 80) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 16).
   cite_line(file: "sys/cold/defmic.lisp", line: 556).
 }
-isa_lap_symbol(id: isa_lap_45, ordinal: 45, name: "ASETI-INSTANCE", value: 96) {
+isa_lap_symbol(id: :isa_lap_45, ordinal: 45, name: "ASETI-INSTANCE",
+    value: 96) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -862,7 +865,7 @@ isa_lap_symbol(id: isa_lap_45, ordinal: 45, name: "ASETI-INSTANCE", value: 96) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 32).
   cite_line(file: "sys/cold/defmic.lisp", line: 557).
 }
-isa_lap_symbol(id: isa_lap_46, ordinal: 46, name: "UNBIND", value: 128) {
+isa_lap_symbol(id: :isa_lap_46, ordinal: 46, name: "UNBIND", value: 128) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -871,7 +874,7 @@ isa_lap_symbol(id: isa_lap_46, ordinal: 46, name: "UNBIND", value: 128) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 559).
 }
-isa_lap_symbol(id: isa_lap_47, ordinal: 47, name: "POPPDL", value: 144) {
+isa_lap_symbol(id: :isa_lap_47, ordinal: 47, name: "POPPDL", value: 144) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -880,7 +883,7 @@ isa_lap_symbol(id: isa_lap_47, ordinal: 47, name: "POPPDL", value: 144) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 16).
   cite_line(file: "sys/cold/defmic.lisp", line: 576).
 }
-isa_lap_symbol(id: isa_lap_48, ordinal: 48, name: "FEF", value: 0) {
+isa_lap_symbol(id: :isa_lap_48, ordinal: 48, name: "FEF", value: 0) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -889,7 +892,7 @@ isa_lap_symbol(id: isa_lap_48, ordinal: 48, name: "FEF", value: 0) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 597).
 }
-isa_lap_symbol(id: isa_lap_49, ordinal: 49, name: "CONST-PAGE", value: 256) {
+isa_lap_symbol(id: :isa_lap_49, ordinal: 49, name: "CONST-PAGE", value: 256) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -898,7 +901,7 @@ isa_lap_symbol(id: isa_lap_49, ordinal: 49, name: "CONST-PAGE", value: 256) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 599).
 }
-isa_lap_symbol(id: isa_lap_50, ordinal: 50, name: "LOCBLOCK", value: 320) {
+isa_lap_symbol(id: :isa_lap_50, ordinal: 50, name: "LOCBLOCK", value: 320) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -907,7 +910,7 @@ isa_lap_symbol(id: isa_lap_50, ordinal: 50, name: "LOCBLOCK", value: 320) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 601).
 }
-isa_lap_symbol(id: isa_lap_51, ordinal: 51, name: "ARG", value: 384) {
+isa_lap_symbol(id: :isa_lap_51, ordinal: 51, name: "ARG", value: 384) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -916,7 +919,7 @@ isa_lap_symbol(id: isa_lap_51, ordinal: 51, name: "ARG", value: 384) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 603).
 }
-isa_lap_symbol(id: isa_lap_52, ordinal: 52, name: "LPDL", value: 448) {
+isa_lap_symbol(id: :isa_lap_52, ordinal: 52, name: "LPDL", value: 448) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -925,7 +928,7 @@ isa_lap_symbol(id: isa_lap_52, ordinal: 52, name: "LPDL", value: 448) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 606).
 }
-isa_lap_symbol(id: isa_lap_53, ordinal: 53, name: "EXTEND", value: 510) {
+isa_lap_symbol(id: :isa_lap_53, ordinal: 53, name: "EXTEND", value: 510) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -934,7 +937,7 @@ isa_lap_symbol(id: isa_lap_53, ordinal: 53, name: "EXTEND", value: 510) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 62).
   cite_line(file: "sys/cold/defmic.lisp", line: 609).
 }
-isa_lap_symbol(id: isa_lap_54, ordinal: 54, name: "PDL-POP", value: 511) {
+isa_lap_symbol(id: :isa_lap_54, ordinal: 54, name: "PDL-POP", value: 511) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -943,7 +946,7 @@ isa_lap_symbol(id: isa_lap_54, ordinal: 54, name: "PDL-POP", value: 511) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 63).
   cite_line(file: "sys/cold/defmic.lisp", line: 611).
 }
-isa_lap_symbol(id: isa_lap_55, ordinal: 55, name: "D-IGNORE", value: 0) {
+isa_lap_symbol(id: :isa_lap_55, ordinal: 55, name: "D-IGNORE", value: 0) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -952,7 +955,7 @@ isa_lap_symbol(id: isa_lap_55, ordinal: 55, name: "D-IGNORE", value: 0) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 616).
 }
-isa_lap_symbol(id: isa_lap_56, ordinal: 56, name: "D-INDS", value: 0) {
+isa_lap_symbol(id: :isa_lap_56, ordinal: 56, name: "D-INDS", value: 0) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 0).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 0).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -961,7 +964,7 @@ isa_lap_symbol(id: isa_lap_56, ordinal: 56, name: "D-INDS", value: 0) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 618).
 }
-isa_lap_symbol(id: isa_lap_57, ordinal: 57, name: "D-PDL", value: 16384) {
+isa_lap_symbol(id: :isa_lap_57, ordinal: 57, name: "D-PDL", value: 16384) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -970,7 +973,7 @@ isa_lap_symbol(id: isa_lap_57, ordinal: 57, name: "D-PDL", value: 16384) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 620).
 }
-isa_lap_symbol(id: isa_lap_58, ordinal: 58, name: "D-NEXT", value: 16384) {
+isa_lap_symbol(id: :isa_lap_58, ordinal: 58, name: "D-NEXT", value: 16384) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 1).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 2).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -979,7 +982,7 @@ isa_lap_symbol(id: isa_lap_58, ordinal: 58, name: "D-NEXT", value: 16384) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 621).
 }
-isa_lap_symbol(id: isa_lap_59, ordinal: 59, name: "D-RETURN", value: 32768) {
+isa_lap_symbol(id: :isa_lap_59, ordinal: 59, name: "D-RETURN", value: 32768) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 2).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 4).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -988,7 +991,7 @@ isa_lap_symbol(id: isa_lap_59, ordinal: 59, name: "D-RETURN", value: 32768) {
   isa_lap_field(ordinal: 5, field: "M-INST-DELTA", value: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 623).
 }
-isa_lap_symbol(id: isa_lap_60, ordinal: 60, name: "D-LAST", value: 49152) {
+isa_lap_symbol(id: :isa_lap_60, ordinal: 60, name: "D-LAST", value: 49152) {
   isa_lap_field(ordinal: 0, field: "M-INST-DEST", value: 3).
   isa_lap_field(ordinal: 1, field: "M-INST-SUB-OPCODE", value: 6).
   isa_lap_field(ordinal: 2, field: "M-INST-OP", value: 0).
@@ -998,91 +1001,91 @@ isa_lap_symbol(id: isa_lap_60, ordinal: 60, name: "D-LAST", value: 49152) {
   cite_line(file: "sys/cold/defmic.lisp", line: 625).
 }
 
-% branch_conditions
-isa_header(section: branch_conditions, key: function, name: "QB2").
-isa_branch_condition(id: isa_condition_0, ordinal: 0, condition: "ALWAYS",
+# branch_conditions
+isa_header(section: :branch_conditions, key: :function, name: "QB2").
+isa_branch_condition(id: :isa_condition_0, ordinal: 0, condition: "ALWAYS",
     state: "NIL", pop: "NIL", value: 0) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 0).
   cite_line(file: "sys/sys/qclap.lisp", line: 1108).
 }
-isa_branch_condition(id: isa_condition_1, ordinal: 1, condition: "NILIND",
+isa_branch_condition(id: :isa_condition_1, ordinal: 1, condition: "NILIND",
     state: "TRUE", pop: "NIL", value: 8192) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 1).
   cite_line(file: "sys/sys/qclap.lisp", line: 1109).
 }
-isa_branch_condition(id: isa_condition_2, ordinal: 2, condition: "NILIND",
+isa_branch_condition(id: :isa_condition_2, ordinal: 2, condition: "NILIND",
     state: "FALSE", pop: "NIL", value: 16384) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 2).
   cite_line(file: "sys/sys/qclap.lisp", line: 1110).
 }
-isa_branch_condition(id: isa_condition_3, ordinal: 3, condition: "NILIND",
+isa_branch_condition(id: :isa_condition_3, ordinal: 3, condition: "NILIND",
     state: "TRUE", pop: "T", value: 24576) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 3).
   cite_line(file: "sys/sys/qclap.lisp", line: 1111).
 }
-isa_branch_condition(id: isa_condition_4, ordinal: 4, condition: "NILIND",
+isa_branch_condition(id: :isa_condition_4, ordinal: 4, condition: "NILIND",
     state: "FALSE", pop: "T", value: 32768) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 4).
   cite_line(file: "sys/sys/qclap.lisp", line: 1112).
 }
-isa_branch_condition(id: isa_condition_5, ordinal: 5, condition: "ATOMIND",
+isa_branch_condition(id: :isa_condition_5, ordinal: 5, condition: "ATOMIND",
     state: "TRUE", pop: "NIL", value: 40960) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 5).
   cite_line(file: "sys/sys/qclap.lisp", line: 1113).
 }
-isa_branch_condition(id: isa_condition_6, ordinal: 6, condition: "ATOMIND",
+isa_branch_condition(id: :isa_condition_6, ordinal: 6, condition: "ATOMIND",
     state: "FALSE", pop: "NIL", value: 49152) {
   isa_condition_field(field: "M-INST-SUB-OPCODE", value: 6).
   cite_line(file: "sys/sys/qclap.lisp", line: 1114).
 }
 
-% sign_extensions
-isa_header(section: sign_extensions, key: function,
+# sign_extensions
+isa_header(section: :sign_extensions, key: :function,
     name: "DISASSEMBLE-INSTRUCTION").
-isa_sign_extension(id: isa_sign_0, ordinal: 0, variable: "DISP", test: ">",
+isa_sign_extension(id: :isa_sign_0, ordinal: 0, variable: "DISP", test: ">",
     threshold: 256, or_mask: -256) {
   cite_line(file: "sys/sys2/disass.lisp", line: 85).
 }
-isa_sign_extension(id: isa_sign_1, ordinal: 1, variable: "DISP", test: ">=",
+isa_sign_extension(id: :isa_sign_1, ordinal: 1, variable: "DISP", test: ">=",
     threshold: 32768, or_mask: -32768) {
   cite_line(file: "sys/sys2/disass.lisp", line: 91).
 }
 
-% branch_displacement
-isa_branch_displacement(id: isa_branch_displacement, field: "M-INST-ADR").
-isa_branch_microcode(id: isa_branch_displacement_microcode, negative_from: 256,
+# branch_displacement
+isa_branch_displacement(id: :isa_branch_displacement, field: "M-INST-ADR").
+isa_branch_microcode(id: :isa_branch_displacement_microcode, negative_from: 256,
     displacement_bit: 8, label: "QBRALW", register: "M-B", bit: 9) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 549).
 }
-isa_part(owner: isa_branch_displacement, key: microcode,
-    part: isa_branch_displacement_microcode).
-source(id: isa_branch_displacement_microcode_load, kind: name,
+isa_part(owner: :isa_branch_displacement, key: :microcode,
+    part: :isa_branch_displacement_microcode).
+source(id: :isa_branch_displacement_microcode_load, kind: :name,
     name: "M-INST-ADR-*2+X") {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 530).
 }
-isa_part(owner: isa_branch_displacement_microcode, key: load,
-    part: isa_branch_displacement_microcode_load).
-isa_branch_disassembler(id: isa_branch_displacement_disassembler,
+isa_part(owner: :isa_branch_displacement_microcode, key: :load,
+    part: :isa_branch_displacement_microcode_load).
+isa_branch_disassembler(id: :isa_branch_displacement_disassembler,
     negative_from: 257, variable: "DISP", test: ">", threshold: 256,
     or_mask: -256) {
   cite_line(file: "sys/sys2/disass.lisp", line: 85).
 }
-isa_part(owner: isa_branch_displacement, key: disassembler,
-    part: isa_branch_displacement_disassembler).
-status(fact: isa_branch_displacement, status: unverified).
-rule(fact: isa_branch_displacement,
+isa_part(owner: :isa_branch_displacement, key: :disassembler,
+    part: :isa_branch_displacement_disassembler).
+status(fact: :isa_branch_displacement, status: :unverified).
+rule(fact: :isa_branch_displacement,
     text: "a displacement is negative from negative_from up; microcode: "
       "2**displacement_bit, the displacement bit that the bit test at label "
       "reads in register (loaded from loaded_from); disassembler: the first "
       "value its sign extension's test accepts").
-confirm(fact: isa_branch_displacement,
+confirm(fact: :isa_branch_displacement,
     text: "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF "
       "corpus in the booted LOD2 world").
 
-% misc_encoding
-isa_misc_encoding(id: isa_misc_encoding, misc: 6656, misc1: 14336,
+# misc_encoding
+isa_misc_encoding(id: :isa_misc_encoding, misc: 6656, misc1: 14336,
     extension: 512) {
-  status(status: derived).
+  status(status: :derived).
   rule(text: "a misc number n below extension is the word misc + n; a number "
         "from extension up is misc1 + n, which carries into the next opcode "
         "and leaves n - extension in M-INST-ADR; the disassembler adds "
@@ -1090,34 +1093,34 @@ isa_misc_encoding(id: isa_misc_encoding, misc: 6656, misc1: 14336,
   confirm(text: "E2: compare our disassembly with the guest's DISASSEMBLE on "
         "a FEF corpus in the booted LOD2 world").
 }
-source(id: isa_misc_encoding_from0, kind: name, name: "MISC") {
+source(id: :isa_misc_encoding_from0, kind: :name, name: "MISC") {
   cite_line(file: "sys/cold/defmic.lisp", line: 530).
 }
-derived_from(fact: isa_misc_encoding, source: isa_misc_encoding_from0).
-source(id: isa_misc_encoding_from1, kind: name, name: "MISC1") {
+derived_from(fact: :isa_misc_encoding, source: :isa_misc_encoding_from0).
+source(id: :isa_misc_encoding_from1, kind: :name, name: "MISC1") {
   cite_line(file: "sys/cold/defmic.lisp", line: 531).
 }
-derived_from(fact: isa_misc_encoding, source: isa_misc_encoding_from1).
-isa_from_opcode(id: isa_misc_encoding_from2, opcode: 13) {
+derived_from(fact: :isa_misc_encoding, source: :isa_misc_encoding_from1).
+isa_from_opcode(id: :isa_misc_encoding_from2, opcode: 13) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 104).
 }
-derived_from(fact: isa_misc_encoding, source: isa_misc_encoding_from2).
-isa_from_opcode(id: isa_misc_encoding_from3, opcode: 29) {
+derived_from(fact: :isa_misc_encoding, source: :isa_misc_encoding_from2).
+isa_from_opcode(id: :isa_misc_encoding_from3, opcode: 29) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 120).
 }
-derived_from(fact: isa_misc_encoding, source: isa_misc_encoding_from3).
-source(id: isa_misc_encoding_from4, kind: variable, name: "DISP") {
+derived_from(fact: :isa_misc_encoding, source: :isa_misc_encoding_from3).
+source(id: :isa_misc_encoding_from4, kind: :variable, name: "DISP") {
   cite_line(file: "sys/sys2/disass.lisp", line: 96).
   isa_source_test(tested: "SUBOP", mask: 1, added: 512).
 }
-derived_from(fact: isa_misc_encoding, source: isa_misc_encoding_from4).
+derived_from(fact: :isa_misc_encoding, source: :isa_misc_encoding_from4).
 
-% required_destinations
-source(id: isa_required_destinations, kind: list,
+# required_destinations
+source(id: :isa_required_destinations, kind: :list,
     name: "MISC-INSTRUCTION-REQUIRED-DESTINATION-ALIST") {
   cite_line(file: "sys/cold/defmic.lisp", line: 734).
 }
-isa_required(id: isa_required_0, ordinal: 0,
+isa_required(id: :isa_required_0, ordinal: 0,
     instruction: "%ALLOCATE-AND-INITIALIZE") {
   isa_required_destination(ordinal: 0, name: "D-PDL").
   isa_required_destination(ordinal: 1, name: "D-NEXT").
@@ -1128,7 +1131,7 @@ isa_required(id: isa_required_0, ordinal: 0,
   isa_required_code(ordinal: 2, code: 3).
   cite_line(file: "sys/cold/defmic.lisp", line: 734).
 }
-isa_required(id: isa_required_1, ordinal: 1,
+isa_required(id: :isa_required_1, ordinal: 1,
     instruction: "%ALLOCATE-AND-INITIALIZE-ARRAY") {
   isa_required_destination(ordinal: 0, name: "D-PDL").
   isa_required_destination(ordinal: 1, name: "D-NEXT").
@@ -1139,50 +1142,50 @@ isa_required(id: isa_required_1, ordinal: 1,
   isa_required_code(ordinal: 2, code: 3).
   cite_line(file: "sys/cold/defmic.lisp", line: 735).
 }
-isa_required(id: isa_required_2, ordinal: 2, instruction: "%SPREAD") {
+isa_required(id: :isa_required_2, ordinal: 2, instruction: "%SPREAD") {
   isa_required_destination(ordinal: 0, name: "D-NEXT").
   isa_required_destination(ordinal: 1, name: "D-LAST").
   isa_required_code(ordinal: 0, code: 1).
   isa_required_code(ordinal: 1, code: 3).
   cite_line(file: "sys/cold/defmic.lisp", line: 736).
 }
-isa_required(id: isa_required_3, ordinal: 3, instruction: "RETURN-LIST") {
+isa_required(id: :isa_required_3, ordinal: 3, instruction: "RETURN-LIST") {
   isa_required_destination(ordinal: 0, name: "D-RETURN").
   isa_required_code(ordinal: 0, code: 2).
   cite_line(file: "sys/cold/defmic.lisp", line: 737).
 }
-isa_required(id: isa_required_4, ordinal: 4, instruction: "%OPEN-CALL-BLOCK") {
+isa_required(id: :isa_required_4, ordinal: 4, instruction: "%OPEN-CALL-BLOCK") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
   isa_required_code(ordinal: 0, code: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 738).
 }
-isa_required(id: isa_required_5, ordinal: 5,
+isa_required(id: :isa_required_5, ordinal: 5,
     instruction: "%ACTIVATE-OPEN-CALL-BLOCK") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
   isa_required_code(ordinal: 0, code: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 739).
 }
-isa_required(id: isa_required_6, ordinal: 6, instruction: "%RETURN-2") {
+isa_required(id: :isa_required_6, ordinal: 6, instruction: "%RETURN-2") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
   isa_required_code(ordinal: 0, code: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 740).
 }
-isa_required(id: isa_required_7, ordinal: 7, instruction: "%RETURN-3") {
+isa_required(id: :isa_required_7, ordinal: 7, instruction: "%RETURN-3") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
   isa_required_code(ordinal: 0, code: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 741).
 }
-isa_required(id: isa_required_8, ordinal: 8, instruction: "%RETURN-N") {
+isa_required(id: :isa_required_8, ordinal: 8, instruction: "%RETURN-N") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
   isa_required_code(ordinal: 0, code: 0).
   cite_line(file: "sys/cold/defmic.lisp", line: 742).
 }
-isa_required(id: isa_required_9, ordinal: 9,
+isa_required(id: :isa_required_9, ordinal: 9,
     instruction: "%RETURN-NEXT-VALUE") {
   isa_required_destination(ordinal: 0, name: "D-IGNORE").
   isa_required_destination(ordinal: 1, name: "D-INDS").
@@ -1190,23 +1193,24 @@ isa_required(id: isa_required_9, ordinal: 9,
   cite_line(file: "sys/cold/defmic.lisp", line: 743).
 }
 
-% operations
-isa_header(section: operations, key: function, name: "DISASSEMBLE-INSTRUCTION").
-isa_operations_opcode(id: isa_operations_opcode, variable: "OP",
+# operations
+isa_header(section: :operations, key: :function,
+    name: "DISASSEMBLE-INSTRUCTION").
+isa_operations_opcode(id: :isa_operations_opcode, variable: "OP",
     narrow_position: 9, narrow_size: 4, wide_position: 9, wide_size: 5,
     below: 9) {
   cite_line(file: "sys/sys2/disass.lisp", line: 65).
 }
-isa_operation(id: isa_op_0, ordinal: 0) {
+isa_operation(id: :isa_op_0, ordinal: 0) {
   isa_when(ordinal: 0, variable: "WD", test: "=").
   isa_when_value(ordinal: 0, value: 0).
   cite_line(file: "sys/sys2/disass.lisp", line: 66).
 }
-isa_operation(id: isa_op_1, ordinal: 1) {
+isa_operation(id: :isa_op_1, ordinal: 1) {
   isa_when(ordinal: 0, variable: "OP", test: "<").
   isa_when_value(ordinal: 0, value: 9).
 }
-isa_names(id: isa_op_1_names0, owner: isa_op_1, ordinal: 0, variable: "OP") {
+isa_names(id: :isa_op_1_names0, owner: :isa_op_1, ordinal: 0, variable: "OP") {
   isa_name(ordinal: 0, name: "CALL").
   isa_name(ordinal: 1, name: "CALL0").
   isa_name(ordinal: 2, name: "MOVE").
@@ -1218,20 +1222,22 @@ isa_names(id: isa_op_1_names0, owner: isa_op_1, ordinal: 0, variable: "OP") {
   isa_name(ordinal: 8, name: "CAAR").
   cite_line(file: "sys/sys2/disass.lisp", line: 69).
 }
-isa_names(id: isa_op_1_names1, owner: isa_op_1, ordinal: 1, variable: "DEST") {
+isa_names(id: :isa_op_1_names1, owner: :isa_op_1, ordinal: 1,
+    variable: "DEST") {
   isa_name(ordinal: 0, name: "D-IGNORE").
   isa_name(ordinal: 1, name: "D-PDL").
   isa_name(ordinal: 2, name: "D-RETURN").
   isa_name(ordinal: 3, name: "D-LAST").
   cite_line(file: "sys/sys2/disass.lisp", line: 70).
 }
-isa_address(owner: isa_op_1).
-cite_line(fact: isa_op_1, file: "sys/sys2/disass.lisp", line: 68).
-isa_operation(id: isa_op_2, ordinal: 2) {
+isa_address(owner: :isa_op_1).
+cite_line(fact: :isa_op_1, file: "sys/sys2/disass.lisp", line: 68).
+isa_operation(id: :isa_op_2, ordinal: 2) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 9).
 }
-isa_names(id: isa_op_2_names0, owner: isa_op_2, ordinal: 0, variable: "SUBOP") {
+isa_names(id: :isa_op_2_names0, owner: :isa_op_2, ordinal: 0,
+    variable: "SUBOP") {
   isa_name(ordinal: 0, name: "ND1-UNUSED").
   isa_name(ordinal: 1, name: "+").
   isa_name(ordinal: 2, name: "-").
@@ -1242,13 +1248,14 @@ isa_names(id: isa_op_2_names0, owner: isa_op_2, ordinal: 0, variable: "SUBOP") {
   isa_name(ordinal: 7, name: "LOGIOR").
   cite_line(file: "sys/sys2/disass.lisp", line: 73).
 }
-isa_address(owner: isa_op_2).
-cite_line(fact: isa_op_2, file: "sys/sys2/disass.lisp", line: 72).
-isa_operation(id: isa_op_3, ordinal: 3) {
+isa_address(owner: :isa_op_2).
+cite_line(fact: :isa_op_2, file: "sys/sys2/disass.lisp", line: 72).
+isa_operation(id: :isa_op_3, ordinal: 3) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 10).
 }
-isa_names(id: isa_op_3_names0, owner: isa_op_3, ordinal: 0, variable: "SUBOP") {
+isa_names(id: :isa_op_3_names0, owner: :isa_op_3, ordinal: 0,
+    variable: "SUBOP") {
   isa_name(ordinal: 0, name: "=").
   isa_name(ordinal: 1, name: ">").
   isa_name(ordinal: 2, name: "<").
@@ -1259,13 +1266,14 @@ isa_names(id: isa_op_3_names0, owner: isa_op_3, ordinal: 0, variable: "SUBOP") {
   isa_name(ordinal: 7, name: "SETE-1-").
   cite_line(file: "sys/sys2/disass.lisp", line: 76).
 }
-isa_address(owner: isa_op_3).
-cite_line(fact: isa_op_3, file: "sys/sys2/disass.lisp", line: 75).
-isa_operation(id: isa_op_4, ordinal: 4) {
+isa_address(owner: :isa_op_3).
+cite_line(fact: :isa_op_3, file: "sys/sys2/disass.lisp", line: 75).
+isa_operation(id: :isa_op_4, ordinal: 4) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 11).
 }
-isa_names(id: isa_op_4_names0, owner: isa_op_4, ordinal: 0, variable: "SUBOP") {
+isa_names(id: :isa_op_4_names0, owner: :isa_op_4, ordinal: 0,
+    variable: "SUBOP") {
   isa_name(ordinal: 0, name: "BIND-OBSOLETE?").
   isa_name(ordinal: 1, name: "BIND-NIL").
   isa_name(ordinal: 2, name: "BIND-POP").
@@ -1276,13 +1284,14 @@ isa_names(id: isa_op_4_names0, owner: isa_op_4, ordinal: 0, variable: "SUBOP") {
   isa_name(ordinal: 7, name: "POP").
   cite_line(file: "sys/sys2/disass.lisp", line: 79).
 }
-isa_address(owner: isa_op_4).
-cite_line(fact: isa_op_4, file: "sys/sys2/disass.lisp", line: 78).
-isa_operation(id: isa_op_5, ordinal: 5) {
+isa_address(owner: :isa_op_4).
+cite_line(fact: :isa_op_4, file: "sys/sys2/disass.lisp", line: 78).
+isa_operation(id: :isa_op_5, ordinal: 5) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 12).
 }
-isa_names(id: isa_op_5_names0, owner: isa_op_5, ordinal: 0, variable: "SUBOP") {
+isa_names(id: :isa_op_5_names0, owner: :isa_op_5, ordinal: 0,
+    variable: "SUBOP") {
   isa_name(ordinal: 0, name: "BR").
   isa_name(ordinal: 1, name: "BR-NIL").
   isa_name(ordinal: 2, name: "BR-NOT-NIL").
@@ -1293,25 +1302,26 @@ isa_names(id: isa_op_5_names0, owner: isa_op_5, ordinal: 0, variable: "SUBOP") {
   isa_name(ordinal: 7, name: "BR-ILL-7").
   cite_line(file: "sys/sys2/disass.lisp", line: 83).
 }
-isa_sets(owner: isa_op_5, ordinal: 0, variable: "DISP").
-cite_line(fact: isa_op_5, file: "sys/sys2/disass.lisp", line: 82).
-isa_operation(id: isa_op_6, ordinal: 6) {
+isa_sets(owner: :isa_op_5, ordinal: 0, variable: "DISP").
+cite_line(fact: :isa_op_5, file: "sys/sys2/disass.lisp", line: 82).
+isa_operation(id: :isa_op_6, ordinal: 6) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 13).
 }
-isa_names(id: isa_op_6_names0, owner: isa_op_6, ordinal: 0, variable: "DEST") {
+isa_names(id: :isa_op_6_names0, owner: :isa_op_6, ordinal: 0,
+    variable: "DEST") {
   isa_name(ordinal: 0, name: "D-IGNORE").
   isa_name(ordinal: 1, name: "D-PDL").
   isa_name(ordinal: 2, name: "D-RETURN").
   isa_name(ordinal: 3, name: "D-LAST").
   cite_line(file: "sys/sys2/disass.lisp", line: 122).
 }
-isa_sets(owner: isa_op_6, ordinal: 0, variable: "DISP").
-isa_case(id: isa_op_6_cases0, operation: isa_op_6, ordinal: 0) {
+isa_sets(owner: :isa_op_6, ordinal: 0, variable: "DISP").
+isa_case(id: :isa_op_6_cases0, operation: :isa_op_6, ordinal: 0) {
   isa_when(ordinal: 0, variable: "DISP", test: "<").
   isa_when_value(ordinal: 0, value: 128).
 }
-isa_names(id: isa_op_6_cases0_names0, owner: isa_op_6_cases0, ordinal: 0,
+isa_names(id: :isa_op_6_cases0_names0, owner: :isa_op_6_cases0, ordinal: 0,
     variable: "DISP") {
   isa_names_bits(position: 4, size: 3).
   isa_name(ordinal: 0, name: "AR-1").
@@ -1324,15 +1334,15 @@ isa_names(id: isa_op_6_cases0_names0, owner: isa_op_6_cases0, ordinal: 0,
   isa_name(ordinal: 7, name: "UNUSED-AREFI-7").
   cite_line(file: "sys/sys2/disass.lisp", line: 100).
 }
-isa_index(id: isa_op_6_cases0_index, owner: isa_op_6_cases0, variable: "DISP",
+isa_index(id: :isa_op_6_cases0_index, owner: :isa_op_6_cases0, variable: "DISP",
     position: 0, size: 4, add: 1) {
   isa_when(ordinal: 0, variable: "DISP", test: "=").
   isa_when_value(ordinal: 0, value: 2).
   isa_when_bits(ordinal: 0, position: 4, size: 2).
   cite_line(file: "sys/sys2/disass.lisp", line: 103).
 }
-cite_line(fact: isa_op_6_cases0, file: "sys/sys2/disass.lisp", line: 98).
-isa_case(id: isa_op_6_cases1, operation: isa_op_6, ordinal: 1) {
+cite_line(fact: :isa_op_6_cases0, file: "sys/sys2/disass.lisp", line: 98).
+isa_case(id: :isa_op_6_cases1, operation: :isa_op_6, ordinal: 1) {
   isa_when(ordinal: 0, variable: "DISP", test: "<").
   isa_when_value(ordinal: 0, value: 144).
   isa_when_from(ordinal: 0, start: 128).
@@ -1340,7 +1350,7 @@ isa_case(id: isa_op_6_cases1, operation: isa_op_6, ordinal: 1) {
   isa_offset(variable: "DISP", minus: 127).
   cite_line(file: "sys/sys2/disass.lisp", line: 105).
 }
-isa_case(id: isa_op_6_cases2, operation: isa_op_6, ordinal: 2) {
+isa_case(id: :isa_op_6_cases2, operation: :isa_op_6, ordinal: 2) {
   isa_when(ordinal: 0, variable: "DISP", test: "<").
   isa_when_value(ordinal: 0, value: 160).
   isa_when_from(ordinal: 0, start: 144).
@@ -1348,11 +1358,11 @@ isa_case(id: isa_op_6_cases2, operation: isa_op_6, ordinal: 2) {
   isa_offset(variable: "DISP", minus: 144).
   cite_line(file: "sys/sys2/disass.lisp", line: 108).
 }
-isa_case(id: isa_op_6_cases3, operation: isa_op_6, ordinal: 3) {
+isa_case(id: :isa_op_6_cases3, operation: :isa_op_6, ordinal: 3) {
   isa_when(ordinal: 0, variable: "DISP", test: "=").
   isa_when_value(ordinal: 0, value: 304).
 }
-isa_names(id: isa_op_6_cases3_names0, owner: isa_op_6_cases3, ordinal: 0,
+isa_names(id: :isa_op_6_cases3_names0, owner: :isa_op_6_cases3, ordinal: 0,
     variable: "DEST") {
   isa_name(ordinal: 0, name: "FLOOR").
   isa_name(ordinal: 1, name: "CEILING").
@@ -1360,13 +1370,13 @@ isa_names(id: isa_op_6_cases3_names0, owner: isa_op_6_cases3, ordinal: 0,
   isa_name(ordinal: 3, name: "ROUND").
   cite_line(file: "sys/sys2/disass.lisp", line: 112).
 }
-isa_sets(owner: isa_op_6_cases3, ordinal: 0, variable: "DEST").
-cite_line(fact: isa_op_6_cases3, file: "sys/sys2/disass.lisp", line: 111).
-isa_case(id: isa_op_6_cases4, operation: isa_op_6, ordinal: 4) {
+isa_sets(owner: :isa_op_6_cases3, ordinal: 0, variable: "DEST").
+cite_line(fact: :isa_op_6_cases3, file: "sys/sys2/disass.lisp", line: 111).
+isa_case(id: :isa_op_6_cases4, operation: :isa_op_6, ordinal: 4) {
   isa_when(ordinal: 0, variable: "DISP", test: "=").
   isa_when_value(ordinal: 0, value: 328).
 }
-isa_names(id: isa_op_6_cases4_names0, owner: isa_op_6_cases4, ordinal: 0,
+isa_names(id: :isa_op_6_cases4_names0, owner: :isa_op_6_cases4, ordinal: 0,
     variable: "DEST") {
   isa_name(ordinal: 0, name: "FLOOR").
   isa_name(ordinal: 1, name: "CEILING").
@@ -1374,71 +1384,71 @@ isa_names(id: isa_op_6_cases4_names0, owner: isa_op_6_cases4, ordinal: 0,
   isa_name(ordinal: 3, name: "ROUND").
   cite_line(file: "sys/sys2/disass.lisp", line: 116).
 }
-isa_sets(owner: isa_op_6_cases4, ordinal: 0, variable: "DEST").
-cite_line(fact: isa_op_6_cases4, file: "sys/sys2/disass.lisp", line: 115).
-isa_case(id: isa_op_6_cases5, operation: isa_op_6, ordinal: 5) {
+isa_sets(owner: :isa_op_6_cases4, ordinal: 0, variable: "DEST").
+cite_line(fact: :isa_op_6_cases4, file: "sys/sys2/disass.lisp", line: 115).
+isa_case(id: :isa_op_6_cases5, operation: :isa_op_6, ordinal: 5) {
   isa_offset(variable: "DISP", minus: 128).
   cite_line(file: "sys/sys2/disass.lisp", line: 119).
 }
-cite_line(fact: isa_op_6, file: "sys/sys2/disass.lisp", line: 94).
-isa_operation(id: isa_op_7, ordinal: 7) {
+cite_line(fact: :isa_op_6, file: "sys/sys2/disass.lisp", line: 94).
+isa_operation(id: :isa_op_7, ordinal: 7) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 14).
 }
-isa_case(id: isa_op_7_cases0, operation: isa_op_7, ordinal: 0) {
+isa_case(id: :isa_op_7_cases0, operation: :isa_op_7, ordinal: 0) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 0).
   isa_case_name(name: "STACK-CLOSURE-DISCONNECT").
   cite_line(file: "sys/sys2/disass.lisp", line: 125).
 }
-isa_case(id: isa_op_7_cases1, operation: isa_op_7, ordinal: 1) {
+isa_case(id: :isa_op_7_cases1, operation: :isa_op_7, ordinal: 1) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 1).
   isa_case_name(name: "STACK-CLOSURE-UNSHARE").
   cite_line(file: "sys/sys2/disass.lisp", line: 126).
 }
-isa_case(id: isa_op_7_cases2, operation: isa_op_7, ordinal: 2) {
+isa_case(id: :isa_op_7_cases2, operation: :isa_op_7, ordinal: 2) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 2).
   isa_case_name(name: "MAKE-STACK-CLOSURE").
   cite_line(file: "sys/sys2/disass.lisp", line: 134).
 }
-isa_case(id: isa_op_7_cases3, operation: isa_op_7, ordinal: 3) {
+isa_case(id: :isa_op_7_cases3, operation: :isa_op_7, ordinal: 3) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 3).
   isa_case_name(name: "PUSH-NUMBER").
   cite_line(file: "sys/sys2/disass.lisp", line: 135).
 }
-isa_case(id: isa_op_7_cases4, operation: isa_op_7, ordinal: 4) {
+isa_case(id: :isa_op_7_cases4, operation: :isa_op_7, ordinal: 4) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 4).
   isa_case_name(name: "STACK-CLOSURE-DISCONNECT-FIRST").
   cite_line(file: "sys/sys2/disass.lisp", line: 136).
 }
-isa_case(id: isa_op_7_cases5, operation: isa_op_7, ordinal: 5) {
+isa_case(id: :isa_op_7_cases5, operation: :isa_op_7, ordinal: 5) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 5).
-  isa_address.
+  isa_address().
   isa_case_name(name: "PUSH-CDR-IF-CAR-EQUAL").
   cite_line(file: "sys/sys2/disass.lisp", line: 137).
 }
-isa_case(id: isa_op_7_cases6, operation: isa_op_7, ordinal: 6) {
+isa_case(id: :isa_op_7_cases6, operation: :isa_op_7, ordinal: 6) {
   isa_when(ordinal: 0, variable: "SUBOP", test: "=").
   isa_when_value(ordinal: 0, value: 6).
-  isa_address.
+  isa_address().
   isa_case_name(name: "PUSH-CDR-STORE-CAR-IF-CONS").
   cite_line(file: "sys/sys2/disass.lisp", line: 140).
 }
-isa_case(id: isa_op_7_cases7, operation: isa_op_7, ordinal: 7) {
-  isa_undefined.
+isa_case(id: :isa_op_7_cases7, operation: :isa_op_7, ordinal: 7) {
+  isa_undefined().
   cite_line(file: "sys/sys2/disass.lisp", line: 143).
 }
-cite_line(fact: isa_op_7, file: "sys/sys2/disass.lisp", line: 123).
-isa_operation(id: isa_op_8, ordinal: 8) {
+cite_line(fact: :isa_op_7, file: "sys/sys2/disass.lisp", line: 123).
+isa_operation(id: :isa_op_8, ordinal: 8) {
   isa_when(ordinal: 0, variable: "OP", test: "=").
   isa_when_value(ordinal: 0, value: 16).
 }
-isa_names(id: isa_op_8_names0, owner: isa_op_8, ordinal: 0, variable: "REG") {
+isa_names(id: :isa_op_8_names0, owner: :isa_op_8, ordinal: 0, variable: "REG") {
   isa_name(ordinal: 0, name: "AR-1").
   isa_name(ordinal: 1, name: "ARRAY-LEADER").
   isa_name(ordinal: 2, name: "%INSTANCE-REF").
@@ -1449,163 +1459,166 @@ isa_names(id: isa_op_8_names0, owner: isa_op_8, ordinal: 0, variable: "REG") {
   isa_name(ordinal: 7, name: "UNUSED-AREFI").
   cite_line(file: "sys/sys2/disass.lisp", line: 146).
 }
-isa_names(id: isa_op_8_names1, owner: isa_op_8, ordinal: 1, variable: "DEST") {
+isa_names(id: :isa_op_8_names1, owner: :isa_op_8, ordinal: 1,
+    variable: "DEST") {
   isa_name(ordinal: 0, name: "D-IGNORE").
   isa_name(ordinal: 1, name: "D-PDL").
   isa_name(ordinal: 2, name: "D-RETURN").
   isa_name(ordinal: 3, name: "D-LAST").
   cite_line(file: "sys/sys2/disass.lisp", line: 151).
 }
-isa_index(id: isa_op_8_index, owner: isa_op_8, variable: "DISP", position: 0,
+isa_index(id: :isa_op_8_index, owner: :isa_op_8, variable: "DISP", position: 0,
     size: 6, add: 1) {
   isa_when(ordinal: 0, variable: "REG", test: "in").
   isa_when_values(ordinal: 0, element: 0, value: 2).
   isa_when_values(ordinal: 0, element: 1, value: 6).
   cite_line(file: "sys/sys2/disass.lisp", line: 149).
 }
-cite_line(fact: isa_op_8, file: "sys/sys2/disass.lisp", line: 144).
-isa_operation(id: isa_op_9, ordinal: 9) {
-  isa_undefined.
+cite_line(fact: :isa_op_8, file: "sys/sys2/disass.lisp", line: 144).
+isa_operation(id: :isa_op_9, ordinal: 9) {
+  isa_undefined().
   cite_line(file: "sys/sys2/disass.lisp", line: 152).
 }
 
-% address_modes
-isa_header(section: address_modes, key: function, name: "DISASSEMBLE-ADDRESS").
-isa_address_mask(id: isa_address_modes_mask, mask: 63) {
+# address_modes
+isa_header(section: :address_modes, key: :function,
+    name: "DISASSEMBLE-ADDRESS").
+isa_address_mask(id: :isa_address_modes_mask, mask: 63) {
   isa_when(ordinal: 0, variable: "REG", test: ">=").
   isa_when_value(ordinal: 0, value: 4).
   isa_when(ordinal: 1, variable: "SECOND-WORD", test: "null").
   cite_line(file: "sys/sys2/disass.lisp", line: 170).
 }
-isa_address_mode(id: isa_one_word_0, list: one_word, ordinal: 0,
+isa_address_mode(id: :isa_one_word_0, list: :one_word, ordinal: 0,
     registers_from: 0, registers_to: 3, offsets_from: 0, offsets_to: 63,
-    index_of: displacement, index_minus: 0) {
+    index_of: :displacement, index_minus: 0) {
   isa_address_mode_name(name: "FEF").
   cite_line(file: "sys/sys2/disass.lisp", line: 172).
 }
-isa_address_mode(id: isa_one_word_1, list: one_word, ordinal: 1,
+isa_address_mode(id: :isa_one_word_1, list: :one_word, ordinal: 1,
     registers_from: 4, registers_to: 4, offsets_from: 0, offsets_to: 63,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   cite_line(file: "sys/sys2/disass.lisp", line: 175).
 }
-isa_address_mode(id: isa_one_word_2, list: one_word, ordinal: 2,
+isa_address_mode(id: :isa_one_word_2, list: :one_word, ordinal: 2,
     registers_from: 5, registers_to: 5, offsets_from: 0, offsets_to: 63,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "LOCAL").
   cite_line(file: "sys/sys2/disass.lisp", line: 177).
 }
-isa_address_mode(id: isa_one_word_3, list: one_word, ordinal: 3,
+isa_address_mode(id: :isa_one_word_3, list: :one_word, ordinal: 3,
     registers_from: 6, registers_to: 6, offsets_from: 0, offsets_to: 63,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "ARG").
   cite_line(file: "sys/sys2/disass.lisp", line: 181).
 }
-isa_address_mode(id: isa_one_word_4, list: one_word, ordinal: 4,
+isa_address_mode(id: :isa_one_word_4, list: :one_word, ordinal: 4,
     registers_from: 7, registers_to: 7, offsets_from: 0, offsets_to: 31,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "SELF").
   cite_line(file: "sys/sys2/disass.lisp", line: 187).
 }
-isa_address_mode(id: isa_one_word_5, list: one_word, ordinal: 5,
+isa_address_mode(id: :isa_one_word_5, list: :one_word, ordinal: 5,
     registers_from: 7, registers_to: 7, offsets_from: 32, offsets_to: 55,
-    index_of: offset, index_minus: 32) {
+    index_of: :offset, index_minus: 32) {
   isa_address_mode_name(name: "SELF-MAP").
   cite_line(file: "sys/sys2/disass.lisp", line: 191).
 }
-isa_address_mode(id: isa_one_word_6, list: one_word, ordinal: 6,
+isa_address_mode(id: :isa_one_word_6, list: :one_word, ordinal: 6,
     registers_from: 7, registers_to: 7, offsets_from: 56, offsets_to: 62,
-    index_of: offset, index_minus: 0) {
-  isa_undefined.
+    index_of: :offset, index_minus: 0) {
+  isa_undefined().
   cite_line(file: "sys/sys2/disass.lisp", line: 195).
 }
-isa_address_mode(id: isa_one_word_7, list: one_word, ordinal: 7,
+isa_address_mode(id: :isa_one_word_7, list: :one_word, ordinal: 7,
     registers_from: 7, registers_to: 7, offsets_from: 63, offsets_to: 63,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "PDL-POP").
   cite_line(file: "sys/sys2/disass.lisp", line: 185).
 }
-isa_address_mode(id: isa_extended_0, list: extended, ordinal: 0,
+isa_address_mode(id: :isa_extended_0, list: :extended, ordinal: 0,
     registers_from: 0, registers_to: 3, offsets_from: 0, offsets_to: 1023,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "FEF").
   cite_line(file: "sys/sys2/disass.lisp", line: 172).
 }
-isa_address_mode(id: isa_extended_1, list: extended, ordinal: 1,
+isa_address_mode(id: :isa_extended_1, list: :extended, ordinal: 1,
     registers_from: 4, registers_to: 4, offsets_from: 0, offsets_to: 1023,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   cite_line(file: "sys/sys2/disass.lisp", line: 175).
 }
-isa_address_mode(id: isa_extended_2, list: extended, ordinal: 2,
+isa_address_mode(id: :isa_extended_2, list: :extended, ordinal: 2,
     registers_from: 5, registers_to: 5, offsets_from: 0, offsets_to: 1023,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "LOCAL").
   cite_line(file: "sys/sys2/disass.lisp", line: 177).
 }
-isa_address_mode(id: isa_extended_3, list: extended, ordinal: 3,
+isa_address_mode(id: :isa_extended_3, list: :extended, ordinal: 3,
     registers_from: 6, registers_to: 6, offsets_from: 0, offsets_to: 1023,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "ARG").
   cite_line(file: "sys/sys2/disass.lisp", line: 181).
 }
-isa_address_mode(id: isa_extended_4, list: extended, ordinal: 4,
+isa_address_mode(id: :isa_extended_4, list: :extended, ordinal: 4,
     registers_from: 7, registers_to: 7, offsets_from: 0, offsets_to: 31,
-    index_of: offset, index_minus: 0) {
+    index_of: :offset, index_minus: 0) {
   isa_address_mode_name(name: "SELF").
   cite_line(file: "sys/sys2/disass.lisp", line: 187).
 }
-isa_address_mode(id: isa_extended_5, list: extended, ordinal: 5,
+isa_address_mode(id: :isa_extended_5, list: :extended, ordinal: 5,
     registers_from: 7, registers_to: 7, offsets_from: 32, offsets_to: 55,
-    index_of: offset, index_minus: 32) {
+    index_of: :offset, index_minus: 32) {
   isa_address_mode_name(name: "SELF-MAP").
   cite_line(file: "sys/sys2/disass.lisp", line: 191).
 }
-isa_address_mode(id: isa_extended_6, list: extended, ordinal: 6,
+isa_address_mode(id: :isa_extended_6, list: :extended, ordinal: 6,
     registers_from: 7, registers_to: 7, offsets_from: 56, offsets_to: 1023,
-    index_of: offset, index_minus: 0) {
-  isa_undefined.
+    index_of: :offset, index_minus: 0) {
+  isa_undefined().
   cite_line(file: "sys/sys2/disass.lisp", line: 195).
 }
 
-% register_7
-isa_register_7(id: isa_register_7, register: 7).
-isa_handler(id: isa_register_7_handler) {
+# register_7
+isa_register_7(id: :isa_register_7, register: 7).
+isa_handler(id: :isa_register_7_handler) {
   isa_entry(ordinal: 0, label: "QADPDL").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 137).
 }
-isa_part(owner: isa_register_7, key: handler, part: isa_register_7_handler).
-isa_bounds(id: isa_register_7_microcode, pop: 63, mapped_from: 32,
+isa_part(owner: :isa_register_7, key: :handler, part: :isa_register_7_handler).
+isa_bounds(id: :isa_register_7_microcode, pop: 63, mapped_from: 32,
     undefined_from: 56) {
   isa_bounds_register(register: "M-1").
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 259).
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 272).
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 278).
 }
-isa_part(owner: isa_register_7, key: microcode, part: isa_register_7_microcode).
-isa_bounds(id: isa_register_7_disassembler, pop: 63, mapped_from: 32,
+isa_part(owner: :isa_register_7, key: :microcode,
+    part: :isa_register_7_microcode).
+isa_bounds(id: :isa_register_7_disassembler, pop: 63, mapped_from: 32,
     undefined_from: 56) {
   cite_line(file: "sys/sys2/disass.lisp", line: 187).
   cite_line(file: "sys/sys2/disass.lisp", line: 191).
   cite_line(file: "sys/sys2/disass.lisp", line: 195).
   cite_line(file: "sys/sys2/disass.lisp", line: 185).
 }
-isa_part(owner: isa_register_7, key: disassembler,
-    part: isa_register_7_disassembler).
-status(fact: isa_register_7, status: derived).
-rule(fact: isa_register_7,
+isa_part(owner: :isa_register_7, key: :disassembler,
+    part: :isa_register_7_disassembler).
+status(fact: :isa_register_7, status: :derived).
+rule(fact: :isa_register_7,
     text: "one-word offsets: 0 to mapped_from - 1 select an instance "
       "variable, mapped_from to undefined_from - 1 a mapped one, "
       "undefined_from to pop - 1 are undefined (the microcode traps) and pop "
       "pops the stack; only these bounds are compared, not the index each "
       "mode gives (address_modes)").
-confirm(fact: isa_register_7,
+confirm(fact: :isa_register_7,
     text: "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF "
       "corpus in the booted LOD2 world").
-derived_from(fact: isa_register_7, source: isa_register_7_handler).
-derived_from(fact: isa_register_7, source: isa_register_7_microcode).
-derived_from(fact: isa_register_7, source: isa_register_7_disassembler).
+derived_from(fact: :isa_register_7, source: :isa_register_7_handler).
+derived_from(fact: :isa_register_7, source: :isa_register_7_microcode).
+derived_from(fact: :isa_register_7, source: :isa_register_7_disassembler).
 
-% extended_address
-isa_extended_address(id: isa_extended_address, register_position: 6,
+# extended_address
+isa_extended_address(id: :isa_extended_address, register_position: 6,
     register_size: 3, offset_bits: 10, pc_advance: 1,
     rule: "when a two-halfword instruction's narrow opcode passes the test, "
       "its source address is the second halfword's register field and the "
@@ -1619,64 +1632,65 @@ isa_extended_address(id: isa_extended_address, register_position: 6,
   isa_offset_field(ordinal: 0, position: 0, size: 6, offset_position: 0).
   isa_offset_field(ordinal: 1, position: 9, size: 4, offset_position: 6).
 }
-isa_advance(id: isa_extended_address_advance, owner: isa_extended_address) {
+isa_advance(id: :isa_extended_address_advance, owner: :isa_extended_address) {
   cite_line(file: "sys/sys2/disass.lisp", line: 57).
 }
-cite_line(fact: isa_extended_address, file: "sys/sys2/disass.lisp", line: 61).
+cite_line(fact: :isa_extended_address, file: "sys/sys2/disass.lisp", line: 61).
 
-% long_branch
-isa_long_branch(id: isa_long_branch).
-isa_long_displacement(id: isa_long_branch_displacement, value: 511,
+# long_branch
+isa_long_branch(id: :isa_long_branch).
+isa_long_displacement(id: :isa_long_branch_displacement, value: 511,
     sign_extended: -1) {
   cite_line(file: "sys/sys2/disass.lisp", line: 86).
 }
-isa_part(owner: isa_long_branch, key: displacement,
-    part: isa_long_branch_displacement).
-isa_second_word(id: isa_long_branch_second_word, bits: 16,
+isa_part(owner: :isa_long_branch, key: :displacement,
+    part: :isa_long_branch_displacement).
+isa_second_word(id: :isa_long_branch_second_word, bits: 16,
     negative_from: 32768) {
   cite_line(file: "sys/sys2/disass.lisp", line: 91).
 }
-isa_part(owner: isa_long_branch, key: second_word,
-    part: isa_long_branch_second_word).
-isa_target(id: isa_long_branch_short_target, pc_advance: 0, addend: 1) {
+isa_part(owner: :isa_long_branch, key: :second_word,
+    part: :isa_long_branch_second_word).
+isa_target(id: :isa_long_branch_short_target, pc_advance: 0, addend: 1) {
   cite_line(file: "sys/sys2/disass.lisp", line: 88).
 }
-isa_part(owner: isa_long_branch, key: short_target,
-    part: isa_long_branch_short_target).
-isa_target(id: isa_long_branch_long_target, pc_advance: 1, addend: 1).
-isa_advance(id: isa_long_branch_long_target_advance,
-    owner: isa_long_branch_long_target) {
+isa_part(owner: :isa_long_branch, key: :short_target,
+    part: :isa_long_branch_short_target).
+isa_target(id: :isa_long_branch_long_target, pc_advance: 1, addend: 1).
+isa_advance(id: :isa_long_branch_long_target_advance,
+    owner: :isa_long_branch_long_target) {
   cite_line(file: "sys/sys2/disass.lisp", line: 57).
 }
-cite_line(fact: isa_long_branch_long_target, file: "sys/sys2/disass.lisp",
+cite_line(fact: :isa_long_branch_long_target, file: "sys/sys2/disass.lisp",
     line: 92).
-isa_part(owner: isa_long_branch, key: long_target,
-    part: isa_long_branch_long_target).
-isa_citations(id: isa_long_branch_instruction_length) {
+isa_part(owner: :isa_long_branch, key: :long_target,
+    part: :isa_long_branch_long_target).
+isa_citations(id: :isa_long_branch_instruction_length) {
   cite_line(file: "sys/sys/qfasl.lisp", line: 976).
 }
-isa_part(owner: isa_long_branch, key: instruction_length,
-    part: isa_long_branch_instruction_length).
-isa_long_microcode(id: isa_long_branch_microcode, label: "QBRLZ1",
+isa_part(owner: :isa_long_branch, key: :instruction_length,
+    part: :isa_long_branch_instruction_length).
+isa_long_microcode(id: :isa_long_branch_microcode, label: "QBRLZ1",
     register: "M-B", constant: 1022, shift: 1, long_from: 511) {
   cite_line(file: "sys/ucadr/uc-macrocode.lisp", line: 555).
 }
-isa_part(owner: isa_long_branch, key: microcode,
-    part: isa_long_branch_microcode).
-status(fact: isa_long_branch, status: derived).
-rule(fact: isa_long_branch,
+isa_part(owner: :isa_long_branch, key: :microcode,
+    part: :isa_long_branch_microcode).
+status(fact: :isa_long_branch, status: :derived).
+rule(fact: :isa_long_branch,
     text: "a branch whose one-word displacement is value (sign_extended once "
       "extended) is long: its displacement is the whole second halfword, "
       "negative from negative_from; a branch goes to PC + pc_advance + "
       "displacement + addend, PC being the instruction's first halfword; "
       "status covers the marker, compared with instruction_length and the "
       "microcode, not the targets or the sign").
-confirm(fact: isa_long_branch,
+confirm(fact: :isa_long_branch,
     text: "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF "
       "corpus in the booted LOD2 world").
-derived_from(fact: isa_long_branch, source: isa_long_branch_displacement).
-derived_from(fact: isa_long_branch, source: isa_long_branch_second_word).
-derived_from(fact: isa_long_branch, source: isa_long_branch_short_target).
-derived_from(fact: isa_long_branch, source: isa_long_branch_long_target).
-derived_from(fact: isa_long_branch, source: isa_long_branch_instruction_length).
-derived_from(fact: isa_long_branch, source: isa_long_branch_microcode).
+derived_from(fact: :isa_long_branch, source: :isa_long_branch_displacement).
+derived_from(fact: :isa_long_branch, source: :isa_long_branch_second_word).
+derived_from(fact: :isa_long_branch, source: :isa_long_branch_short_target).
+derived_from(fact: :isa_long_branch, source: :isa_long_branch_long_target).
+derived_from(fact: :isa_long_branch,
+    source: :isa_long_branch_instruction_length).
+derived_from(fact: :isa_long_branch, source: :isa_long_branch_microcode).

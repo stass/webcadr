@@ -87,8 +87,8 @@ awklog arrangement measured again there.
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
 The migration's remaining tables, each in its own change (section 4;
-section 7 lists those that have moved), are the extracted `isa`,
-`fef` and `objects`, each written by
+section 7 lists those that have moved), are the extracted `fef` and
+`objects`, each written by
 the extractor in Strata's language as `layout` is; then step 4 for
 `devices` and `layout`, whose awklog paths and transitional tests are
 deleted, and the removal of awklog itself.
@@ -450,6 +450,7 @@ base: a load is the median of three runs, a suite one run.
 | `state-image` | equal, and the same rows in all 81 relations both programs declare, the four helper relations the awklog rules leave undeclared declared for the comparison; `state_layout.h` byte-identical | 67 cases, 64 drawing one finding and 3 a fixed list of two | 1.21 s -> 0.28 s | 24.6 s wall, 23.3 s CPU -> 0.90 s, 0.89 s |
 | `word` | equal, and the same rows in every relation both programs declare; `word_table.h` and `profile_id.h` byte-identical | 66: every constraint, and every `lone` key and interval bound of the relations the facts state; 60 draw one finding and 6 a fixed list of several | 0.47 s -> 0.10 s | 2.2 s wall, 23 s CPU -> 1.5 s, 1.5 s |
 | `disk` | equal, and the same rows in every relation both programs declare; the same relations and constraint labels but `extracted_from` and `foreign_archive`; `disk_layout.h` byte-identical | 172: every constraint, every `lone` or `one` key and domain column of the relations the facts state, and an interval bound of each; 155 edits draw one finding and 14 a fixed list of several | 2.08 s -> 0.24 s | 13.4 s wall, 251 s CPU -> 2.7 s, 2.7 s |
+| `isa` | equal, and the same rows in all 141 relations both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `decode_tables.h` and `frequency.txt` byte-identical, `catalog.json` but its input record | 136 cases: 61 drawing one finding, 7 their own label once per binding, 66 a fixed list of several, 2 declarations; and 346 edits, one per declaration check, each drawing exactly its finding | 1.21 s -> 0.38 s | 19.1 s wall, 184 s CPU -> 11.2 s, 11.2 s |
 
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named
@@ -544,3 +545,20 @@ write); a second row for each `lone` key of `enumerated`,
 `assign_values`, `named_value`, `array_type_entry`, `array_type_value`
 and `fixnum`; an array type value of no entry; and an id stated in two
 relations.
+
+**`isa`.** There is no converter: `LM::Profile::IsaFacts` maps the
+extracted record and profiles/100/extract writes it as strata/isa.dl
+alone, with the columns strata/rules/isa.dl declares, stating the archive
+as `extracted_from`. strata/rules/isa.dl is the hand rewrite, label for
+label; a constraint names a column only to join or compare it, so each
+draws one finding per binding of those. `LM::Isa` builds its reader's
+relations from each row's `to_h`. `catalog.json` records each input with
+its digest, so it names strata/isa.dl and that file's digest; its rows
+are unchanged.
+
+All 132 awklog cases are restated as edits; 73 of them drew more than
+their label, and each asserts the fixed list the rules imply rather
+than a narrowed edit. Four tests cover each declaration check by
+construction: every interval of a stated relation refuses a value one
+past either end, every domain column a value of no row, every lone key a
+second row, and every relation of one row none and two.

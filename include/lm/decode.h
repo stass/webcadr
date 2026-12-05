@@ -10,7 +10,7 @@
  * microcode traps on as LM_OP_INVALID.
  *
  * Every name, number and field layout comes from the generated tables
- * (src/isa/decode_tables.h, from profiles/100/isa.dl and misc.json). A
+ * (src/isa/decode_tables.h, from profiles/100/strata/isa.dl and misc.json). A
  * decode that used a fact the tables mark unverified sets `unverified`.
  */
 
@@ -103,7 +103,7 @@ typedef struct lm_op {
 } lm_op_t;
 
 /*
- * The opcode as the guest disassembler reads it (isa.dl
+ * The opcode as the guest disassembler reads it (strata/isa.dl
  * isa_operations_opcode, the catalog's `encoding.opcode`): the narrow field,
  * widened when it is below the widening bound.
  */

@@ -7,7 +7,7 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/isa_facts"
-require_relative "fact_text"
+require_relative "../../tools/lib/lm/isa"
 
 # Runs the isa extractor on invented miniatures of its six source files:
 # the forms have the shapes the extractor reads, while the layout, values
@@ -465,29 +465,33 @@ class TestProfileIsa < Minitest::Test
 
   # ---- The record written as facts ----
 
-  # The extractor writes its record as facts isa.dl (profiles/100/extract,
-  # LM::Profile::IsaFacts), reading the record as its JSON text holds it:
-  # plain values.
+  # The extractor writes its record as the facts strata/isa.dl
+  # (profiles/100/extract, LM::Profile::IsaFacts), reading the record as
+  # its JSON text holds it: plain values.
   def written_record(**) = JSON.parse(P.dump(P.document(table: "isa", archive: ARCHIVE, sections: table(**))))
 
-  # The declared columns, to read written facts one per line (FactText).
-  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+  # The program of the table's rules, which declares the columns the facts
+  # are written with and reads them back.
+  PROGRAM = LM::Isa.program(File.expand_path("../../profiles/100", __dir__))
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Isa::ABOUT, syntax: P::Facts::STRATA }.freeze
 
-  def write(record) = FactText.flatten(LM::Profile::IsaFacts.write(record), columns: COLUMNS)
+  # The facts written for record, read back as an unchecked database.
+  def write(record) = PROGRAM.database(text: LM::Profile::IsaFacts.write(record, **FORMAT))
 
   def test_the_record_is_written_as_facts
     facts = write(written_record)
-    assert_includes facts, "isa_instruction(isa_instruction, 16).\n"
-    assert_includes facts, "isa_destination_field(isa_destination_field, \"%%MACRO-DEST-FIELD\", 770, 12, 2).\n"
+    assert_equal 16, facts.fetch(:isa_instruction).bits
+    assert_equal({ id: :isa_destination_field, name: "%%MACRO-DEST-FIELD", value: 770, position: 12, size: 2 },
+                 facts.fetch(:isa_destination_field).to_h)
   end
 
   # A destination field that is not M-INST-DEST is written with the
   # conflict as a cited name (docs/profile-datalog.md section 2).
   def test_a_destination_field_in_conflict_is_written_with_its_conflict_as_a_cited_name
     facts = write(written_record(**edit(I::DEFMIC, "1402)", "1302)")))
-    assert_includes facts, "status(isa_destination_field, unverified).\n"
-    assert_includes facts, "source(isa_destination_field_conflict0, name, \"M-INST-DEST\").\n"
-    assert_includes facts, "conflicts_with(isa_destination_field, isa_destination_field_conflict0).\n"
+    assert_equal :unverified, facts.fetch(:status, fact: :isa_destination_field).status
+    assert_equal "M-INST-DEST", facts.fetch(:source, id: :isa_destination_field_conflict0, kind: :name).name
+    assert_equal :isa_destination_field_conflict0, facts.fetch(:conflicts_with, fact: :isa_destination_field).other
   end
 
   def test_a_key_no_rule_takes_fails_the_write

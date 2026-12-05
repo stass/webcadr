@@ -1,0 +1,678 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/isa.dl, the macroinstruction table, written
+# from the release by profiles/100/extract. The table is extracted, so
+# its program loads strata/rules/metadata.dl and strata/rules/extracted.dl
+# with this file; the loader is tools/lib/lm/isa.rb and the design of
+# facts and rules is docs/profile-datalog.md.
+#
+# Bit positions and sizes are within a 32-bit register; an instruction is
+# one halfword of the bits isa_instruction states, or two. Names the
+# release spells (fields, variables, labels, operation names) are strings.
+
+# ---- Closed vocabularies ----
+
+# The tests a condition makes of a variable.
+relation isa_test_kind(test: string).
+isa_test_kind(test: "=").
+isa_test_kind(test: "/=").
+isa_test_kind(test: "<").
+isa_test_kind(test: ">").
+isa_test_kind(test: ">=").
+isa_test_kind(test: "<=").
+isa_test_kind(test: "in").
+isa_test_kind(test: "null").
+
+# What an address mode's index counts from: the whole displacement or
+# the offset below the register field.
+relation isa_index_of(name: symbol).
+isa_index_of(name: :displacement).
+isa_index_of(name: :offset).
+
+relation isa_mode_list(name: symbol).
+isa_mode_list(name: :one_word).
+isa_mode_list(name: :extended).
+
+# The sections whose headers are uncited data, and the keys they carry.
+relation isa_header_key(name: symbol).
+isa_header_key(name: :form).
+isa_header_key(name: :register).
+isa_header_key(name: :function).
+
+# ---- The table ----
+
+# The uncited header keys of a section (its form, register or function);
+# a dispatch section's field, named by its cited dispatch table.
+relation isa_header(section: symbol, key: isa_header_key, name: string) lone per (section, key).
+relation isa_dispatch_field(section: source, field: string) lone per section.
+
+relation isa_instruction(id: symbol, bits: 1..32) one.
+
+# DEF-BIT-FIELD-IN-REG fields of M-INST-BUFFER, the destination byte
+# specifier, and the disassembler's LDBs of an instruction word.
+relation isa_field(id: symbol, ordinal: 0..255, name: string, position: 0..31, size: 1..32)
+    lone per id, lone per ordinal, lone per name.
+relation isa_destination_field(id: symbol, name: string, value: 0..4095, position: 0..31, size: 1..32) one.
+relation isa_ldb(id: symbol, ordinal: 0..255, function: string, variable: string, word: string, position: 0..31,
+                 size: 1..32) lone per id, lone per ordinal.
+
+# A dispatch section's entries, one per value of its field, and the
+# labels each lists (also the register-7 handler's).
+relation isa_dispatch(id: symbol, section: source, value: 0..1023) lone per id, lone per (section, value).
+relation isa_entry(owner: fact, ordinal: 0..255, label: string) lone per (owner, ordinal).
+
+# The microcode instructions the table quotes, by the blocks they lie in.
+relation isa_test_block(ordinal: 0..255, label: string) lone per ordinal, lone per label.
+relation isa_test(id: symbol, ordinal: 0..255, label: string, instruction: string) lone per id, lone per ordinal.
+relation isa_operand_bits(test: isa_test, ordinal: 0..15, position: 0..31, size: 1..32) lone per (test, ordinal).
+relation isa_operand_name(test: isa_test, ordinal: 0..15, name: string) lone per (test, ordinal).
+relation isa_operand_constant(test: isa_test, ordinal: 0..15, value: -2147483648..4294967295)
+    lone per (test, ordinal).
+relation isa_operand_form(test: isa_test, ordinal: 0..15, form: string) lone per (test, ordinal).
+relation isa_operand_arg(test: isa_test, ordinal: 0..15, arg: 0..15, name: string) lone per (test, ordinal, arg).
+
+# FEF-INSTRUCTION-LENGTH's clauses.
+relation isa_length(id: symbol, ordinal: 0..255, halfwords: 1..2) lone per id, lone per ordinal.
+
+# The conditions of a clause, a mask, an index or the extended address:
+# a variable and a test, with the value, values, word, bit field and
+# start each has.
+relation isa_when(owner: fact, ordinal: 0..15, variable: string, test: isa_test_kind) lone per (owner, ordinal).
+relation isa_when_value(owner: fact, ordinal: 0..15, value: -2147483648..4294967295) lone per (owner, ordinal).
+relation isa_when_values(owner: fact, ordinal: 0..15, element: 0..255, value: -2147483648..4294967295)
+    lone per (owner, ordinal, element).
+relation isa_when_word(owner: fact, ordinal: 0..15, word: string) lone per (owner, ordinal).
+relation isa_when_bits(owner: fact, ordinal: 0..15, position: 0..31, size: 1..32) lone per (owner, ordinal).
+relation isa_when_from(owner: fact, ordinal: 0..15, start: -2147483648..4294967295) lone per (owner, ordinal).
+
+# The LAP symbols' instruction words and the field values they set.
+relation isa_lap_symbol(id: symbol, ordinal: 0..255, name: string, value: 0..65535) lone per id, lone per ordinal.
+relation isa_lap_field(symbol: isa_lap_symbol, ordinal: 0..15, field: string, value: 0..4294967295)
+    lone per (symbol, ordinal), lone per (symbol, field).
+
+# QB2's branch conditions and the sub-opcode each sets.
+relation isa_branch_condition(id: symbol, ordinal: 0..15, condition: string, state: string, pop: string,
+                              value: 0..65535) lone per id, lone per ordinal.
+relation isa_condition_field(condition: isa_branch_condition, field: string, value: 0..4294967295)
+    lone per (condition, field).
+
+relation isa_sign_extension(id: symbol, ordinal: 0..15, variable: string, test: isa_test_kind,
+                            threshold: 1..4294967295, or_mask: -4294967295..-1) lone per id, lone per ordinal.
+
+# A record's sub-objects: owner's key names part.
+relation isa_part(owner: fact, key: symbol, part: fact) lone per (owner, key), lone per part.
+
+relation isa_branch_displacement(id: symbol, field: string) one.
+relation isa_branch_microcode(id: symbol, negative_from: 1..65536, displacement_bit: 0..31, label: string,
+                              register: string, bit: 0..31) lone per id.
+relation isa_branch_disassembler(id: symbol, negative_from: 1..65536, variable: string, test: isa_test_kind,
+                                 threshold: 1..65536, or_mask: -65536..-1) lone per id.
+
+relation isa_misc_encoding(id: symbol, misc: 0..65535, misc1: 0..65535, extension: 1..65536) one.
+# A derived_from element that cites an opcode value, and the bit test a
+# named variable's element states.
+relation isa_from_opcode(id: symbol, opcode: 0..31) lone per id.
+relation isa_source_test(source: source, tested: string, mask: 1..65535, added: 1..65536) lone per source.
+
+relation isa_required(id: symbol, ordinal: 0..255, instruction: string) lone per id, lone per ordinal.
+relation isa_required_destination(required: isa_required, ordinal: 0..15, name: string)
+    lone per (required, ordinal), lone per (required, name).
+relation isa_required_code(required: isa_required, ordinal: 0..15, code: 0..65535)
+    lone per (required, ordinal), lone per (required, code).
+
+# DISASSEMBLE-INSTRUCTION: its opcode fields, its clauses and their cases,
+# and each clause's keys.
+relation isa_operations_opcode(id: symbol, variable: string, narrow_position: 0..31, narrow_size: 1..32,
+                               wide_position: 0..31, wide_size: 1..32, below: 0..65535) one.
+relation isa_operation(id: symbol, ordinal: 0..255) lone per id, lone per ordinal.
+relation isa_case(id: symbol, operation: fact, ordinal: 0..255) lone per id, lone per (operation, ordinal).
+relation isa_names(id: symbol, owner: fact, ordinal: 0..15, variable: string) lone per id, lone per (owner, ordinal).
+relation isa_names_bits(names: isa_names, position: 0..31, size: 1..32) lone per names.
+relation isa_name(names: isa_names, ordinal: 0..1023, name: string) lone per (names, ordinal).
+relation isa_address(owner: fact).
+relation isa_undefined(owner: fact).
+relation isa_sets(owner: fact, ordinal: 0..15, variable: string) lone per (owner, ordinal).
+relation isa_case_name(clause: fact, name: string) lone per clause.
+relation isa_offset(owner: fact, variable: string, minus: 0..65535) lone per owner.
+relation isa_index(id: symbol, owner: fact, variable: string, position: 0..31, size: 1..32, add: 0..65535)
+    lone per id, lone per owner.
+
+# DISASSEMBLE-ADDRESS: the one-word mask and the modes of each list.
+relation isa_address_mask(id: symbol, mask: 1..65535) one.
+relation isa_address_mode(id: symbol, list: isa_mode_list, ordinal: 0..255, registers_from: 0..255,
+                          registers_to: 0..255, offsets_from: 0..65535, offsets_to: 0..65535,
+                          index_of: isa_index_of, index_minus: 0..65535) lone per id, lone per (list, ordinal).
+relation isa_address_mode_name(mode: isa_address_mode, name: string) lone per mode.
+
+# Register 7's handler and the bounds the microcode and the disassembler
+# give its offsets.
+relation isa_register_7(id: symbol, register: 0..255) one.
+relation isa_handler(id: symbol).
+relation isa_bounds(id: symbol, pop: 0..65535, mapped_from: 0..65535, undefined_from: 0..65535) lone per id.
+relation isa_bounds_register(bounds: isa_bounds, register: string) lone per bounds.
+
+relation isa_extended_address(id: symbol, register_position: 0..31, register_size: 1..32, offset_bits: 1..32,
+                              pc_advance: 0..2, rule: string) one.
+relation isa_offset_field(address: isa_extended_address, ordinal: 0..15, position: 0..31, size: 1..32,
+                          offset_position: 0..31) lone per (address, ordinal).
+# The second citation of a record's pc_advance.
+relation isa_advance(id: symbol, owner: fact) lone per id, lone per owner.
+
+relation isa_long_branch(id: symbol) one.
+relation isa_long_displacement(id: symbol, value: 0..65535, sign_extended: -65536..65535) lone per id.
+relation isa_second_word(id: symbol, bits: 1..32, negative_from: 1..4294967296) lone per id.
+relation isa_target(id: symbol, pc_advance: 0..2, addend: -2..2) lone per id.
+# A value cited by a list of bare citations (long_branch's instruction_length).
+relation isa_citations(id: symbol).
+relation isa_long_microcode(id: symbol, label: string, register: string, constant: 0..4294967295, shift: 0..31,
+                            long_from: 0..65535) lone per id.
+
+# ---- Facts, evidence and texts ----
+
+relation isa_fact(name: symbol, relation: symbol) lone per name.
+isa_fact(name: i, relation: :isa_instruction) if isa_instruction(id: i).
+isa_fact(name: i, relation: :isa_field) if isa_field(id: i).
+isa_fact(name: i, relation: :isa_destination_field) if isa_destination_field(id: i).
+isa_fact(name: i, relation: :isa_ldb) if isa_ldb(id: i).
+isa_fact(name: i, relation: :isa_dispatch) if isa_dispatch(id: i).
+isa_fact(name: i, relation: :isa_test) if isa_test(id: i).
+isa_fact(name: i, relation: :isa_length) if isa_length(id: i).
+isa_fact(name: i, relation: :isa_lap_symbol) if isa_lap_symbol(id: i).
+isa_fact(name: i, relation: :isa_branch_condition) if isa_branch_condition(id: i).
+isa_fact(name: i, relation: :isa_sign_extension) if isa_sign_extension(id: i).
+isa_fact(name: i, relation: :isa_branch_displacement) if isa_branch_displacement(id: i).
+isa_fact(name: i, relation: :isa_branch_microcode) if isa_branch_microcode(id: i).
+isa_fact(name: i, relation: :isa_branch_disassembler) if isa_branch_disassembler(id: i).
+isa_fact(name: i, relation: :isa_misc_encoding) if isa_misc_encoding(id: i).
+isa_fact(name: i, relation: :isa_from_opcode) if isa_from_opcode(id: i).
+isa_fact(name: i, relation: :isa_required) if isa_required(id: i).
+isa_fact(name: i, relation: :isa_operations_opcode) if isa_operations_opcode(id: i).
+isa_fact(name: i, relation: :isa_operation) if isa_operation(id: i).
+isa_fact(name: i, relation: :isa_case) if isa_case(id: i).
+isa_fact(name: i, relation: :isa_names) if isa_names(id: i).
+isa_fact(name: i, relation: :isa_index) if isa_index(id: i).
+isa_fact(name: i, relation: :isa_address_mask) if isa_address_mask(id: i).
+isa_fact(name: i, relation: :isa_address_mode) if isa_address_mode(id: i).
+isa_fact(name: i, relation: :isa_register_7) if isa_register_7(id: i).
+isa_fact(name: i, relation: :isa_handler) if isa_handler(id: i).
+isa_fact(name: i, relation: :isa_bounds) if isa_bounds(id: i).
+isa_fact(name: i, relation: :isa_extended_address) if isa_extended_address(id: i).
+isa_fact(name: i, relation: :isa_advance) if isa_advance(id: i).
+isa_fact(name: i, relation: :isa_long_branch) if isa_long_branch(id: i).
+isa_fact(name: i, relation: :isa_long_displacement) if isa_long_displacement(id: i).
+isa_fact(name: i, relation: :isa_second_word) if isa_second_word(id: i).
+isa_fact(name: i, relation: :isa_target) if isa_target(id: i).
+isa_fact(name: i, relation: :isa_citations) if isa_citations(id: i).
+isa_fact(name: i, relation: :isa_long_microcode) if isa_long_microcode(id: i).
+fact(name:, relation:) if isa_fact(name:, relation:).
+
+# An unverified value no source settles may cite nothing (section 2): the
+# branch displacement, whose sources disagree, rests on its parts'.
+evidenced(fact: i) if status(fact: i, status: :unverified), isa_fact(name: i).
+
+text(owner: i, text: t) if isa_extended_address(id: i, rule: t).
+
+# An extracted table guesses no value; it admits derived and unverified
+# facts only.
+forbid no_default if default(fact: i), isa_fact(name: i).
+forbid no_default_source if default(fact: i), source(id: i).
+forbid no_oracle_only if status(fact: i, status: :oracle_only), isa_fact(name: i).
+# A derived_from row names a named source, a cited opcode or a part of
+# its record; a derived record derives from each of its parts.
+forbid derived_target if derived_from(fact: f, source: s), isa_fact(name: f), not source(id: s),
+                         not isa_from_opcode(id: s), not isa_part(owner: f, part: s).
+forbid derived_parts if status(fact: f, status: :derived), isa_part(owner: f, part: p), not derived_from(fact: f, source: p).
+# A conflicts_with row names a named source.
+forbid conflict_target if conflicts_with(fact: f, other: c), isa_fact(name: f), not source(id: c).
+
+# The relation of the part each key of a record's relation names; a
+# record has a part under each key its relation lists.
+relation isa_part_kind(owner: symbol, key: symbol, part: symbol) lone per (owner, key).
+isa_part_kind(owner: :isa_branch_displacement, key: :microcode, part: :isa_branch_microcode).
+isa_part_kind(owner: :isa_branch_displacement, key: :disassembler, part: :isa_branch_disassembler).
+isa_part_kind(owner: :isa_branch_microcode, key: :load, part: :source).
+isa_part_kind(owner: :isa_register_7, key: :handler, part: :isa_handler).
+isa_part_kind(owner: :isa_register_7, key: :microcode, part: :isa_bounds).
+isa_part_kind(owner: :isa_register_7, key: :disassembler, part: :isa_bounds).
+isa_part_kind(owner: :isa_long_branch, key: :displacement, part: :isa_long_displacement).
+isa_part_kind(owner: :isa_long_branch, key: :second_word, part: :isa_second_word).
+isa_part_kind(owner: :isa_long_branch, key: :short_target, part: :isa_target).
+isa_part_kind(owner: :isa_long_branch, key: :long_target, part: :isa_target).
+isa_part_kind(owner: :isa_long_branch, key: :instruction_length, part: :isa_citations).
+isa_part_kind(owner: :isa_long_branch, key: :microcode, part: :isa_long_microcode).
+forbid part_kind if isa_part(owner: o, key: k, part: p), fact(name: o, relation: r), fact(name: p, relation: q),
+                    not isa_part_kind(owner: r, key: k, part: q).
+forbid part_present if isa_part_kind(owner: r, key: k), fact(name: o, relation: r), not isa_part(owner: o, key: k).
+
+# ---- Derived relations ----
+
+# isa_two_to(bits:, value:): value is 2 to the power bits.
+relation isa_two_to(bits: 0..32, value: 1..4294967296) lone per bits.
+isa_two_to(bits: 0, value: 1).
+isa_two_to(bits: b + 1, value: v * 2) if isa_two_to(bits: b, value: v), b < 32.
+
+# Every ordered list, by a list name and its owner, with its ordinals.
+relation isa_ordinal(list: symbol, owner: symbol, ordinal: 0..1023).
+isa_ordinal(list: :fields, owner: :isa, ordinal: k) if isa_field(ordinal: k).
+isa_ordinal(list: :ldbs, owner: :isa, ordinal: k) if isa_ldb(ordinal: k).
+isa_ordinal(list: :entries, owner: o, ordinal: k) if isa_entry(owner: o, ordinal: k).
+isa_ordinal(list: :blocks, owner: :isa, ordinal: k) if isa_test_block(ordinal: k).
+isa_ordinal(list: :tests, owner: :isa, ordinal: k) if isa_test(ordinal: k).
+isa_ordinal(list: :operands, owner: t, ordinal: k) if isa_operand(test: t, ordinal: k).
+isa_ordinal(list: :lengths, owner: :isa, ordinal: k) if isa_length(ordinal: k).
+isa_ordinal(list: :whens, owner: o, ordinal: k) if isa_when(owner: o, ordinal: k).
+isa_ordinal(list: :lap_symbols, owner: :isa, ordinal: k) if isa_lap_symbol(ordinal: k).
+isa_ordinal(list: :lap_fields, owner: s, ordinal: k) if isa_lap_field(symbol: s, ordinal: k).
+isa_ordinal(list: :conditions, owner: :isa, ordinal: k) if isa_branch_condition(ordinal: k).
+isa_ordinal(list: :signs, owner: :isa, ordinal: k) if isa_sign_extension(ordinal: k).
+isa_ordinal(list: :required, owner: :isa, ordinal: k) if isa_required(ordinal: k).
+isa_ordinal(list: :destinations, owner: r, ordinal: k) if isa_required_destination(required: r, ordinal: k).
+isa_ordinal(list: :codes, owner: r, ordinal: k) if isa_required_code(required: r, ordinal: k).
+isa_ordinal(list: :operations, owner: :isa, ordinal: k) if isa_operation(ordinal: k).
+isa_ordinal(list: :cases, owner: o, ordinal: k) if isa_case(operation: o, ordinal: k).
+isa_ordinal(list: :names, owner: o, ordinal: k) if isa_names(owner: o, ordinal: k).
+isa_ordinal(list: :name, owner: n, ordinal: k) if isa_name(names: n, ordinal: k).
+isa_ordinal(list: :sets, owner: o, ordinal: k) if isa_sets(owner: o, ordinal: k).
+isa_ordinal(list: l, owner: :isa, ordinal: k) if isa_address_mode(list: l, ordinal: k).
+isa_ordinal(list: :offsets, owner: a, ordinal: k) if isa_offset_field(address: a, ordinal: k).
+
+# An operand by its kind.
+relation isa_operand(test: isa_test, ordinal: 0..15, kind: symbol).
+isa_operand(test: t, ordinal: k, kind: :bits) if isa_operand_bits(test: t, ordinal: k).
+isa_operand(test: t, ordinal: k, kind: :name) if isa_operand_name(test: t, ordinal: k).
+isa_operand(test: t, ordinal: k, kind: :constant) if isa_operand_constant(test: t, ordinal: k).
+isa_operand(test: t, ordinal: k, kind: :form) if isa_operand_form(test: t, ordinal: k).
+
+# A clause list: the operations, each clause's cases, the length clauses.
+relation isa_clause(list: symbol, owner: symbol, ordinal: 0..255, clause: fact).
+isa_clause(list: :operations, owner: :isa, ordinal: k, clause: i) if isa_operation(id: i, ordinal: k).
+isa_clause(list: :cases, owner: o, ordinal: k, clause: i) if isa_case(id: i, operation: o, ordinal: k).
+isa_clause(list: :lengths, owner: :isa, ordinal: k, clause: i) if isa_length(id: i, ordinal: k).
+
+# The field a disassembler variable is read from, in a function.
+relation isa_variable(function: string, variable: string, word: string, position: 0..31, size: 1..32).
+isa_variable(function:, variable:, word:, position:, size:) if isa_ldb(function:, variable:, word:, position:, size:).
+relation isa_disasm_field(variable: string, position: 0..31, size: 1..32).
+isa_disasm_field(variable:, position:, size:) if
+    isa_ldb(function: "DISASSEMBLE-INSTRUCTION", variable:, word: "WD", position:, size:).
+
+# The end of each field the disassembler reads from an instruction word.
+relation isa_word_end(end: 1..64).
+isa_word_end(end: p + s) if isa_ldb(word: "WD", position: p, size: s).
+
+# The register field's position and size, and the displacement's.
+relation isa_register_field(position: 0..31, size: 1..32).
+isa_register_field(position:, size:) if isa_disasm_field(variable: "REG", position:, size:).
+relation isa_displacement(position: 0..31, size: 1..32).
+isa_displacement(position:, size:) if isa_disasm_field(variable: "DISP", position:, size:).
+
+# A field a condition tests in the word lies within the field its
+# variable is read from; a field of a variable's value (an index, a name
+# list's index and the index's condition) lies within the value's size.
+relation isa_word_bits(variable: string, position: 0..31, size: 1..32).
+isa_word_bits(variable: v, position: p, size: s) if isa_when(owner: o, ordinal: k, variable: v),
+    isa_when_bits(owner: o, ordinal: k, position: p, size: s), not isa_index(id: o).
+relation isa_value_bits(variable: string, position: 0..31, size: 1..32).
+isa_value_bits(variable: v, position: p, size: s) if isa_when(owner: o, ordinal: k, variable: v),
+    isa_when_bits(owner: o, ordinal: k, position: p, size: s), isa_index(id: o).
+isa_value_bits(variable:, position:, size:) if isa_index(variable:, position:, size:).
+isa_value_bits(variable: v, position:, size:) if isa_names(id: n, variable: v), isa_names_bits(names: n, position:, size:).
+relation isa_inside(variable: string, position: 0..31, size: 1..32).
+isa_inside(variable: v, position: p, size: s) if isa_word_bits(variable: v, position: p, size: s),
+    isa_ldb(variable: v, position: q, size: t), p >= q, p + s <= q + t.
+isa_inside(variable: v, position: p, size: s) if isa_value_bits(variable: v, position: p, size: s),
+    isa_ldb(variable: v, size: t), p + s <= t.
+
+# The values the length clauses test DISP for, in a two-halfword clause.
+relation isa_long_marker(value: 0..65535).
+isa_long_marker(value: v) if isa_length(id: i, halfwords: 2), isa_when(owner: i, ordinal: k, variable: "DISP", test: "="),
+    isa_when_value(owner: i, ordinal: k, value: v).
+
+# Address modes: the cells each covers, and each list's top offset.
+relation isa_mode_cells(mode: isa_address_mode, list: isa_mode_list, cells: 1..16777216).
+isa_mode_cells(mode: i, list: l, cells: (r2 - r1 + 1) * (o2 - o1 + 1)) if
+    isa_address_mode(id: i, list: l, registers_from: r1, registers_to: r2, offsets_from: o1, offsets_to: o2),
+    r1 <= r2, o1 <= o2.
+relation isa_mode_top(list: isa_mode_list, top: 0..65535) lone per list.
+isa_mode_top(list: :one_word, top: m) if isa_address_mask(mask: m).
+isa_mode_top(list: :extended, top: t - 1) if isa_extended_address(offset_bits: b), isa_two_to(bits: b, value: t).
+# The one-word offsets a mode of register 7 starts at.
+relation isa_mode_start(register: 0..255, offset: 0..65535).
+isa_mode_start(register: r, offset: o) if isa_register_7(register: r),
+    isa_address_mode(list: :one_word, registers_from: r1, registers_to: r2, offsets_from: o), r1 <= r, r <= r2.
+relation isa_undefined_start(register: 0..255, offset: 0..65535).
+isa_undefined_start(register: r, offset: o) if isa_register_7(register: r),
+    isa_address_mode(id: i, list: :one_word, registers_from: r1, registers_to: r2, offsets_from: o), isa_undefined(owner: i),
+    r1 <= r, r <= r2.
+
+# The extended address's offset fields end where the next begins.
+relation isa_offset_end(address: isa_extended_address, end: 1..64).
+isa_offset_end(address: a, end: q + s) if isa_offset_field(address: a, size: s, offset_position: q).
+
+# misc_encoding's tested sub-opcode bit, from its derived_from element.
+relation isa_misc_test(fact: isa_misc_encoding, added: 1..65536).
+isa_misc_test(fact: i, added: a) if isa_misc_encoding(id: i), derived_from(fact: i, source: s),
+    isa_source_test(source: s, added: a).
+# The words misc_encoding's cited opcodes give, each opcode in place.
+relation isa_misc_word(fact: isa_misc_encoding, word: 0..65535).
+isa_misc_word(fact: i, word: o * n) if isa_misc_encoding(id: i), derived_from(fact: i, source: s),
+    isa_from_opcode(id: s, opcode: o), isa_operations_opcode(narrow_position: p), isa_two_to(bits: p, value: n).
+
+# ---- Constraints ----
+
+# Every ordered list is numbered densely from 0.
+forbid ordinal_dense if isa_ordinal(list: l, owner: o, ordinal: k), k > 0, j = k - 1,
+                        not isa_ordinal(list: l, owner: o, ordinal: j).
+forbid arg_dense if isa_operand_arg(test: t, ordinal: k, arg: a), a > 0, b = a - 1,
+                    not isa_operand_arg(test: t, ordinal: k, arg: b).
+forbid when_values_dense if isa_when_values(owner: o, ordinal: k, element: e), e > 0, f = e - 1,
+                            not isa_when_values(owner: o, ordinal: k, element: f).
+# A when row of a value, values, word, bits or start belongs to a condition.
+forbid when_held if isa_when_value(owner: o, ordinal: k), not isa_when(owner: o, ordinal: k).
+forbid when_values_held if isa_when_values(owner: o, ordinal: k), not isa_when(owner: o, ordinal: k).
+forbid when_word_held if isa_when_word(owner: o, ordinal: k), not isa_when(owner: o, ordinal: k).
+forbid when_bits_held if isa_when_bits(owner: o, ordinal: k), not isa_when(owner: o, ordinal: k).
+forbid when_from_held if isa_when_from(owner: o, ordinal: k), not isa_when(owner: o, ordinal: k).
+# A test of membership has values; a test of null nothing; any other one value.
+forbid when_in if isa_when(owner: o, ordinal: k, test: "in"), not isa_when_values(owner: o, ordinal: k, element: 0).
+forbid when_in_value if isa_when(owner: o, ordinal: k, test: "in"), isa_when_value(owner: o, ordinal: k).
+forbid when_null if isa_when(owner: o, ordinal: k, test: "null"), isa_when_value(owner: o, ordinal: k).
+forbid when_value if isa_when(owner: o, ordinal: k, test: t), t != "in", t != "null",
+                     not isa_when_value(owner: o, ordinal: k).
+forbid when_values if isa_when_values(owner: o, ordinal: k), isa_when(owner: o, ordinal: k, test: t), t != "in".
+# A value tested of a bit field fits it.
+forbid when_in_field if isa_when_value(owner: o, ordinal: k, value: v), isa_when_bits(owner: o, ordinal: k, size: s),
+                        isa_two_to(bits: s, value: n), v >= n.
+# A field of a variable lies within the field the variable is read from.
+forbid field_of_variable if isa_word_bits(variable: v, position: p, size: s),
+                            not isa_inside(variable: v, position: p, size: s).
+forbid field_of_value if isa_value_bits(variable: v, position: p, size: s), not isa_inside(variable: v, position: p, size: s).
+
+# The disassembler's fields lie within the instruction word; its
+# width is the end of the highest field it reads from WD.
+forbid instruction_wide if isa_instruction(bits: b), isa_ldb(position: p, size: s), p + s > b.
+# A dispatch section's field, which the catalog decoder reads from the word,
+# lies within 32 bits (a field M-INST-BUFFER does not dispatch on may not).
+forbid field_word if isa_dispatch_field(field: f), isa_field(name: f, position: p, size: s), p + s > 32.
+forbid instruction_reached if isa_instruction(bits: b), not isa_word_end(end: b).
+forbid instruction_sixteen if isa_instruction(bits: b), b != 16.
+# The destination byte specifier is the M-INST-DEST field and the DEST
+# the disassembler reads. A specifier that is not that field lists it,
+# cited where the field is, in conflicts_with (profiles/100/README.md).
+relation isa_destination_names_inst_dest(fact: isa_destination_field).
+isa_destination_names_inst_dest(fact: d) if conflicts_with(fact: d, other: c), source(id: c, kind: :name, name: "M-INST-DEST"),
+    isa_field(id: f, name: "M-INST-DEST"), cite_line(fact: f, file:, line:), cite_line(fact: c, file:, line:).
+forbid destination_byte if isa_destination_field(value: v, position: p, size: s), v != p * 64 + s.
+forbid destination_field if isa_destination_field(id: d, position: p, size: s),
+                           not isa_field(name: "M-INST-DEST", position: p, size: s),
+                           not isa_destination_names_inst_dest(fact: d).
+forbid destination_ldb if isa_destination_field(position: p, size: s), not isa_disasm_field(variable: "DEST", position: p, size: s).
+
+# A dispatch section's field is a field; it has one entry per value of
+# the field, each listing a label.
+forbid dispatch_field if isa_dispatch_field(field: f), not isa_field(name: f).
+forbid dispatch_section if isa_dispatch(section: d), not isa_dispatch_field(section: d).
+forbid dispatch_range if isa_dispatch(section: d, value: v), isa_dispatch_field(section: d, field: f),
+                        isa_field(name: f, size: s), isa_two_to(bits: s, value: n), v >= n.
+forbid dispatch_count if isa_dispatch_field(section: d, field: f), isa_field(name: f, size: s), isa_two_to(bits: s, value: n),
+                        c = count { isa_dispatch(section: d) }, c != n.
+forbid dispatch_entry if isa_dispatch(id: i), not isa_entry(owner: i, ordinal: 0).
+
+# The microcode instructions: each in a listed block, each operand of
+# one kind, a bit operand within a register.
+forbid test_block if isa_test(label: l), not isa_test_block(label: l).
+forbid operand_kind if isa_operand(test: t, ordinal: k), n = count { isa_operand(test: t, ordinal: k) }, n != 1.
+forbid operand_bits if isa_operand_bits(position: p, size: s), p + s > 32.
+forbid operand_args if isa_operand_arg(test: t, ordinal: k), not isa_operand_form(test: t, ordinal: k).
+
+# Clause lists: only the last clause is unconditional, and it is.
+forbid clause_open_last if isa_clause(list: l, owner: o, ordinal: k, clause: i), not isa_when(owner: i, ordinal: 0),
+                           isa_clause(list: l, owner: o, ordinal: j), j > k.
+forbid clause_closed_end if isa_clause(list: l, owner: o, ordinal: k, clause: i), isa_when(owner: i), j = k + 1,
+                            not isa_clause(list: l, owner: o, ordinal: j).
+# A length clause tests fields FEF-INSTRUCTION-LENGTH reads.
+forbid length_field if isa_length(id: i), isa_when(owner: i, ordinal: k, variable: v), isa_when_word(owner: i, ordinal: k, word: w),
+                       isa_when_bits(owner: i, ordinal: k, position: p, size: s),
+                       not isa_variable(function: "FEF-INSTRUCTION-LENGTH", variable: v, word: w, position: p, size: s).
+forbid length_word if isa_length(id: i), isa_when(owner: i, ordinal: k), not isa_when_word(owner: i, ordinal: k).
+# Its OP is the narrow opcode and its DISP the displacement, the fields
+# the decoder reads for them.
+forbid length_opcode if isa_length(id: i), isa_when(owner: i, ordinal: k, variable: "OP"),
+                        isa_operations_opcode(narrow_position: p, narrow_size: s),
+                        not isa_when_bits(owner: i, ordinal: k, position: p, size: s).
+forbid length_displacement if isa_length(id: i), isa_when(owner: i, ordinal: k, variable: "DISP"),
+                              isa_displacement(position: p, size: s),
+                              not isa_when_bits(owner: i, ordinal: k, position: p, size: s).
+
+# A LAP symbol's value holds each of its field values in place (the
+# fields overlap, so each is read back out of the value).
+forbid lap_field if isa_lap_field(field: f), not isa_field(name: f).
+# A symbol is split into exactly the fields within the instruction width.
+forbid lap_field_width if isa_lap_field(field: f), isa_field(name: f, position: p, size: s), isa_instruction(bits: b),
+                          p + s > b.
+forbid lap_fields_all if isa_lap_symbol(id: y), isa_field(name: f, position: p, size: s), isa_instruction(bits: b),
+                         p + s <= b, not isa_lap_field(symbol: y, field: f).
+# A symbol defined twice is kept, each definition unverified.
+forbid lap_repeated if isa_lap_symbol(id: a, name: n), isa_lap_symbol(id: b, name: n), a != b,
+                       not status(fact: a, status: :unverified).
+forbid lap_field_value if isa_lap_field(symbol: y, field: f, value: x), isa_lap_symbol(id: y, value: v),
+                          isa_field(name: f, position: p, size: s), isa_two_to(bits: p, value: n),
+                          isa_two_to(bits: s, value: m), (v / n) mod m != x.
+
+# A branch condition's value is its sub-opcode in place.
+forbid condition_field if isa_condition_field(field: f), not isa_field(name: f).
+forbid condition_value if isa_branch_condition(id: c, value: v), isa_condition_field(condition: c, field: f, value: x),
+                          isa_field(name: f, position: p), isa_two_to(bits: p, value: n), v != x * n.
+forbid condition_held if isa_branch_condition(id: c), not isa_condition_field(condition: c).
+
+# A sign extension ORs in the negated threshold; it tests > or >=.
+forbid sign_mask if isa_sign_extension(threshold: t, or_mask: m), m != 0 - t.
+forbid sign_test if isa_sign_extension(test: t), t != ">", t != ">=".
+
+# The branch displacement: its field; the microcode bound is the power of
+# its displacement bit, within the displacement; the disassembler bound
+# is the first value its sign extension accepts; disagreeing bounds are
+# unverified.
+forbid displacement_field if isa_branch_displacement(field: f), not isa_field(name: f).
+# It lies where the disassembler's DISP does, the field the decoder's
+# bounds apply to.
+forbid displacement_disp if isa_branch_displacement(field: f), isa_field(name: f, position: p, size: s),
+                            not isa_displacement(position: p, size: s).
+forbid micro_bound if isa_branch_microcode(negative_from: n, displacement_bit: b), isa_two_to(bits: b, value: m), n != m.
+forbid micro_in_displacement if isa_branch_microcode(negative_from: n), isa_displacement(size: s),
+                                isa_two_to(bits: s, value: m), n > m.
+forbid micro_label if isa_branch_microcode(label: l), not isa_test_block(label: l).
+# The record's bit test is the first instruction at its label (the
+# extractor's), a CALL-IF-BIT-SET of the record's bit of its register.
+relation isa_micro_test(fact: isa_branch_microcode, test: isa_test).
+isa_micro_test(fact: m, test: t) if isa_branch_microcode(id: m, label: l, register: r, bit: x),
+    isa_test(id: t, ordinal: k, label: l, instruction: "CALL-IF-BIT-SET"), not isa_test_before(label: l, ordinal: k),
+    isa_operand_bits(test: t, ordinal: 0, position: x, size: 1), isa_operand_name(test: t, ordinal: 1, name: r).
+relation isa_test_before(label: string, ordinal: 0..255).
+isa_test_before(label: l, ordinal: k) if isa_test(ordinal: k, label: l), isa_test(ordinal: j, label: l), j < k.
+forbid micro_test if isa_branch_microcode(id: m), not isa_micro_test(fact: m).
+# The displacement bit is the one that test reads: bit X of a register
+# loaded from a field at P wider than X is buffer bit (P + X) mod 32,
+# which is bit ((P + X) mod 32) - Q of the displacement field at Q; it
+# is that field's top bit.
+relation isa_micro_tested(fact: isa_branch_microcode, bit: -31..31).
+isa_micro_tested(fact: m, bit: ((p + x) mod 32) - q) if isa_branch_displacement(id: d, field: f),
+    isa_part(owner: d, key: :microcode, part: m), isa_micro_test(fact: m), isa_branch_microcode(id: m, bit: x),
+    isa_part(owner: m, key: :load, part: s), source(id: s, kind: :name, name: g), isa_field(name: g, position: p, size: z),
+    x < z, isa_field(name: f, position: q).
+forbid micro_tested if isa_branch_microcode(id: m, displacement_bit: b), not isa_micro_tested(fact: m, bit: b).
+forbid micro_top if isa_branch_displacement(id: d, field: f), isa_part(owner: d, key: :microcode, part: m),
+                    isa_branch_microcode(id: m, displacement_bit: b), isa_field(name: f, size: s), b != s - 1.
+forbid disassembler_bound if isa_branch_disassembler(negative_from: n, test: ">", threshold: t), n != t + 1.
+forbid disassembler_bound_eq if isa_branch_disassembler(negative_from: n, test: ">=", threshold: t), n != t.
+forbid disassembler_sign if isa_branch_disassembler(variable: v, test: t, threshold: h, or_mask: m),
+                             not isa_sign_extension(variable: v, test: t, threshold: h, or_mask: m).
+forbid displacement_agree if isa_branch_displacement(id: d), isa_part(owner: d, key: :microcode, part: m),
+                             isa_branch_microcode(id: m, negative_from: a), isa_part(owner: d, key: :disassembler, part: x),
+                             isa_branch_disassembler(id: x, negative_from: b), a != b, not status(fact: d, status: :unverified).
+
+# The misc encoding: misc is the misc opcode in place, misc1 plus the
+# extension the next, the extension one past the displacement and what
+# the tested sub-opcode bit adds.
+forbid misc_tested if isa_misc_encoding(id: i), not isa_misc_test(fact: i).
+forbid misc_added if isa_misc_encoding(id: i, extension: e), isa_misc_test(fact: i, added: a), a != e.
+# The tested mask is one bit of the tested variable's field.
+relation isa_misc_mask(fact: isa_misc_encoding, tested: string, mask: 1..65535).
+isa_misc_mask(fact: i, tested: t, mask: m) if isa_misc_encoding(id: i), derived_from(fact: i, source: s),
+    isa_source_test(source: s, tested: t, mask: m).
+forbid misc_mask_bit if isa_misc_mask(tested: t, mask: m), isa_disasm_field(variable: t, size: s),
+                        not isa_bit_of(mask: m, size: s).
+forbid misc_mask_field if isa_misc_mask(tested: t), not isa_disasm_field(variable: t).
+relation isa_bit_of(mask: 1..4294967296, size: 1..32).
+isa_bit_of(mask: m, size: s) if isa_two_to(bits: b, value: m), isa_two_to(bits: s), s > 0, b < s.
+forbid misc_extension if isa_misc_encoding(extension: e), isa_displacement(size: s), isa_two_to(bits: s, value: n), e != n.
+forbid misc_opcode if isa_misc_encoding(id: i, misc: m), not isa_misc_word(fact: i, word: m).
+forbid misc1_opcode if isa_misc_encoding(id: i, misc1: m, extension: e), w = m + e, not isa_misc_word(fact: i, word: w).
+# misc1 plus the extension is misc with the tested bit set in place.
+forbid misc_next if isa_misc_encoding(id: i, misc: m, misc1: m1, extension: e), isa_misc_mask(fact: i, tested: t, mask: k),
+                    isa_disasm_field(variable: t, position: p), isa_two_to(bits: p, value: n), m1 + e != m + k * n.
+# Each misc range starts at a word: misc for misc, misc1 plus the
+# extension for misc1. Its base (misc, misc1) is the value of the LAP
+# symbol MISC or MISC1, a named source of the encoding, and the opcode
+# of the start word dispatches to one handler, labelled with that name.
+relation isa_misc_start(fact: isa_misc_encoding, word: 0..131071, base: 0..65535, name: string).
+isa_misc_start(fact: i, word: m, base: m, name: "MISC") if isa_misc_encoding(id: i, misc: m).
+isa_misc_start(fact: i, word: w, base: m1, name: "MISC1") if isa_misc_encoding(id: i, misc1: m1, extension: e), w = m1 + e.
+relation isa_misc_base(fact: isa_misc_encoding, base: 0..65535, name: string).
+isa_misc_base(fact: i, base: b, name: n) if isa_misc_start(fact: i, base: b, name: n), derived_from(fact: i, source: s),
+    source(id: s, kind: :name, name: n), isa_lap_symbol(name: n, value: b).
+forbid misc_named if isa_misc_start(fact: i, base: b, name: n), not isa_misc_base(fact: i, base: b, name: n).
+relation isa_misc_handler(fact: isa_misc_encoding, word: 0..131071).
+isa_misc_handler(fact: i, word: w) if isa_misc_start(fact: i, word: w, name: n),
+    isa_dispatch_field(section: :isa_opcodes, field: f), isa_field(name: f, position: p, size: z),
+    isa_two_to(bits: p, value: k), isa_two_to(bits: z, value: c), o = (w / k) mod c,
+    isa_dispatch(id: d, section: :isa_opcodes, value: o), isa_entry(owner: d, ordinal: 0, label: n),
+    not isa_entry(owner: d, ordinal: 1).
+forbid misc_handler if isa_misc_start(fact: i, word: w), not isa_misc_handler(fact: i, word: w).
+
+# A required destination code is a value of the destination field.
+forbid required_code if isa_required_code(code: c), isa_destination_field(size: s), isa_two_to(bits: s, value: n), c >= n.
+# Its codes are the M-INST-DEST values of its destinations' LAP symbols,
+# and no others.
+relation isa_destination_code(required: isa_required, code: 0..65535).
+isa_destination_code(required: r, code: c) if isa_required_destination(required: r, name: n),
+    isa_lap_symbol(id: y, name: n), isa_lap_field(symbol: y, field: "M-INST-DEST", value: c).
+forbid required_code_named if isa_required_code(required: r, code: c), not isa_destination_code(required: r, code: c).
+forbid required_code_listed if isa_destination_code(required: r, code: c), not isa_required_code(required: r, code: c).
+# Each destination it names is a LAP symbol (and so has an M-INST-DEST value).
+forbid required_destination if isa_required_destination(name: n), not isa_lap_symbol(name: n).
+
+# DISASSEMBLE-INSTRUCTION's opcode: the narrow and the wide field are
+# the disassembler's OP fields, the wide one bit wider; the bound fits
+# the narrow field; the register is the top of the displacement.
+forbid opcode_narrow if isa_operations_opcode(variable: v, narrow_position: p, narrow_size: s),
+                        not isa_disasm_field(variable: v, position: p, size: s).
+forbid opcode_wide if isa_operations_opcode(variable: v, wide_position: p, wide_size: s),
+                      not isa_disasm_field(variable: v, position: p, size: s).
+forbid opcode_widen if isa_operations_opcode(narrow_position: p, wide_position: q), q != p.
+forbid opcode_widen_bit if isa_operations_opcode(narrow_size: s, wide_size: t), t != s + 1.
+forbid opcode_below if isa_operations_opcode(narrow_size: s, below: b), isa_two_to(bits: s, value: n), b >= n.
+forbid register_top if isa_register_field(position: p, size: s), isa_displacement(position: q, size: t), p + s != q + t.
+forbid register_above if isa_register_field(position: p), isa_displacement(position: q), p <= q.
+# The disassembler reads each of these fields once from its word; OP has
+# a narrow and a wide read.
+relation isa_single_read(variable: string, word: string).
+isa_single_read(variable: "SUBOP", word: "WD").
+isa_single_read(variable: "DEST", word: "WD").
+isa_single_read(variable: "DISP", word: "WD").
+isa_single_read(variable: "REG", word: "WD").
+isa_single_read(variable: "REG", word: "SECOND-WORD").
+forbid single_read if isa_single_read(variable: v, word: w),
+                      n = count { isa_ldb(function: "DISASSEMBLE-INSTRUCTION", variable: v, word: w) }, n != 1.
+# A clause's lists: a name list indexed by a variable the disassembler
+# reads, by a bit field of 2^size names; the variables it sets are read.
+forbid names_variable if isa_names(variable: v), not isa_disasm_field(variable: v).
+forbid names_count if isa_names(id: i), isa_names_bits(names: i, size: s), isa_two_to(bits: s, value: n),
+                      c = count { isa_name(names: i) }, c != n.
+forbid names_held if isa_names(id: i), not isa_name(names: i, ordinal: 0).
+forbid sets_variable if isa_sets(variable: v), not isa_disasm_field(variable: v).
+forbid index_variable if isa_index(variable: v), not isa_disasm_field(variable: v).
+forbid index_when if isa_index(id: i), c = count { isa_when(owner: i) }, c != 1.
+forbid offset_variable if isa_offset(variable: v), not isa_disasm_field(variable: v).
+# A case belongs to an operation, so cases nest one level: the release's
+# DISASSEMBLE-INSTRUCTION nests no deeper, and the generators
+# (LM::DecodeTables, LM::Catalog::Decoder) read one level of cases. The
+# operations end in the undefined fallback.
+forbid case_owner if isa_case(operation: o), not isa_operation(id: o).
+forbid operations_fallback if isa_operation(id: i, ordinal: k), j = k + 1, not isa_operation(ordinal: j),
+                              not isa_undefined(owner: i).
+
+# DISASSEMBLE-ADDRESS: the one-word mask is the offset below the register
+# field; each list's modes cover every register and offset once.
+forbid mask_offset if isa_address_mask(mask: m), isa_register_field(position: p), isa_displacement(position: q), j = p - q,
+                      isa_two_to(bits: j, value: n), m != n - 1.
+forbid mode_registers if isa_address_mode(registers_from: a, registers_to: b), a > b.
+forbid mode_offsets if isa_address_mode(offsets_from: a, offsets_to: b), a > b.
+forbid mode_register_range if isa_address_mode(registers_to: b), isa_register_field(size: s), isa_two_to(bits: s, value: n),
+                              b >= n.
+forbid mode_offset_range if isa_address_mode(list: l, offsets_to: b), isa_mode_top(list: l, top: t), b > t.
+forbid mode_overlap if isa_address_mode(id: a, list: l, registers_from: r1, registers_to: r2, offsets_from: o1, offsets_to: o2),
+                      isa_address_mode(id: b, list: l, registers_from: s1, registers_to: s2, offsets_from: p1, offsets_to: p2),
+                      a != b, r1 <= s2, s1 <= r2, o1 <= p2, p1 <= o2.
+forbid mode_cover if isa_mode_top(list: l, top: t), isa_register_field(size: s), isa_two_to(bits: s, value: n),
+                     c = sum(x) { isa_mode_cells(list: l, cells: x) }, c != n * (t + 1).
+forbid mode_named_undefined if isa_address_mode_name(mode: i), isa_undefined(owner: i).
+forbid mode_index if isa_address_mode(offsets_from: a, index_minus: m), m > a.
+
+# Register 7: the handler is the register dispatch's entry; the bounds
+# are ordered, agree unless unverified, and start the one-word modes.
+forbid reg7_handler if isa_register_7(id: r, register: v), isa_part(owner: r, key: :handler, part: h),
+                       isa_entry(owner: h, ordinal: k, label: l), isa_dispatch(id: d, section: :isa_registers, value: v),
+                       not isa_entry(owner: d, ordinal: k, label: l).
+forbid reg7_handler_all if isa_register_7(id: r, register: v), isa_part(owner: r, key: :handler, part: h),
+                           isa_dispatch(id: d, section: :isa_registers, value: v), isa_entry(owner: d, ordinal: k, label: l),
+                           not isa_entry(owner: h, ordinal: k, label: l).
+forbid reg7_order if isa_bounds(mapped_from: m, undefined_from: u), m >= u.
+forbid reg7_order_pop if isa_bounds(pop: p, undefined_from: u), u >= p.
+forbid reg7_agree if isa_register_7(id: r), isa_part(owner: r, key: :microcode, part: a),
+                     isa_part(owner: r, key: :disassembler, part: b), isa_bounds(id: a, pop: p, mapped_from: m, undefined_from: u),
+                     not isa_bounds(id: b, pop: p, mapped_from: m, undefined_from: u), not status(fact: r, status: :unverified).
+forbid reg7_mapped if isa_register_7(id: r, register: v), isa_part(owner: r, key: :disassembler, part: b),
+                      isa_bounds(id: b, mapped_from: m), not isa_mode_start(register: v, offset: m).
+forbid reg7_undefined if isa_register_7(id: r, register: v), isa_part(owner: r, key: :disassembler, part: b),
+                         isa_bounds(id: b, undefined_from: u), not isa_undefined_start(register: v, offset: u).
+forbid reg7_pop if isa_register_7(id: r, register: v), isa_part(owner: r, key: :disassembler, part: b),
+                   isa_bounds(id: b, pop: p), not isa_mode_start(register: v, offset: p).
+
+# The extended address: its register field is the second word's REG; its
+# offset fields fill offset_bits end to end; the PC advances one; its OP
+# test reads the narrow opcode.
+forbid extended_register if isa_extended_address(register_position: p, register_size: s),
+    not isa_variable(function: "DISASSEMBLE-INSTRUCTION", variable: "REG", word: "SECOND-WORD", position: p, size: s).
+forbid extended_offset_bits if isa_extended_address(id: a, offset_bits: b), t = sum(s) { isa_offset_field(address: a, size: s) },
+                               t != b.
+forbid extended_offset_chain if isa_offset_field(address: a, offset_position: q), q > 0, not isa_offset_end(address: a, end: q).
+forbid extended_offset_overlap if isa_offset_field(address: a, ordinal: j, size: s, offset_position: q),
+                                  isa_offset_field(address: a, ordinal: k, offset_position: r), j != k, q <= r, r < q + s.
+forbid extended_offset_overlap_end if isa_offset_field(address: a, ordinal: j, offset_position: q),
+                                      isa_offset_field(address: a, ordinal: k, size: t, offset_position: r), j != k,
+                                      r < q, q < r + t.
+forbid extended_offset_word if isa_offset_field(position: p, size: s), isa_instruction(bits: b), p + s > b.
+forbid extended_advance if isa_extended_address(pc_advance: a), a != 1.
+forbid extended_op if isa_extended_address(id: a), isa_when(owner: a, ordinal: k, variable: "OP"),
+                      isa_operations_opcode(narrow_position: p, narrow_size: s),
+                      not isa_when_bits(owner: a, ordinal: k, position: p, size: s).
+
+# The long branch: its marker is a DISP value a two-halfword length clause
+# tests, sign-extended over the displacement; the second word is the
+# instruction's width, negative from its top bit as the disassembler's
+# sign extension says; the microcode compares the marker.
+forbid long_marker if isa_long_displacement(value: v), not isa_long_marker(value: v).
+forbid long_sign if isa_long_displacement(value: v, sign_extended: x), isa_displacement(size: s), isa_two_to(bits: s, value: n),
+                    x != v - n.
+forbid long_second_word if isa_second_word(bits: b), isa_instruction(bits: w), b != w.
+forbid long_negative if isa_second_word(bits: b, negative_from: n), j = b - 1, isa_two_to(bits: j, value: m), n != m.
+forbid long_sign_extension if isa_second_word(negative_from: n), not isa_sign_extension(test: ">=", threshold: n).
+# The microcode's long marker is its constant shifted down; it agrees
+# with the displacement marker unless the long branch is unverified.
+forbid long_constant if isa_long_microcode(constant: c, shift: h, long_from: f), isa_two_to(bits: h, value: n), c != f * n.
+forbid long_from if isa_long_branch(id: l), isa_part(owner: l, key: :microcode, part: m), isa_long_microcode(id: m, long_from: f),
+                    isa_part(owner: l, key: :displacement, part: d), isa_long_displacement(id: d, value: v), f != v,
+                    not status(fact: l, status: :unverified).
+forbid long_label if isa_long_microcode(label: l), not isa_test_block(label: l).

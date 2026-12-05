@@ -2,17 +2,24 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 require_relative "profile/facts"
 
 module LM
-  # The macroinstruction table, read from the facts profiles/100/isa.dl
-  # with the documents of the release, profiles/100/documents.dl. Loading
-  # runs rules/metadata.dl and rules/isa.dl over them (LM::Datalog): their
-  # declarations and constraints check the citations and marks and the
-  # table's structure (field widths, dispatch coverage, the misc encoding,
-  # the address-mode tiling, the long-branch and extended-address forms),
-  # so the readers take the table as checked.
+  # The macroinstruction table, read with the vendored Strata from the
+  # facts profiles/100/strata/isa.dl, which profiles/100/extract writes,
+  # and the documents its archive is checked against, strata/documents.dl.
+  # strata/rules/metadata.dl, extracted.dl and isa.dl check them: the
+  # citations and marks and the table's structure (field widths, dispatch
+  # coverage, the misc encoding, the address-mode tiling, the long-branch
+  # and extended-address forms). Those files list every check, so the
+  # readers take the table as checked; a table with findings raises
+  # Strata::Rejected, which carries them. Strata reads the files with its
+  # own parser and never evaluates their text as Ruby. The rows reach the
+  # reader as each row's to_h, so no column is listed here: the
+  # declarations of strata/rules/isa.dl are the table's one list of
+  # columns, and the extractor writes the facts by them
+  # (StrataTable.schema).
   #
   # The model's table is the table as one nested Hash with String keys,
   # the shape tools/gen-decode-tables (LM::DecodeTables) and
@@ -24,11 +31,11 @@ module LM
   # LM::Profile::IsaFacts writes as the facts, except that a list of bare
   # citations (register_7's `citations`, long_branch's
   # `instruction_length`) is a set, so it comes sorted by file and line.
-  # metadata holds the exported metadata relations, as every loaded
-  # table's model does.
+  # metadata holds the archive, cited-file, citation, source and mark
+  # relations (Profile::Facts::METADATA).
   #
-  # Callers build a model through load: Model is private and has no
-  # public with. Reader stays public for the tests of the loader's own
+  # Callers build a model through load, or build from a model Strata
+  # checked with these rules: Model is private and has no public with. Reader stays public for the tests of the loader's own
   # guards, which build tables past the rules. A loaded model is deeply
   # frozen, so no reader changes the table the rules checked.
   module Isa
@@ -37,110 +44,43 @@ module LM
     end
     private_constant :Model
 
-    I = Integer
-    S = String
-    Y = Symbol
-
-    # The table's relations and their columns, in declaration order; the
-    # writer's schema (with Facts::METADATA) and the loader's.
-    TABLE = {
-      "isa_header" => { section: Y, key: Y, name: S },
-      "isa_dispatch_field" => { section: Y, field: S },
-      "isa_instruction" => { id: Y, bits: I },
-      "isa_field" => { id: Y, ordinal: I, name: S, position: I, size: I },
-      "isa_destination_field" => { id: Y, name: S, value: I, position: I, size: I },
-      "isa_ldb" => { id: Y, ordinal: I, function: S, variable: S, word: S, position: I, size: I },
-      "isa_dispatch" => { id: Y, section: Y, value: I },
-      "isa_entry" => { owner: Y, ordinal: I, label: S },
-      "isa_test_block" => { ordinal: I, label: S },
-      "isa_test" => { id: Y, ordinal: I, label: S, instruction: S },
-      "isa_operand_bits" => { test: Y, ordinal: I, position: I, size: I },
-      "isa_operand_name" => { test: Y, ordinal: I, name: S },
-      "isa_operand_constant" => { test: Y, ordinal: I, value: I },
-      "isa_operand_form" => { test: Y, ordinal: I, form: S },
-      "isa_operand_arg" => { test: Y, ordinal: I, arg: I, name: S },
-      "isa_length" => { id: Y, ordinal: I, halfwords: I },
-      "isa_when" => { owner: Y, ordinal: I, variable: S, test: S },
-      "isa_when_value" => { owner: Y, ordinal: I, value: I },
-      "isa_when_values" => { owner: Y, ordinal: I, element: I, value: I },
-      "isa_when_word" => { owner: Y, ordinal: I, word: S },
-      "isa_when_bits" => { owner: Y, ordinal: I, position: I, size: I },
-      "isa_when_from" => { owner: Y, ordinal: I, start: I },
-      "isa_lap_symbol" => { id: Y, ordinal: I, name: S, value: I },
-      "isa_lap_field" => { symbol: Y, ordinal: I, field: S, value: I },
-      "isa_branch_condition" => { id: Y, ordinal: I, condition: S, state: S, pop: S, value: I },
-      "isa_condition_field" => { condition: Y, field: S, value: I },
-      "isa_sign_extension" => { id: Y, ordinal: I, variable: S, test: S, threshold: I, or_mask: I },
-      "isa_branch_displacement" => { id: Y, field: S },
-      "isa_part" => { owner: Y, key: Y, part: Y },
-      "isa_branch_microcode" => { id: Y, negative_from: I, displacement_bit: I, label: S, register: S, bit: I },
-      "isa_branch_disassembler" => { id: Y, negative_from: I, variable: S, test: S, threshold: I, or_mask: I },
-      "isa_misc_encoding" => { id: Y, misc: I, misc1: I, extension: I },
-      "isa_from_opcode" => { id: Y, opcode: I },
-      "isa_source_test" => { source: Y, tested: S, mask: I, added: I },
-      "isa_required" => { id: Y, ordinal: I, instruction: S },
-      "isa_required_destination" => { required: Y, ordinal: I, name: S },
-      "isa_required_code" => { required: Y, ordinal: I, code: I },
-      "isa_operations_opcode" => { id: Y, variable: S, narrow_position: I, narrow_size: I, wide_position: I,
-                                   wide_size: I, below: I },
-      "isa_operation" => { id: Y, ordinal: I },
-      "isa_case" => { id: Y, operation: Y, ordinal: I },
-      "isa_names" => { id: Y, owner: Y, ordinal: I, variable: S },
-      "isa_names_bits" => { names: Y, position: I, size: I },
-      "isa_name" => { names: Y, ordinal: I, name: S },
-      "isa_address" => { owner: Y },
-      "isa_undefined" => { owner: Y },
-      "isa_sets" => { owner: Y, ordinal: I, variable: S },
-      "isa_case_name" => { clause: Y, name: S },
-      "isa_offset" => { owner: Y, variable: S, minus: I },
-      "isa_index" => { id: Y, owner: Y, variable: S, position: I, size: I, add: I },
-      "isa_address_mask" => { id: Y, mask: I },
-      "isa_address_mode" => { id: Y, list: Y, ordinal: I, registers_from: I, registers_to: I, offsets_from: I,
-                              offsets_to: I, index_of: Y, index_minus: I },
-      "isa_address_mode_name" => { mode: Y, name: S },
-      "isa_register_7" => { id: Y, register: I },
-      "isa_handler" => { id: Y },
-      "isa_bounds" => { id: Y, pop: I, mapped_from: I, undefined_from: I },
-      "isa_bounds_register" => { bounds: Y, register: S },
-      "isa_extended_address" => { id: Y, register_position: I, register_size: I, offset_bits: I, pc_advance: I,
-                                  rule: S },
-      "isa_offset_field" => { address: Y, ordinal: I, position: I, size: I, offset_position: I },
-      "isa_advance" => { id: Y, owner: Y },
-      "isa_long_branch" => { id: Y },
-      "isa_long_displacement" => { id: Y, value: I, sign_extended: I },
-      "isa_second_word" => { id: Y, bits: I, negative_from: I },
-      "isa_target" => { id: Y, pc_advance: I, addend: I },
-      "isa_citations" => { id: Y },
-      "isa_long_microcode" => { id: Y, label: S, register: S, constant: I, shift: I, long_from: I }
-    }.freeze
-
-    SCHEMA = { **TABLE, **Profile::Facts::METADATA }.freeze
-
-    # The relations documents.dl and isa.dl state; every other relation is
-    # derived by the rules, so the facts cannot hold its rows.
-    STATED = [*%w[document release_file commit pin document_note cites_by cite_lines cite_section cite_file
-                  cite_bytes], *SCHEMA.keys].freeze
-
     # The three dispatch sections, each headed by its dispatch table.
     DISPATCHES = %w[opcodes registers branches].freeze
 
+    # The header of strata/isa.dl.
+    ABOUT = ["The isa table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/isa.dl, extracted.dl and metadata.dl",
+             "say what must hold of these facts; docs/profile-datalog.md is the design."].freeze
+
     module_function
 
-    # The facts files of the table, isa.dl with the documents file, and its
-    # rules files. A test passes edited copies.
-    def facts(profile_dir, isa: File.join(profile_dir, "isa.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, isa]
+    def rules(profile_dir) = %w[metadata.dl extracted.dl isa.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl isa.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl isa.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: SCHEMA)
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked Strata model: the reader takes every
+    # relation's rows by name, each row as its to_h.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      relations = relations(model)
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations).table,
                   metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
       )
     end
+
+    # Every relation's rows of a checked model by name, each row as its
+    # to_h: what the reader takes.
+    def relations(model) = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
 
     # Rebuilds the table's Hash from the checked relations. Every lookup
     # is by id or owner; the rules guarantee each row a lookup needs.
@@ -357,7 +297,7 @@ module LM
       end
 
       # A clause of DISASSEMBLE-INSTRUCTION or one of its cases: its
-      # conditions and each key it has. Cases nest one level (rules/isa.dl
+      # conditions and each key it has. Cases nest one level (strata/rules/isa.dl
       # case_owner); a case of a case is refused before it is read, so the
       # recursion is one deep whatever the facts hold.
       def clause(id, depth: 0)

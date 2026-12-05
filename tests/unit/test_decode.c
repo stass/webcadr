@@ -8,7 +8,7 @@
 #include "lm_test.h"
 
 /*
- * Instruction words built from the fields of profiles/100/isa.dl: the
+ * Instruction words built from the fields of profiles/100/strata/isa.dl: the
  * five-bit wide opcode at bit 9 (its top bit is bit 13, the low bit of the
  * sub-opcode), the destination at bit 14, the sub-opcode at bit 13, the
  * nine-bit displacement at bit 0, whose top three bits are the register.
@@ -33,7 +33,7 @@ static uint16_t misc(unsigned number, unsigned dest)
 	return number < 512 ? wide(13, dest, number) : wide(29, dest, number - 512);
 }
 
-/* The second halfword of an extended address (isa.dl isa_extended_address). */
+/* The second halfword of an extended address (strata/isa.dl isa_extended_address). */
 static uint16_t ext_addr(unsigned reg, unsigned offset)
 {
 	return (uint16_t)((reg << 6) | (offset & 63) | ((offset >> 6) << 9));

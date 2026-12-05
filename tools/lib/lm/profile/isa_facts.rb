@@ -9,8 +9,8 @@ module LM
   module Profile
     # The isa table's record, as LM::Profile::Isa extracts it and
     # profiles/100/extract reads it back from its JSON text (plain values),
-    # written as the facts isa.dl by docs/profile-datalog.md section 2's
-    # mapping:
+    # written as the facts strata/isa.dl by docs/profile-datalog.md section
+    # 2's mapping:
     #
     # * every list a relation with an ordinal, and every citation a
     #   cite_line;
@@ -28,7 +28,8 @@ module LM
     # extractor marks as repeated (a fields or lap_symbols name defined
     # twice) has no mapping and fails (TODO.md). Every key of the record
     # is taken by name; a key no rule below takes fails, so nothing is
-    # dropped in silence. rules/isa.dl declares the relations.
+    # dropped in silence. strata/rules/isa.dl declares the relations, and
+    # the caller passes the columns it declares (StrataTable.schema).
     module IsaFacts
       Facts = Profile::Facts
 
@@ -82,8 +83,10 @@ module LM
 
       module_function
 
-      # The text of isa.dl for document, the record as plain values.
-      def write(document)
+      # The text of strata/isa.dl for document, the record as plain values,
+      # with the columns schema gives, under the header about, in the
+      # language syntax names (Facts.write).
+      def write(document, schema:, about:, syntax:)
         table = Record.new(document, "table")
         name = table.take("table")
         raise ExtractError, "isa: the table is #{name.inspect}" unless name == "isa"
@@ -95,7 +98,7 @@ module LM
           Facts::Section.new(comment: section, facts: section(section, value).tap { value.done })
         end
         table.done
-        Facts.write(table: "isa", archive:, files: files(document), schema: LM::Isa::SCHEMA, sections:)
+        Facts.write(table: "isa", archive:, files: files(document), sections:, schema:, about:, syntax:)
       end
 
       def section(name, value) = LM::Isa::DISPATCHES.include?(name) ? dispatch(name, value) : send(name, value)
@@ -160,7 +163,7 @@ module LM
         from = elements ? derived_from(id, elements) : []
         texts = %w[rule confirm].filter_map { |key| record.take_optional(key)&.then { fact(key, fact: id, text: _1) } }
         status = record.take_optional("status")
-        # rules/isa.dl's derived_parts requires these rows of a derived record.
+        # strata/rules/isa.dl's derived_parts requires these rows of a derived record.
         implied = status == "derived" && elements.nil? ? parts.map { fact("derived_from", fact: id, source: _1) } : []
         conflicts = conflicts(id, record.take_optional("conflicts_with").to_a)
         [*(status ? [fact("status", fact: id, status: status.to_sym)] : []), *texts, *from, *implied, *conflicts]

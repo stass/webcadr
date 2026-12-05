@@ -56,7 +56,7 @@ module LM
       STRING_ESCAPES = { "\\" => "\\\\", '"' => '\\"', "\n" => "\\n", "\t" => "\\t", "\r" => "\\r" }.freeze
       COMMENT = /\A[\x20-\x7e]*\z/
       # The language a facts file is written in: awklog's, or Strata's for
-      # a table with a Strata copy (docs/strata-trial.md). The two differ in
+      # a table read with Strata (docs/strata-trial.md). The two differ in
       # the comment mark, a symbol's leading colon, how a block's inner fact
       # with no column but the head's is written (bare, or with empty
       # parentheses), and the relation the table's archive is stated in:

@@ -6,8 +6,8 @@
   },
   "inputs": [
     {
-      "input": "isa.dl",
-      "sha256": "07d665ab4eced2e5d0d71fef86ca37f42fb95c6b9671cdc00f79ae4e45e4429b"
+      "input": "strata/isa.dl",
+      "sha256": "402a6b2f716e356e8dd605529be9b95283868bad218869f229aad0ac0f1ce662"
     },
     {
       "input": "misc.json",

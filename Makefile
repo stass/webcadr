@@ -140,6 +140,11 @@ STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl 
 STRATA_CADR := profiles/100/strata/cadr.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl cadr.dl)
 
+# The isa table with its rules (docs/strata-trial.md), which
+# tools/gen-decode-tables and tools/gen-catalog read.
+STRATA_ISA := profiles/100/strata/isa.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl isa.dl)
+
 # The state-image table with the device table its program reads
 # (docs/strata-trial.md), which tools/gen-state-layout reads.
 STRATA_STATE_IMAGE := profiles/100/strata/state-image.dl profiles/100/strata/devices.dl \
@@ -230,10 +235,9 @@ $(BUILD)/gen/include/lm/disk_layout.h: $(STRATA_DISK) FORCE
 	$(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/isa/decode_tables.h: profiles/100/isa.dl profiles/100/documents.dl \
-		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl profiles/100/misc.json FORCE
+$(BUILD)/gen/src/isa/decode_tables.h: $(STRATA_ISA) profiles/100/misc.json FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
+	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) profiles/100/fef.dl profiles/100/documents.dl \
@@ -279,16 +283,14 @@ $(BUILD)/gen/tests/unit/cadr_alu_vectors.h: $(STRATA_CADR) FORCE
 	$(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/catalog.json: profiles/100/isa.dl profiles/100/documents.dl \
-		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/profiles/100/catalog/catalog.json: $(STRATA_ISA) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-catalog profiles/100 > $@.tmp
+	$(RUBY) tools/gen-catalog profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/frequency.txt: profiles/100/isa.dl profiles/100/documents.dl \
-		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/profiles/100/catalog/frequency.txt: $(STRATA_ISA) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
+	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 # The rows come from the catalog this run generates, not the committed

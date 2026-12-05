@@ -279,8 +279,8 @@ fails rather than write output from a malformed one. The set:
   also checks the table's own consistency and refuses a layout the reader
   or decoder does not implement.
 * `src/isa/decode_tables.h`, which `tools/gen-decode-tables`
-  (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/isa.dl`
-  (through `LM::Isa`, whose rules `profiles/100/rules/isa.dl` check the
+  (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/strata/isa.dl`
+  (through `LM::Isa`, whose rules `profiles/100/strata/rules/isa.dl` check the
   table) and `misc.json`: the instruction decoder's field layout, names,
   address-mode runs and misc table. The generator keeps the checks of
   what it reads by form: the disassembler's clauses in their order, the

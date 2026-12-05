@@ -31,6 +31,7 @@ require_relative "../../tools/lib/lm/profile/objects_facts"
 require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
+require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/strata_layout"
 require_relative "../../tools/lib/lm/word"
 
@@ -49,8 +50,14 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
           "objects" => LM::Profile::ObjectsFacts, "isa" => LM::Profile::IsaFacts }.freeze
 
 # The tables read with Strata (docs/strata-trial.md section 4), each with
-# its Strata loader, whose program declares the columns of strata/T.dl.
-STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word, "disk" => LM::Disk }.freeze
+# its Strata loader, whose program declares the columns of strata/T.dl. A
+# mapping's table is written in Strata's language only.
+STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa }.freeze
+
+# How a table is written in Strata's language: with the columns its Strata
+# rules declare and its loader's header.
+def strata_format(strata) = { schema: LM::StrataTable.schema(strata.program(PROFILE)), about: strata::ABOUT,
+                              syntax: LM::Profile::Facts::STRATA }
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -81,8 +88,9 @@ def extract(name, extractor, archive)
   tables = profile_tables(extractor, archive)
   sections = extractor.extract(*files, **tables)
   # A table with facts, its extractor's own or a mapping of its record
-  # (FACTS), is written as Datalog facts, T.dl or strata/T.dl, and as T.json
-  # only while the profile still holds that file: until its switch-over
+  # (FACTS), is written as Datalog facts, T.dl (strata/T.dl for a table
+  # read with Strata, STRATA), and as T.json only while the
+  # profile still holds that file: until its switch-over
   # (docs/profile-datalog.md section 9) deletes it. Every text is made
   # before any is written.
   mapping = FACTS[name]
@@ -94,12 +102,9 @@ def extract(name, extractor, archive)
   outputs["#{name}.json"] = json if !(mapping || own_facts) || File.exist?(File.join(PROFILE, "#{name}.json"))
   if mapping
     # A mapping reads the record as its JSON text holds it: plain values.
-    # A table read with Strata is written in Strata's language, with the
-    # columns its Strata rules declare; the mapping writes that language
-    # and its loader's header (LM::Profile::DiskFacts.write).
     record = JSON.parse(json)
     if (strata = STRATA[name])
-      outputs["strata/#{name}.dl"] = mapping.write(record, schema: LM::StrataTable.schema(strata.program(PROFILE)))
+      outputs["strata/#{name}.dl"] = mapping.write(record, **strata_format(strata))
     else
       outputs["#{name}.dl"] = mapping.write(record)
     end
@@ -119,10 +124,8 @@ def extract(name, extractor, archive)
     # A table read with Strata is written in Strata's language, with the
     # columns its Strata rules declare.
     if (strata = STRATA[name])
-      outputs["strata/#{name}.dl"] =
-        LM::Profile::Facts.write(table: name, archive:, files: digests, sections: facts, about: strata::ABOUT,
-                                 schema: LM::StrataTable.schema(strata.program(PROFILE)),
-                                 syntax: LM::Profile::Facts::STRATA)
+      outputs["strata/#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests, sections: facts,
+                                                              **strata_format(strata))
     end
   end
   outputs
