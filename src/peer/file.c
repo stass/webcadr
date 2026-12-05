@@ -6,8 +6,8 @@
  * connections (ncp.h), the peer's stores (section 6.1) and the download
  * sink (section 6.4). The commands are section 5.7's: LOGIN,
  * DATA-CONNECTION and UNDATA-CONNECTION, OPEN (PROBE, READ and WRITE),
- * CLOSE, and DELETE on an open output file. Every other command gets UKC,
- * or ACC when it would change a store.
+ * CLOSE, DELETE on an open output file, DIRECTORY and COMPLETE (section
+ * 5.8). Every other command gets UKC, or ACC when it would change a store.
  *
  * Data flow. lm_peer_file_command() copies one command packet's bytes,
  * parses its transaction id, handle and command name, and dispatches it.
@@ -19,7 +19,10 @@
  * the sink; lm_peer_file_data() hands it each data packet the guest sends
  * on the data connection, translated back (section 5.6), until EOF; CLOSE
  * then gives it to the host. Anything that fails a write discards the file
- * and loses the data connection.
+ * and loses the data connection. A DIRECTORY puts a listing on a data
+ * connection's read direction in place of a file, and the pump streams
+ * it the same way; COMPLETE answers from the tables at once. Both read
+ * only the stores' tables, never a file's bytes.
  *
  * Slots, by construction: a command sends at most one packet on its
  * control connection (the reply) and at most one on the data connection
@@ -30,9 +33,10 @@
  *
  * The guest's bytes are read only below the packet's byte count, and
  * every token echoed back has been checked: the transaction id, the
- * handle, the user name, a download's name. A path reaches a file only
- * through lm_store_find(), and a download's name only through
- * lm_store_path(); no guest byte reaches a host path.
+ * handle, the user name, a download's name, a COMPLETE line. A path
+ * reaches a file only through lm_store_find(), a download's name only
+ * through lm_store_path(), and a pattern only the tables' names; no guest
+ * byte reaches a host path.
  */
 
 #include "ncp.h"
@@ -69,6 +73,7 @@ _Static_assert(LM_STORE_NAME_MAX == 255u && LM_STORE_ENTRY_SIZE_MAX < 100000000u
 
 static const uint8_t READ_FAILED[] = "Store read failed";
 static const uint8_t WRITE_FAILED[] = "Write failed";
+static const uint8_t LISTING_FAILED[] = "Listing failed";
 
 /* A mount's name in a guest path, without its closing '/' (section 6.1). */
 typedef struct mount_name {
@@ -898,6 +903,609 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	d->file.end = e.length;
 }
 
+/*
+ * Directory listing and completion (section 5.8). One matcher compares a
+ * pattern with the paths and directories of section 6.1; DIRECTORY's
+ * check for its directory, its listing and COMPLETE's candidates all use
+ * it. A listing is its pattern and a position in the tables
+ * (lm_peer_listing_t): the pump moves the position forward and formats
+ * the record there, so nothing else is held.
+ */
+
+/* A pattern's most components: a mount's name and a name's 8 (section 5.8). */
+#define PATTERN_COMPONENTS (LM_STORE_COMPONENTS_MAX + 1u)
+
+/* The walk's mounts, in its order: the stores' two, then /download/, which has no table. */
+#define WALK_MOUNTS (LM_PEER_MOUNTS + 1u)
+
+/*
+ * The longest record: a path of a mount and a 255-byte name and its
+ * Return, then a directory's four property lines (longer than a file's
+ * three with an 8-digit length) and the record's end. One out_t holds it.
+ */
+#define RECORD_MAX (10u + 255u + 1u + 12u + 14u + 17u + 1u + 12u + 18u + 1u)
+_Static_assert(RECORD_MAX < 512u && RECORD_MAX <= LM_PEER_MAX_BYTES, "a record fits one out_t");
+
+/* The options DIRECTORY accepts and ignores, and COMPLETE's (section 5.8). */
+static const char *const LISTING_IGNORED[] = {"DELETED", "FAST", "NO-EXTRA-INFO", "SORTED"};
+static const char *const COMPLETE_IGNORED[] = {"DELETED", "WRITE", "NEW-OK"};
+
+/* A pattern split into its components, which point into its bytes. */
+typedef struct pattern {
+	span_t part[PATTERN_COMPONENTS];
+	uint32_t n;
+} pattern_t;
+
+static mount_name_t
+walk_mount(uint32_t m)
+{
+	return m < LM_PEER_MOUNTS ? MOUNT_NAMES[m] : DOWNLOAD_MOUNT;
+}
+
+/* A mount's name without its '/', as a path component. */
+static span_t
+mount_component(uint32_t m)
+{
+	mount_name_t name = walk_mount(m);
+
+	return (span_t){(const uint8_t *)name.text + 1, name.len - 1u};
+}
+
+/* Mount m's table, or NULL for none: the store's, and /download/ never has one. */
+static const lm_store_t *
+walk_store(const lm_peer_t *peer, uint32_t m)
+{
+	return m < LM_PEER_MOUNTS ? peer->mounts[m] : NULL;
+}
+
+/* Whether mount m is a directory: its store attached, or downloads enabled (section 6.1). */
+static bool
+attached(const lm_peer_t *peer, uint32_t m)
+{
+	return m < LM_PEER_MOUNTS ? peer->mounts[m] != NULL : peer->config.sink != NULL;
+}
+
+/* Copies s to out with every run of '/' collapsed to one; false when it is longer than a pattern. */
+static bool
+collapse_pattern(span_t s, uint8_t out[LM_PEER_PATTERN_MAX], uint32_t *len)
+{
+	uint32_t n = 0;
+
+	for (uint32_t i = 0; i < s.n; i++) {
+		if (s.p[i] == '/' && n > 0 && out[n - 1u] == '/')
+			continue;
+		if (n == LM_PEER_PATTERN_MAX)
+			return false;
+		out[n++] = s.p[i];
+	}
+	*len = n;
+	return true;
+}
+
+/*
+ * Splits a collapsed pattern after its leading '/' into components at
+ * each '/', so "/" is one empty component. False for what IPS refuses
+ * besides the length: no leading '/', a byte outside 041-176 or more
+ * than 9 components.
+ */
+static bool
+pattern_of(const uint8_t *bytes, uint32_t len, pattern_t *p)
+{
+	uint32_t start = 1;
+
+	if (len == 0 || bytes[0] != '/')
+		return false;
+	p->n = 0;
+	for (uint32_t i = 1; i <= len; i++) {
+		if (i < len && bytes[i] != '/') {
+			if (bytes[i] < 041 || bytes[i] > 0176)
+				return false;
+			continue;
+		}
+		if (p->n == PATTERN_COMPONENTS)
+			return false;
+		p->part[p->n++] = (span_t){bytes + start, i - start};
+		start = i + 1u;
+	}
+	return true;
+}
+
+static uint8_t
+fold(uint8_t c)
+{
+	return c >= 'A' && c <= 'Z' ? (uint8_t)(c - 'A' + 'a') : c;
+}
+
+/*
+ * Whether s matches pat, ASCII case ignored, each '*' in pat standing for
+ * any run of bytes. On a mismatch the match resumes from the last '*'
+ * met, one byte further into s, so the cost is at most the product of
+ * the lengths.
+ */
+static bool
+glob(span_t pat, span_t s)
+{
+	uint32_t p = 0, i = 0, star = UINT32_MAX, resume = 0;
+
+	while (i < s.n) {
+		if (p < pat.n && pat.p[p] == '*') {
+			star = p++;
+			resume = i;
+		} else if (p < pat.n && fold(pat.p[p]) == fold(s.p[i])) {
+			p++;
+			i++;
+		} else if (star != UINT32_MAX) {
+			p = star + 1u;
+			i = ++resume;
+		} else {
+			return false;
+		}
+	}
+	while (p < pat.n && pat.p[p] == '*')
+		p++;
+	return p == pat.n;
+}
+
+/* The guest's split of a component at its final '.', unless that '.' begins it; false for none. */
+static bool
+split(span_t s, span_t *name, span_t *type)
+{
+	for (uint32_t i = s.n; i > 1u; i--)
+		if (s.p[i - 1u] == '.') {
+			*name = (span_t){s.p, i - 1u};
+			*type = (span_t){s.p + i, s.n - i};
+			return true;
+		}
+	return false;
+}
+
+/*
+ * Whether s matches the pattern's component c. The pattern's last
+ * component, when it has a '.' to split at, matches only a component that
+ * splits too, name against name and type against type; any other is
+ * compared whole.
+ */
+static bool
+component_matches(const pattern_t *p, uint32_t c, span_t s)
+{
+	span_t pn, pt, sn, st;
+
+	if (c + 1u < p->n || !split(p->part[c], &pn, &pt))
+		return glob(p->part[c], s);
+	return split(s, &sn, &st) && glob(pn, sn) && glob(pt, st);
+}
+
+typedef enum hit { HIT_NONE, HIT_FILE, HIT_DIRECTORY } hit_t;
+
+/*
+ * What an entry, under a mount that matches the pattern's first
+ * component, gives the pattern's first n components (n >= 2): a file
+ * when its path has exactly n components and they match, a directory
+ * when it has more and its first n match. For a directory, *prefix is
+ * the length of the name's part of the directory's path. Only the
+ * pattern's own last component is split at its '.' (component_matches),
+ * so with n below the pattern's count every component is compared whole.
+ */
+static hit_t
+entry_hit(const pattern_t *p, uint32_t n, lm_store_entry_t e, uint32_t *prefix)
+{
+	span_t name = {(const uint8_t *)e.name, e.name_len};
+	uint32_t at = 0, end = 0;
+
+	for (uint32_t c = 1; c < n; c++) {
+		if (c > 1u) {
+			if (end == name.n)
+				return HIT_NONE; /* fewer than n components */
+			at = end + 1u;
+		}
+		for (end = at; end < name.n && name.p[end] != '/'; end++)
+			;
+		if (!component_matches(p, c, (span_t){name.p + at, end - at}))
+			return HIT_NONE;
+	}
+	if (end == name.n)
+		return HIT_FILE;
+	*prefix = end;
+	return HIT_DIRECTORY;
+}
+
+/*
+ * Whether the directory of the pattern's first n - 1 components exists
+ * (section 6.1), by one pass over the table of each mount the first
+ * component matches. A pattern of one component has the root.
+ */
+static bool
+directory_found(const lm_peer_t *peer, const pattern_t *p)
+{
+	uint32_t prefix;
+
+	if (p->n == 1u)
+		return true;
+	for (uint32_t m = 0; m < WALK_MOUNTS; m++) {
+		const lm_store_t *store = walk_store(peer, m);
+
+		if (!attached(peer, m) || !component_matches(p, 0, mount_component(m)))
+			continue;
+		if (p->n == 2u)
+			return true;
+		for (uint32_t i = 0; store != NULL && i < store->count; i++)
+			if (entry_hit(p, p->n - 1u, store->entry(store, i), &prefix) == HIT_DIRECTORY)
+				return true;
+	}
+	return false;
+}
+
+/*
+ * A record of a listing: a file, or a directory whose path is the
+ * mount's name and the first name_len bytes of the entry's name. A
+ * mount's record has an empty entry, of time zero.
+ */
+typedef struct record {
+	hit_t kind;
+	uint32_t mount;
+	lm_store_entry_t entry;
+	uint32_t name_len;
+} record_t;
+
+/*
+ * The record the pattern gives at entry i of mount m, if any. A
+ * directory is written at its first entry only: not when the entry just
+ * before lies under it too, since the entries under one directory are
+ * adjacent (section 6.1, "Table order").
+ */
+static bool
+record_at(const lm_store_t *store, const pattern_t *p, bool directories_only, uint32_t m,
+          uint32_t i, record_t *r)
+{
+	lm_store_entry_t e = store->entry(store, i), before;
+	uint32_t prefix = 0;
+	hit_t kind = entry_hit(p, p->n, e, &prefix);
+
+	if (kind == HIT_NONE || (kind == HIT_FILE && directories_only))
+		return false;
+	if (kind == HIT_DIRECTORY && i > 0) {
+		before = store->entry(store, i - 1u);
+		if (before.name_len > prefix && before.name[prefix] == '/' &&
+		    lm_store_name_compare(before.name, prefix, e.name, prefix) == 0)
+			return false;
+	}
+	*r = (record_t){kind, m, e, kind == HIT_FILE ? e.name_len : prefix};
+	return true;
+}
+
+/*
+ * Moves the listing's position forward from where it stands to the next
+ * one that gives a record, and gives it; false past the last. The mounts
+ * go in the order /tree/, /upload/, /download/. A pattern of one
+ * component lists the mounts it matches, each at its entry 0; a longer
+ * one walks, in index order, the table of each mount its first component
+ * matches. The upload table is read as it stands, so an entry added
+ * before the walk passes its index is listed.
+ */
+static bool
+listing_next(const lm_peer_t *peer, lm_peer_listing_t *l, const pattern_t *p, record_t *r)
+{
+	for (; l->mount < WALK_MOUNTS; l->mount++, l->entry = 0) {
+		const lm_store_t *store = walk_store(peer, l->mount);
+
+		if (!attached(peer, l->mount) || !component_matches(p, 0, mount_component(l->mount)))
+			continue;
+		if (p->n == 1u) {
+			if (l->entry > 0)
+				continue;
+			*r = (record_t){HIT_DIRECTORY, l->mount, {.name = "", .name_len = 0, .mtime = 0}, 0};
+			return true;
+		}
+		for (; store != NULL && l->entry < store->count; l->entry++)
+			if (record_at(store, p, l->directories_only, l->mount, l->entry, r))
+				return true;
+	}
+	return false;
+}
+
+/*
+ * A record's bytes (section 5.8): its path, '/', the mount's name and the
+ * table's spelling of its part of the name; then a file's BYTE-SIZE,
+ * CREATION-DATE and LENGTH-IN-BYTES in the units an OPEN gives, or a
+ * directory's BYTE-SIZE 8, CREATION-DATE, DIRECTORY T and
+ * LENGTH-IN-BYTES 0. Each line ends with Return; an empty line ends the
+ * record.
+ */
+static void
+format_record(out_t *o, const record_t *r)
+{
+	bool qfasl = r->kind == HIT_FILE && r->entry.qfasl;
+
+	o->n = 0;
+	put_text(o, walk_mount(r->mount).text);
+	if (r->name_len != 0) {
+		put_byte(o, '/');
+		put(o, (const uint8_t *)r->entry.name, r->name_len);
+	}
+	put_byte(o, RETURN);
+	put_text(o, qfasl ? "BYTE-SIZE 16" : "BYTE-SIZE 8");
+	put_byte(o, RETURN);
+	put_text(o, "CREATION-DATE ");
+	put_date(o, (int64_t)r->entry.mtime);
+	put_byte(o, RETURN);
+	if (r->kind == HIT_DIRECTORY) {
+		put_text(o, "DIRECTORY T");
+		put_byte(o, RETURN);
+	}
+	put_text(o, "LENGTH-IN-BYTES ");
+	put_decimal(o, r->kind == HIT_DIRECTORY ? 0u : qfasl ? r->entry.length / 2u : r->entry.length);
+	put_byte(o, RETURN);
+	put_byte(o, RETURN);
+}
+
+/*
+ * Generates conn's listing within the guest's window, leaving the mark's
+ * slot free as stream() does: DAT packets of at most 488 bytes, filled
+ * from the header and then the records in turn, a record that does not
+ * fit continuing in the next packet; then EOF. A listing reads no store
+ * bytes, so it cannot pend or fail.
+ */
+static void
+stream_listing(lm_peer_t *peer, lm_peer_conn_t *conn)
+{
+	static const uint8_t HEADER[2] = {RETURN, RETURN};
+	lm_peer_listing_t *l = &conn->file.listing;
+	pattern_t p;
+	record_t r;
+	out_t chunk, rec;
+
+	/* DIRECTORY accepted the pattern, and it does not change: a failure here is a bug, made loud. */
+	if (!pattern_of(l->pattern, l->pattern_len, &p)) {
+		lm_peer_lose(peer, conn, LISTING_FAILED, (uint32_t)(sizeof(LISTING_FAILED) - 1u));
+		return;
+	}
+	while (conn->count < conn->window && lm_peer_ring_free(conn) > MARK_RESERVE) {
+		chunk.n = 0;
+		while (chunk.n < LM_PEER_MAX_BYTES) {
+			uint32_t take;
+
+			if (!l->header_sent) {
+				rec.n = 0;
+				put(&rec, HEADER, sizeof(HEADER));
+			} else if (listing_next(peer, l, &p, &r)) {
+				format_record(&rec, &r);
+			} else {
+				break;
+			}
+			/* The same position formats the same record, since an entry never changes (6.1). */
+			if (l->sent > rec.n) {
+				lm_peer_lose(peer, conn, LISTING_FAILED, (uint32_t)(sizeof(LISTING_FAILED) - 1u));
+				return;
+			}
+			take = rec.n - l->sent;
+			take = take < LM_PEER_MAX_BYTES - chunk.n ? take : LM_PEER_MAX_BYTES - chunk.n;
+			put(&chunk, rec.bytes + l->sent, take);
+			l->sent += take;
+			if (l->sent < rec.n)
+				break; /* the packet is full; the record goes on in the next */
+			/* The header is the record before the first position. */
+			l->sent = 0;
+			if (l->header_sent)
+				l->entry++;
+			l->header_sent = true;
+		}
+		if (chunk.n == 0) {
+			(void)lm_peer_send(peer, conn, LM_PEER_OP_EOF, NULL, 0);
+			conn->file.stream = LM_PEER_STREAM_EOF;
+			return;
+		}
+		(void)lm_peer_send(peer, conn, LM_PEER_OP_DAT, chunk.bytes, chunk.n);
+	}
+}
+
+/*
+ * <tid> I<nnnn> DIRECTORY[ <option>]...<Return><pattern><Return> (section
+ * 5.8). Refused, in this order: UKC for a handle other than a data
+ * connection's I<nnnn>, an option outside the five or no pattern line;
+ * NER when the read direction carries a file or a listing; IPS for a
+ * pattern outside the limits; DNF when its directory does not exist.
+ * Otherwise the reply, and the listing takes the read direction until
+ * its CLOSE.
+ */
+static void
+directory(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
+{
+	lm_peer_conn_t *d = data_of(peer, control, c->handle);
+	lm_peer_listing_t l = {.mount = 0};
+	text_t *t = &c->text;
+	span_t pattern = {t->bytes, 0};
+	pattern_t p;
+
+	if (d == NULL || !same(d->file.handle, d->file.handle_len, c->handle)) {
+		fail(peer, control, c, "UKC", "Listings go on an I handle");
+		return;
+	}
+	while (skip(t, ' ')) {
+		span_t option = field(t);
+
+		if (is(option, "DIRECTORIES-ONLY")) {
+			l.directories_only = true;
+		} else if (!one_of(option, LISTING_IGNORED,
+		                   (uint32_t)(sizeof(LISTING_IGNORED) / sizeof(LISTING_IGNORED[0])))) {
+			fail(peer, control, c, "UKC", "Unknown option");
+			return;
+		}
+	}
+	if (skip(t, RETURN))
+		pattern = line(t);
+	if (!skip(t, RETURN)) {
+		fail(peer, control, c, "UKC", "No pattern");
+		return;
+	}
+	if (d->file.stream != LM_PEER_STREAM_NONE) {
+		fail(peer, control, c, "NER", "A file is open on this handle");
+		return;
+	}
+	if (!collapse_pattern(pattern, l.pattern, &l.pattern_len) || !pattern_of(l.pattern, l.pattern_len, &p)) {
+		fail(peer, control, c, "IPS", "Invalid pattern");
+		return;
+	}
+	if (!directory_found(peer, &p)) {
+		fail(peer, control, c, "DNF", "Directory not found");
+		return;
+	}
+	done(peer, control, c, "DIRECTORY");
+	d->file.stream = LM_PEER_STREAM_LISTING;
+	d->file.binary = false;
+	d->file.store = NULL;
+	d->file.listing = l;
+}
+
+/* A COMPLETE line within the limits: at most 265 bytes from 040-176 (section 5.8). */
+static bool
+complete_line(span_t s)
+{
+	if (s.n > LM_PEER_PATTERN_MAX)
+		return false;
+	for (uint32_t i = 0; i < s.n; i++)
+		if (s.p[i] < 040 || s.p[i] > 0176)
+			return false;
+	return true;
+}
+
+/* A record's last component: the mount's name, or its name's part after the last '/'. */
+static span_t
+record_last(const record_t *r)
+{
+	uint32_t at = r->name_len;
+
+	if (r->name_len == 0)
+		return mount_component(r->mount);
+	while (at > 0 && r->entry.name[at - 1u] != '/')
+		at--;
+	return (span_t){(const uint8_t *)r->entry.name + at, r->name_len - at};
+}
+
+/*
+ * Completes the path in o (section 5.8, steps 2 and 4): its last
+ * component becomes the longest beginning every candidate's last
+ * component shares, ASCII case ignored, in the first candidate's
+ * spelling, with a '/' after a lone directory. The candidates are what
+ * the path and a final '*' list. False, and o unchanged, when there are
+ * none: the path holds a '*', the pattern would get IPS or DNF, or it
+ * lists nothing.
+ */
+static bool
+completion(const lm_peer_t *peer, out_t *o)
+{
+	lm_peer_listing_t l = {.mount = 0};
+	uint32_t dir = o->n, best = 0, count = 0;
+	bool directory = false;
+	span_t first = {o->bytes, 0};
+	pattern_t p;
+	record_t r;
+
+	if (o->n >= LM_PEER_PATTERN_MAX)
+		return false;
+	for (uint32_t i = 0; i < o->n; i++) {
+		if (o->bytes[i] == '*')
+			return false;
+		l.pattern[i] = o->bytes[i];
+	}
+	l.pattern[o->n] = '*';
+	l.pattern_len = o->n + 1u;
+	if (!pattern_of(l.pattern, l.pattern_len, &p) || !directory_found(peer, &p))
+		return false;
+	for (; listing_next(peer, &l, &p, &r); l.entry++, count++) {
+		span_t last = record_last(&r);
+
+		if (count == 0) {
+			first = last;
+			best = last.n;
+			directory = r.kind == HIT_DIRECTORY;
+		}
+		for (uint32_t i = 0; i < best; i++)
+			if (i >= last.n || fold(first.p[i]) != fold(last.p[i]))
+				best = i;
+	}
+	if (count == 0)
+		return false;
+	while (dir > 0 && o->bytes[dir - 1u] != '/')
+		dir--;
+	o->n = dir;
+	put(o, first.p, best);
+	if (count == 1u && directory)
+		put_byte(o, '/');
+	return true;
+}
+
+/*
+ * <tid>  COMPLETE[ DELETED][ WRITE][ NEW-OK]<Return><default><Return>
+ * <string><Return> (section 5.8). UKC for a handle, another option or a
+ * missing line; IPS for a line outside the limits. The path is the
+ * string when it starts with '/', else the default up to and including
+ * its last '/' and then the string, with runs of '/' collapsed as a
+ * pattern's are. The reply's status is OLD when the completion names a
+ * file, NEW when it is longer than the path and NIL otherwise; with no
+ * candidate it is NIL and the string as received.
+ */
+static void
+complete(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
+{
+	text_t *t = &c->text;
+	span_t lines[2]; /* the default and the string */
+	uint8_t joined[2u * LM_PEER_PATTERN_MAX];
+	uint32_t dir = 0, path_len = 0;
+	bool completed = false;
+	const char *status = "NIL";
+	out_t path, o;
+	found_t f;
+
+	while (skip(t, ' ')) {
+		if (!one_of(field(t), COMPLETE_IGNORED,
+		            (uint32_t)(sizeof(COMPLETE_IGNORED) / sizeof(COMPLETE_IGNORED[0])))) {
+			fail(peer, control, c, "UKC", "Unknown option");
+			return;
+		}
+	}
+	for (uint32_t i = 0; i < 2u; i++) {
+		lines[i] = (span_t){t->bytes, 0};
+		if (skip(t, RETURN))
+			lines[i] = line(t);
+	}
+	if (c->handle.n != 0 || !skip(t, RETURN)) {
+		fail(peer, control, c, "UKC", "Malformed COMPLETE");
+		return;
+	}
+	if (!complete_line(lines[0]) || !complete_line(lines[1])) {
+		fail(peer, control, c, "IPS", "Invalid pathname");
+		return;
+	}
+	if (lines[1].n == 0 || lines[1].p[0] != '/')
+		for (uint32_t i = 0; i < lines[0].n; i++)
+			if (lines[0].p[i] == '/')
+				dir = i + 1u;
+	for (uint32_t i = 0; i < dir; i++)
+		joined[i] = lines[0].p[i];
+	for (uint32_t i = 0; i < lines[1].n; i++)
+		joined[dir + i] = lines[1].p[i];
+	path.n = 0;
+	if (collapse_pattern((span_t){joined, dir + lines[1].n}, path.bytes, &path.n)) {
+		path_len = path.n;
+		completed = completion(peer, &path);
+	}
+	if (!completed) {
+		path.n = 0;
+		put_span(&path, lines[1]);
+	} else if (resolve(peer, (span_t){path.bytes, path.n}, &f)) {
+		status = "OLD";
+	} else if (path.n > path_len) {
+		status = "NEW";
+	}
+	begin(&o, c);
+	put_text(&o, "COMPLETE ");
+	put_text(&o, status);
+	put_byte(&o, RETURN);
+	put_span(&o, (span_t){path.bytes, path.n});
+	put_byte(&o, RETURN);
+	send_reply(peer, control, &o);
+}
+
 static bool
 changes_a_store(span_t name)
 {
@@ -956,6 +1564,10 @@ lm_peer_file_command(lm_peer_t *peer, lm_peer_conn_t *control, const lm_peer_hea
 		close_file(peer, control, &c);
 	else if (is(c.name, "DELETE"))
 		delete_file(peer, control, &c);
+	else if (is(c.name, "DIRECTORY"))
+		directory(peer, control, &c);
+	else if (is(c.name, "COMPLETE"))
+		complete(peer, control, &c);
 	else if (is(c.name, "CHANGE-PROPERTIES") && names_output(data_of(peer, control, c.handle), c.handle))
 		fail(peer, control, &c, "UKC", "Properties are not kept");
 	else if (changes_a_store(c.name))
@@ -1113,8 +1725,11 @@ lm_peer_file_pump(lm_peer_t *peer)
 	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++) {
 		lm_peer_conn_t *c = &peer->conns[s];
 
-		if (c->state == LM_PEER_CONN_OPEN && c->kind == LM_PEER_CONN_DATA &&
-		    c->file.stream == LM_PEER_STREAM_DATA)
+		if (c->state != LM_PEER_CONN_OPEN || c->kind != LM_PEER_CONN_DATA)
+			continue;
+		if (c->file.stream == LM_PEER_STREAM_DATA)
 			stream(peer, c);
+		else if (c->file.stream == LM_PEER_STREAM_LISTING)
+			stream_listing(peer, c);
 	}
 }

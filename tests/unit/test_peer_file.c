@@ -7,13 +7,15 @@
  * DATA-CONNECTION and UNDATA-CONNECTION, OPEN's probe and reads with
  * their reply fields, character translation, binary packing, chunking
  * within the window, CLOSE and its mark, the error replies, the name
- * rules and the limits; and reads that pend (section 5.4), over a store
- * the test answers for and over a lazy pack the test supplies.
+ * rules and the limits; reads that pend (section 5.4), over a store
+ * the test answers for and over a lazy pack the test supplies; and
+ * DIRECTORY and COMPLETE (section 5.8) over a table the test changes.
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "../../src/peer/ncp.h"
@@ -1509,4 +1511,663 @@ LM_TEST(upload_store_entry_added_during_a_read_leaves_its_bytes)
 	/* The lookup relies on no order: the table now holds "m" before "a". */
 	command(&s, "T0004  OPEN PROBE CHARACTER\215/upload/M\215");
 	LM_CHECK(reply_starts(&s, "T0004  OPEN "));
+}
+
+/* Listing and completion (section 5.8). */
+
+/*
+ * The table listings walk, which each test sets and changes: names at
+ * three depths in the store's order, a subdirectory whose entries sort
+ * among its parent's files (net/chaos/), and near misses for each
+ * pattern form. Reads give 'x' bytes and are counted.
+ */
+typedef struct dir_entry {
+	const char *name;
+	uint64_t mtime;
+	uint32_t length;
+	bool qfasl;
+} dir_entry_t;
+
+/* T86 is 12/31/86 19:00:00 at UTC-5; T87 a day, an hour, a minute and a second later. */
+#define T86 UINT64_C(536457600)
+#define T87 (T86 + 86400u + 3661u)
+#define D86 "12/31/86 19:00:00"
+#define D87 "01/01/87 20:01:01"
+#define D69 "12/31/69 19:00:00"
+
+static const dir_entry_t TREE[] = {
+	{"a.lisp", T86, 10, false},
+	{"doc/readme", T86, 5, false},
+	{"file/.lisp", T87, 1, false},
+	{"file/afs.lisp", T86, 1, false},
+	{"file/fs", T86, 2, false},
+	{"file/fs.lisp", T86, 11, false},
+	{"file/fs.qfasl", T86, 10244, true},
+	{"file/fs.tar.gz", T86, 3, false},
+	{"file/fsacc.lisp", T86, 4, false},
+	{"file/fsacc.qfasl", T86, 6, true},
+	{"file/sub/deep.lisp", T86, 7, false},
+	{"net/a.lisp", T86, 1, false},
+	{"net/chaos/x.lisp", T87, 1, false},
+	{"net/z.lisp", T86, 1, false},
+};
+#define TREE_ENTRIES (uint32_t)(sizeof(TREE) / sizeof(TREE[0]))
+
+#define DIR_MAX 24u
+static dir_entry_t dir_table[DIR_MAX];
+static uint32_t dir_reads;
+
+static lm_store_entry_t
+dir_entry(const lm_store_t *store, uint32_t index)
+{
+	if (index >= store->count)
+		return (lm_store_entry_t){.name = "", .name_len = 0};
+	return (lm_store_entry_t){.name = dir_table[index].name,
+	                          .name_len = (uint32_t)strlen(dir_table[index].name),
+	                          .length = dir_table[index].length,
+	                          .mtime = dir_table[index].mtime,
+	                          .qfasl = dir_table[index].qfasl};
+}
+
+static lm_store_read_t
+dir_read(const lm_store_t *store, uint32_t index, uint32_t offset, uint32_t count, uint8_t *dst)
+{
+	dir_reads++;
+	if (index >= store->count || offset > dir_table[index].length || count > dir_table[index].length - offset)
+		return LM_STORE_FAILED;
+	memset(dst, 'x', count);
+	return LM_STORE_BYTES;
+}
+
+static lm_store_t dir_store = {.entry = dir_entry, .read = dir_read};
+
+/* Puts e at index i of the table, moving the later entries up. */
+static void
+dir_insert(uint32_t i, dir_entry_t e)
+{
+	LM_CHECK(dir_store.count < DIR_MAX && i <= dir_store.count);
+	memmove(dir_table + i + 1, dir_table + i, (dir_store.count - i) * sizeof(dir_table[0]));
+	dir_table[i] = e;
+	dir_store.count++;
+}
+
+/* Takes the entry at index i out of the table. */
+static void
+dir_remove(uint32_t i)
+{
+	memmove(dir_table + i, dir_table + i + 1, (dir_store.count - i - 1u) * sizeof(dir_table[0]));
+	dir_store.count--;
+}
+
+/* A session over TREE at /tree/, with the data connection open. */
+static session_t
+dir_session(lm_peer_t *peer)
+{
+	session_t s;
+
+	memcpy(dir_table, TREE, sizeof(TREE));
+	dir_store.count = TREE_ENTRIES;
+	dir_reads = 0;
+	s = session_on(peer, &dir_store);
+	data_connection(&s, 128);
+	return s;
+}
+
+/* The records of a listing, as the stream spells them. */
+#define R "\215"
+#define HEADER R R
+#define FILE8(path, date, length) \
+	path R "BYTE-SIZE 8" R "CREATION-DATE " date R "LENGTH-IN-BYTES " length R R
+#define FILE16(path, date, length) \
+	path R "BYTE-SIZE 16" R "CREATION-DATE " date R "LENGTH-IN-BYTES " length R R
+#define DIRECTORY_RECORD(path, date) \
+	path R "BYTE-SIZE 8" R "CREATION-DATE " date R "DIRECTORY T" R "LENGTH-IN-BYTES 0" R R
+
+/* The listing of TREE's top level: /tree/ with a wild name. */
+#define TREE_LISTING                                                                                    \
+	HEADER FILE8("/tree/a.lisp", D86, "10") DIRECTORY_RECORD("/tree/doc", D86)                     \
+	    DIRECTORY_RECORD("/tree/file", D87) DIRECTORY_RECORD("/tree/net", D86)
+
+static char listed[8192];
+
+/*
+ * Sends "T0003 I0001 " and text, checks the DIRECTORY reply and gathers
+ * the listing's data up to its EOF, acknowledging as needed; then CLOSE,
+ * its reply and its mark, acknowledged, so the connection is free again.
+ */
+static const char *
+listing_of(session_t *s, const char *text)
+{
+	char cmd[LM_PEER_MAX_BYTES + 1];
+	peer_out_t out;
+	uint32_t n = 0;
+	uint16_t last = 0;
+
+	snprintf(cmd, sizeof(cmd), "T0003 I0001 %s", text);
+	command(s, cmd);
+	LM_CHECK(reply_is(s, "T0003 I0001 DIRECTORY"));
+	for (;;) {
+		if (!take(s, &out)) {
+			on_data(s, 07, 100, last, 128);
+			if (!take(s, &out)) {
+				LM_CHECK(false); /* the listing ends with EOF */
+				break;
+			}
+		}
+		LM_CHECK(out.src_index == s->di);
+		last = out.number;
+		if (out.opcode == 014)
+			break;
+		LM_CHECK(out.opcode == 0200 && n + out.nbytes < sizeof(listed));
+		if (out.opcode != 0200 || n + out.nbytes >= sizeof(listed))
+			break;
+		memcpy(listed + n, out.data, out.nbytes);
+		n += out.nbytes;
+	}
+	listed[n] = '\0';
+	command(s, "T0004 I0001 CLOSE");
+	LM_CHECK(reply_is(s, "T0004 I0001 CLOSE"));
+	LM_CHECK(take(s, &out) && out.opcode == 0201);
+	on_data(s, 07, 100, out.number, 128);
+	LM_CHECK(!take(s, &out));
+	return listed;
+}
+
+/* Whether the listing holds a record whose path is path. */
+static bool
+lists(const char *listing, const char *path)
+{
+	char needle[300];
+
+	snprintf(needle, sizeof(needle), R R "%s" R, path);
+	return strstr(listing, needle) != NULL;
+}
+
+LM_TEST(peer_dir_lists_top_level_files_and_directories_in_table_order)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"), TREE_LISTING) == 0);
+	/* With a directory's only entry gone, so is its record. */
+	dir_remove(1);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"),
+	                HEADER FILE8("/tree/a.lisp", D86, "10") DIRECTORY_RECORD("/tree/file", D87)
+	                    DIRECTORY_RECORD("/tree/net", D86)) == 0);
+	/* With a second entry under it, the stream is the first one's. */
+	dir_insert(1, TREE[1]);
+	dir_insert(2, (dir_entry_t){"doc/second", T87, 9, true});
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"), TREE_LISTING) == 0);
+	LM_CHECK(dir_reads == 0);
+}
+
+LM_TEST(peer_dir_file_records_give_byte_size_date_and_length_in_open_units)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	/* fs.* is the name fs with any type: neither fs nor fs.tar.gz (name fs.tar). */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/file/fs.*\215"),
+	                HEADER FILE8("/tree/file/fs.lisp", D86, "11")
+	                    FILE16("/tree/file/fs.qfasl", D86, "5122")) == 0);
+	dir_table[6].qfasl = false;
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/file/fs.*\215"),
+	                HEADER FILE8("/tree/file/fs.lisp", D86, "11")
+	                    FILE8("/tree/file/fs.qfasl", D86, "10244")) == 0);
+}
+
+LM_TEST(peer_dir_directory_records_carry_their_first_entry_date_once)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	/* file/'s date is file/.lisp's: a later entry's other time changes nothing. */
+	dir_table[3].mtime = T87 + 86400u;
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"), TREE_LISTING) == 0);
+	dir_table[2].mtime = T86;
+	LM_CHECK(lists(listing_of(&s, "DIRECTORY\215/tree/*\215"), "/tree/file" R "BYTE-SIZE 8" R
+	                                                            "CREATION-DATE " D86));
+	/* A mount's record has time zero. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D69)) == 0);
+	/* net/chaos/ sorts among net/'s files and is listed once, also with a second file in it. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/net/*\215"),
+	                HEADER FILE8("/tree/net/a.lisp", D86, "1") DIRECTORY_RECORD("/tree/net/chaos", D87)
+	                    FILE8("/tree/net/z.lisp", D86, "1")) == 0);
+	dir_insert(13, (dir_entry_t){"net/chaos/y.lisp", T86, 1, false});
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/net/*\215"),
+	                HEADER FILE8("/tree/net/a.lisp", D86, "1") DIRECTORY_RECORD("/tree/net/chaos", D87)
+	                    FILE8("/tree/net/z.lisp", D86, "1")) == 0);
+}
+
+LM_TEST(peer_dir_each_pattern_form_lists_its_names_and_not_the_near_misses)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+	const char *l;
+
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*\215");
+	LM_CHECK(lists(l, "/tree/file/.lisp") && lists(l, "/tree/file/fs") && lists(l, "/tree/file/fs.tar.gz") &&
+	         lists(l, "/tree/file/sub") && !lists(l, "/tree/file/sub/deep.lisp") && !lists(l, "/tree/a.lisp"));
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*.lisp\215");
+	LM_CHECK(lists(l, "/tree/file/afs.lisp") && lists(l, "/tree/file/fs.lisp") &&
+	         lists(l, "/tree/file/fsacc.lisp") && !lists(l, "/tree/file/.lisp") &&
+	         !lists(l, "/tree/file/fs.qfasl"));
+	l = listing_of(&s, "DIRECTORY\215/tree/file/fs*\215");
+	LM_CHECK(lists(l, "/tree/file/fs") && lists(l, "/tree/file/fs.tar.gz") &&
+	         lists(l, "/tree/file/fsacc.qfasl") && !lists(l, "/tree/file/afs.lisp"));
+	/* A wild directory component: one level down only. */
+	l = listing_of(&s, "DIRECTORY\215/tree/*/*.lisp\215");
+	LM_CHECK(lists(l, "/tree/file/fs.lisp") && lists(l, "/tree/net/z.lisp") && !lists(l, "/tree/a.lisp") &&
+	         !lists(l, "/tree/file/sub/deep.lisp") && !lists(l, "/tree/net/chaos"));
+	/* A literal name, and the same in another case, in the table's spelling. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/file/fs.lisp\215"),
+	                HEADER FILE8("/tree/file/fs.lisp", D86, "11")) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215//TREE//File/FS.Lisp\215"),
+	                HEADER FILE8("/tree/file/fs.lisp", D86, "11")) == 0);
+	/* *.' asks for the type ', which no name has; *.* lists the names with a type. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/file/*.'\215"), HEADER) == 0);
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*.*\215");
+	LM_CHECK(lists(l, "/tree/file/fs.lisp") && lists(l, "/tree/file/fs.tar.gz") && !lists(l, "/tree/file/fs") &&
+	         !lists(l, "/tree/file/.lisp") && !lists(l, "/tree/file/sub"));
+}
+
+/* A '*' before a literal run, and several in one name or type, resume from the last '*' met. */
+LM_TEST(peer_dir_stars_resume_after_a_partial_match)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+	const char *l;
+
+	dir_insert(3, (dir_entry_t){"file/ababac.lisp", T86, 1, false});
+	dir_insert(4, (dir_entry_t){"file/ababax.lisp", T86, 1, false});
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*abac.lisp\215");
+	LM_CHECK(lists(l, "/tree/file/ababac.lisp") && !lists(l, "/tree/file/ababax.lisp"));
+	l = listing_of(&s, "DIRECTORY\215/tree/file/a**b*c.*\215");
+	LM_CHECK(lists(l, "/tree/file/ababac.lisp") && !lists(l, "/tree/file/ababax.lisp") &&
+	         !lists(l, "/tree/file/afs.lisp"));
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*s.l*s*\215");
+	LM_CHECK(lists(l, "/tree/file/afs.lisp") && lists(l, "/tree/file/fs.lisp") &&
+	         !lists(l, "/tree/file/ababac.lisp") && !lists(l, "/tree/file/fs.qfasl"));
+}
+
+LM_TEST(peer_dir_options_change_nothing_but_directories_only)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY DELETED\215/tree/file/fs.lisp\215"),
+	                HEADER FILE8("/tree/file/fs.lisp", D86, "11")) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY DELETED\215/tree/file/nosuch\215"), HEADER) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY SORTED NO-EXTRA-INFO FAST DELETED\215/tree/*\215"), TREE_LISTING) ==
+	         0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY DIRECTORIES-ONLY\215/tree/*\215"),
+	                HEADER DIRECTORY_RECORD("/tree/doc", D86) DIRECTORY_RECORD("/tree/file", D87)
+	                    DIRECTORY_RECORD("/tree/net", D86)) == 0);
+	command(&s, "T0005 I0001 DIRECTORY DELETED LINKS\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR UKC F "));
+}
+
+LM_TEST(peer_dir_root_lists_each_attached_mount_once)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D69)) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/download/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
+	/* With uploads alone. */
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/upload", D69)) == 0);
+
+	lm_peer_config_t config = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	s = dir_session(&test_peer);
+	/* With downloads alone, then with both. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/download", D69)) == 0);
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/upload", D69)
+	                    DIRECTORY_RECORD("/download", D69)) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/download/*\215"), HEADER) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/upload/*\215"), HEADER) == 0);
+}
+
+LM_TEST(peer_dir_refusals_beside_the_nearest_accepted_form)
+{
+	char deep[LM_PEER_MAX_BYTES], cmd[LM_PEER_MAX_BYTES];
+	session_t s = dir_session(peer_deterministic(false, 0));
+	peer_out_t out;
+
+	command(&s, "T0005 O0001 DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 O0001 ERROR UKC F "));
+	command(&s, "T0005  DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005  ERROR UKC F "));
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/*");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR UKC F "));
+	/* 265 bytes after collapsing, and 266. */
+	memset(deep, 'a', sizeof(deep));
+	memcpy(deep, "//tree//", 8);
+	snprintf(cmd, sizeof(cmd), "DIRECTORY\215%.*s\215", 267, deep);
+	LM_CHECK(strcmp(listing_of(&s, cmd), HEADER) == 0);
+	snprintf(cmd, sizeof(cmd), "T0005 I0001 DIRECTORY\215%.*s\215", 268, deep);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	/* 9 components, and 10. */
+	dir_insert(1, (dir_entry_t){"a/b/c/d/e/f/g/h", T86, 1, false});
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/a/b/c/d/e/f/g/*\215"),
+	                HEADER FILE8("/tree/a/b/c/d/e/f/g/h", D86, "1")) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/a/b/c/d/e/f/g/h/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	/* A space, a byte outside 041-176, and a relative pattern. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/ab\215"), HEADER) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/a b\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/a\200b\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	command(&s, "T0005 I0001 DIRECTORY\215tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	/* No directory: of n - 1 components, beside one that exists. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/nosuch\215"), HEADER) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/\215"), HEADER) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/nosuch/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/../*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
+	command(&s, "T0005 I0001 DIRECTORY\215/user/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
+	LM_CHECK(!take(&s, &out));
+
+	/* A read direction carrying a file gets NER, and is free after its CLOSE. */
+	s = session_open();
+	data_connection(&s, 128);
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/sys.translations\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
+	LM_CHECK(take(&s, &out) && out.opcode == 014);
+	command(&s, "T0004 I0001 DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0004 I0001 ERROR NER F "));
+	command(&s, "T0005 I0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0005 I0001 CLOSE"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0201);
+	command(&s, "T0006 I0001 DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_is(&s, "T0006 I0001 DIRECTORY"));
+	while (take(&s, &out) && out.opcode == 0200)
+		;
+	LM_CHECK(out.opcode == 014);
+	/* And one carrying a listing. */
+	command(&s, "T0007 I0001 DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0007 I0001 ERROR NER F "));
+}
+
+/* Where several refusals apply, the first in section 5.8's order: UKC, NER, IPS, DNF. */
+LM_TEST(peer_dir_refusals_come_in_their_order)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+	peer_out_t out;
+
+	command(&s, "T0005 I0001 DIRECTORY\215tree/nosuch/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
+	command(&s, "T0003 I0001 DIRECTORY\215/tree/*\215");
+	LM_CHECK(reply_is(&s, "T0003 I0001 DIRECTORY"));
+	while (take(&s, &out) && out.opcode == 0200)
+		;
+	LM_CHECK(out.opcode == 014);
+	/* The read direction is in use. */
+	command(&s, "T0005 I0001 DIRECTORY\215tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR NER F "));
+	command(&s, "T0005 I0001 DIRECTORY BOGUS\215/tree/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR UKC F "));
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/*");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR UKC F "));
+}
+
+LM_TEST(peer_complete_refuses_a_default_line_past_the_limits)
+{
+	char line[LM_PEER_MAX_BYTES], cmd[LM_PEER_MAX_BYTES];
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	memset(line, 'a', sizeof(line));
+	snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/%.*s\215fs\215", 264, line);
+	command(&s, cmd);
+	LM_CHECK(reply_is(&s, "T0002  COMPLETE NIL\215fs\215"));
+	snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/%.*s\215fs\215", 265, line);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	command(&s, "T0002  COMPLETE\215/tree/f\037/x\215fs\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	command(&s, "T0002  COMPLETE\215/tree/f\177/x\215fs\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	command(&s, "T0002  COMPLETE\215/tree/file/x\215fs\177\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	command(&s, "T0002  COMPLETE\215/tree/file/x\215fs~\215");
+	LM_CHECK(reply_is(&s, "T0002  COMPLETE NIL\215fs~\215"));
+}
+
+LM_TEST(peer_dir_listing_waits_for_the_window_and_splits_a_record)
+{
+	static char whole[4096];
+	session_t s = dir_session(peer_deterministic(false, 0));
+	peer_out_t out;
+	uint16_t number;
+	uint32_t rest;
+
+	snprintf(whole, sizeof(whole), "%s", listing_of(&s, "DIRECTORY\215/tree/file/*\215"));
+	rest = (uint32_t)strlen(whole) - LM_PEER_MAX_BYTES;
+	LM_CHECK(strlen(whole) > LM_PEER_MAX_BYTES && rest < LM_PEER_MAX_BYTES);
+	/* The first packet ends inside a record. */
+	LM_CHECK(!(whole[LM_PEER_MAX_BYTES - 2u] == '\215' && whole[LM_PEER_MAX_BYTES - 1u] == '\215'));
+
+	s = dir_session(peer_deterministic(false, 0));
+	on_data(&s, 07, 100, 0, 1);
+	command(&s, "T0003 I0001 DIRECTORY\215/tree/file/*\215");
+	LM_CHECK(reply_is(&s, "T0003 I0001 DIRECTORY"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == LM_PEER_MAX_BYTES &&
+	         memcmp(out.data, whole, LM_PEER_MAX_BYTES) == 0);
+	number = out.number;
+	LM_CHECK(!take(&s, &out));
+	on_data(&s, 07, 100, number, 1);
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == rest &&
+	         memcmp(out.data, whole + LM_PEER_MAX_BYTES, rest) == 0);
+	number = out.number;
+	LM_CHECK(!take(&s, &out));
+	on_data(&s, 07, 100, number, 1);
+	LM_CHECK(take(&s, &out) && out.opcode == 014);
+	number = out.number;
+	/* CLOSE after EOF: the reply, the mark once the window has room, and nothing after. */
+	command(&s, "T0004 I0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 I0001 CLOSE"));
+	on_data(&s, 07, 100, number, 1);
+	LM_CHECK(take(&s, &out) && out.opcode == 0201 && out.src_index == s.di);
+	on_data(&s, 07, 100, out.number, 128);
+	LM_CHECK(!take(&s, &out));
+	LM_CHECK(dir_reads == 0);
+}
+
+LM_TEST(peer_dir_close_before_eof_stops_the_listing_and_frees_the_read_direction)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+	peer_out_t out;
+	uint16_t number;
+
+	on_data(&s, 07, 100, 0, 1);
+	command(&s, "T0003 I0001 DIRECTORY\215/tree/file/*\215");
+	LM_CHECK(reply_is(&s, "T0003 I0001 DIRECTORY"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == LM_PEER_MAX_BYTES);
+	number = out.number;
+	command(&s, "T0004 I0001 OPEN READ CHARACTER\215/tree/a.lisp\215");
+	LM_CHECK(reply_starts(&s, "T0004 I0001 ERROR NER F "));
+	command(&s, "T0005 I0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0005 I0001 CLOSE"));
+	on_data(&s, 07, 100, number, 1);
+	LM_CHECK(take(&s, &out) && out.opcode == 0201 && out.src_index == s.di);
+	on_data(&s, 07, 100, out.number, 128);
+	LM_CHECK(!take(&s, &out));
+	LM_CHECK(data_conn(&s)->file.stream == LM_PEER_STREAM_NONE);
+	command(&s, "T0006 I0001 OPEN READ CHARACTER\215/tree/a.lisp\215");
+	LM_CHECK(reply_is(&s, "T0006 I0001 OPEN " D86 " 10 NIL T LISPM\215/tree/a.lisp\215"));
+}
+
+LM_TEST(peer_dir_upload_added_during_a_listing_is_listed_after_the_records_sent)
+{
+	static char before[4096];
+	static const uint8_t one[1] = {'u'};
+	static const char *const names[] = {"u0", "u1", "u2", "u3", "u4", "u5", "u6", "u7"};
+	session_t s = dir_session(peer_deterministic(false, 0));
+	peer_out_t out;
+	uint16_t number;
+	uint32_t got = 0;
+	char later[4096];
+
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	for (uint32_t i = 0; i < 8u; i++)
+		LM_CHECK(lm_upload_add(&uploads, names[i], 2, one, 1, T86) == LM_UPLOAD_OK);
+	snprintf(before, sizeof(before), "%s", listing_of(&s, "DIRECTORY\215/upload/*\215"));
+	LM_CHECK(strlen(before) > LM_PEER_MAX_BYTES && lists(before, "/upload/u7") && !lists(before, "/upload/a"));
+
+	on_data(&s, 07, 100, 0, 1);
+	command(&s, "T0005 I0001 DIRECTORY\215/upload/*\215");
+	LM_CHECK(reply_is(&s, "T0005 I0001 DIRECTORY"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && memcmp(out.data, before, out.nbytes) == 0);
+	memcpy(later, out.data, out.nbytes);
+	got = out.nbytes;
+	number = out.number;
+	/* "a" sorts first but takes the next index: the walk reaches it. */
+	LM_CHECK(lm_upload_add(&uploads, "a", 1, one, 1, T86) == LM_UPLOAD_OK);
+	for (;;) {
+		on_data(&s, 07, 100, number, 1);
+		if (!take(&s, &out) || out.opcode != 0200)
+			break;
+		memcpy(later + got, out.data, out.nbytes);
+		got += out.nbytes;
+		number = out.number;
+	}
+	later[got] = '\0';
+	LM_CHECK(out.opcode == 014);
+	LM_CHECK(strncmp(later, before, strlen(before)) == 0);
+	LM_CHECK(strcmp(later + strlen(before), FILE8("/upload/a", D86, "1")) == 0);
+}
+
+LM_TEST(peer_dir_listing_over_a_lazy_pack_neither_reads_nor_fetches)
+{
+	lm_pack_fetch_t f;
+	session_t s;
+	const char *l;
+
+	lazy_pack_open();
+	s = session_on(peer_interactive(), &lazy_pack.store);
+	data_connection(&s, 128);
+	l = listing_of(&s, "DIRECTORY\215/tree/file/*\215");
+	LM_CHECK(lists(l, "/tree/" LAZY_NAME) && strstr(l, "LENGTH-IN-BYTES 600" R) != NULL);
+	LM_CHECK(!lm_pack_wanted(&lazy_pack, &f));
+	command(&s, "T0005 I0001 OPEN READ CHARACTER\215/tree/" LAZY_NAME "\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 OPEN "));
+	LM_CHECK(lm_pack_wanted(&lazy_pack, &f));
+}
+
+/* Sends COMPLETE with the default and the string, and checks the reply's status and new string. */
+static bool
+completes(session_t *s, const char *dflt, const char *string, const char *status, const char *result)
+{
+	char cmd[LM_PEER_MAX_BYTES + 1], reply[LM_PEER_MAX_BYTES + 1];
+
+	snprintf(cmd, sizeof(cmd), "T0001  COMPLETE\215%s\215%s\215", dflt, string);
+	snprintf(reply, sizeof(reply), "T0001  COMPLETE %s\215%s\215", status, result);
+	command(s, cmd);
+	return reply_is(s, reply);
+}
+
+LM_TEST(peer_complete_gives_old_new_and_nil_and_moves_with_the_store)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	/* Two candidates with a common beginning; one once the other is gone. */
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "fsac", "NEW", "/tree/file/fsacc."));
+	dir_remove(8);
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "fsac", "OLD", "/tree/file/fsacc.qfasl"));
+	/* One file; none once it is gone, and the string comes back as sent. */
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
+	dir_remove(8);
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "fsacc.q", "NIL", "fsacc.q"));
+	/* None, and one once the store holds it. */
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "zz", "NIL", "zz"));
+	dir_insert(9, (dir_entry_t){"file/zz.lisp", T86, 1, false});
+	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "zz", "OLD", "/tree/file/zz.lisp"));
+	/* One directory, with its '/'; with a file beside it nothing more is completed. */
+	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tree/fi", "NEW", "/tree/file/"));
+	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tr", "NEW", "/tree/"));
+	dir_insert(2, (dir_entry_t){"fig.lisp", T86, 1, false});
+	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tree/fi", "NIL", "/tree/fi"));
+}
+
+LM_TEST(peer_complete_joins_a_relative_string_to_the_default_directory)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	LM_CHECK(completes(&s, "/tree/net/a.lisp", "z", "OLD", "/tree/net/z.lisp"));
+	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tree/file/fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
+	/* Case is ignored; the directory keeps the typed spelling, the name the table's. */
+	LM_CHECK(completes(&s, "/TREE/FILE/x", "FSACC.Q", "OLD", "/TREE/FILE/fsacc.qfasl"));
+	LM_CHECK(completes(&s, "//tree//file//x", "fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
+	/* A name that is itself a file, among longer ones. */
+	LM_CHECK(completes(&s, "/tree/file/x", "fs", "OLD", "/tree/file/fs"));
+}
+
+LM_TEST(peer_complete_with_a_star_anywhere_completes_nothing)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	LM_CHECK(completes(&s, "/tree/file/x", "fsacc.*", "NIL", "fsacc.*"));
+	LM_CHECK(completes(&s, "/tree/file/x", "fsacc", "NEW", "/tree/file/fsacc."));
+	LM_CHECK(completes(&s, "/tree/net/a", "/tree/*/fsacc.q", "NIL", "/tree/*/fsacc.q"));
+	LM_CHECK(completes(&s, "/tree/net/a", "/tree/file/fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
+	LM_CHECK(completes(&s, "/tree/f*/x", "fsacc.q", "NIL", "fsacc.q"));
+	LM_CHECK(completes(&s, "/tree/file/x", "fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
+	/* The string NIL completes as any name does. */
+	LM_CHECK(completes(&s, "/tree/file/x", "NIL", "NIL", "NIL"));
+	dir_insert(10, (dir_entry_t){"file/nil.lisp", T86, 1, false});
+	LM_CHECK(completes(&s, "/tree/file/x", "NIL", "OLD", "/tree/file/nil.lisp"));
+}
+
+LM_TEST(peer_complete_refuses_lines_past_the_limits_and_malformed_commands)
+{
+	char line[LM_PEER_MAX_BYTES + 1], cmd[LM_PEER_MAX_BYTES + 1];
+	session_t s = dir_session(peer_deterministic(false, 0));
+	size_t n;
+
+	/* 265 bytes and 266; a space and a byte below 040. */
+	memset(line, 'a', sizeof(line));
+	line[265] = '\0';
+	LM_CHECK(completes(&s, "/tree/file/x", line, "NIL", line));
+	line[265] = 'a';
+	line[266] = '\0';
+	snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/tree/file/x\215%s\215", line);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	LM_CHECK(completes(&s, "/tree/file/x", "fs acc", "NIL", "fs acc"));
+	command(&s, "T0002  COMPLETE\215/tree/file/x\215fs\037acc\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR IPS F "));
+	/* The three options, another token, a handle, a missing line. */
+	command(&s, "T0002  COMPLETE NEW-OK WRITE DELETED\215/tree/file/x\215fsacc.q\215");
+	LM_CHECK(reply_is(&s, "T0002  COMPLETE OLD\215/tree/file/fsacc.qfasl\215"));
+	command(&s, "T0002  COMPLETE OLD\215/tree/file/x\215fsacc.q\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR UKC F "));
+	command(&s, "T0002 I0001 COMPLETE\215/tree/file/x\215fsacc.q\215");
+	LM_CHECK(reply_starts(&s, "T0002 I0001 ERROR UKC F "));
+	command(&s, "T0002  COMPLETE\215/tree/file/x\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR UKC F "));
+	/* A command the guest cut at 488 bytes in its third line, beside one a byte shorter that fits. */
+	memset(line, 'a', sizeof(line));
+	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/tree/file/%.*s\215%.*s\215", 254, line, 206, line);
+	LM_CHECK(n == LM_PEER_MAX_BYTES + 1u);
+	command(&s, cmd); /* snprintf kept 488 bytes: the final Return is cut */
+	LM_CHECK(reply_starts(&s, "T0002  ERROR UKC F "));
+	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/tree/file/%.*s\215%.*s\215", 254, line, 205, line);
+	LM_CHECK(n == LM_PEER_MAX_BYTES);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0002  COMPLETE NIL\215"));
+	/* And in its second line, longer than the limit: still UKC, not IPS. */
+	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/%.*s\215x\215", 480, line);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0002  ERROR UKC F "));
+	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/tree/%.*s\215x\215", 250, line);
+	command(&s, cmd);
+	LM_CHECK(reply_is(&s, "T0002  COMPLETE NIL\215x\215"));
+	(void)n;
 }

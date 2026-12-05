@@ -8,7 +8,8 @@
  * field corrupted), a step, deliveries, a resend, and the FILE layer's
  * calls (a data connection, a packet sent on a connection), FILE commands
  * (section 5) on a control connection over a small in-memory pack, among
- * them OPEN WRITE, CLOSE and DELETE on /download/ files, data on a data
+ * them OPEN WRITE, CLOSE and DELETE on /download/ files, DIRECTORY and
+ * COMPLETE over names at three depths, data on a data
  * connection, and the guest's OPN, STS, SNS, EOF and CLS on a live
  * connection. An in-memory sink holds what the guest writes and checks
  * the peer's file lengths and limits against it. After every
@@ -83,6 +84,7 @@ static char big[BIG_LENGTH];
 static const pack_file_t pack_files[] = {
 	{"a/b.lisp", "(x)\n\t\010\014\015\177\032", 10},
 	{"a/c.qfasl", "\150\306\260\163\001\002", 6},
+	{"a/d/f.lisp", "(y)\n", 4},
 	{"BIG", big, BIG_LENGTH},
 	{"e", "", 0},
 };
@@ -252,6 +254,13 @@ check_file(const lm_peer_conn_t *c)
 	check(f->handle_len == 0 || (f->handle_len >= 2u && f->handle[0] == 'I'));
 	if (f->stream == LM_PEER_STREAM_NONE)
 		return;
+	/* A listing holds its pattern and a position in the tables, and no store (section 5.8). */
+	if (f->stream == LM_PEER_STREAM_LISTING || (f->stream == LM_PEER_STREAM_EOF && f->store == NULL)) {
+		check(f->listing.pattern_len > 0 && f->listing.pattern_len <= LM_PEER_PATTERN_MAX &&
+		      f->listing.pattern[0] == '/' && f->listing.mount <= LM_PEER_MOUNTS + 1u &&
+		      f->listing.sent < LM_PEER_MAX_BYTES);
+		return;
+	}
 	check(f->stream == LM_PEER_STREAM_DATA || f->stream == LM_PEER_STREAM_EOF);
 	check((f->store == &pack.store || f->store == &uploads.store) && f->entry < f->store->count);
 	check(f->offset <= f->end && f->end <= f->store->entry(f->store, f->entry).length);
@@ -416,6 +425,15 @@ static const char *const commands[] = {
 	"T22 O1 DELETE",
 	"T23 O2 DELETE",
 	"T24 O1 CHANGE-PROPERTIES\215\215",
+	/* Listings and completion (section 5.8) over names at three depths. */
+	"T25 I1 DIRECTORY\215/tree/*\215",
+	"T26 I2 DIRECTORY DELETED FAST\215/TREE/a/*.lisp\215",
+	"T27 I1 DIRECTORY DIRECTORIES-ONLY\215/*\215",
+	"T28 I2 DIRECTORY SORTED\215//tree/*/*\215",
+	"T29 I1 DIRECTORY\215/download/*\215",
+	"T30  COMPLETE\215/tree/a/b.lisp\215c\215",
+	"T31  COMPLETE WRITE NEW-OK\215/tree/x\215/tree/a/\215",
+	"T32  COMPLETE\215/tree/a/x\215d\215",
 };
 
 /* Sends a guest packet of opcode and n data bytes on c, numbered and acknowledging as the input says. */

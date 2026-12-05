@@ -172,13 +172,15 @@ that falls outside or between its packages.
   pack, so the FILE layer's pending path is not fuzzed. Interleave
   input-chosen reads, fetches, supplies, failures and peer steps, and
   mount a lazy pack in `fuzz_peer` (unit tests cover each path once).
-- [Medium] docs/chaosnet-peer.md section 5.8, `src/peer/file.c`: the
-  FILE commands `DIRECTORY` and `COMPLETE` are specified and not built;
-  the peer answers `UKC`. `listf`, `fs:directory-list` and Dired
-  therefore fail against it, and `COPY-FILE` from `/upload/` or
-  `/tree/` needs `:CHARACTERS T`, because its default asks for the
-  source's properties with a one-file `DIRECTORY`. Build packages P11
-  and P12 of that document's section 13 (plan S7.2).
+- [Medium] docs/chaosnet-peer.md section 5.8 and 11,
+  `tests/integration/test_s4_peer_dir.rb`: the peer answers `DIRECTORY`
+  and `COMPLETE` (unit-tested), but no session has shown the guest
+  parse a listing or send `COMPLETE`. The listing session of section 11
+  (`listf`, `fs:directory-list` written to `/download/`, `COPY-FILE` of a
+  QFASL file without `:CHARACTERS`, `fs:complete-pathname`) is not
+  written, so section 5.8's provisional rows (the guest's reading of a
+  record, the `COMPLETE` string line) stay open. Write it, then do P12
+  of section 13 (plan S7.2).
 - [Low] usim fork, `adapter-events.c`: the exported `events_delivered`
   counts only the replayed log's events and is 0 while recording, so an
   image the reference exports while polling the peer does not resume

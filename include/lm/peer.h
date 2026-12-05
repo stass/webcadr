@@ -139,12 +139,35 @@ typedef enum lm_peer_mount {
 /* A FILE handle's largest size: I or O and 1-4 digits (section 5.1). */
 #define LM_PEER_HANDLE_MAX 5u
 
-/* What a data connection streams (section 5.4). */
+/* What a data connection streams (sections 5.4 and 5.8). */
 typedef enum lm_peer_stream {
-	LM_PEER_STREAM_NONE, /* no file open */
-	LM_PEER_STREAM_DATA, /* an OPEN READ's file, generated as the window allows */
-	LM_PEER_STREAM_EOF   /* every packet and the EOF queued; waiting for CLOSE */
+	LM_PEER_STREAM_NONE,    /* no file open */
+	LM_PEER_STREAM_DATA,    /* an OPEN READ's file, generated as the window allows */
+	LM_PEER_STREAM_LISTING, /* a DIRECTORY's listing, generated as the window allows */
+	LM_PEER_STREAM_EOF      /* every packet and the EOF queued; waiting for CLOSE. A listing's has no store */
 } lm_peer_stream_t;
+
+/* A DIRECTORY pattern's most bytes after collapsing runs of '/' (section 10). */
+#define LM_PEER_PATTERN_MAX 265u
+
+/*
+ * An open listing (section 5.8): its pattern and its position in the
+ * tables, nothing else. The position is the walk's mount (0 /tree/, 1
+ * /upload/, 2 /download/, 3 past the last), the entry's index in that
+ * mount's table and how many bytes of the record there have been sent;
+ * the header's two Returns come before the first position. The record
+ * itself is formatted again from the tables when it is needed, which
+ * gives the same bytes, since an entry never changes (section 6.1).
+ */
+typedef struct lm_peer_listing {
+	uint8_t pattern[LM_PEER_PATTERN_MAX]; /* collapsed, with its leading '/' */
+	uint32_t pattern_len;
+	bool directories_only;
+	bool header_sent;
+	uint32_t mount;
+	uint32_t entry;
+	uint32_t sent;
+} lm_peer_listing_t;
 
 /* What a data connection's output file is (section 5.6). */
 typedef enum lm_peer_output {
@@ -157,8 +180,9 @@ typedef enum lm_peer_output {
 /*
  * A data connection's FILE state (src/peer/file.c): the pair of handles
  * that commands name it by (I<nnnn> and O<nnnn>, section 5.2), the one
- * input file it carries and the one output file. Input bytes offset to
- * end of the store's entry are still to be sent. The output file is the
+ * input file or listing it carries and the one output file. Input bytes
+ * offset to end of the store's entry are still to be sent; a listing has
+ * no store and keeps its position in listing. The output file is the
  * sink's sink_file, written length bytes so far, named name under
  * /download/. All zero on a free or control connection.
  */
@@ -172,6 +196,7 @@ typedef struct lm_peer_file {
 	const lm_store_t *store;
 	uint32_t entry;
 	uint32_t offset, end;
+	lm_peer_listing_t listing; /* LISTING, and EOF after one */
 	lm_peer_output_t output;
 	bool out_binary;
 	void *sink_file;  /* DATA and COMPLETE only */

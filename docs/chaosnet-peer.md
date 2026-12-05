@@ -1300,7 +1300,10 @@ could be completed (`open.lisp` 1556-1559).
 The peer completes with the listing's matcher:
 
 1. The path is `<string>` when that starts with `/`, and otherwise
-   `<default>` up to and including its last `/`, followed by `<string>`.
+   `<default>` up to and including its last `/`, followed by `<string>`,
+   with each run of `/` collapsed to one as in a pattern. Without the
+   collapse, a default padded with `/` and a completed name could make
+   the reply longer than one packet.
 2. The candidates are the files and directories that the pattern made of
    the path and a final `*` lists. There are none when the path holds a
    `*` in any component, or when that pattern would get `IPS` or `DNF`.
