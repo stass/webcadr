@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "strata_table"
-require_relative "profile/facts"
 
 module LM
   # The macroinstruction table, read with the vendored Strata from the
@@ -32,7 +31,7 @@ module LM
   # citations (register_7's `citations`, long_branch's
   # `instruction_length`) is a set, so it comes sorted by file and line.
   # metadata holds the archive, cited-file, citation, source and mark
-  # relations (Profile::Facts::METADATA).
+  # relations (StrataTable::EXTRACTED_METADATA).
   #
   # Callers build a model through load, or build from a model Strata
   # checked with these rules: Model is private and has no public with. Reader stays public for the tests of the loader's own
@@ -74,7 +73,7 @@ module LM
       relations = relations(model)
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations).table,
-                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+                  metadata: StrataTable::EXTRACTED_METADATA.to_h { [_1, relations.fetch(_1)] })
       )
     end
 

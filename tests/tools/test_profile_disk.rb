@@ -161,7 +161,7 @@ class TestProfileDisk < Minitest::Test
   # declares, which the writer takes (profiles/100/extract).
   PROGRAM = LM::Disk.program(File.expand_path("../../profiles/100", __dir__))
   SCHEMA = LM::StrataTable.schema(PROGRAM)
-  FORMAT = { schema: SCHEMA, about: LM::Disk::ABOUT, syntax: LM::Profile::Facts::STRATA }.freeze
+  FORMAT = { schema: SCHEMA, about: LM::Disk::ABOUT }.freeze
 
   # The extractor writes the record as facts (profiles/100/extract); a
   # value no fact holds would fail the write.

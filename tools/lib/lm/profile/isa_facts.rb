@@ -84,9 +84,8 @@ module LM
       module_function
 
       # The text of strata/isa.dl for document, the record as plain values,
-      # with the columns schema gives, under the header about, in the
-      # language syntax names (Facts.write).
-      def write(document, schema:, about:, syntax:)
+      # with the columns schema gives, under the header about (Facts.write).
+      def write(document, schema:, about:)
         table = Record.new(document, "table")
         name = table.take("table")
         raise ExtractError, "isa: the table is #{name.inspect}" unless name == "isa"
@@ -98,7 +97,7 @@ module LM
           Facts::Section.new(comment: section, facts: section(section, value).tap { value.done })
         end
         table.done
-        Facts.write(table: "isa", archive:, files: files(document), sections:, schema:, about:, syntax:)
+        Facts.write(table: "isa", archive:, files: files(document), sections:, schema:, about:)
       end
 
       def section(name, value) = LM::Isa::DISPATCHES.include?(name) ? dispatch(name, value) : send(name, value)

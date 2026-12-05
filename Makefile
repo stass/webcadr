@@ -28,11 +28,9 @@ RUBY       ?= ruby
 # tools/fetch; never committed.
 LM_SOURCES ?= var/sources
 NM         ?= nm
+# The POSIX awk that builds the unit-test registry and checks the core's
+# symbols.
 AWK        ?= awk
-# The vendored Datalog interpreter (vendor/awklog/README), run with $(AWK).
-# Set with override so neither the environment nor MAKEFLAGS=-e can replace
-# it: tests/tools/test_awklog.rb checks the digests of these files.
-override AWKLOG := $(CURDIR)/vendor/awklog/awklog
 
 # Apple's ar and ld record file modification times unless this is set;
 # other toolchains ignore it.
@@ -130,42 +128,42 @@ GENERATED += profiles/100/evidence/H12-census.md
 GENERATED += web/asset-manifest.ts
 GENERATED += web/cadet-keys.ts
 
-# The Strata copy of the layout table with its rules (docs/strata-trial.md),
+# The layout table with its rules (docs/profile-datalog.md section 4),
 # which tools/gen-address-layout and tools/gen-objects-table read.
 STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl layout.dl)
 
-# The cadr table with its rules (docs/strata-trial.md), which
+# The cadr table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-cadr-tables and tools/ucode-census read.
 STRATA_CADR := profiles/100/strata/cadr.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl cadr.dl)
 
-# The isa table with its rules (docs/strata-trial.md), which
+# The isa table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-decode-tables and tools/gen-catalog read.
 STRATA_ISA := profiles/100/strata/isa.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl isa.dl)
 
 # The state-image table with the device table its program reads
-# (docs/strata-trial.md), which tools/gen-state-layout reads.
+# (docs/profile-datalog.md section 4), which tools/gen-state-layout reads.
 STRATA_STATE_IMAGE := profiles/100/strata/state-image.dl profiles/100/strata/devices.dl \
 	profiles/100/strata/documents.dl $(addprefix profiles/100/strata/rules/,metadata.dl devices.dl state-image.dl)
 
-# The word table with its rules (docs/strata-trial.md), which
+# The word table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-word-table and tools/gen-profile-id read.
 STRATA_WORD := profiles/100/strata/word.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl word.dl)
 
-# The disk table with its rules (docs/strata-trial.md), which
+# The disk table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-disk-layout reads.
 STRATA_DISK := profiles/100/strata/disk.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl disk.dl)
 
-# The objects table with its rules (docs/strata-trial.md), which
+# The objects table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-objects-table reads.
 STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl objects.dl)
 
-# The fef table with its rules (docs/strata-trial.md), which
+# The fef table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-fef-layout and tools/gen-address-layout read.
 STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
@@ -209,7 +207,7 @@ $(LM_BIN): $(LM_OBJS) $(CORE_LIB) $(O)/sources.list
 # when there are no test files.
 $(O)/tests/registry.h: FORCE
 	@mkdir -p $(@D)
-	@awk -f tests/unit/registry.awk /dev/null $(TEST_SRCS) > $@.tmp
+	@$(AWK) -f tests/unit/registry.awk /dev/null $(TEST_SRCS) > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 $(O)/tests/unit/runner.o: $(O)/tests/registry.h
@@ -359,7 +357,7 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
-	LM=$(LM_BIN) AWK="$(AWK)" $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
@@ -511,13 +509,13 @@ check-ascii:
 check-symbols: $(CORE_LIB)
 	@$(NM) -g --defined-only $(CORE_LIB) > $(O)/core-symbols.txt \
 		2> $(O)/core-symbols.err || { cat $(O)/core-symbols.err >&2; exit 1; }
-	@bad=`awk 'NF == 3 { sub(/^_/, "", $$3); if ($$3 == "lm_version") seen = 1; \
+	@bad=`$(AWK) 'NF == 3 { sub(/^_/, "", $$3); if ($$3 == "lm_version") seen = 1; \
 		else if ($$3 !~ /^lm_/) print $$3 } END { if (!seen) print "(no lm_version)" }' \
 		$(O)/core-symbols.txt`; test -z "$$bad" || \
 		{ echo "unprefixed core symbols:" $$bad >&2; exit 1; }
 
 check-tools:
-	AWK="$(AWK)" $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+	$(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		$(wildcard tests/tools/test_*.rb)
 
 # Builds everything twice from clean, in two build directories of the same

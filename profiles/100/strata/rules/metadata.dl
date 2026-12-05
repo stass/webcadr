@@ -7,8 +7,8 @@
 # tests/tools/test_device_rules.rb breaks each check of this file.
 # Every program that loads a cited table names this file, an
 # extracted table's program extracted.dl too, and every database
-# documents.dl once (docs/profile-datalog.md section 2 maps each rule
-# here to the Ruby check it replaces; README.md describes the marks). A
+# documents.dl once (docs/profile-datalog.md section 2 lists each rule here
+# with its home; README.md describes the marks). A
 # hand-maintained table's program does not declare the relations of
 # extracted.dl, so its facts cannot state them.
 #

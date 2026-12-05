@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "strata_table"
-require_relative "profile/facts"
 
 module LM
   # The objects table, read with the vendored Strata from the facts
@@ -91,7 +90,7 @@ module LM
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations, dispatches:).table, dispatches:,
                   kinds: names(relations.fetch("objects_kind")),
-                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+                  metadata: StrataTable::EXTRACTED_METADATA.to_h { [_1, relations.fetch(_1)] })
       )
     end
 

@@ -3,10 +3,10 @@
 # frozen_string_literal: true
 
 require_relative "../../../vendor/strata/lib/strata"
-require_relative "datalog"
+require_relative "error"
 
 module LM
-  # What the Strata loaders (docs/strata-trial.md) share: the check of a model that Strata's rules cannot state, and the
+  # What the Strata loaders (docs/profile-datalog.md) share: the check of a model that Strata's rules cannot state, and the
   # columns a facts file is written with, read from the program's
   # declarations so that no Ruby list repeats them.
   module StrataTable
@@ -18,6 +18,19 @@ module LM
     METADATA = %w[archive document release_file commit pin document_note cites_by
                   cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
                   discrepancy rule derived_from statement note].freeze
+
+    # The relations an extracted table's model holds as its metadata
+    # (strata/rules/metadata.dl and extracted.dl): the archive, the release
+    # files it cites with their digests, its citations by line, its named
+    # sources, and its marks and conflicts joined by fact id.
+    EXTRACTED_METADATA = %w[archive cited_file cite_line source status confirm default safety census discrepancy
+                            rule statement note default_basis derived_from conflicts_with].freeze
+
+    # The column type of an integer the facts write in octal: an address,
+    # a mask, a byte specifier or another bit pattern, whose interval the
+    # rules declare in octal (docs/profile-datalog.md section 2, "Values").
+    # It reads back as an Integer.
+    Octal = Class.new
 
     module_function
 
@@ -35,13 +48,13 @@ module LM
     # Every relation of program by name, with its columns in declaration
     # order and the type LM::Profile::Facts.write takes for each: an
     # integer column whose interval's upper bound is written in octal is
-    # Datalog::Octal, so the facts print it as Strata's findings do.
+    # Octal, so the facts print it as Strata's findings do.
     def schema(program) =
       program.relations.to_h { |name, relation| [name.to_s, relation.columns.to_h { [_1.name, type(_1)] }] }
 
     def type(column)
       case column.root
-      in Strata::Interval[base: :oct] then Datalog::Octal
+      in Strata::Interval[base: :oct] then Octal
       in Strata::Interval | :integer then Integer
       in :symbol then Symbol
       in :string then String

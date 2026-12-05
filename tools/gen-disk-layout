@@ -42,7 +42,7 @@ module GenDiskLayout
     table = LM::Disk.load(profile_dir).table
     # Named from the profile directory on, so the header does not depend on
     # how the path was spelled.
-    header(source: File.join("profiles", File.basename(File.expand_path(profile_dir)), "disk.dl"),
+    header(source: File.join("profiles", File.basename(File.expand_path(profile_dir)), "strata", "disk.dl"),
            lines: sections(table))
   end
 

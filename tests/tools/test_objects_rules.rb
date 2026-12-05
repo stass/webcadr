@@ -23,8 +23,7 @@ class TestObjectsRules < Minitest::Test
   PROGRAM = LM::ObjectsTable.program(PROFILE)
   TABLE = LM::ObjectsTable.database(PROFILE, program: PROGRAM)
   # How the extractor writes the table (profiles/100/extract).
-  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::ObjectsTable::ABOUT,
-             syntax: LM::Profile::Facts::STRATA }.freeze
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::ObjectsTable::ABOUT }.freeze
 
   def test_the_table_has_no_findings = assert_finds [], TABLE
 

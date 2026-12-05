@@ -162,8 +162,7 @@ class TestProfileWord < Minitest::Test
   def facts
     archive = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
     P::Facts.write(table: "word", archive:, files: { "sys/cold/mini.lisp" => Digest::SHA256.hexdigest(MINI) },
-                   schema: LM::StrataTable.schema(PROGRAM), sections: P::Word.facts(table), about: LM::Word::ABOUT,
-                   syntax: P::Facts::STRATA)
+                   schema: LM::StrataTable.schema(PROGRAM), sections: P::Word.facts(table), about: LM::Word::ABOUT)
   end
 
   def rows(relation, text = facts) = PROGRAM.database(text:).rows(relation).map(&:to_h)

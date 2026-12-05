@@ -40,8 +40,9 @@ What the ports are meant to remove, each measured in section 2:
 
 ## 2. The gates that decide it
 
-The baselines are in profile-datalog.md section 10 ("Each conversion,
-measured") and section 8 (the negative suite's time).
+The baselines are the awklog arrangement's own measurements, which
+profile-datalog.md kept while awklog ran the tables ("Each conversion,
+measured" and the negative suite's time; git history holds them).
 
 | Measure | Baseline | Counted how |
 |---|---|---|
@@ -86,14 +87,15 @@ awklog arrangement measured again there.
 | loads not slower | 0.92 s -> 0.22 s | 0.89 s -> 0.30 s |
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
-Every Datalog table lives only in Strata (sections 5 to 7). What remains of
-the migration is the removal of awklog itself (section 4, after step 4).
+The migration is complete: every Datalog table lives only in Strata
+(sections 5 to 7), and awklog, its runner and its tests are removed
+(section 4, after step 4).
 
 ## 3. What lispm relies on from Strata
 
-lispm vendors Strata at a pinned commit, with digests, as it vendors
-awklog (`vendor/awklog/README` and `tests/tools/test_awklog.rb` show the
-pattern). The interface lispm relies on:
+lispm vendors Strata at a pinned commit, with digests
+(`vendor/strata/README`, checked by `tests/tools/test_strata.rb`). The
+interface lispm relies on:
 
 * a program built from `.dl` files, once per process;
 * a database built from facts files;

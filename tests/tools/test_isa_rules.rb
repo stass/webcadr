@@ -699,7 +699,7 @@ def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
 
   # The facts a Strata format writes for the table: the columns
   # strata/rules/isa.dl declares, in Strata's language.
-  def format = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Isa::ABOUT, syntax: LM::Profile::Facts::STRATA }
+  def format = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Isa::ABOUT }
 
   # The database of the documents and the facts the mapping writes for
   # table.

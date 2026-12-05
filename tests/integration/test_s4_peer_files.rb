@@ -42,7 +42,7 @@ class TestS4PeerFiles < Minitest::Test
   BIG = ((("0123456789abcdef" * 4) + "\n").b * 20).freeze
 
   # The keys of the characters PeerSession::TYPED lacks, from the keyboard
-  # table (profiles/100/keyboard.dl): '"' is Shift and the apostrophe key
+  # table (profiles/100/strata/keyboard.dl): '"' is Shift and the apostrophe key
   # (key_apostrophe_center_dot, shift 1), '/' the question/integral key
   # unshifted (key_question_integral), '.' the period key (key_period).
   # Each is a press and a release; the shifted one inside Shift's.

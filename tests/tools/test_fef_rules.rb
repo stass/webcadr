@@ -25,7 +25,7 @@ class TestFefRules < Minitest::Test
   TABLE = LM::Fef.database(PROFILE, program: PROGRAM)
   MODEL = TABLE.check!
   # How strata/fef.dl is written (profiles/100/extract).
-  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Fef::ABOUT, syntax: LM::Profile::Facts::STRATA }.freeze
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Fef::ABOUT }.freeze
   QCOM = "sys/cold/qcom.lisp"
 
   # The ADL dispatch's first table, on %%FEF-ARG-SYNTAX, its field's width,

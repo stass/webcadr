@@ -11,7 +11,7 @@ require_relative "strata_findings"
 # agreement, and the C tables the readers take. Each constraint of
 # strata/rules/state-image.dl, and each declaration that stands for a
 # check, has an edit of the checked table that draws it
-# (docs/strata-trial.md): the edit is made in memory to the one database
+# (docs/profile-datalog.md): the edit is made in memory to the one database
 # the facts files give, and the case names the complete list of findings
 # it draws, so an edit that also breaks something else fails. A
 # declaration's finding skips the constraints that depend on its relation

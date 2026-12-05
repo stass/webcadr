@@ -34,7 +34,7 @@ module LM
     # citation with other keys, or a shape the facts cannot give back (an
     # executes_next on an illegal entry, words without elements_per_q) fails.
     # The caller passes the columns strata/rules/objects.dl declares
-    # (StrataTable.schema), the header and the syntax.
+    # (StrataTable.schema) and the header.
     module ObjectsFacts
       Archive = Data.define(:name, :sha256)
       CITATION = %w[file line sha256].freeze
@@ -47,14 +47,14 @@ module LM
 
       module_function
 
-      def write(document, schema:, about:, syntax:)
+      def write(document, schema:, about:)
         expect(document, "objects", %w[table archive region_lists sizes symbol strings numbers] +
                                     DISPATCHES)
         raise ExtractError, "objects: the table is #{document["table"].inspect}" unless document["table"] == "objects"
 
         expect(document["archive"], "objects archive", %w[name sha256])
         Facts.write(table: "objects", archive: Archive.new(**document["archive"].transform_keys(&:to_sym)),
-                    files: digests(document), schema:, sections: sections(document, schema), about:, syntax:)
+                    files: digests(document), schema:, sections: sections(document, schema), about:)
       end
 
       def sections(document, schema) = [

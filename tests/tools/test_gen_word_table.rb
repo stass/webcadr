@@ -112,7 +112,7 @@ class TestGenWordTable < Minitest::Test
   def test_output_is_ascii_and_names_the_profile
     out = generate
     assert out.ascii_only?
-    assert_includes out, "from profiles/mini/word.dl"
+    assert_includes out, "from profiles/mini/strata/word.dl"
   end
 
   def test_rejects_bad_profile_names

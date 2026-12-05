@@ -68,9 +68,8 @@ module LM
       module_function
 
       # The text of strata/disk.dl for document, the disk table's record,
-      # with the columns schema gives, under the header about, in the
-      # language syntax names (Facts.write).
-      def write(document, schema:, about:, syntax:)
+      # with the columns schema gives, under the header about (Facts.write).
+      def write(document, schema:, about:)
         record = Record.new(document)
         table = record["table"]
         raise ExtractError, "disk: the record is of table #{table.inspect}" unless table == "disk"
@@ -80,7 +79,7 @@ module LM
         unread = record.unread
         raise ExtractError, "disk: no fact holds #{unread.map { _1.join('.') }.join(', ')}" if unread.any?
 
-        Facts.write(table: "disk", archive:, files: record.files, schema:, sections:, about:, syntax:)
+        Facts.write(table: "disk", archive:, files: record.files, schema:, sections:, about:)
       end
 
       def sections(record)

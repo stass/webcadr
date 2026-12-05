@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "strata_table"
-require_relative "profile/facts"
 
 module LM
   # The layout table, read with the vendored Strata from the facts
@@ -105,7 +104,7 @@ module LM
     # The relations the model's metadata holds: the shared relations an
     # extracted table states, the documents' titles and release files, and
     # the value a named source in a conflicts_with gives.
-    EXPORTED = [*Profile::Facts::METADATA.keys, "document", "release_file", "layout_source_value"].freeze
+    EXPORTED = [*StrataTable::EXTRACTED_METADATA, "document", "release_file", "layout_source_value"].freeze
 
     # The header of strata/layout.dl.
     ABOUT = ["The layout table, written by profiles/100/extract from the System 100",

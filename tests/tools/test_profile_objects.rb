@@ -269,8 +269,7 @@ class TestProfileObjects < Minitest::Test
   # The Strata program the written facts are read by, and how the
   # extractor writes them: the columns it declares, the header, the syntax.
   PROGRAM = LM::ObjectsTable.program(File.expand_path("../../profiles/100", __dir__))
-  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::ObjectsTable::ABOUT,
-             syntax: LM::Profile::Facts::STRATA }.freeze
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::ObjectsTable::ABOUT }.freeze
 
   def write(record) = LM::Profile::ObjectsFacts.write(record, **FORMAT)
 

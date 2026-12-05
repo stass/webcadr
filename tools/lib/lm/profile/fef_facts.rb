@@ -42,10 +42,9 @@ module LM
       module_function
 
       # The text of strata/fef.dl for document, the record as plain values,
-      # with the columns schema gives, under the header about, in the
-      # language syntax names (Facts.write).
-      def write(document, schema:, about:, syntax:) =
-        Mapping.new(document, format: { schema:, about:, syntax: }).call
+      # with the columns schema gives, under the header about (Facts.write).
+      def write(document, schema:, about:) =
+        Mapping.new(document, format: { schema:, about: }).call
 
       # One walk of one document: the facts in section order and the digest
       # of every file a citation names.

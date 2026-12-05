@@ -248,45 +248,6 @@ that falls outside or between its packages.
   fact by reading back the text it has already laid out; build each
   fact's lines from its structured arguments instead (the output stays
   byte-identical, which regenerating the tables confirms).
-- [Medium] docs/strata-trial.md: the migration to Strata. The trial has
-  run on `devices` and `layout` and Strata wins (section 2 of that
-  document), and every Datalog profile table lives only in Strata (the
-  JSON tables, `misc`, `io` and `ucode`, are not Datalog). What remains
-  (section 4) is the removal of awklog: vendor/awklog, the runner in
-  tools/lib/lm/datalog.rb with tools/lib/lm/datalog/facts_text.rb,
-  tests/tools/test_awklog.rb, test_datalog.rb, test_facts_text.rb and
-  fact_text.rb, the Makefile's `AWKLOG`, the awklog syntax of
-  LM::Profile::Facts.write (its default) with test_profile_facts.rb's
-  awklog cases, and Datalog::Octal and Datalog::MARKS, which the Strata
-  path still takes from tools/lib/lm/datalog.rb (Datalog::MARKS through
-  LM::Profile::Facts::METADATA, whose names LM::Layout::EXPORTED and the
-  extracted tables' loaders read as their metadata); docs/profile-datalog.md
-  is edited to describe Strata. awklog's named arguments, blocks,
-  `matches` and `distinct` are not adopted.
-  include/lm/address_layout.h and objects_table.h name
-  profiles/100/layout.dl as their source, and include/lm/state_layout.h
-  profiles/100/devices.dl, which are profiles/100/strata/layout.dl and
-  strata/devices.dl.
-  include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
-  and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
-  include/lm/state_layout.h names profiles/100/state-image.dl and
-  include/lm/disk_layout.h profiles/100/disk.dl, and include/lm/fef_layout.h
-  and address_layout.h profiles/100/fef.dl, which are
-  profiles/100/strata/cadr.dl, strata/state-image.dl, strata/disk.dl and
-  strata/fef.dl:
-  change the source text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census,
-  tools/lib/lm/gen/state_layout.rb, tools/gen-disk-layout,
-  tools/lib/lm/gen/fef_layout.rb, tools/lib/lm/gen/address_layout.rb and
-  tools/lib/lm/gen/objects_table.rb write, and regenerate, in one change.
-  include/lm/word_table.h names profiles/100/word.dl, which is
-  profiles/100/strata/word.dl: change the text
-  tools/lib/lm/gen/word_table.rb writes with them.
-  include/lm/objects_table.h names profiles/100/objects.dl, and its
-  section comments objects.dl, which is profiles/100/strata/objects.dl:
-  change the text tools/lib/lm/gen/objects_table.rb writes with them.
-  profiles/100/catalog/catalog.json names its isa input strata/isa.dl,
-  with that file's digest: an input record, not a comment, so it follows
-  the file.
 - [Low] tests/tools/test_isa_rules.rb, test_objects_rules.rb: their
   declaration sweeps are a variant of tests/tools/strata_declarations.rb's
   (`declared_columns`, `second_row(relation, key)`, a sweep of `one`
@@ -375,7 +336,7 @@ that falls outside or between its packages.
 - [Medium] profiles/100/strata/rules/layout.dl: the wired map word (`map_bits`)
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
-  `shr` (awklog has no sum reducer).
+  `shr`, or as the `sum` of its fields shifted into place.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and

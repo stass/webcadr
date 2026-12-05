@@ -17,7 +17,7 @@ class TestProfileLayout < Minitest::Test
   Member = Data.define(:path, :bytes, :sha256)
   # How profiles/100/extract writes strata/layout.dl.
   FORMAT = { schema: LM::StrataTable.schema(LM::Layout.program(File.expand_path("../../profiles/100", __dir__))),
-             about: LM::Layout::ABOUT, syntax: P::Facts::STRATA }.freeze
+             about: LM::Layout::ABOUT }.freeze
 
   HARDWARE = %w[CONTROL-MEMORY DISPATCH-MEMORY A-MEMORY PDL-BUFFER MICRO-STACK LEVEL-1-MAP LEVEL-2-MAP UNIBUS-MAP]
              .each_with_index.map { |name, index| "(DEFCONST SIZE-OF-HARDWARE-#{name} #{(index + 1) * 10})" }.join("\n")

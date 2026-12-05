@@ -1,8 +1,8 @@
 Strata, a stratified Datalog engine in Ruby
 ===========================================
 
-This directory is a vendored copy of Strata, a build tool on trial for the
-profile tables (docs/strata-trial.md): a table it holds is checked and
+This directory is a vendored copy of Strata, the Datalog engine of the
+profile tables (docs/profile-datalog.md): a table it holds is checked and
 read with it inside the Ruby process that loads the table. It is never
 part of the runtime and never shipped.
 

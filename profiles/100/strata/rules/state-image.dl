@@ -3,10 +3,10 @@
 #
 # What must hold of strata/state-image.dl, the fixed layouts of state
 # image version 3 (docs/state-contract.md sections 2 and 3). The design
-# of facts and rules is docs/profile-datalog.md, the move to Strata
-# docs/strata-trial.md; the loader is tools/lib/lm/state_layout.rb, which
-# checks these facts in one program with the device table
-# (strata/rules/metadata.dl and strata/rules/devices.dl).
+# of facts and rules is docs/profile-datalog.md; the loader is
+# tools/lib/lm/state_layout.rb, which checks these facts in one program
+# with the device table (strata/rules/metadata.dl and
+# strata/rules/devices.dl).
 #
 # A layout lists its members: fields and nested layouts. A field is count
 # elements of an integer type (u8 to u64) or of byte strings of a stated

@@ -101,8 +101,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `LM_MEASURE_OUT` | empty | an environment variable: the new directory, outside the repository, where `measure-boot` writes its results; unset, `measure-boot` skips |
 | `MEASURE_BOOT_FLAGS` | empty | options passed to `tools/measure-boot` |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
-| `AWK` | `awk` | the POSIX awk `$(AWKLOG)` runs under (BWK awk, mawk and gawk all serve) |
-| `AWKLOG` | `$(CURDIR)/vendor/awklog/awklog`, fixed | the vendored Datalog interpreter ([profile-datalog.md](profile-datalog.md)); set with `override`, so neither the environment nor `MAKEFLAGS=-e` replaces it, and the tools run the vendored path themselves; `tests/tools/test_awklog.rb` checks the digests of the files it runs. `AWK` and the `PATH` that finds it are trusted toolchain inputs |
+| `AWK` | `awk` | the POSIX awk that builds the unit-test registry (`tests/unit/registry.awk`) and runs `check-symbols`; `AWK` and the `PATH` that finds it are trusted toolchain inputs |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wsign-conversion

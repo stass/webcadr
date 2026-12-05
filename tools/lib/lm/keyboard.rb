@@ -6,7 +6,7 @@ require_relative "strata_table"
 
 module LM
   # The Space Cadet keyboard table, read with the vendored Strata
-  # (docs/strata-trial.md): the facts profiles/100/strata/keyboard.dl and
+  # (docs/profile-datalog.md): the facts profiles/100/strata/keyboard.dl and
   # the documents it cites, strata/documents.dl, checked by
   # strata/rules/metadata.dl and strata/rules/keyboard.dl, whose
   # constraints check the citations, the word format, each key's one kind

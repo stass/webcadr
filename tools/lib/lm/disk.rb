@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "strata_table"
-require_relative "profile/facts"
 
 module LM
   # The disk table, read with the vendored Strata from the facts
@@ -90,7 +89,7 @@ module LM
     def build(model)
       StrataTable.check_ids_are_facts(model)
       relations = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
-      Model.new(table: table(relations), metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      Model.new(table: table(relations), metadata: StrataTable::EXTRACTED_METADATA.to_h { [_1, relations.fetch(_1)] })
     end
 
     # The layout as nested Hashes: each part of the table a fragment, the

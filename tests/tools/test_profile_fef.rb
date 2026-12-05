@@ -611,7 +611,7 @@ class TestProfileFef < Minitest::Test
   # declares, which the writer takes (profiles/100/extract).
   PROGRAM = LM::Fef.program(File.expand_path("../../profiles/100", __dir__))
   SCHEMA = LM::StrataTable.schema(PROGRAM)
-  FORMAT = { schema: SCHEMA, about: LM::Fef::ABOUT, syntax: LM::Profile::Facts::STRATA }.freeze
+  FORMAT = { schema: SCHEMA, about: LM::Fef::ABOUT }.freeze
 
   def write(record) = LM::Profile::FefFacts.write(record, **FORMAT)
 

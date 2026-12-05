@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "strata_table"
-require_relative "profile/facts"
 
 module LM
   # The FEF table, read with the vendored Strata from the facts
@@ -89,7 +88,7 @@ module LM
       relations = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations).table,
-                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+                  metadata: StrataTable::EXTRACTED_METADATA.to_h { [_1, relations.fetch(_1)] })
       )
     end
 

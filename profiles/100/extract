@@ -51,13 +51,12 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
 
 # The tables written as facts, each with its loader, whose Strata program
 # declares the columns of strata/T.dl.
-STRATA = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
-           "objects" => LM::ObjectsTable, "fef" => LM::Fef }.freeze
+LOADERS = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
+            "objects" => LM::ObjectsTable, "fef" => LM::Fef }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
 # rules declare and its loader's header.
-def strata_format(strata) = { schema: LM::StrataTable.schema(strata.program(PROFILE)), about: strata::ABOUT,
-                              syntax: LM::Profile::Facts::STRATA }
+def facts_format(loader) = { schema: LM::StrataTable.schema(loader.program(PROFILE)), about: loader::ABOUT }
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -89,26 +88,24 @@ def extract(name, extractor, archive)
   sections = extractor.extract(*files, **tables)
   # A table with facts, its extractor's own or a mapping of its record
   # (FACTS), is written in Strata's language as strata/T.dl, with the
-  # columns its loader's rules declare (STRATA), and as T.json only while
-  # the profile still holds that file: until its switch-over
-  # (docs/profile-datalog.md section 9) deletes it. A table with facts and
-  # no loader is refused with a named error. Every text is made before
-  # any is written.
+  # columns its loader's rules declare (LOADERS); any other table is written
+  # as T.json. A table with facts and no loader is refused with a named
+  # error. Every text is made before any is written.
   mapping = FACTS[name]
   own_facts = extractor.respond_to?(:facts)
   raise LM::Error, "#{name}: both a mapping and its extractor write facts" if mapping && own_facts
-  raise LM::Error, "#{name}: facts and no Strata loader" if (mapping || own_facts) && !STRATA.key?(name)
+  raise LM::Error, "#{name}: facts and no Strata loader" if (mapping || own_facts) && !LOADERS.key?(name)
 
   json = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
   outputs = {}
-  outputs["#{name}.json"] = json if !(mapping || own_facts) || File.exist?(File.join(PROFILE, "#{name}.json"))
+  outputs["#{name}.json"] = json unless mapping || own_facts
   if mapping
     # A mapping reads the record as its JSON text holds it: plain values.
-    outputs["strata/#{name}.dl"] = mapping.write(JSON.parse(json), **strata_format(STRATA.fetch(name)))
+    outputs["strata/#{name}.dl"] = mapping.write(JSON.parse(json), **facts_format(LOADERS.fetch(name)))
   elsif own_facts
     outputs["strata/#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, sections: extractor.facts(sections),
                                                             files: files.to_h { [_1.path, _1.sha256] },
-                                                            **strata_format(STRATA.fetch(name)))
+                                                            **facts_format(LOADERS.fetch(name)))
   end
   outputs
 end

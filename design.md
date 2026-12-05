@@ -129,9 +129,10 @@ file, line and digest it came from. C headers and documentation are
 generated from the profile, reproducibly (`check-generated`). The profile
 holds facts (names, numbers, layouts) and cites their source; it contains
 no source text. The validation-heavy tables are Datalog facts with their
-checks as declarations and constraints, run by the vendored awklog at
-build time; the rest are JSON ([profile tables as Datalog
-facts](docs/profile-datalog.md)).
+checks as declarations and constraints, written in the language of the
+vendored Strata engine and checked by it whenever a tool loads them,
+as the generators do at build time; the rest are JSON
+([profile tables as Datalog facts](docs/profile-datalog.md)).
 
 | Table | Content | Used by |
 |---|---|---|
@@ -880,8 +881,8 @@ virtual Chaosnet),
 [`reference.md`](docs/reference.md),
 [`compatibility.md`](docs/compatibility.md),
 [`profile-datalog.md`](docs/profile-datalog.md),
-[`strata-trial.md`](docs/strata-trial.md) (the Strata trial: the external Strata
-Datalog engine as a replacement for awklog),
+[`strata-trial.md`](docs/strata-trial.md) (the Strata trial: the record of
+how Strata was chosen as the profile tables' Datalog engine),
 [`build.md`](docs/build.md). T1 and T2 each get a design document before
 they are built.
 

@@ -4,7 +4,7 @@
 
 require_relative "../../vendor/strata/lib/strata"
 
-# The assertion the Strata rules tests share (docs/strata-trial.md): an
+# The assertion the Strata rules tests share (docs/profile-datalog.md): an
 # edited database's findings are exactly the expected list, so an edit
 # that also breaks something else fails its case. A declaration's finding
 # (a duplicate, misfit or dangling row) skips the constraints that depend

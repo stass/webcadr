@@ -473,7 +473,7 @@ class TestProfileIsa < Minitest::Test
   # The program of the table's rules, which declares the columns the facts
   # are written with and reads them back.
   PROGRAM = LM::Isa.program(File.expand_path("../../profiles/100", __dir__))
-  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Isa::ABOUT, syntax: P::Facts::STRATA }.freeze
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::Isa::ABOUT }.freeze
 
   # The facts written for record, read back as an unchecked database.
   def write(record) = PROGRAM.database(text: LM::Profile::IsaFacts.write(record, **FORMAT))

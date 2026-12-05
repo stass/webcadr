@@ -12,7 +12,7 @@
 #
 # It reads PROFILE-DIR/strata/objects.dl (LM::ObjectsTable) and
 # PROFILE-DIR/strata/layout.dl (LM::Layout), each checked with the
-# vendored Strata (docs/strata-trial.md).
+# vendored Strata (docs/profile-datalog.md).
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.

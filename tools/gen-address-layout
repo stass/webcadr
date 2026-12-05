@@ -12,7 +12,7 @@
 #   tools/gen-address-layout profiles/100 > include/lm/address_layout.h
 #
 # It reads PROFILE-DIR/strata/layout.dl (LM::Layout, which checks it
-# with the vendored Strata: docs/strata-trial.md),
+# with the vendored Strata: docs/profile-datalog.md),
 # PROFILE-DIR/strata/fef.dl (LM::Fef, with the vendored Strata)
 # and PROFILE-DIR/io.json.
 #

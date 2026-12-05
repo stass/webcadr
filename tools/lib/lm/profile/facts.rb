@@ -2,71 +2,49 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "../datalog"
 require_relative "../profile"
+require_relative "../strata_table"
 
 module LM
   module Profile
-    # Writes an extracted profile table as Datalog facts, T.dl
-    # (docs/profile-datalog.md section 2, "Extracted tables"). An extractor
-    # builds Fact values grouped in Sections, and write turns them into the
-    # file: a fixed header, the archive and every release file the
-    # citations name, then the sections in the order given. Each fact names
-    # its arguments, keeps to WIDTH columns where it can, and an entity's
-    # facts (a fact whose first column is id, and the facts directly after
-    # it whose first value is that id, other than another entity) are
-    # written as one block (format_lines). Every value is checked against
-    # the table's schema and against what awklog and an ASCII source file
-    # can hold, so a value the facts cannot carry fails here, at
-    # extraction, and never reaches a run.
+    # Writes an extracted profile table as Strata facts, strata/T.dl
+    # (docs/profile-datalog.md section 2, "Extracted tables";
+    # vendor/strata/LANGUAGE.md section 4). An extractor builds Fact values
+    # grouped in Sections, and write turns them into the file: a fixed
+    # header, the archive it was read from and every release file the
+    # citations name, then the sections in the order given. Each fact
+    # names its arguments, keeps to WIDTH columns where it can, and an
+    # entity's facts (a fact whose first column is id, and the facts
+    # directly after it whose first value is that id, other than another
+    # entity) are written as one block (format_lines). Every value is
+    # checked against the table's schema and against what Strata and an
+    # ASCII source file can hold, so a value the facts cannot carry fails
+    # here, at extraction, and never reaches a load.
     #
-    # The schema has the shape LM::Datalog.load's columns take, so a
-    # table's loader reads the relations with the same column lists its
-    # extractor writes. Only this module writes the syntax: format_lines,
-    # format_fact and format_value the facts, header and section_lines the
-    # comments; LM::Datalog::FactsText reads it back.
+    # The schema is LM::StrataTable.schema of the table's program, so an
+    # extractor writes the columns its table's rules declare. Only this
+    # module writes the syntax: format_lines, format_fact and format_value
+    # the facts, header and section_lines the comments.
     module Facts
       # One fact: its relation and its values by column name.
       Fact = Data.define(:relation, :values)
       # Facts headed by a one-line comment, or by none when comment is nil.
       Section = Data.define(:comment, :facts)
 
-      # The shared relations an extracted table states (rules/metadata.dl):
-      # the archive, the release files it cites with their digests, its
-      # citations by line, its named sources, conflicts and marks.
-      METADATA = {
-        "archive" => { name: String, sha256: String },
-        "cited_file" => { file: String, sha256: String },
-        "cite_line" => { fact: Symbol, file: String, line: Integer },
-        "source" => { id: Symbol, kind: Symbol, name: String },
-        **Datalog::MARKS
-      }.freeze
-
       # The columns a fact's lines keep to where they can: a longer fact
       # breaks between its arguments, a longer string into adjacent literals.
       WIDTH = 80
-      # awklog's exact integer range.
-      INTEGER_LIMIT = (2**53) - 1
-      # awklog reads a word of at most 65536 bytes.
-      SYMBOL = /\A[a-z][a-z0-9_]{0,65535}\z/
-      # awklog spells not as a keyword everywhere, so it is no symbol.
-      RESERVED = %i[not].freeze
-      # The printable ASCII bytes and the three a string may hold escaped.
+      # Strata's integer range (LANGUAGE.md R10).
+      INTEGER_LIMIT = (2**64) - 1
+      # A symbol's name (LANGUAGE.md R4 and R7; the reserved words are
+      # symbols too).
+      SYMBOL = /\A[a-z][a-z0-9_]*\z/
+      # The printable ASCII bytes and the three a string may hold escaped,
+      # and the bytes of the longest string (LANGUAGE.md R8).
       STRING_BYTES = /\A[\x20-\x7e\t\n\r]*\z/
+      STRING_LIMIT = 65_536
       STRING_ESCAPES = { "\\" => "\\\\", '"' => '\\"', "\n" => "\\n", "\t" => "\\t", "\r" => "\\r" }.freeze
       COMMENT = /\A[\x20-\x7e]*\z/
-      # The language a facts file is written in: awklog's, or Strata's for
-      # a table read with Strata (docs/strata-trial.md). The two differ in
-      # the comment mark, a symbol's leading colon, how a block's inner fact
-      # with no column but the head's is written (bare, or with empty
-      # parentheses), and the relation the table's archive is stated in:
-      # awklog states it in archive, beside documents.dl's row, and
-      # collapses the two; Strata finds a row stated twice (LANGUAGE.md
-      # R22), so its copy states extracted_from, which
-      # strata/rules/extracted.dl compares with documents.dl's archive.
-      Syntax = Data.define(:comment, :symbol_prefix, :no_arguments, :archive)
-      AWKLOG = Syntax.new(comment: "%", symbol_prefix: "", no_arguments: "", archive: "archive")
-      STRATA = Syntax.new(comment: "#", symbol_prefix: ":", no_arguments: "()", archive: "extracted_from")
 
       module_function
 
@@ -92,12 +70,11 @@ module LM
       # The text of T.dl for table, extracted from archive (anything with
       # name and sha256). files maps every release path a cite_line names
       # to its SHA-256; schema maps every relation a fact states to its
-      # columns and their types (Integer, Datalog::Octal, String, Symbol),
+      # columns and their types (Integer, StrataTable::Octal, String, Symbol),
       # an integer column's type giving the base its values are written in;
       # sections are written in order, each fact in order. about is the
-      # header's lines saying what the file is, an extracted table's by
-      # default.
-      def write(table:, archive:, files:, schema:, sections:, about: extracted(table), syntax: AWKLOG)
+      # header's lines saying what the file is (the table loader's ABOUT).
+      def write(table:, archive:, files:, schema:, sections:, about:)
         # A file that is not a String is left to format_fact to refuse.
         cited = sections.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }
                         .grep(String).uniq.sort
@@ -105,23 +82,19 @@ module LM
         raise ExtractError, "#{table}: no digest for cited #{missing.map(&:inspect).join(', ')}" unless missing.empty?
 
         head = Section.new(comment: nil,
-                           facts: [fact(syntax.archive, name: archive.name, sha256: archive.sha256),
+                           facts: [fact("extracted_from", name: archive.name, sha256: archive.sha256),
                                    *cited.map { fact("cited_file", file: _1, sha256: files.fetch(_1)) }])
-        body = [head, *sections].map { section_lines(_1, syntax:) }.inject { [*_1, "", *_2] }
-        format_lines([*header(about, syntax:), "", *body], schema, syntax:)
+        body = [head, *sections].map { section_lines(_1) }.inject { [*_1, "", *_2] }
+        format_lines([*header(about), "", *body], schema)
       end
 
-      def extracted(table) = ["The #{symbol(table.to_sym)} table, written by profiles/100/extract from the",
-                              "System 100 release; do not edit. rules/#{table}.dl and rules/metadata.dl",
-                              "say what must hold of these facts; docs/profile-datalog.md is the design."]
+      def header(about) = ["SPDX-License-Identifier: MIT",
+                           "Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>",
+                           "",
+                           *about.map { comment_text(_1) }].map { "# #{_1}".rstrip }
 
-      def header(about, syntax:) = ["SPDX-License-Identifier: MIT",
-                                   "Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>",
-                                   "",
-                                   *about.map { comment_text(_1) }].map { "#{syntax.comment} #{_1}".rstrip }
-
-      def section_lines(section, syntax:) =
-        [*section.comment&.then { "#{syntax.comment} #{comment_text(_1)}" }, *section.facts]
+      def section_lines(section) =
+        [*section.comment&.then { "# #{comment_text(_1)}" }, *section.facts]
 
       def comment_text(text)
         return text if text.is_a?(String) && COMMENT.match?(text)
@@ -144,22 +117,22 @@ module LM
       # argument, which the block gives. A block only regroups adjacent
       # lines, so the facts keep their order and the file states the same
       # rows in the same order as one fact per line would.
-      def format_lines(lines, schema, syntax: AWKLOG) =
-        blocks(lines, schema).flat_map { format_block(_1, schema, syntax:) }.join("\n") + "\n"
+      def format_lines(lines, schema) =
+        blocks(lines, schema).flat_map { format_block(_1, schema) }.join("\n") + "\n"
 
       # One fact as the lines of a facts file, every argument named.
-      def format_fact(fact, schema, syntax: AWKLOG) =
-        layout(fact.relation, arguments(fact, schema, syntax:), close: ".").join("\n")
+      def format_fact(fact, schema) =
+        layout(fact.relation, arguments(fact, schema), close: ".").join("\n")
 
       # A value as a facts file writes it in a column of type; where names
       # the column in an error. Public, so the rule tests edit facts as the
       # writer spells them.
-      def format_value(value, type, where, syntax: AWKLOG)
+      def format_value(value, type, where)
         case value
         in Integer if type == Integer then integer(value, where).to_s
-        in Integer if type == Datalog::Octal then "#{'-' if value.negative?}0o#{integer(value, where).abs.to_s(8)}"
+        in Integer if type == StrataTable::Octal then "#{'-' if value.negative?}0o#{integer(value, where).abs.to_s(8)}"
         in String if type == String then %("#{string(value, where)}")
-        in Symbol if type == Symbol then "#{syntax.symbol_prefix}#{symbol(value)}"
+        in Symbol if type == Symbol then ":#{symbol(value)}"
         else raise ExtractError, "#{where}: expected #{type.name}, got #{value.inspect}"
         end
       end
@@ -186,37 +159,36 @@ module LM
 
       def entity?(fact, schema) = schema.fetch(fact.relation, {}).keys.first == :id
 
-      def format_block(block, schema, syntax:)
+      def format_block(block, schema)
         case block
         in [String => text] then [text]
-        in [Fact => fact] then layout(fact.relation, arguments(fact, schema, syntax:), close: ".")
+        in [Fact => fact] then layout(fact.relation, arguments(fact, schema), close: ".")
         in [Fact => head, *inner]
-          [*layout(head.relation, arguments(head, schema, syntax:), close: " {"),
+          [*layout(head.relation, arguments(head, schema), close: " {"),
            *inner.flat_map do
-             layout(_1.relation, arguments(_1, schema, syntax:).drop(1), close: ".", indent: "  ",
-                                                                         no_arguments: syntax.no_arguments)
+             layout(_1.relation, arguments(_1, schema).drop(1), close: ".", indent: "  ")
            end,
            "}"]
         end
       end
 
       # A fact's arguments as "column: value", in the schema's column order.
-      def arguments(fact, schema, syntax:)
+      def arguments(fact, schema)
         columns = schema.fetch(fact.relation) { raise ExtractError, "no relation #{fact.relation} in the schema" }
         unless fact.values.keys.sort == columns.keys.sort
           raise ExtractError, "#{fact.relation} has columns #{columns.keys.join(', ')}, " \
                               "the fact gives #{fact.values.keys.join(', ')}"
         end
 
-        columns.map { |column, type| "#{column}: #{format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}", syntax:)}" }
+        columns.map { |column, type| "#{column}: #{format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}")}" }
       end
 
       # A fact's lines: one when it fits in WIDTH columns; else its
       # arguments filled into lines, each line after the first indented
       # four columns more than the fact. A fact without arguments is its
-      # relation followed by no_arguments.
-      def layout(relation, arguments, close:, indent: "", no_arguments: "")
-        one = "#{indent}#{relation}#{arguments.empty? ? no_arguments : "(#{arguments.join(', ')})"}#{close}"
+      # relation followed by "()".
+      def layout(relation, arguments, close:, indent: "")
+        one = "#{indent}#{relation}(#{arguments.join(', ')})#{close}"
         return [one] if one.size <= WIDTH || arguments.empty?
 
         endings = [*Array.new(arguments.size - 1, ","), ")#{close}"]
@@ -267,28 +239,31 @@ module LM
       def integer(value, where)
         return value if value.abs <= INTEGER_LIMIT
 
-        raise ExtractError, "#{where}: #{value} is outside awklog's exact range +-(2^53 - 1)"
+        raise ExtractError, "#{where}: #{value} is outside Strata's integer range +-(2^64 - 1)"
       end
 
       # A string's literal body: printable ASCII with tab, newline and
       # carriage return, the last three and quote and backslash escaped,
-      # so the fact stays on one line.
+      # so the fact stays on one line; at most STRING_LIMIT bytes.
       def string(value, where)
         unless value.encoding.ascii_compatible? && value.valid_encoding? && STRING_BYTES.match?(value.b)
           raise ExtractError, "#{where}: #{value.inspect} holds a byte that is not printable ASCII"
+        end
+
+        if value.bytesize > STRING_LIMIT
+          raise ExtractError, "#{where}: a string of #{value.bytesize} bytes is longer than Strata's #{STRING_LIMIT}"
         end
 
         value.gsub(/[\\"\n\t\r]/, STRING_ESCAPES)
       end
 
       def symbol(value)
-        return value if SYMBOL.match?(value) && !RESERVED.include?(value)
+        return value if SYMBOL.match?(value)
 
-        raise ExtractError, "#{value.inspect} is not a symbol: a lowercase letter, then letters, digits and " \
-                            "underscores, and not #{RESERVED.join(', ')}"
+        raise ExtractError, "#{value.inspect} is not a symbol: a lowercase letter, then letters, digits and underscores"
       end
 
-      private_class_method :extracted, :header, :section_lines, :comment_text, :blocks, :inside?,
+      private_class_method :header, :section_lines, :comment_text, :blocks, :inside?,
                            :entity?, :format_block, :arguments, :layout, :fill, :cut, :integer,
                            :string, :symbol
     end
