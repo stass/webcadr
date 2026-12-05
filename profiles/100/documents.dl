@@ -99,6 +99,18 @@ release_file(doc: serial, file: "sys/io1/serial.lisp",
     sha256: "5aeef843a550770981a487673372aabfa7156a5299966e79d99f33035f00277b").
 cites_by(doc: serial, form: lines).
 
+document(doc: kbd_cold,
+    title: "Cold-load window system (keyboard translation, KBD-NEW-TABLE)").
+release_file(doc: kbd_cold, file: "sys/window/cold.lisp",
+    sha256: "8ad45ed6d879aa918bd3f3e31bfa79e703abbd41cb14f8450e4f71c0a1a6157c").
+cites_by(doc: kbd_cold, form: lines).
+
+document(doc: ukbd,
+    title: "Space Cadet keyboard 8748 program and keyboard protocol").
+release_file(doc: ukbd, file: "sys/io1/ukbd.lisp",
+    sha256: "bd008e1d5b8f708c1b1bebd3864f7b42f49adee5a38f7b4be8e7fd6baf99418f").
+cites_by(doc: ukbd, form: lines).
+
 document(doc: cadsym, title: "CADR microassembler initial symbols").
 release_file(doc: cadsym, file: "sys/sys/cadsym.lisp",
     sha256: "8cfd1115a0e21083159b29d07a0093b5552033d4c6a4badf1fabac395e102275").

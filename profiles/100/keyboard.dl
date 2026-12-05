@@ -1,0 +1,1052 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The Space Cadet keyboard table: every key the release's keyboard
+% translation knows (KBD-MAKE-NEW-TABLE in sys/window/cold.lisp, with
+% Repeat from the keyboard program sys/io1/ukbd.lisp), by key number,
+% with its legend, the words it sends, what it types and whether it
+% shifts. What must hold of these facts, and what each relation means,
+% is rules/keyboard.dl with rules/metadata.dl; docs/profile-datalog.md is
+% the design. tests/fixtures/100/cadet-all-keys.events is the reference's
+% recording of every key, which tests/tools/test_profile_keyboard.rb
+% checks the words against.
+
+keyboard_rule(id: kbd_word, name: word) {
+  statement(text: "A Space Cadet key sends a 24-bit up-down code: bits 23-19 "
+        "all 1, the source 1 (the new keyboard) in bits 18-16, bit 15 0, bit "
+        "8 1 when the key comes up and 0 when it goes down, and the key "
+        "number in bits 6-0; so key n's press word is 0o76200000 + n and its "
+        "release word 0o76200400 + n. KBD-CONVERT-TO-SOFTWARE-CHAR passes a "
+        "source-1 word to KBD-CONVERT-NEW, which looks the key number up in "
+        "KBD-NEW-TABLE: row 0 unshifted, 1 with Shift, 2 with Top, 3 with "
+        "Greek and 4 with Greek and Shift; Greek takes precedence over Top "
+        "and Top over Shift. A row the source leaves empty holds 140000, an "
+        "undefined key; a shifting key's entry has bit 15 set. Boot codes "
+        "are not key words and are not in this table.").
+  cite_lines(doc: ukbd, first: 593, last: 596).
+  cite_lines(doc: ukbd, first: 610, last: 619).
+  cite_lines(doc: ukbd, first: 642, last: 645).
+  cite_lines(doc: kbd_cold, first: 520, last: 521).
+  cite_lines(doc: kbd_cold, first: 718, last: 730).
+  cite_lines(doc: kbd_cold, first: 910, last: 915).
+}
+
+keyboard_rule(id: kbd_release, name: release) {
+  statement(text: "Except while it boots (when it sends no up codes), the "
+        "keyboard sends a key's release word when the key comes up, except that when an ordinary (non-shifting) key comes up "
+        "and no other ordinary key is still down it sends the all-keys-up "
+        "word instead: bit 15 set, and in bits 10-0 a 1 at the "
+        "cadet_shift_key bit of each shifting or locking key still down, so "
+        "0o76300000 plus that mask. A shifting key's release always sends "
+        "its own release word, so the keys of a pair are told apart. "
+        "KBD-CONVERT-NEW takes an ordinary key's release word only to mark "
+        "the key up (and, under Mode Lock, to release a Roman numeral's "
+        "mouse button), a shifting key's press and release to set and clear "
+        "its bit on its hand's side, and an all-keys-up word as the set of "
+        "shifting keys still down.").
+  cite_lines(doc: ukbd, first: 185, last: 215).
+  cite_lines(doc: ukbd, first: 379, last: 381).
+  cite_lines(doc: ukbd, first: 620, last: 640).
+  cite_lines(doc: kbd_cold, first: 707, last: 716).
+  cite_lines(doc: kbd_cold, first: 727, last: 746).
+}
+
+keyboard_rule(id: kbd_recording, name: recording) {
+  statement(text: "tests/fixtures/100/cadet-all-keys.events is the event "
+        "log the reference (usim at reference/usim.pin, deterministic mode, "
+        "start_time 2026-12-03 00:00:00, stop_at 176000000) recorded while "
+        "replaying tests/fixtures/100/cadet-all-keys-input.events, which holds, "
+        "at count 175000000, a press and a release of every key "
+        "of this table in key-number order: `key NAME` for a key with a "
+        "cadet_key_usim name, and its two words as raw `key` lines for the "
+        "others. The recording holds each key's press word and then its release word, "
+        "200 words. usim's adapter sends a key's release word always, never "
+        "the all-keys-up word. Its scancode table names one key of each "
+        "shifting pair, the left, and says the two share a scancode; the "
+        "keyboard program and KBD-MAKE-NEW-TABLE give each its own number, "
+        "so the right-hand keys are pressed by their words. usim's "
+        "cadet.defs, the table of its live keyboard, gives every key it "
+        "names the number and characters KBD-MAKE-NEW-TABLE gives it. "
+        "The input is evidence only with the recording it made: a change "
+        "to either is made by recording again. A key usim has no name for "
+        "is in the input only as its words, so the recording confirms its "
+        "words but not which key has them.").
+  cite_file(doc: usim, file: "adapter-events.c", first: 130, last: 132).
+  cite_file(doc: usim, file: "adapter-events.c", first: 238, last: 246).
+  cite_file(doc: usim, file: "adapter-events.c", first: 339, last: 350).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 94, last: 119).
+  cite_file(doc: usim, file: "cadet.defs", first: 9, last: 190).
+  cite_lines(doc: ukbd, first: 42, last: 53).
+}
+
+cadet_key(id: key_roman_ii, code: 0o1, label: "Roman II",
+    press: 0o76200001, release: 0o76200401) {
+  cadet_key_name(name: "ROMAN-II").
+  cadet_key_usim(name: "roman_ii").
+  cite_lines(doc: kbd_cold, first: 778, last: 778).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 30, last: 30).
+}
+
+cadet_key(id: key_roman_iv, code: 0o2, label: "Roman IV",
+    press: 0o76200002, release: 0o76200402) {
+  cadet_key_name(name: "ROMAN-IV").
+  cadet_key_usim(name: "roman_iv").
+  cite_lines(doc: kbd_cold, first: 779, last: 779).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 53, last: 53).
+}
+
+cadet_key(id: key_mode_lock, code: 0o3, label: "Mode lock",
+    press: 0o76200003, release: 0o76200403) {
+  cadet_shift_key(bit: 9, hand: single).
+  cadet_key_usim(name: "mode_lock").
+  cite_lines(doc: kbd_cold, first: 780, last: 780).
+  cite_lines(doc: ukbd, first: 386, last: 386).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 75, last: 75).
+}
+
+cadet_key(id: key_left_super, code: 0o5, label: "Left super",
+    press: 0o76200005, release: 0o76200405) {
+  cadet_shift_key(bit: 6, hand: left).
+  cadet_key_usim(name: "super").
+  cite_lines(doc: kbd_cold, first: 782, last: 782).
+  cite_lines(doc: ukbd, first: 388, last: 388).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 115, last: 115).
+}
+
+cadet_key(id: key_four, code: 0o11, label: "Four",
+    press: 0o76200011, release: 0o76200411) {
+  cadet_key_char(shift: 0, char: 0o64).
+  cadet_key_char(shift: 1, char: 0o44).
+  cadet_key_usim(name: "4").
+  cite_lines(doc: kbd_cold, first: 786, last: 786).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 36, last: 36).
+}
+
+cadet_key(id: key_r, code: 0o12, label: "R",
+    press: 0o76200012, release: 0o76200412) {
+  cadet_key_char(shift: 0, char: 0o162).
+  cadet_key_char(shift: 1, char: 0o122).
+  cadet_key_usim(name: "r").
+  cite_lines(doc: kbd_cold, first: 787, last: 787).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 59, last: 59).
+}
+
+cadet_key(id: key_f, code: 0o13, label: "F",
+    press: 0o76200013, release: 0o76200413) {
+  cadet_key_char(shift: 0, char: 0o146).
+  cadet_key_char(shift: 1, char: 0o106).
+  cadet_key_usim(name: "f").
+  cite_lines(doc: kbd_cold, first: 788, last: 788).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 81, last: 81).
+}
+
+cadet_key(id: key_v, code: 0o14, label: "V",
+    press: 0o76200014, release: 0o76200414) {
+  cadet_key_char(shift: 0, char: 0o166).
+  cadet_key_char(shift: 1, char: 0o126).
+  cadet_key_usim(name: "v").
+  cite_lines(doc: kbd_cold, first: 789, last: 789).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 102, last: 102).
+}
+
+cadet_key(id: key_alt_lock, code: 0o15, label: "Alt Lock",
+    press: 0o76200015, release: 0o76200415) {
+  cadet_shift_key(bit: 8, hand: single).
+  cadet_key_usim(name: "alt_lock").
+  cite_lines(doc: kbd_cold, first: 790, last: 790).
+  cite_lines(doc: ukbd, first: 397, last: 397).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 111, last: 111).
+}
+
+cadet_key(id: key_hand_right, code: 0o17, label: "Hand Right",
+    press: 0o76200017, release: 0o76200417) {
+  cadet_key_name(name: "HAND-RIGHT").
+  cadet_key_usim(name: "hand_right").
+  cite_lines(doc: kbd_cold, first: 792, last: 792).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 72, last: 72).
+}
+
+cadet_key(id: key_left_control, code: 0o20, label: "Left control",
+    press: 0o76200020, release: 0o76200420) {
+  cadet_shift_key(bit: 4, hand: left).
+  cadet_key_usim(name: "ctrl").
+  cite_lines(doc: kbd_cold, first: 793, last: 793).
+  cite_lines(doc: ukbd, first: 401, last: 401).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 117, last: 117).
+}
+
+cadet_key(id: key_plus_minus, code: 0o21, label: "plus-minus",
+    press: 0o76200021, release: 0o76200421) {
+  cadet_key_char(shift: 0, char: 0o72).
+  cadet_key_char(shift: 1, char: 0o14).
+  cadet_key_usim(name: "colon").
+  cite_lines(doc: kbd_cold, first: 794, last: 794).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 32, last: 32).
+}
+
+cadet_key(id: key_tab, code: 0o22, label: "tab",
+    press: 0o76200022, release: 0o76200422) {
+  cadet_key_name(name: "TAB").
+  cadet_key_usim(name: "tab").
+  cite_lines(doc: kbd_cold, first: 795, last: 795).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 55, last: 55).
+}
+
+cadet_key(id: key_rubout, code: 0o23, label: "rubout",
+    press: 0o76200023, release: 0o76200423) {
+  cadet_key_name(name: "RUBOUT").
+  cadet_key_usim(name: "rubout").
+  cite_lines(doc: kbd_cold, first: 796, last: 796).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 77, last: 77).
+}
+
+cadet_key(id: key_left_shift, code: 0o24, label: "Left Shift",
+    press: 0o76200024, release: 0o76200424) {
+  cadet_shift_key(bit: 0, hand: left).
+  cadet_key_usim(name: "shift").
+  cite_lines(doc: kbd_cold, first: 797, last: 797).
+  cite_lines(doc: ukbd, first: 405, last: 405).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 98, last: 98).
+}
+
+cadet_key(id: key_right_shift, code: 0o25, label: "Right Shift",
+    press: 0o76200025, release: 0o76200425) {
+  cadet_shift_key(bit: 0, hand: right).
+  cite_lines(doc: kbd_cold, first: 798, last: 798).
+  cite_lines(doc: ukbd, first: 406, last: 406).
+}
+
+cadet_key(id: key_right_control, code: 0o26, label: "Right control",
+    press: 0o76200026, release: 0o76200426) {
+  cadet_shift_key(bit: 4, hand: right).
+  cite_lines(doc: kbd_cold, first: 799, last: 799).
+  cite_lines(doc: ukbd, first: 407, last: 407).
+}
+
+cadet_key(id: key_hold_output, code: 0o30, label: "hold output",
+    press: 0o76200030, release: 0o76200430) {
+  cadet_key_name(name: "HOLD-OUTPUT").
+  cadet_key_usim(name: "hold_output").
+  cite_lines(doc: kbd_cold, first: 801, last: 801).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 21, last: 21).
+}
+
+cadet_key(id: key_eight, code: 0o31, label: "Eight",
+    press: 0o76200031, release: 0o76200431) {
+  cadet_key_char(shift: 0, char: 0o70).
+  cadet_key_char(shift: 1, char: 0o52).
+  cadet_key_usim(name: "8").
+  cite_lines(doc: kbd_cold, first: 802, last: 802).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 40, last: 40).
+}
+
+cadet_key(id: key_i, code: 0o32, label: "I",
+    press: 0o76200032, release: 0o76200432) {
+  cadet_key_char(shift: 0, char: 0o151).
+  cadet_key_char(shift: 1, char: 0o111).
+  cadet_key_usim(name: "i").
+  cite_lines(doc: kbd_cold, first: 803, last: 803).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 63, last: 63).
+}
+
+cadet_key(id: key_k, code: 0o33, label: "K",
+    press: 0o76200033, release: 0o76200433) {
+  cadet_key_char(shift: 0, char: 0o153).
+  cadet_key_char(shift: 1, char: 0o113).
+  cadet_key_usim(name: "k").
+  cite_lines(doc: kbd_cold, first: 804, last: 804).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 85, last: 85).
+}
+
+cadet_key(id: key_comma, code: 0o34, label: "comma",
+    press: 0o76200034, release: 0o76200434) {
+  cadet_key_char(shift: 0, char: 0o54).
+  cadet_key_char(shift: 1, char: 0o74).
+  cadet_key_usim(name: "comma").
+  cite_lines(doc: kbd_cold, first: 805, last: 805).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 106, last: 106).
+}
+
+cadet_key(id: key_right_greek, code: 0o35, label: "Right Greek",
+    press: 0o76200035, release: 0o76200435) {
+  cadet_shift_key(bit: 1, hand: right).
+  cite_lines(doc: kbd_cold, first: 806, last: 806).
+  cite_lines(doc: ukbd, first: 415, last: 415).
+}
+
+cadet_key(id: key_line, code: 0o36, label: "Line",
+    press: 0o76200036, release: 0o76200436) {
+  cadet_key_name(name: "LINE").
+  cadet_key_usim(name: "line").
+  cite_lines(doc: kbd_cold, first: 807, last: 807).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 90, last: 90).
+}
+
+cadet_key(id: key_backslash, code: 0o37, label: "Backslash",
+    press: 0o76200037, release: 0o76200437) {
+  cadet_key_char(shift: 0, char: 0o134).
+  cadet_key_char(shift: 1, char: 0o174).
+  cadet_key_usim(name: "backslash").
+  cite_lines(doc: kbd_cold, first: 808, last: 808).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 69, last: 69).
+}
+
+cadet_key(id: key_terminal, code: 0o40, label: "terminal",
+    press: 0o76200040, release: 0o76200440) {
+  cadet_key_name(name: "ESC").
+  cadet_key_usim(name: "terminal").
+  cite_lines(doc: kbd_cold, first: 809, last: 809).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 16, last: 16).
+  cite_lines(doc: rddefs, first: 161, last: 161).
+  note(text: "The reader names ESC also TERMINAL and ESCAPE, among others.").
+}
+
+cadet_key(id: key_network, code: 0o42, label: "network",
+    press: 0o76200042, release: 0o76200442) {
+  cadet_key_name(name: "NETWORK").
+  cadet_key_usim(name: "network").
+  cite_lines(doc: kbd_cold, first: 811, last: 811).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 54, last: 54).
+}
+
+cadet_key(id: key_left_greek, code: 0o44, label: "Left Greek",
+    press: 0o76200044, release: 0o76200444) {
+  cadet_shift_key(bit: 1, hand: left).
+  cadet_key_usim(name: "greek").
+  cite_lines(doc: kbd_cold, first: 813, last: 813).
+  cite_lines(doc: ukbd, first: 423, last: 423).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 97, last: 97).
+}
+
+cadet_key(id: key_left_meta, code: 0o45, label: "Left Meta",
+    press: 0o76200045, release: 0o76200445) {
+  cadet_shift_key(bit: 5, hand: left).
+  cadet_key_usim(name: "meta").
+  cite_lines(doc: kbd_cold, first: 814, last: 814).
+  cite_lines(doc: ukbd, first: 424, last: 424).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 116, last: 116).
+}
+
+cadet_key(id: key_status, code: 0o46, label: "status",
+    press: 0o76200046, release: 0o76200446) {
+  cadet_key_name(name: "STATUS").
+  cadet_key_usim(name: "status").
+  cite_lines(doc: kbd_cold, first: 815, last: 815).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 47, last: 47).
+}
+
+cadet_key(id: key_resume, code: 0o47, label: "resume",
+    press: 0o76200047, release: 0o76200447) {
+  cadet_key_name(name: "RESUME").
+  cadet_key_usim(name: "resume").
+  cite_lines(doc: kbd_cold, first: 816, last: 816).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 25, last: 25).
+}
+
+cadet_key(id: key_clear_screen, code: 0o50, label: "clear screen",
+    press: 0o76200050, release: 0o76200450) {
+  cadet_key_name(name: "FORM").
+  cadet_key_usim(name: "clear_screen").
+  cite_lines(doc: kbd_cold, first: 817, last: 817).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 20, last: 20).
+  cite_lines(doc: rddefs, first: 170, last: 171).
+  note(text: "The reader names FORM also PAGE and CLEAR-SCREEN.").
+}
+
+cadet_key(id: key_six, code: 0o51, label: "Six",
+    press: 0o76200051, release: 0o76200451) {
+  cadet_key_char(shift: 0, char: 0o66).
+  cadet_key_char(shift: 1, char: 0o136).
+  cadet_key_usim(name: "6").
+  cite_lines(doc: kbd_cold, first: 818, last: 818).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 38, last: 38).
+}
+
+cadet_key(id: key_y, code: 0o52, label: "Y",
+    press: 0o76200052, release: 0o76200452) {
+  cadet_key_char(shift: 0, char: 0o171).
+  cadet_key_char(shift: 1, char: 0o131).
+  cadet_key_usim(name: "y").
+  cite_lines(doc: kbd_cold, first: 819, last: 819).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 61, last: 61).
+}
+
+cadet_key(id: key_h, code: 0o53, label: "H",
+    press: 0o76200053, release: 0o76200453) {
+  cadet_key_char(shift: 0, char: 0o150).
+  cadet_key_char(shift: 1, char: 0o110).
+  cadet_key_usim(name: "h").
+  cite_lines(doc: kbd_cold, first: 820, last: 820).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 83, last: 83).
+}
+
+cadet_key(id: key_n, code: 0o54, label: "N",
+    press: 0o76200054, release: 0o76200454) {
+  cadet_key_char(shift: 0, char: 0o156).
+  cadet_key_char(shift: 1, char: 0o116).
+  cadet_key_usim(name: "n").
+  cite_lines(doc: kbd_cold, first: 821, last: 821).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 104, last: 104).
+}
+
+cadet_key(id: key_two, code: 0o61, label: "Two",
+    press: 0o76200061, release: 0o76200461) {
+  cadet_key_char(shift: 0, char: 0o62).
+  cadet_key_char(shift: 1, char: 0o100).
+  cadet_key_usim(name: "2").
+  cite_lines(doc: kbd_cold, first: 826, last: 826).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 34, last: 34).
+}
+
+cadet_key(id: key_w, code: 0o62, label: "W",
+    press: 0o76200062, release: 0o76200462) {
+  cadet_key_char(shift: 0, char: 0o167).
+  cadet_key_char(shift: 1, char: 0o127).
+  cadet_key_usim(name: "w").
+  cite_lines(doc: kbd_cold, first: 827, last: 827).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 57, last: 57).
+}
+
+cadet_key(id: key_s, code: 0o63, label: "S",
+    press: 0o76200063, release: 0o76200463) {
+  cadet_key_char(shift: 0, char: 0o163).
+  cadet_key_char(shift: 1, char: 0o123).
+  cadet_key_usim(name: "s").
+  cite_lines(doc: kbd_cold, first: 828, last: 828).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 79, last: 79).
+}
+
+cadet_key(id: key_x, code: 0o64, label: "X",
+    press: 0o76200064, release: 0o76200464) {
+  cadet_key_char(shift: 0, char: 0o170).
+  cadet_key_char(shift: 1, char: 0o130).
+  cadet_key_usim(name: "x").
+  cite_lines(doc: kbd_cold, first: 829, last: 829).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 100, last: 100).
+}
+
+cadet_key(id: key_right_super, code: 0o65, label: "Right Super",
+    press: 0o76200065, release: 0o76200465) {
+  cadet_shift_key(bit: 6, hand: right).
+  cite_lines(doc: kbd_cold, first: 830, last: 830).
+  cite_lines(doc: ukbd, first: 442, last: 442).
+}
+
+cadet_key(id: key_abort, code: 0o67, label: "Abort",
+    press: 0o76200067, release: 0o76200467) {
+  cadet_key_name(name: "ABORT").
+  cadet_key_usim(name: "abort").
+  cite_lines(doc: kbd_cold, first: 832, last: 832).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 23, last: 23).
+}
+
+cadet_key(id: key_nine, code: 0o71, label: "Nine",
+    press: 0o76200071, release: 0o76200471) {
+  cadet_key_char(shift: 0, char: 0o71).
+  cadet_key_char(shift: 1, char: 0o50).
+  cadet_key_usim(name: "9").
+  cite_lines(doc: kbd_cold, first: 834, last: 834).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 41, last: 41).
+}
+
+cadet_key(id: key_o, code: 0o72, label: "O",
+    press: 0o76200072, release: 0o76200472) {
+  cadet_key_char(shift: 0, char: 0o157).
+  cadet_key_char(shift: 1, char: 0o117).
+  cadet_key_usim(name: "o").
+  cite_lines(doc: kbd_cold, first: 835, last: 835).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 64, last: 64).
+}
+
+cadet_key(id: key_l_lambda, code: 0o73, label: "L/lambda",
+    press: 0o76200073, release: 0o76200473) {
+  cadet_key_char(shift: 0, char: 0o154).
+  cadet_key_char(shift: 1, char: 0o114).
+  cadet_key_usim(name: "l").
+  cite_lines(doc: kbd_cold, first: 836, last: 836).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 86, last: 86).
+}
+
+cadet_key(id: key_period, code: 0o74, label: "period",
+    press: 0o76200074, release: 0o76200474) {
+  cadet_key_char(shift: 0, char: 0o56).
+  cadet_key_char(shift: 1, char: 0o76).
+  cadet_key_usim(name: "period").
+  cite_lines(doc: kbd_cold, first: 837, last: 837).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 107, last: 107).
+}
+
+cadet_key(id: key_back_quote, code: 0o77, label: "back quote",
+    press: 0o76200077, release: 0o76200477) {
+  cadet_key_char(shift: 0, char: 0o140).
+  cadet_key_char(shift: 1, char: 0o176).
+  cadet_key_usim(name: "grave").
+  cite_lines(doc: kbd_cold, first: 840, last: 840).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 68, last: 68).
+}
+
+cadet_key(id: key_macro, code: 0o100, label: "macro",
+    press: 0o76200100, release: 0o76200500) {
+  cadet_key_name(name: "BACK-NEXT").
+  cadet_key_usim(name: "macro").
+  cite_lines(doc: kbd_cold, first: 841, last: 841).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 15, last: 15).
+  cite_lines(doc: rddefs, first: 163, last: 163).
+  note(text: "The reader names BACK-NEXT also MACRO.").
+}
+
+cadet_key(id: key_roman_i, code: 0o101, label: "Roman I",
+    press: 0o76200101, release: 0o76200501) {
+  cadet_key_name(name: "ROMAN-I").
+  cadet_key_usim(name: "roman_i").
+  cite_lines(doc: kbd_cold, first: 842, last: 842).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 29, last: 29).
+}
+
+cadet_key(id: key_roman_iii, code: 0o102, label: "Roman III",
+    press: 0o76200102, release: 0o76200502) {
+  cadet_key_name(name: "ROMAN-III").
+  cadet_key_usim(name: "roman_iii").
+  cite_lines(doc: kbd_cold, first: 843, last: 843).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 52, last: 52).
+}
+
+cadet_key(id: key_left_top, code: 0o104, label: "Left Top",
+    press: 0o76200104, release: 0o76200504) {
+  cadet_shift_key(bit: 2, hand: left).
+  cadet_key_usim(name: "top").
+  cite_lines(doc: kbd_cold, first: 845, last: 845).
+  cite_lines(doc: ukbd, first: 459, last: 459).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 96, last: 96).
+}
+
+cadet_key(id: key_up_thumb, code: 0o106, label: "Up Thumb",
+    press: 0o76200106, release: 0o76200506) {
+  cadet_key_name(name: "HAND-UP").
+  cadet_key_usim(name: "hand_up").
+  cite_lines(doc: kbd_cold, first: 847, last: 847).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 48, last: 48).
+}
+
+cadet_key(id: key_call, code: 0o107, label: "Call",
+    press: 0o76200107, release: 0o76200507) {
+  cadet_key_name(name: "CALL").
+  cite_lines(doc: kbd_cold, first: 848, last: 848).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs", first: 26, last: 26).
+  cite_file(doc: usim, file: "cadet.defs", first: 20, last: 20).
+  note(text: "usim's scancode table names `call` 0o100, the Macro key's "
+        "number, where its cadet.defs gives Call 0o107; usim's "
+        "`key call` presses Macro.").
+}
+
+cadet_key(id: key_clear_input, code: 0o110, label: "Clear Input",
+    press: 0o76200110, release: 0o76200510) {
+  cadet_key_name(name: "CLEAR").
+  cadet_key_usim(name: "clear_input").
+  cite_lines(doc: kbd_cold, first: 849, last: 849).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 19, last: 19).
+  cite_lines(doc: rddefs, first: 159, last: 159).
+  note(text: "The reader names CLEAR also CLEAR-INPUT (and CLR).").
+}
+
+cadet_key(id: key_five, code: 0o111, label: "Five",
+    press: 0o76200111, release: 0o76200511) {
+  cadet_key_char(shift: 0, char: 0o65).
+  cadet_key_char(shift: 1, char: 0o45).
+  cadet_key_usim(name: "5").
+  cite_lines(doc: kbd_cold, first: 850, last: 850).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 37, last: 37).
+}
+
+cadet_key(id: key_t, code: 0o112, label: "T",
+    press: 0o76200112, release: 0o76200512) {
+  cadet_key_char(shift: 0, char: 0o164).
+  cadet_key_char(shift: 1, char: 0o124).
+  cadet_key_usim(name: "t").
+  cite_lines(doc: kbd_cold, first: 851, last: 851).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 60, last: 60).
+}
+
+cadet_key(id: key_g_gamma, code: 0o113, label: "G/gamma",
+    press: 0o76200113, release: 0o76200513) {
+  cadet_key_char(shift: 0, char: 0o147).
+  cadet_key_char(shift: 1, char: 0o107).
+  cadet_key_usim(name: "g").
+  cite_lines(doc: kbd_cold, first: 852, last: 852).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 82, last: 82).
+}
+
+cadet_key(id: key_b, code: 0o114, label: "B",
+    press: 0o76200114, release: 0o76200514) {
+  cadet_key_char(shift: 0, char: 0o142).
+  cadet_key_char(shift: 1, char: 0o102).
+  cadet_key_usim(name: "b").
+  cite_lines(doc: kbd_cold, first: 853, last: 853).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 103, last: 103).
+}
+
+cadet_key(id: key_repeat, code: 0o115, label: "Repeat",
+    press: 0o76200115, release: 0o76200515) {
+  cadet_shift_key(bit: 10, hand: single).
+  cite_lines(doc: kbd_cold, first: 854, last: 854).
+  cite_lines(doc: ukbd, first: 469, last: 469).
+  cite_lines(doc: kbd_cold, first: 910, last: 913).
+  cite_lines(doc: kbd_cold, first: 727, last: 730).
+  cite_lines(doc: ukbd, first: 45, last: 45).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs", first: 109, last: 109).
+  note(text: "KBD-MAKE-NEW-TABLE leaves Repeat's row empty, so 140000 "
+        "(undefined) in every shift, and KBD-CONVERT-NEW beeps at its "
+        "press; the keyboard program counts it a shifting key. usim's "
+        "scancode table names `repeat` 0o0, a number KBD-MAKE-NEW-TABLE "
+        "marks not used.").
+}
+
+cadet_key(id: key_help, code: 0o116, label: "Help",
+    press: 0o76200116, release: 0o76200516) {
+  cadet_key_name(name: "HELP").
+  cadet_key_usim(name: "help").
+  cite_lines(doc: kbd_cold, first: 855, last: 855).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 92, last: 92).
+}
+
+cadet_key(id: key_hand_left, code: 0o117, label: "Hand Left",
+    press: 0o76200117, release: 0o76200517) {
+  cadet_key_name(name: "HAND-LEFT").
+  note(text: "With Greek, and Greek and Shift, the key types 0o26, which "
+        "the reader names CIRCLE-X.").
+  cadet_key_usim(name: "hand_left").
+  cite_lines(doc: kbd_cold, first: 856, last: 856).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 71, last: 71).
+}
+
+cadet_key(id: key_quote, code: 0o120, label: "Quote",
+    press: 0o76200120, release: 0o76200520) {
+  cadet_key_name(name: "QUOTE").
+  cadet_key_usim(name: "quote").
+  cite_lines(doc: kbd_cold, first: 857, last: 857).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 17, last: 17).
+}
+
+cadet_key(id: key_one, code: 0o121, label: "One",
+    press: 0o76200121, release: 0o76200521) {
+  cadet_key_char(shift: 0, char: 0o61).
+  cadet_key_char(shift: 1, char: 0o41).
+  cadet_key_usim(name: "1").
+  cite_lines(doc: kbd_cold, first: 858, last: 858).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 33, last: 33).
+}
+
+cadet_key(id: key_q, code: 0o122, label: "Q",
+    press: 0o76200122, release: 0o76200522) {
+  cadet_key_char(shift: 0, char: 0o161).
+  cadet_key_char(shift: 1, char: 0o121).
+  cadet_key_usim(name: "q").
+  cite_lines(doc: kbd_cold, first: 859, last: 859).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 56, last: 56).
+}
+
+cadet_key(id: key_a, code: 0o123, label: "A",
+    press: 0o76200123, release: 0o76200523) {
+  cadet_key_char(shift: 0, char: 0o141).
+  cadet_key_char(shift: 1, char: 0o101).
+  cadet_key_usim(name: "a").
+  cite_lines(doc: kbd_cold, first: 860, last: 860).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 78, last: 78).
+}
+
+cadet_key(id: key_z, code: 0o124, label: "Z",
+    press: 0o76200124, release: 0o76200524) {
+  cadet_key_char(shift: 0, char: 0o172).
+  cadet_key_char(shift: 1, char: 0o132).
+  cadet_key_usim(name: "z").
+  cite_lines(doc: kbd_cold, first: 861, last: 861).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 99, last: 99).
+}
+
+cadet_key(id: key_caps_lock, code: 0o125, label: "Caps Lock",
+    press: 0o76200125, release: 0o76200525) {
+  cadet_shift_key(bit: 3, hand: single).
+  cadet_key_usim(name: "caps_lock").
+  cite_lines(doc: kbd_cold, first: 862, last: 862).
+  cite_lines(doc: ukbd, first: 478, last: 478).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 95, last: 95).
+}
+
+cadet_key(id: key_equals, code: 0o126, label: "Equals",
+    press: 0o76200126, release: 0o76200526) {
+  cadet_key_char(shift: 0, char: 0o75).
+  cadet_key_char(shift: 1, char: 0o53).
+  cadet_key_usim(name: "equal").
+  cite_lines(doc: kbd_cold, first: 863, last: 863).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 44, last: 44).
+}
+
+cadet_key(id: key_minus, code: 0o131, label: "Minus",
+    press: 0o76200131, release: 0o76200531) {
+  cadet_key_char(shift: 0, char: 0o55).
+  cadet_key_char(shift: 1, char: 0o137).
+  cadet_key_usim(name: "minus").
+  cite_lines(doc: kbd_cold, first: 866, last: 866).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 43, last: 43).
+}
+
+cadet_key(id: key_open_parenthesis, code: 0o132, label: "Open parenthesis",
+    press: 0o76200132, release: 0o76200532) {
+  cadet_key_char(shift: 0, char: 0o50).
+  cadet_key_char(shift: 1, char: 0o133).
+  cadet_key_usim(name: "paran_left").
+  cite_lines(doc: kbd_cold, first: 867, last: 867).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 66, last: 66).
+}
+
+cadet_key(id: key_apostrophe_center_dot, code: 0o133, label: "Apostrophe/center-dot",
+    press: 0o76200133, release: 0o76200533) {
+  cadet_key_char(shift: 0, char: 0o47).
+  cadet_key_char(shift: 1, char: 0o42).
+  cadet_key_usim(name: "apostrophe").
+  cite_lines(doc: kbd_cold, first: 868, last: 868).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 88, last: 88).
+}
+
+cadet_key(id: key_space, code: 0o134, label: "Space",
+    press: 0o76200134, release: 0o76200534) {
+  cadet_key_name(name: "SP").
+  cadet_key_usim(name: "space").
+  cite_lines(doc: kbd_cold, first: 869, last: 869).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 118, last: 118).
+}
+
+cadet_key(id: key_return, code: 0o136, label: "Return",
+    press: 0o76200136, release: 0o76200536) {
+  cadet_key_name(name: "CR").
+  cadet_key_usim(name: "return").
+  cite_lines(doc: kbd_cold, first: 871, last: 871).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 89, last: 89).
+}
+
+cadet_key(id: key_close_parenthesis, code: 0o137, label: "Close parenthesis",
+    press: 0o76200137, release: 0o76200537) {
+  cadet_key_char(shift: 0, char: 0o51).
+  cadet_key_char(shift: 1, char: 0o135).
+  cadet_key_usim(name: "paran_right").
+  cite_lines(doc: kbd_cold, first: 872, last: 872).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 67, last: 67).
+}
+
+cadet_key(id: key_system, code: 0o141, label: "system",
+    press: 0o76200141, release: 0o76200541) {
+  cadet_key_name(name: "SYSTEM").
+  cadet_key_usim(name: "system").
+  cite_lines(doc: kbd_cold, first: 874, last: 874).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 31, last: 31).
+}
+
+cadet_key(id: key_alt_mode, code: 0o143, label: "Alt Mode",
+    press: 0o76200143, release: 0o76200543) {
+  cadet_key_raw(char: 0o33).
+  cadet_key_usim(name: "alt_mode").
+  cite_lines(doc: kbd_cold, first: 876, last: 876).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 76, last: 76).
+  cite_lines(doc: rddefs, first: 200, last: 200).
+  note(text: "The row writes the character itself, code 0o33, which the "
+        "reader names ALTMODE.").
+}
+
+cadet_key(id: key_left_hyper, code: 0o145, label: "Left Hyper",
+    press: 0o76200145, release: 0o76200545) {
+  cadet_shift_key(bit: 7, hand: left).
+  cadet_key_usim(name: "hyper").
+  cite_lines(doc: kbd_cold, first: 878, last: 878).
+  cite_lines(doc: ukbd, first: 496, last: 496).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 114, last: 114).
+}
+
+cadet_key(id: key_brace_right, code: 0o146, label: "}",
+    press: 0o76200146, release: 0o76200546) {
+  cadet_key_char(shift: 0, char: 0o175).
+  cadet_key_usim(name: "brace_right").
+  cite_lines(doc: kbd_cold, first: 879, last: 879).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 46, last: 46).
+}
+
+cadet_key(id: key_seven, code: 0o151, label: "Seven",
+    press: 0o76200151, release: 0o76200551) {
+  cadet_key_char(shift: 0, char: 0o67).
+  cadet_key_char(shift: 1, char: 0o46).
+  cadet_key_usim(name: "7").
+  cite_lines(doc: kbd_cold, first: 882, last: 882).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 39, last: 39).
+}
+
+cadet_key(id: key_u, code: 0o152, label: "U",
+    press: 0o76200152, release: 0o76200552) {
+  cadet_key_char(shift: 0, char: 0o165).
+  cadet_key_char(shift: 1, char: 0o125).
+  cadet_key_usim(name: "u").
+  cite_lines(doc: kbd_cold, first: 883, last: 883).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 62, last: 62).
+}
+
+cadet_key(id: key_j, code: 0o153, label: "J",
+    press: 0o76200153, release: 0o76200553) {
+  cadet_key_char(shift: 0, char: 0o152).
+  cadet_key_char(shift: 1, char: 0o112).
+  cadet_key_usim(name: "j").
+  cite_lines(doc: kbd_cold, first: 884, last: 884).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 84, last: 84).
+}
+
+cadet_key(id: key_m, code: 0o154, label: "M",
+    press: 0o76200154, release: 0o76200554) {
+  cadet_key_char(shift: 0, char: 0o155).
+  cadet_key_char(shift: 1, char: 0o115).
+  cadet_key_usim(name: "m").
+  cite_lines(doc: kbd_cold, first: 885, last: 885).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 105, last: 105).
+}
+
+cadet_key(id: key_right_top, code: 0o155, label: "Right Top",
+    press: 0o76200155, release: 0o76200555) {
+  cadet_shift_key(bit: 2, hand: right).
+  cite_lines(doc: kbd_cold, first: 886, last: 886).
+  cite_lines(doc: ukbd, first: 505, last: 505).
+}
+
+cadet_key(id: key_end, code: 0o156, label: "End",
+    press: 0o76200156, release: 0o76200556) {
+  cadet_key_name(name: "END").
+  cadet_key_usim(name: "end").
+  cite_lines(doc: kbd_cold, first: 887, last: 887).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 91, last: 91).
+}
+
+cadet_key(id: key_delete, code: 0o157, label: "Delete",
+    press: 0o76200157, release: 0o76200557) {
+  cadet_key_name(name: "DELETE").
+  cadet_key_usim(name: "delete").
+  cite_lines(doc: kbd_cold, first: 888, last: 888).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 70, last: 70).
+}
+
+cadet_key(id: key_overstrike, code: 0o160, label: "Overstrike",
+    press: 0o76200160, release: 0o76200560) {
+  cadet_key_name(name: "OVERSTRIKE").
+  cadet_key_usim(name: "over_strike").
+  cite_lines(doc: kbd_cold, first: 889, last: 889).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 18, last: 18).
+}
+
+cadet_key(id: key_three, code: 0o161, label: "Three",
+    press: 0o76200161, release: 0o76200561) {
+  cadet_key_char(shift: 0, char: 0o63).
+  cadet_key_char(shift: 1, char: 0o43).
+  cadet_key_usim(name: "3").
+  cite_lines(doc: kbd_cold, first: 890, last: 890).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 35, last: 35).
+}
+
+cadet_key(id: key_e, code: 0o162, label: "E",
+    press: 0o76200162, release: 0o76200562) {
+  cadet_key_char(shift: 0, char: 0o145).
+  cadet_key_char(shift: 1, char: 0o105).
+  cadet_key_usim(name: "e").
+  cite_lines(doc: kbd_cold, first: 891, last: 891).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 58, last: 58).
+}
+
+cadet_key(id: key_d_delta, code: 0o163, label: "D/delta",
+    press: 0o76200163, release: 0o76200563) {
+  cadet_key_char(shift: 0, char: 0o144).
+  cadet_key_char(shift: 1, char: 0o104).
+  cadet_key_usim(name: "d").
+  cite_lines(doc: kbd_cold, first: 892, last: 892).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 80, last: 80).
+}
+
+cadet_key(id: key_c, code: 0o164, label: "C",
+    press: 0o76200164, release: 0o76200564) {
+  cadet_key_char(shift: 0, char: 0o143).
+  cadet_key_char(shift: 1, char: 0o103).
+  cadet_key_usim(name: "c").
+  cite_lines(doc: kbd_cold, first: 893, last: 893).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 101, last: 101).
+}
+
+cadet_key(id: key_right_meta, code: 0o165, label: "Right Meta",
+    press: 0o76200165, release: 0o76200565) {
+  cadet_shift_key(bit: 5, hand: right).
+  cite_lines(doc: kbd_cold, first: 894, last: 894).
+  cite_lines(doc: ukbd, first: 514, last: 514).
+}
+
+cadet_key(id: key_brace_left, code: 0o166, label: "{",
+    press: 0o76200166, release: 0o76200566) {
+  cadet_key_char(shift: 0, char: 0o173).
+  cadet_key_usim(name: "brace_left").
+  cite_lines(doc: kbd_cold, first: 895, last: 895).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 45, last: 45).
+}
+
+cadet_key(id: key_break, code: 0o167, label: "Break",
+    press: 0o76200167, release: 0o76200567) {
+  cadet_key_name(name: "BREAK").
+  cadet_key_usim(name: "break").
+  cite_lines(doc: kbd_cold, first: 896, last: 896).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 24, last: 24).
+  cite_lines(doc: rddefs, first: 158, last: 158).
+  note(text: "The reader names BREAK also SUSPEND (and BRK).").
+}
+
+cadet_key(id: key_stop_output, code: 0o170, label: "Stop Output",
+    press: 0o76200170, release: 0o76200570) {
+  cadet_key_name(name: "STOP-OUTPUT").
+  cadet_key_usim(name: "stop_output").
+  cite_lines(doc: kbd_cold, first: 897, last: 897).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 22, last: 22).
+}
+
+cadet_key(id: key_zero, code: 0o171, label: "Zero",
+    press: 0o76200171, release: 0o76200571) {
+  cadet_key_char(shift: 0, char: 0o60).
+  cadet_key_char(shift: 1, char: 0o51).
+  cadet_key_usim(name: "0").
+  cite_lines(doc: kbd_cold, first: 898, last: 898).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 42, last: 42).
+}
+
+cadet_key(id: key_p, code: 0o172, label: "P",
+    press: 0o76200172, release: 0o76200572) {
+  cadet_key_char(shift: 0, char: 0o160).
+  cadet_key_char(shift: 1, char: 0o120).
+  cadet_key_usim(name: "p").
+  cite_lines(doc: kbd_cold, first: 899, last: 899).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 65, last: 65).
+}
+
+cadet_key(id: key_semicolon, code: 0o173, label: "Semicolon",
+    press: 0o76200173, release: 0o76200573) {
+  cadet_key_char(shift: 0, char: 0o73).
+  cadet_key_char(shift: 1, char: 0o72).
+  cadet_key_usim(name: "semicolon").
+  cite_lines(doc: kbd_cold, first: 900, last: 900).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 87, last: 87).
+}
+
+cadet_key(id: key_question_integral, code: 0o174, label: "Question/Integral",
+    press: 0o76200174, release: 0o76200574) {
+  cadet_key_char(shift: 0, char: 0o57).
+  cadet_key_char(shift: 1, char: 0o77).
+  cadet_key_usim(name: "slash").
+  cite_lines(doc: kbd_cold, first: 901, last: 901).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 108, last: 108).
+}
+
+cadet_key(id: key_right_hyper, code: 0o175, label: "Right Hyper",
+    press: 0o76200175, release: 0o76200575) {
+  cadet_shift_key(bit: 7, hand: right).
+  cite_lines(doc: kbd_cold, first: 902, last: 902).
+  cite_lines(doc: ukbd, first: 523, last: 523).
+}
+
+cadet_key(id: key_down_thumb, code: 0o176, label: "Down Thumb",
+    press: 0o76200176, release: 0o76200576) {
+  cadet_key_name(name: "HAND-DOWN").
+  note(text: "With Greek, and Greek and Shift, the key types 0o15 (the row "
+        "writes it after the file's escape byte 0o177), which the reader "
+        "names CIRCLE-PLUS.").
+  cadet_key_usim(name: "hand_down").
+  cite_lines(doc: kbd_cold, first: 903, last: 903).
+  cite_file(doc: usim, file: "sdl3-keyboard-cadet-scancodes.defs",
+      first: 49, last: 49).
+}

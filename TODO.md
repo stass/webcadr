@@ -40,6 +40,13 @@ that falls outside or between its packages.
   loses characters, most likely by outrunning the guest's keyboard buffer
   (E10's first run). Scripts pace input by hand (docs/reference.md); a per-character
   minimum interval in the event would make `type` safe for any length.
+- [Low] usim fork (`sdl3-keyboard-cadet-scancodes.defs`, the names `key
+  NAME` reads): `call` is 0o100, the Macro key's number (Call is 0o107,
+  as its own `cadet.defs` says), `repeat` is 0o0 (Repeat is 0o115), and
+  only the left key of each shifting pair has a name. Scripts press
+  those keys by their raw words (`profiles/100/keyboard.dl`, rule
+  `kbd_recording`); correcting the names and adding `right_shift` and
+  the like would let a script name every key.
 - [Low] usim fork (`mouse.c`, `sdl2.c`): the X11 and SDL2 mouse backends
   keep the pointer's baseline when it leaves the window, and the SDL2
   change has not been seen to compile. Record and replay refuse these
@@ -989,15 +996,16 @@ that falls outside or between its packages.
 ## Planned features
 
 - [High] web/keymap.ts: the Space Cadet keys a PC keyboard lacks (Rubout,
-  Tab, Abort, Resume, Suspend, Network, Help, Clear Input) and the
-  modifiers (Control, Meta, Super, Hyper, Top, Greek) have no recorded
-  keyboard word, so the page maps and shows them but sends nothing for
-  them; without Rubout and Control the Listener is barely usable.
-  Specification role: replay a `key NAME` script for each through the
-  reference and commit its recording beside `cadet-keys.events`
-  (distinguishing left and right modifiers), or add a cited key table to
-  `profiles/100/`; then fill the words in `CADET_KEYS`, which the input
-  test checks against the recording.
+  Tab, Abort, Resume, Network, Help, Clear Input and the rest) and the
+  modifiers (Control, Meta, Super, Hyper, Top, Greek) have the word null,
+  so the page maps and shows them but sends nothing for them; without
+  Rubout and Control the Listener is barely usable. `profiles/100/keyboard.dl`
+  gives every key its words, left and right modifiers apart, and
+  `tests/fixtures/100/cadet-all-keys.events` records them: fill
+  `CADET_KEYS` from it, extend the input test to that recording, and
+  drop the null-word path once no key needs it. "Suspend" is not a
+  Space Cadet legend: the Break key types the character the reader also
+  names SUSPEND.
 - [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
   click through a session, nothing held after focus loss) is skipped: it
   needs the S5.7b DevTools runner and the S5.7a page hook, which should
