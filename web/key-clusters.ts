@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The Space Cadet key palette laid out as two clusters of keycaps, in
+// keyboard rows of four (web/style.css draws the rows): on the left the
+// shift keys, the Roman numeral keys and three symbol keys; on the right
+// the command keys and the parentheses. web/input.ts makes one button a
+// key, named by its text; arrangeKeys moves each into its cluster with a
+// short legend for its cap, keeping its full name as its accessible name.
+// The names are web/keymap.ts PALETTE_KEYS'; a key neither cluster names
+// joins the command keys, so none is lost.
+
+/* The left cluster, row by row. */
+export const SHIFT_KEYS: readonly string[] = Object.freeze([
+  "Roman I", "Roman II", "Roman III", "Roman IV",
+  "Caps Lock", "Mode lock", "Alt Lock", "Repeat",
+  "Left Top", "Left Greek", "Right Greek", "Right Top",
+  "Left control", "Left Meta", "Left super", "Left Hyper",
+  "plus-minus", "{", "}", "Right Hyper",
+  "Hand Left", "Up Thumb", "Down Thumb", "Hand Right",
+]);
+
+/* The right cluster, row by row; Rubout is two keys wide and ends the last row. */
+export const COMMAND_KEYS: readonly string[] = Object.freeze([
+  "Abort", "Break", "resume", "Call",
+  "Help", "network", "system", "terminal",
+  "status", "macro", "Quote", "Overstrike",
+  "Clear Input", "clear screen", "hold output", "Stop Output",
+  "Alt Mode", "Delete", "Line", "End",
+  "Open parenthesis", "Close parenthesis", "rubout",
+]);
+
+const WIDE_KEYS: ReadonlySet<string> = new Set(["rubout"]);
+
+const LEGENDS: Readonly<Record<string, string>> = Object.freeze({
+  "Open parenthesis": "(",
+  "Close parenthesis": ")",
+  "plus-minus": "\u00b1",
+  /* With a soft hyphen, for a cap too narrow for the word. */
+  Overstrike: "Over\u00adstrike",
+});
+
+/*
+ * A key's cap: its symbol, or its name without the side, which the cap's
+ * place shows, one word to a line (web/style.css keeps the line breaks),
+ * so no word runs to the cap's edges.
+ */
+export const legend = (name: string): string =>
+  LEGENDS[name] ?? name.replace(/^(Left|Right) /, "").replaceAll(" ", "\n");
+
+/* What arrangeKeys needs of a palette button and of a cluster. */
+export interface KeyButton {
+  textContent: string | null;
+  title: string;
+  dataset: Record<string, string | undefined>;
+  setAttribute(name: string, value: string): void;
+}
+
+export interface KeyCluster<B> {
+  append(button: B): void;
+}
+
+/* Moves each palette button into its cluster, in the clusters' order, and gives it its cap. */
+export function arrangeKeys<B extends KeyButton>(buttons: Iterable<B>, shift: KeyCluster<B>, command: KeyCluster<B>): void {
+  const byName = new Map([...buttons].map((button) => [button.textContent ?? "", button]));
+  const place = (cluster: KeyCluster<B>, name: string) => {
+    const button = byName.get(name);
+    if (button === undefined) return;
+    byName.delete(name);
+    button.setAttribute("aria-label", name);
+    button.title = name;
+    const cap = legend(name);
+    button.textContent = cap;
+    /* A one-character cap is a symbol, set larger. */
+    if (cap.length === 1) button.dataset.symbol = "";
+    if (WIDE_KEYS.has(name)) button.dataset.wide = "";
+    cluster.append(button);
+  };
+  for (const name of SHIFT_KEYS) place(shift, name);
+  for (const name of COMMAND_KEYS) place(command, name);
+  for (const name of [...byName.keys()]) place(command, name);
+}

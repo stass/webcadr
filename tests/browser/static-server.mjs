@@ -16,7 +16,7 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 
 const TYPES = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json",
-  ".txt": "text/plain",
+  ".txt": "text/plain", ".woff2": "font/woff2",
 };
 
 /*

@@ -24,6 +24,7 @@ import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
+import { arrangeKeys } from "./key-clusters.ts";
 import { screenScale } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -93,6 +94,8 @@ const page = new Page({
   persistence: navigator.storage,
 }, (send) => attachInput({ screen: canvas, document, window, palette, scale: () => shownScale }, send));
 page.watch(window);
+/* web/input.ts filled the palette above; its keys go to their clusters as keycaps (web/key-clusters.ts). */
+arrangeKeys<HTMLButtonElement>(palette.querySelectorAll<HTMLButtonElement>(":scope > button"), byId("keys-shift"), byId("keys-command"));
 /* The page's handlers own the status line from here on; web/index.html's early handler stands down. */
 statusLine.setAttribute("data-page", "");
 
@@ -139,18 +142,24 @@ showAssets(assets);
 
 /*
  * Shows the screen as large as its area of the console allows
- * (web/screen.ts screenScale), less room for the bezel web/style.css draws
- * around it; again whenever the area's size (the window, or the lines
- * under the screen wrapping) or the device pixel ratio changes.
+ * (web/screen.ts screenScale), less the room web/style.css keeps at its
+ * sides for the key clusters and the monitor housing it draws around
+ * the screen (both measured, so the two files never disagree);
+ * again whenever the area's size (the window, or the bars above and
+ * below it wrapping) or the device pixel ratio changes.
  */
 const screenArea = byId<HTMLElement>("screen-area");
-/* Each side: web/style.css's 20px bezel ring and the screen's focus outline (2px at 22px). */
-const BEZEL_ROOM = 2 * 24;
+const monitor = byId<HTMLElement>("monitor");
 /* The CSS pixels a screen pixel fit() last applied, which the mouse divides motion by (web/input.ts Mouse). */
 let shownScale = 1;
 
 function fit(): void {
-  const scale = screenScale(screenArea.clientWidth - BEZEL_ROOM, screenArea.clientHeight - BEZEL_ROOM, devicePixelRatio);
+  const area = getComputedStyle(screenArea);
+  const width = screenArea.clientWidth - parseFloat(area.paddingLeft) - parseFloat(area.paddingRight);
+  const height = screenArea.clientHeight - parseFloat(area.paddingTop) - parseFloat(area.paddingBottom);
+  const housingX = monitor.offsetWidth - canvas.offsetWidth;
+  const housingY = monitor.offsetHeight - canvas.offsetHeight;
+  const scale = screenScale(width - housingX, height - housingY, devicePixelRatio);
   shownScale = scale.scale;
   canvas.style.width = `${scale.cssWidth}px`;
   canvas.style.height = `${scale.cssHeight}px`;
@@ -169,6 +178,20 @@ fit();
 new ResizeObserver(fit).observe(screenArea);
 watchRatio();
 
+/* The disk image chosen, named beside its command. */
+const diskName = byId<HTMLElement>("disk-name");
+diskInput.onchange = () => {
+  diskName.textContent = diskInput.files?.[0]?.name ?? "";
+};
+
+/* The Keys command opens and closes the pop-up menu holding the palette (on a window too narrow for the clusters beside the screen). */
+const keysButton = byId<HTMLButtonElement>("keys");
+const keysMenu = byId<HTMLElement>("keys-menu");
+keysButton.onclick = () => {
+  keysMenu.hidden = !keysMenu.hidden;
+  keysButton.setAttribute("aria-expanded", String(!keysMenu.hidden));
+};
+
 if (context !== null) {
   page.connect(new Worker(new URL("worker.js", import.meta.url), { type: "module" }));
   startButton.onclick = () => void page.startRelease(coldBoot.checked);
@@ -181,16 +204,26 @@ if (context !== null) {
     uploadInput.value = "";
     void page.upload(files);
   };
-  /* Files dropped anywhere on the page are uploads; anything else dropped is left to the browser. */
+  /*
+   * Files dropped on Disk image... choose the disk image, as its picker
+   * does, when they are one file; files dropped anywhere else on the page
+   * are uploads. Anything else dropped is left to the browser.
+   */
   const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
   document.addEventListener("dragover", (event) => {
     if (carriesFiles(event)) event.preventDefault();
   });
   document.addEventListener("drop", (event) => {
-    /* A file input takes its own drops: a disk image dropped on the disk picker is not an upload. */
-    if (!carriesFiles(event) || (event.target instanceof HTMLInputElement && event.target.type === "file")) return;
+    if (!carriesFiles(event)) return;
     event.preventDefault();
-    void page.upload([...(event.dataTransfer?.files ?? [])]);
+    const files = event.dataTransfer?.files;
+    if (event.target instanceof Node && diskInput.labels?.[0]?.contains(event.target) === true) {
+      if (files?.length !== 1) return;
+      diskInput.files = files;
+      diskInput.dispatchEvent(new Event("change"));
+      return;
+    }
+    void page.upload([...(files ?? [])]);
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") page.hidden();

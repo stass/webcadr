@@ -399,11 +399,14 @@ check-wasm: $(WASM_CORE) $(LM_BIN)
 # entry type-checked under its own library (DOM for the page, WebWorker
 # for the worker) and bundled with its metafile, which check-web reads.
 # The assets the repository holds go beside them under assets/: the boot
-# PROM and the AGPL's text (web/asset-manifest.ts names them).
+# PROM and the AGPL's text (web/asset-manifest.ts names them). The page's
+# typeface goes under fonts/ with its licence (web/fonts/README.md).
 WEB_DIR    := $(BUILD)/web
 WEB_TS     := $(wildcard web/*.ts)
+WEB_FONTS  := $(wildcard web/fonts/*.woff2) web/fonts/OFL-IBM-Plex-Mono.txt
 WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/style.css $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
-	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt
+	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt \
+	$(patsubst web/fonts/%,$(WEB_DIR)/fonts/%,$(WEB_FONTS))
 
 web: $(WEB_FILES)
 
@@ -426,6 +429,10 @@ $(WEB_DIR)/index.html: web/index.html
 $(WEB_DIR)/style.css: web/style.css
 	@mkdir -p $(WEB_DIR)
 	cp web/style.css $@
+
+$(WEB_DIR)/fonts/%: web/fonts/%
+	@mkdir -p $(@D)
+	cp $< $@
 
 $(WEB_DIR)/lm-core.wasm: $(WASM_CORE)
 	@mkdir -p $(WEB_DIR)

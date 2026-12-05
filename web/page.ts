@@ -51,7 +51,7 @@ export const TEST_HOOK_GLOBAL = "webcadrTestHook";
 
 /* The elements and services the page drives; web/main.ts passes the document's, tests pass fakes. */
 export interface PageView {
-  status: Pick<HTMLElement, "textContent" | "className">;
+  status: Pick<HTMLElement, "textContent" | "className" | "title">;
   tier: Pick<HTMLElement, "textContent">;
   notices: Pick<HTMLElement, "append" | "children" | "firstElementChild" | "title">;
   /* The buttons that start the machine: enabled while the page waits for a choice, disabled once one is made or it fails. */
@@ -208,6 +208,7 @@ export class Page {
     if (this.failure !== null) return this.notice(`also failed: ${text}`);
     this.failure = text;
     this.view.status.textContent = text + RESTART_HINT;
+    this.view.status.title = "";
     this.view.status.className = "failed";
   }
 
@@ -263,8 +264,9 @@ export class Page {
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
         const s = (this.lastRun = message.status);
-        this.setStatus(`steps ${s.steps}, macroinstructions ${s.icount}, vtime ${s.vtime} us, ` +
-          `${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}${s.idle ? ", idle" : ""}`);
+        /* The run state on the line; the counters behind it, for the curious, on hover. */
+        this.setStatus(s.idle ? "running, idle" : "running", `steps ${s.steps}, macroinstructions ${s.icount}, ` +
+          `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
         return;
       }
       case "frame":
@@ -468,9 +470,11 @@ export class Page {
     for (const button of this.view.startButtons) button.disabled = !enabled;
   }
 
-  /* The status line, unless a failure holds it. */
-  private setStatus(text: string): void {
-    if (this.failure === null) this.view.status.textContent = text;
+  /* Shows text on the status line and detail as its tooltip, unless a failure holds the line. */
+  private setStatus(text: string, detail = ""): void {
+    if (this.failure !== null) return;
+    this.view.status.textContent = text;
+    this.view.status.title = detail;
   }
 
   /*

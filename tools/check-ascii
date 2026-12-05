@@ -6,16 +6,17 @@
 # Fails if a source or build file holds a byte outside ASCII, printing
 # FILE:LINE for the first such line of each. It reads every file git tracks
 # or would track (untracked files that are not ignored), except Markdown
-# prose, which CLAUDE.md exempts, and the binary microload fixtures
-# (tests/fixtures/100/microload/README.md). Run from anywhere in the
-# repository.
+# prose, which CLAUDE.md exempts, the binary microload fixtures
+# (tests/fixtures/100/microload/README.md) and the page's typeface with
+# its licence, kept as published (web/fonts/README.md). Run from anywhere
+# in the repository.
 #
 #   tools/check-ascii
 
 module CheckAscii
   ROOT = File.expand_path("..", __dir__)
   # Files that are data, not source.
-  BINARY = %w[tests/fixtures/*/microload/*.{mcr,imem,dmem}].freeze
+  BINARY = %w[tests/fixtures/*/microload/*.{mcr,imem,dmem} web/fonts/*.{woff2,txt}].freeze
 
   module_function
 

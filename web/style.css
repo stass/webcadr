@@ -2,215 +2,459 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The page's look: the browser window as the CADR's console. The screen
- * (the canvas, which keeps its 768 by 963 pixels; web/main.ts sizes it)
- * sits in a dark bezel, centred in the cabinet. On its left, the page's
- * controls as a Lisp Machine menu (ink on paper); on its right, the Space
- * Cadet key palette as keycaps; along the bottom edge, as on the machine's
- * own display, an inverse who-line holding the status, the latest notice
- * and the disk's storage. On a narrow or portrait window the menu and the
- * keys go under the screen. The tier and the assets' licences follow
- * below the console.
+ * The page's look: a light console of the Lisp Machine era. The window is
+ * the console's putty plastic; in its middle, a monitor housing holds the
+ * screen (the canvas, which keeps its 768 by 963 pixels; web/main.ts
+ * sizes it) in a thin charcoal bezel, as large as the window allows, with
+ * the Space Cadet keys a browser keyboard lacks in two clusters of
+ * keycaps on either side (web/key-clusters.ts). Above it, the page's
+ * commands in one bar, as the Lisp Machine's own menus draw them: black
+ * ink on paper, each item boxed, inverse while pressed. Below it, the
+ * who-line: the run state, the latest notice and the disk's storage in
+ * one inverse strip. The About panel, the download question and, on a
+ * window with no room beside the screen, the keys open as the Lisp
+ * Machine's pop-up windows: boxed in ink, an inverse label bar on top.
  */
 
+/* The typeface (web/fonts/README.md). */
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/IBMPlexMono-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/IBMPlexMono-SemiBold.woff2") format("woff2");
+}
+
 :root {
-  --cabinet: #23221f;
-  --cabinet-edge: #191816;
-  --bezel: #33322e;
-  --paper: #efede4;
-  --ink: #111;
-  --dim: #8d8a80;
-  --cap: #3b3a35;
-  --cap-top: #4a4942;
-  --cap-legend: #e9e6da;
+  --case: #dcd8cd;
+  --case-face: #e7e4db;
+  --case-inset: #d0cbbf;
+  --case-rule: #b4afa2;
+  --bezel: #2b2b2b;
+  --paper: #f6f4ec;
+  --ink: #141414;
+  --label: #8a867c;
+  --dim: #9b978c;
   --failed: #b3121a;
-  /* The width of each side column; equal, so the screen is centred in the window. */
-  --side: 22rem;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-  color-scheme: dark;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* A keycap, 1.6 by 1.3 cm on a short window and larger on a tall one, beside a larger screen; a cluster is four to a row. */
+  --key-width: clamp(60px, 6vh, 84px);
+  --key-height: calc(var(--key-width) * 0.8);
+  --key-gap: 7px;
+  --cluster-width: calc(4 * var(--key-width) + 3 * var(--key-gap) + 2 * 14px);
+  /* The room each side of the screen keeps for its cluster, when the window has it. */
+  --side-room: calc(var(--cluster-width) + 28px);
+  color-scheme: light;
 }
 
 html, body {
   margin: 0;
-  background: var(--cabinet);
-  color: var(--paper);
+  background: var(--case);
+  color: var(--ink);
   font: 13px/1.4 var(--mono);
 }
 
-/* The console fills the window; the desk takes what the who-line under it leaves. */
+/* The console fills the window: the commands, the monitor, the who-line. */
 #console {
   height: 100vh;
   height: 100dvh;
   min-height: 420px;
-  display: flex;
-  flex-direction: column;
-}
-
-/* The menu, the screen and the keys side by side. */
-#desk {
-  flex: 1 1 0;
-  min-height: 0;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
-  align-items: center;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* One column no wider than the window: a long who-line field ends in an ellipsis, never widens the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 16px;
+  background: linear-gradient(#e2ded4, var(--case) 40%, #d5d1c5);
 }
 
-/* web/main.ts fits the canvas to this area less BEZEL_ROOM, room for the bezel drawn below. */
+/* ---- The command bar ---- */
+
+/* An inset panel across the console; its groups centred, a thin rule between them. */
+#menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 0;
+  padding: 7px 12px;
+  background: var(--case-inset);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+#menu .group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+}
+
+#menu .group + .group { border-left: 1px solid var(--case-rule); }
+
+/* A command: ink on paper in a one-pixel box; inverse under the mouse and while pressed. */
+#menu button,
+#menu .item,
+dialog button {
+  display: inline-block;
+  padding: 3px 10px;
+  font: 12px/1.4 var(--mono);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#menu button:hover:enabled,
+#menu .item:hover,
+#menu button:active:enabled,
+#menu #keys[aria-expanded="true"],
+dialog button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#menu button:disabled { color: var(--dim); border-color: var(--case-rule); background: transparent; cursor: default; }
+/* The way in, set off while the page waits for it. */
+#menu #start:enabled { box-shadow: 0 0 0 1px var(--ink); font-weight: 600; }
+
+#menu .check { cursor: pointer; white-space: nowrap; font-size: 12px; }
+#menu .check input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
+
+/* A file command is its label; the file input inside it is there for the keyboard and the pointer, not seen. */
+#menu .item input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The disk image chosen, beside its command. */
+#disk-name {
+  max-width: 14em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: #55524a;
+}
+
+#disk-name:empty { display: none; }
+
+#menu :focus-visible,
+#menu .item:has(input:focus-visible),
+dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---- The pop-up windows: About, the download question, the keys on a narrow window ---- */
+
+.window {
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 rgba(20, 20, 20, 0.28);
+}
+
+.window .label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0;
+  padding: 2px 8px 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 13px/1.4 var(--mono);
+}
+
+.window .label h2 { margin: 0; font: inherit; }
+.window .label a { color: var(--paper); font-weight: 400; text-decoration: none; border: 1px solid var(--paper); padding: 0 8px; }
+.window .label a:hover,
+.window .label a:focus-visible { background: var(--paper); color: var(--ink); outline: none; }
+
+/* About the page and the licences: a pop-up window over the console while the address names it. */
+#about {
+  display: none;
+  position: fixed;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(46em, calc(100vw - 48px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  box-shadow: 5px 5px 0 rgba(20, 20, 20, 0.28), 0 0 0 100vmax rgba(60, 54, 40, 0.3);
+}
+
+#about:target { display: block; }
+#about .label { position: sticky; top: 0; }
+#about .body { padding: 4px 18px 16px; }
+#about h3 {
+  margin: 1.4em 0 0.5em;
+  padding-bottom: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--ink);
+}
+#about ul { padding-left: 1.4em; }
+#about li { margin: 0.4em 0; }
+#about .body a { color: var(--ink); }
+#tier:empty { display: none; }
+
+/* A question the page asks in a modal dialog (a download's). */
+dialog.window { max-width: 36em; padding: 0; border: 2px solid var(--ink); }
+dialog::backdrop { background: rgba(60, 54, 40, 0.3); }
+dialog form { padding: 14px 16px 14px; }
+dialog p { margin: 0 0 14px; }
+dialog button { margin-right: 6px; }
+
+/* ---- The monitor ---- */
+
+/* web/main.ts fits the screen to this area's content box less the housing around it, both of which it measures. */
 #screen-area {
-  align-self: stretch;
   min-width: 0;
   min-height: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
+  /* The keys' pop-up is placed in this area, so it fits whatever the monitor's width. */
+  position: relative;
+}
+
+/* The housing: light plastic with a soft bevel; the bezel is the canvas's own shadow ring, inside its padding. */
+#monitor {
+  padding: 30px 30px 0;
+  background: linear-gradient(#efece5, var(--case-face) 30%, #dcd8ce);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.07),
+    0 0 0 1px #c3beb1,
+    0 12px 28px rgba(70, 60, 40, 0.2);
 }
 
 #screen {
   display: block;
-  /* Dark until the first frame paints it, as a screen that is off. */
-  background: #0d0d0c;
+  /* An unlit screen until the first frame paints it. */
+  background: #e9e7e0;
   image-rendering: pixelated;
-  /* The bezel, as shadows: it takes no layout room, so the canvas's box is the screen alone. */
-  box-shadow:
-    0 0 0 1px #000,
-    0 0 0 18px var(--bezel),
-    0 0 0 20px var(--cabinet-edge),
-    0 8px 32px 20px rgba(0, 0, 0, 0.45);
-  border-radius: 3px;
+  border-radius: 4px;
+  /* The bezel: a ring that takes no layout room, so the canvas's box is the screen alone. */
+  box-shadow: 0 0 0 1px #000, 0 0 0 14px var(--bezel);
 }
 
 #screen:focus { outline: none; }
-/* Inside the 24px of room web/main.ts leaves on each side (BEZEL_ROOM): the 20px ring, then the outline. */
-#screen:focus-visible { outline: 2px solid var(--paper); outline-offset: 22px; }
+/* Drawn on the bezel, inside its 14px. */
+#screen:focus-visible { outline: 2px solid var(--paper); outline-offset: 5px; }
 
-/* The Space Cadet keys you hold with the pointer while typing: two columns of keycaps. */
-#palette {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  max-height: 100%;
-  box-sizing: border-box;
-  padding: 12px 16px;
-  overflow-y: auto;
-}
-
-#palette button {
-  padding: 2px 6px 3px;
-  text-align: left;
-  font: 600 10px/1.2 var(--mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--cap-legend);
-  background: linear-gradient(var(--cap-top), var(--cap));
-  border: 1px solid #0c0c0b;
-  border-bottom-width: 3px;
-  border-radius: 3px;
-  cursor: pointer;
-  touch-action: none;
-}
-
-/* A held key sits lower: its taller bottom edge becomes a top margin, so the column does not move. */
-#palette button:active {
-  margin-top: 2px;
-  border-bottom-width: 1px;
-  background: var(--cap);
-}
-
-/* The page's controls, as a Lisp Machine menu: ink on paper, one item a line. */
-#menu {
-  justify-self: stretch;
+/* The badge on the housing's chin, set as the console's labels are, between two short vents. */
+#badge {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  box-sizing: border-box;
-  margin: 0 16px 0 24px;
-  padding: 10px 10px 12px;
-  background: var(--paper);
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  box-shadow: 0 0 0 1px var(--paper);
-  font-size: 12px;
-}
-
-#menu h1 {
-  align-self: stretch;
-  margin: 0 0 6px;
-  padding: 1px 6px;
-  font: bold 12px/1.4 var(--mono);
-  letter-spacing: 0.08em;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  height: 18px;
+  margin: 14px 0 0;
+  padding: 12px 0;
+  font: 600 12px/18px var(--mono);
+  letter-spacing: 0.5em;
   text-transform: uppercase;
-  background: var(--ink);
-  color: var(--paper);
+  color: var(--label);
 }
 
-#menu hr { align-self: stretch; margin: 4px 0; border: none; border-top: 1px solid #b9b6ab; }
-
-#menu button,
-#menu input[type="file"]::file-selector-button {
-  padding: 1px 6px;
-  font: 12px/1.4 var(--mono);
-  text-align: left;
-  text-transform: uppercase;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 0;
-  cursor: pointer;
+#badge::before,
+#badge::after {
+  content: "";
+  width: 72px;
+  height: 14px;
+  background: repeating-linear-gradient(#bcb7aa 0 2px, transparent 2px 5px);
+  border-radius: 1px;
 }
 
-/* As in a Lisp Machine menu: the item under the mouse is boxed, the file picker always; pressed, inverse. */
-#menu button:hover:enabled,
-#menu input[type="file"]::file-selector-button { border-color: var(--ink); }
-#menu button:active:enabled { background: var(--ink); color: var(--paper); }
-#menu button:disabled { color: var(--dim); cursor: default; }
-/* The way in, boxed while the page waits for it. */
-#menu #start:enabled { border-color: var(--ink); font-weight: bold; }
-#menu label { padding: 0 7px; cursor: pointer; }
-#menu input[type="file"] { max-width: 100%; margin: 0 0 0 7px; font: 11px var(--mono); color: #4a4843; }
-#menu input[type="file"]::file-selector-button { margin-right: 6px; }
-#menu .check input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
-
-/* A narrow or portrait window: the screen above, then the keys in rows, then the menu in a line. */
-@media (max-width: 1100px), (max-aspect-ratio: 1/1) {
-  #desk { display: flex; flex-direction: column; align-items: stretch; }
-  #screen-area { flex: 1 1 0; }
-  #palette { display: flex; flex-wrap: wrap; justify-content: center; max-height: none; padding: 8px 16px 6px; }
-  #menu {
-    order: 1;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    width: auto;
-    margin: 0;
-    padding: 3px 12px;
-    border: none;
-    box-shadow: none;
-  }
-  #menu h1, #menu hr { display: none; }
-}
+/* ---- The Space Cadet keys ---- */
 
 /*
- * The who-line: the screen's colours inverted, along the console's bottom
- * edge. One row that keeps its height while the status changes every
- * second (a long field ends in an ellipsis), so the screen above holds still.
+ * A cluster: a recessed tray of keycaps in rows of four, its name above
+ * them. Each key is a button web/input.ts holds down while the pointer
+ * does; its cap is a top face (::before) on a darker skirt, raised by
+ * its shadow, and it goes down while held. As on a real keyboard, the
+ * command keys are light putty, the shift keys a darker warm grey with
+ * light legends, and Abort the one coloured key. Each cap's colours are
+ * custom properties, so a kind of key sets only those; every legend
+ * keeps at least 4.5:1 contrast against its face.
+ */
+.cluster {
+  display: grid;
+  grid-template-columns: repeat(4, var(--key-width));
+  grid-template-rows: auto;
+  grid-auto-rows: var(--key-height);
+  gap: var(--key-gap);
+  box-sizing: border-box;
+  width: var(--cluster-width);
+  padding: 10px 14px 16px;
+  background: linear-gradient(#d3cfc3, #cbc6ba);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25), 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.cluster::before {
+  content: attr(aria-label);
+  grid-column: 1 / -1;
+  font: 600 calc(var(--key-width) * 0.16)/1 var(--mono);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--label);
+}
+
+.cluster button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 4px 8px;
+  font: 600 calc(var(--key-width) * 0.14)/1.2 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  /* A legend's words stand one to a line (web/key-clusters.ts). */
+  white-space: pre-line;
+  --legend: #3b3933;
+  --face-top: #fbf9f4;
+  --face-bottom: #e6e2d8;
+  --skirt-top: #cfcabd;
+  --skirt-bottom: #b7b2a4;
+  --skirt-edge: #8e897c;
+  --skirt-shadow: #9d988b;
+  color: var(--legend);
+  background: linear-gradient(var(--skirt-top), var(--skirt-bottom));
+  border: 1px solid var(--skirt-edge);
+  border-radius: 6px;
+  box-shadow: 0 3px 0 var(--skirt-shadow), 0 5px 7px rgba(50, 40, 20, 0.3);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 40ms, box-shadow 40ms;
+}
+
+/* The top face: lighter, dished, set in from the skirt more at the front. */
+.cluster button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 4px 7px;
+  border-radius: 4px;
+  background: linear-gradient(var(--face-top), var(--face-bottom));
+  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.15);
+}
+
+/* The shift keys: a darker warm grey, light legends. */
+#keys-shift button {
+  --legend: #f6f3ea;
+  --face-top: #726c62;
+  --face-bottom: #676157;
+  --skirt-top: #5f5a51;
+  --skirt-bottom: #4f4b43;
+  --skirt-edge: #3e3a34;
+  --skirt-shadow: #45413a;
+}
+
+/* Abort: the one coloured key, a muted brick. */
+#keys-command button[aria-label="Abort"] {
+  --legend: #f6f3ea;
+  --face-top: #9a5a48;
+  --face-bottom: #8f5242;
+  --skirt-top: #844c3d;
+  --skirt-bottom: #6f3f33;
+  --skirt-edge: #573128;
+  --skirt-shadow: #633a2f;
+}
+
+.cluster button[data-wide] { grid-column: span 2; }
+.cluster button[data-symbol] { font-size: calc(var(--key-width) * 0.25); letter-spacing: 0; }
+
+/* Held: the key goes down, and its shadow with it. */
+.cluster button:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--skirt-shadow), 0 1px 2px rgba(50, 40, 20, 0.3);
+}
+
+.cluster button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Without room beside the screen: a pop-up menu over the monitor holding both clusters, opened by Keys. */
+#keys-menu {
+  position: absolute;
+  z-index: 10;
+  top: 8px;
+  left: 0;
+  right: 0;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  margin: 0 auto;
+  overflow: auto;
+}
+
+#keys-menu[hidden] { display: none; }
+
+#palette {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+/* With room beside the screen: the clusters stand on either side of the monitor, always shown, and Keys is not needed. */
+@media (min-width: 1180px) and (min-aspect-ratio: 4/3) {
+  #screen-area { padding: 0 var(--side-room); }
+  /* The monitor, which the clusters are placed against. */
+  #rig { position: relative; }
+  #menu #keys { display: none; }
+  #keys-menu,
+  #keys-menu[hidden],
+  #palette { display: contents; }
+  #keys-menu > .label { display: none; }
+  .cluster { position: absolute; top: 50%; transform: translateY(-50%); }
+  #keys-shift { right: calc(100% + var(--side-room) - var(--cluster-width)); }
+  #keys-command { left: calc(100% + var(--side-room) - var(--cluster-width)); }
+}
+
+/* ---- The who-line ---- */
+
+/*
+ * The screen's colours inverted, across the console's bottom. One row
+ * that keeps its height while the status changes (a long field ends in an
+ * ellipsis), so the monitor above holds still.
  */
 #wholine {
   position: relative;
   display: flex;
   align-items: baseline;
   gap: 24px;
-  padding: 3px 12px 4px;
-  background: #000;
+  padding: 4px 12px;
+  background: var(--ink);
   color: var(--paper);
   font-size: 12px;
+  box-shadow: 0 0 0 3px var(--case-inset);
+  border-radius: 1px;
 }
 
-#status { flex: 0 1 auto; max-width: 45%; margin: 0; color: #b9b6ab; }
-#storage { flex: 0 1 auto; max-width: 30%; color: #b9b6ab; }
+#status { flex: 0 1 auto; max-width: 45%; margin: 0; color: #c9c6bc; }
+#storage { flex: 0 1 auto; max-width: 30%; color: #c9c6bc; }
 #status, #storage { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* A failure holds the status line: unmistakable, and all of it shown. */
@@ -221,15 +465,13 @@ html, body {
   white-space: normal;
   background: var(--failed);
   color: #fff;
-  font-weight: bold;
+  font-weight: 600;
 }
-
-#about-link { flex: none; color: var(--paper); }
 
 /*
  * The notices: the latest fills the who-line's free room; hovered or
  * focused, every notice the page keeps, in a panel over the whole
- * who-line growing up over the lines above. The row keeps its height.
+ * who-line growing up over the monitor. The row keeps its height.
  */
 #notices {
   flex: 1 1 0;
@@ -237,7 +479,7 @@ html, body {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: #e7c86e;
+  color: var(--paper);
 }
 
 #notices > li { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -253,68 +495,17 @@ html, body {
   max-height: 50vh;
   overflow-y: auto;
   padding: 6px 12px 4px;
-  background: #000;
+  background: var(--ink);
   border-top: 1px solid var(--paper);
 }
 
 #notices:hover > li,
 #notices:focus > li { display: block; margin: 2px 0; white-space: normal; }
 
-/* Focus always shows on the controls: ink on paper, paper on ink. */
-#menu :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-#palette button:focus-visible,
 #wholine :focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
 
-/* About the page, and the assets' licences, below the console. */
-#about {
-  max-width: 60em;
-  margin: 0 auto;
-  padding: 24px 24px 48px;
-  color: #d6d3c8;
-  overflow-wrap: anywhere;
+/* A narrow window: the bar's groups wrap as rows, without the rules between them. */
+@media (max-width: 1100px) {
+  #menu .group { padding: 0 8px; }
+  #menu .group + .group { border-left: none; }
 }
-
-#about h2, #about h3 {
-  margin: 1.6em 0 0.5em;
-  padding-bottom: 3px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--paper);
-  border-bottom: 1px solid #4a4843;
-}
-
-#about ul { padding-left: 1.4em; }
-#about li { margin: 0.4em 0; }
-#tier:empty { display: none; }
-#about a { color: #fff; }
-
-/* A question the page asks in a modal dialog (a download's), as a pop-up window on the console. */
-dialog {
-  max-width: 36em;
-  padding: 14px 16px 12px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  box-shadow: 0 0 0 1px var(--paper), 6px 6px 0 rgba(0, 0, 0, 0.6);
-  font: 13px/1.4 var(--mono);
-}
-
-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-dialog p { margin: 0 0 12px; }
-
-dialog button {
-  margin-right: 6px;
-  padding: 2px 8px;
-  font: 12px/1.4 var(--mono);
-  text-transform: uppercase;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--ink);
-  border-radius: 0;
-  cursor: pointer;
-}
-
-dialog button:hover,
-dialog button:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
-

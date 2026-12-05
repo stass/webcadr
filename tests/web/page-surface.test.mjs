@@ -34,11 +34,13 @@ class FakeElement extends EventTarget {
   disabled = false;
   style = {};
   children = [];
+  dataset = {};
   attributes = new Set();
   get firstElementChild() {
     return this.children.length === 0 ? null : { remove: () => this.children.shift() };
   }
   append(...children) { this.children.push(...children); }
+  querySelectorAll() { return [...this.children]; }
   setAttribute(name) { this.attributes.add(name); }
   hasAttribute(name) { return this.attributes.has(name); }
   focus() {}
@@ -244,8 +246,8 @@ test("the tier line says that only T0 runs once the machine starts", () => {
 test("the worker's status and its storage notices are shown and do not fail the page", () => {
   const p = running();
   p.fromWorker({ type: "status", status });
-  assert.equal(p.els.status.textContent,
-    `steps 12, macroinstructions 3, vtime 40 us, ${(1000).toLocaleString()} steps/s, frames 0`);
+  assert.equal(p.els.status.textContent, "running");
+  assert.equal(p.els.status.title, `steps 12, macroinstructions 3, vtime 40 us, ${(1000).toLocaleString()} steps/s, frames 0`);
   const storage = "disk changes are not saved this session: the browser's storage quota is exhausted";
   p.fromWorker({ type: "notice", text: storage });
   assert.deepEqual(p.notices(), [storage]);
@@ -634,7 +636,8 @@ test("a malformed storage or disk-image message fails the page and saves nothing
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
   const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "storage", "export",
-    "reset", "screen-area", "upload", "download-question", "download-text"];
+    "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
+    "keys", "keys-menu", "disk-name"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -651,6 +654,7 @@ async function loadMain({ search = "", context = {} } = {}) {
     location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
     confirm: () => true,
     requestAnimationFrame: () => 0, devicePixelRatio: 1,
+    getComputedStyle: () => ({ paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", paddingBottom: "0px" }),
     ResizeObserver: class { observe() {} },
     matchMedia: () => new EventTarget(),
     ImageData: class { constructor(data) { this.data = data; } },
