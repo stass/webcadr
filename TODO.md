@@ -1044,19 +1044,12 @@ that falls outside or between its packages.
   at startup. Make `list` an async iterator and refuse a directory with
   more recognised extent files than two per extent (all the protocol can
   leave) plus a small allowance for foreign names.
-- [Medium] web/ (design 10.3): the assets survive offline (the Cache API,
-  web/assets.ts), but the page's own files (index.html, main.js,
-  worker.js, lm-core.wasm) load offline only when the browser's HTTP cache
-  still holds them. A reload with the network off is reliable only with a
-  service worker that serves those files from a cache; the design names
-  none. Owner decision: add one (a small worker caching the page's files
-  by a build-time list), or document the HTTP cache as the limit.
 - [Medium] tools/gen-asset-manifest, design 15: each asset's
   corresponding-source link points to the release's archive on
   tumbleweed.nu, a third party; if that host drops the file the public
   page is out of compliance with no check noticing. Owner decision:
-  serve the pinned `sys-100-0.tar.gz` beside the assets, or record the
-  reliance in design 15. Specification role: confirm the archive holds
+  serve the pinned `sys-100-0.tar.gz` beside the assets, the source links
+  pointing at that copy. Specification role: confirm the archive holds
   the boot PROM's source (the lock names it only as the binary's origin).
 - [Medium] tests/web/memory-storage.mjs: the "torn" crash mode keeps the
   first half of the last write, so a torn header write always keeps its
