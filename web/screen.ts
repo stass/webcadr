@@ -115,39 +115,66 @@ export class Screen {
 }
 
 /*
- * The canvas's CSS size: the screen as large as the space allows. When a
- * whole number of device pixels a screen pixel fills at least CRISP_SHARE
- * of the fit, the screen is shown at that, every pixel the same size
- * (crisp). Otherwise it is shown at the exact fit: enlarged, with
- * image-rendering: pixelated, which keeps it hard-edged though some rows
- * and columns show wider than others; or, where less than one device pixel
- * a pixel fits, reduced with smoothing (smooth), since a pixelated
- * reduction drops whole rows of text. scale is CSS pixels a screen pixel;
- * web/main.ts uses the size and smooth, and crisp is there for the tests.
+ * How the screen is shown (web/main.ts fit), from the space its area of
+ * the console leaves, the device pixel ratio and the user's rendering.
+ *
+ * scale is CSS pixels a screen pixel, which the mouse divides motion by;
+ * cssWidth and cssHeight are the canvas's CSS size; backing is the whole
+ * number of canvas pixels a screen pixel is drawn as, each screen pixel a
+ * backing by backing block (nearest neighbour), so the canvas holds
+ * SCREEN_WIDTH * backing by SCREEN_HEIGHT * backing pixels; smooth says
+ * whether the browser resamples that canvas to its CSS size smoothly
+ * (image-rendering: auto) rather than by nearest neighbour (pixelated).
+ *
+ * A whole number of device pixels a screen pixel is shown as it is: every
+ * pixel the same size, hard-edged. Any other scale shown pixelated makes
+ * some rows and columns of pixels one device pixel wider than the rest,
+ * so strokes of text differ in weight; instead the screen is drawn at the
+ * next whole multiple above the scale and reduced smoothly, which keeps
+ * strokes even and softens only their edges. "smooth" rendering shows the
+ * screen as large as the space allows that way; "sharp" shows it at the
+ * most whole device pixels a pixel that fit, though it then may not fill
+ * the space, and smoothly only where not even one device pixel a pixel
+ * fits, since a pixelated reduction drops whole rows of text.
  */
-export const CRISP_SHARE = 0.8;
+export type Rendering = "sharp" | "smooth";
+
+/* The rendering a stored choice names: smooth, the default, unless it is exactly "sharp". */
+export const storedRendering = (value: string | null): Rendering => (value === "sharp" ? "sharp" : "smooth");
+
+/*
+ * The largest backing: 3072 by 3852 canvas pixels, 47 MB, under the 16.7
+ * million pixels Safari on iOS allows a canvas. A scale above
+ * it, which only a display over 3852 device pixels tall reaches, is drawn
+ * at it and enlarged smoothly, which blurs edges by under a device pixel.
+ */
+export const MAX_BACKING = 4;
 
 export interface Scale {
   scale: number;
-  crisp: boolean;
+  backing: number;
   smooth: boolean;
   cssWidth: number;
   cssHeight: number;
 }
 
-export function screenScale(cssWidth: number, cssHeight: number, devicePixelRatio: number): Scale {
+/* The tolerance a whole number of device pixels is taken within: a zoom's ratio such as 0.9 times its reciprocal comes out just under one. */
+const WHOLE = 1e-9;
+
+export function screenScale(cssWidth: number, cssHeight: number, devicePixelRatio: number, rendering: Rendering): Scale {
   const ratio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
   const fit = Math.min(cssWidth / SCREEN_WIDTH, cssHeight / SCREEN_HEIGHT);
-  const sized = (scale: number, crisp: boolean, smooth: boolean): Scale =>
-    ({ scale, crisp, smooth, cssWidth: SCREEN_WIDTH * scale, cssHeight: SCREEN_HEIGHT * scale });
+  const sized = (scale: number, backing: number, smooth: boolean): Scale =>
+    ({ scale, backing, smooth, cssWidth: SCREEN_WIDTH * scale, cssHeight: SCREEN_HEIGHT * scale });
   /* No usable space: one device pixel a pixel. */
-  if (!(Number.isFinite(fit) && fit > 0)) return sized(1 / ratio, true, false);
+  if (!(Number.isFinite(fit) && fit > 0)) return sized(1 / ratio, 1, false);
+  const devicePixels = fit * ratio;
+  const whole = Math.floor(devicePixels + WHOLE);
+  if (whole >= 1 && (rendering === "sharp" || devicePixels - whole < WHOLE)) return sized(whole / ratio, 1, false);
   /*
-   * Whole device pixels a pixel, counted before dividing so 1:1 is never
-   * taken for a reduction; the tolerance absorbs a ratio such as 0.9 times
-   * its reciprocal coming out just under one.
+   * The next whole multiple up: the smallest drawing the browser only ever
+   * reduces, and by less than half, so its smoothing drops no pixel.
    */
-  const devicePixels = Math.floor(fit * ratio + 1e-9);
-  const whole = devicePixels / ratio;
-  return devicePixels >= 1 && whole >= CRISP_SHARE * fit ? sized(whole, true, false) : sized(fit, false, devicePixels < 1);
+  const backing = Math.min(Math.max(Math.ceil(devicePixels), 1), MAX_BACKING);
+  return sized(fit, backing, true);
 }

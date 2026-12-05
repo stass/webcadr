@@ -642,7 +642,9 @@ async function loadMain({ search = "", context = {} } = {}) {
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
     getElementById: (id) => elements[id] ?? null,
-    createElement: () => new FakeElement(),
+    /* The canvas web/main.ts keeps off the page has the same 2D context as the screen. */
+    createElement: () => Object.assign(new FakeElement(), { getContext: () => context }),
+    querySelectorAll: () => [],
     documentElement: { clientWidth: 1024 },
     activeElement: null, visibilityState: "visible", pointerLockElement: null,
   });

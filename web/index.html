@@ -84,6 +84,14 @@
     <p id="tier"></p>
     <h3>The System 100.0 assets and their licences</h3>
     <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
+    <h3>The screen</h3>
+    <div id="rendering" role="radiogroup" aria-label="How the screen is drawn">
+      <p><label><input type="radio" name="rendering" value="smooth"> Smooth</label>: as large as the window
+        allows; at a size between whole device pixels a pixel, drawn larger and reduced smoothly, so every
+        stroke of text has the same weight.</p>
+      <p><label><input type="radio" name="rendering" value="sharp"> Sharp</label>: the most whole device pixels
+        a pixel that fit, every edge hard, though the screen may then not fill the window.</p>
+    </div>
     <h3>The page's typeface</h3>
     <p>IBM Plex Mono, copyright 2017 IBM Corp., under the SIL Open Font License 1.1:
       <a href="fonts/OFL-IBM-Plex-Mono.txt">its licence</a>.</p>

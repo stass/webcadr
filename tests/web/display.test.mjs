@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScreenRows } from "../../web/display.ts";
 import { checkFrame, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS } from "../../web/protocol.ts";
-import { CRISP_SHARE, Screen, screenScale } from "../../web/screen.ts";
+import { MAX_BACKING, Screen, screenScale, storedRendering } from "../../web/screen.ts";
 
 const TV_WORDS = 0o100000; // the core's TV memory, rows below the screen included
 const BLACK = 0xff000000;
@@ -176,25 +176,49 @@ test("the page refuses a frame that is out of turn or out of the screen", () => 
   assert.throws(() => new Screen().apply({ ...frame(), serial: 2 }), RangeError);
 });
 
-test("the screen scale is the most whole device pixels a pixel that fit, or the exact fit when that wastes the space", () => {
-  /* Whole device pixels: 2 at DPR 1; 1.5 CSS pixels (3 device pixels) at DPR 2; 4/3 at DPR 1.5. */
-  assert.deepEqual(screenScale(1600, 2000, 1), { scale: 2, crisp: true, smooth: false, cssWidth: 1536, cssHeight: 1926 });
-  assert.deepEqual(screenScale(1200, 1500, 2), { scale: 1.5, crisp: true, smooth: false, cssWidth: 1152, cssHeight: 1444.5 });
-  assert.deepEqual(screenScale(1600, 1000, 2), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
-  const third = screenScale(1100, 1300, 1.5);
-  assert.equal(third.crisp, true);
-  assert.ok(Math.abs(third.scale * 1.5 - 2) < 1e-9, "two device pixels a pixel");
-  /* At DPR 1, 1300 CSS pixels of height fit 1.35 a pixel: one whole pixel is under CRISP_SHARE of it, so the exact fit. */
-  assert.ok(1 < CRISP_SHARE * (1300 / 963));
-  assert.deepEqual(screenScale(2000, 1300, 1), { scale: 1300 / 963, crisp: false, smooth: false, cssWidth: 768 * (1300 / 963), cssHeight: 1300 });
-  /* Less than one device pixel a pixel fits: the exact fit, reduced with smoothing. */
-  assert.deepEqual(screenScale(1440, 800, 1), { scale: 800 / 963, crisp: false, smooth: true, cssWidth: 768 * (800 / 963), cssHeight: 800 });
-  /* No usable space or ratio: one device pixel a pixel. */
-  assert.deepEqual(screenScale(800, 1000, NaN), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
-  assert.deepEqual(screenScale(-5, NaN, 1), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
-  /* A ratio a zoom reports, whose reciprocal does not multiply back to one exactly: still 1:1, not a reduction. */
-  const zoomed = 0.8999999761581421;
-  assert.deepEqual(screenScale(768 / zoomed, 963 / zoomed, zoomed), { scale: 1 / zoomed, crisp: true, smooth: false,
-    cssWidth: 768 / zoomed, cssHeight: 963 / zoomed });
-  assert.deepEqual(screenScale(0, 0, 2), { scale: 0.5, crisp: true, smooth: false, cssWidth: 384, cssHeight: 481.5 });
+/* The Scale screenScale returns for scale CSS pixels a screen pixel. */
+const shown = (scale, backing, smooth) => ({ scale, backing, smooth, cssWidth: 768 * scale, cssHeight: 963 * scale });
+
+test("a whole number of device pixels a pixel is shown pixelated at one canvas pixel a pixel, in either rendering", () => {
+  for (const rendering of ["smooth", "sharp"]) {
+    /* Two device pixels at DPR 1; 1.5 CSS pixels (3 device pixels) at DPR 2. */
+    assert.deepEqual(screenScale(1536, 1926, 1, rendering), shown(2, 1, false));
+    assert.deepEqual(screenScale(1152, 1444.5, 2, rendering), shown(1.5, 1, false));
+    /* 4/3 CSS pixels at DPR 1.5, which multiplies out just under two device pixels. */
+    const third = screenScale(1024, 1284, 1.5, rendering);
+    assert.equal(third.backing, 1);
+    assert.equal(third.smooth, false);
+    assert.ok(Math.abs(third.scale * 1.5 - 2) < 1e-9, "two device pixels a pixel");
+    /* A ratio a zoom reports, whose reciprocal does not multiply back to one exactly: still 1:1, not a reduction. */
+    const zoomed = 0.8999999761581421;
+    assert.deepEqual(screenScale(768 / zoomed, 963 / zoomed, zoomed, rendering), shown(1 / zoomed, 1, false));
+    /* No usable space or ratio: one device pixel a pixel. */
+    assert.deepEqual(screenScale(-5, NaN, 1, rendering), shown(1, 1, false));
+    assert.deepEqual(screenScale(0, 0, 2, rendering), shown(0.5, 1, false));
+  }
+});
+
+test("smooth rendering fills the space and draws a fractional scale at the next whole multiple above it, reduced smoothly", () => {
+  /* 1300 / 963 = 1.35 device pixels a pixel at DPR 1, 2.70 at DPR 2: drawn at 2 and at 3. */
+  assert.deepEqual(screenScale(2000, 1300, 1, "smooth"), shown(1300 / 963, 2, true));
+  assert.deepEqual(screenScale(2000, 1300, 2, "smooth"), shown(1300 / 963, 3, true));
+  /* The ratio it is given is the one it uses: no ratio is the same as DPR 1. */
+  assert.deepEqual(screenScale(800, 1000, NaN, "smooth"), shown(1000 / 963, 2, true));
+  /* Less than one device pixel a pixel: one canvas pixel a pixel, reduced. */
+  assert.deepEqual(screenScale(1440, 800, 1, "smooth"), shown(800 / 963, 1, true));
+  /* A scale above MAX_BACKING is drawn at MAX_BACKING and enlarged smoothly. */
+  assert.deepEqual(screenScale(10000, 5000, 1, "smooth"), shown(5000 / 963, MAX_BACKING, true));
+});
+
+test("sharp rendering shows the most whole device pixels a pixel that fit, smoothly only below one", () => {
+  assert.deepEqual(screenScale(2000, 1300, 1, "sharp"), shown(1, 1, false));
+  assert.deepEqual(screenScale(2000, 1300, 2, "sharp"), shown(1, 1, false));
+  assert.deepEqual(screenScale(10000, 5000, 1, "sharp"), shown(5, 1, false));
+  assert.deepEqual(screenScale(1440, 800, 1, "sharp"), shown(800 / 963, 1, true));
+});
+
+test("a stored rendering is sharp only when it says exactly sharp, and smooth otherwise", () => {
+  assert.equal(storedRendering("sharp"), "sharp");
+  assert.equal(storedRendering("smooth"), "smooth");
+  for (const value of [null, "", "Sharp", "pixelated"]) assert.equal(storedRendering(value), "smooth");
 });

@@ -4,8 +4,7 @@
 /*
  * The page's look: a light console of the Lisp Machine era. The window is
  * the console's putty plastic; in its middle, a monitor housing holds the
- * screen (the canvas, which keeps its 768 by 963 pixels; web/main.ts
- * sizes it) in a thin charcoal bezel, as large as the window allows, with
+ * screen (the canvas, whose size web/main.ts sets) in a thin charcoal bezel, as large as the window allows, with
  * the Space Cadet keys a browser keyboard lacks in two clusters of
  * keycaps on either side (web/key-clusters.ts). Above it, the page's
  * commands in one bar, as the Lisp Machine's own menus draw them: black
@@ -211,6 +210,8 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 }
 #about ul { padding-left: 1.4em; }
 #about li { margin: 0.4em 0; }
+#rendering label { cursor: pointer; font-weight: 600; }
+#rendering input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
 #about .body a { color: var(--ink); }
 #tier:empty { display: none; }
 
