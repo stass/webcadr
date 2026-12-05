@@ -256,11 +256,10 @@ that falls outside or between its packages.
   still read with awklog move to Strata (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk` and
-  `isa` live only in Strata; the remaining tables move one change at a
-  time (section 4): `fef` and `objects`, then the awklog paths of `devices`
-  and `layout`, then
-  awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
+  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk`, `isa`
+  and `objects` live only in Strata; the remaining tables move one change
+  at a time (section 4): `fef`, then the awklog paths of `devices` and
+  `layout`, then awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
   have Strata copies under profiles/100/strata/ (the metadata rules split
   into metadata.dl and extracted.dl) that every edit must also make, and
@@ -284,6 +283,9 @@ that falls outside or between its packages.
   include/lm/word_table.h names profiles/100/word.dl, which is
   profiles/100/strata/word.dl: change the text
   tools/lib/lm/gen/word_table.rb writes with them.
+  include/lm/objects_table.h names profiles/100/objects.dl, and its
+  section comments objects.dl, which is profiles/100/strata/objects.dl:
+  change the text tools/lib/lm/gen/objects_table.rb writes with them.
   profiles/100/catalog/catalog.json names its isa input strata/isa.dl,
   with that file's digest: an input record, not a comment, so it follows
   the file.
@@ -592,7 +594,7 @@ that falls outside or between its packages.
   prefix with the errors (`LM_OBJ_KIND_*` would read better).
 - [Low] tools/lib/lm/gen/objects_table.rb: the region-list area numbers
   are not checked against layout.dl's areas (AREA-REGION-LIST and
-  REGION-LIST-THREAD). rules/objects.dl checks each number name alone, so
+  REGION-LIST-THREAD). strata/rules/objects.dl checks each number name alone, so
   a field `X` and a constant `X-POS` (or an empty name) pass and the
   header defines `LM_OBJ_NUM_X_POS` twice; constrain the generated macro
   names across both relations. Tests lack unit cases for a leader before a
@@ -608,7 +610,7 @@ that falls outside or between its packages.
   with a target but no type name. Its `values` mixes
   checks and reads in one `case`, and the array targets are listed in
   three places (`KINDS`, `UNBOXED_ARRAYS`, `BOXED_ARRAY_TARGETS`).
-- [Medium] profiles/100/objects.dl: the `elements_per_q` of
+- [Medium] profiles/100/strata/objects.dl: the `elements_per_q` of
   `objects_array_entry` and `objects_strings` repeat word.dl's
   `word_array_elements_per_q`, and
   `objects_fixed_areas` repeats what layout.dl and disk.dl give; cite or

@@ -160,6 +160,11 @@ STRATA_WORD := profiles/100/strata/word.dl profiles/100/strata/documents.dl \
 STRATA_DISK := profiles/100/strata/disk.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl disk.dl)
 
+# The objects table with its rules (docs/strata-trial.md), which
+# tools/gen-objects-table reads.
+STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl objects.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -252,10 +257,9 @@ $(BUILD)/gen/include/lm/fef_layout.h: profiles/100/fef.dl profiles/100/documents
 	AWK="$(AWK)" $(RUBY) tools/gen-fef-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.dl profiles/100/rules/objects.dl \
-		$(STRATA_LAYOUT) profiles/100/documents.dl profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/include/lm/objects_table.h: $(STRATA_OBJECTS) $(STRATA_LAYOUT) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
+	$(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/state_layout.h: $(STRATA_STATE_IMAGE) FORCE

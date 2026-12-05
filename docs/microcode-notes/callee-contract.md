@@ -136,7 +136,7 @@ binding block, which its return pops (14.8 step 4). Three forms:
 `QMRCL1` (uc-call-return 118-127). No leave yet.
 
 1. Typed read by `TRANSPORT` of the word at `pointer(fn) + 2`, the
-   function cell (`objects.dl` `objects_cell`). A trap is the typed
+   function cell (`strata/objects.dl` `objects_cell`). A trap is the typed
    read's (an undefined function's cell holds `DTP-NULL`, which
    `TRANSPORT` traps on: section 13); `ap`, `ipmark` and the frame are as
    the D-LAST push or CALL0 left them.

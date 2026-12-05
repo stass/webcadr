@@ -10,7 +10,7 @@ require_relative "../../tools/lib/lm/objects_table"
 # Runs the objects-table generator on the profile's objects and layout
 # tables (LM::ObjectsTable, LM::Layout), and checks that it refuses a
 # layout table the objects table does not fit. What the generator once
-# refused of the objects table, rules/objects.dl refuses
+# refused of the objects table, strata/rules/objects.dl refuses
 # (tests/tools/test_objects_rules.rb).
 class TestGenObjectsTable < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)

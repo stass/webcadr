@@ -52,7 +52,8 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
 # The tables read with Strata (docs/strata-trial.md section 4), each with
 # its Strata loader, whose program declares the columns of strata/T.dl. A
 # mapping's table is written in Strata's language only.
-STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa }.freeze
+STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
+           "objects" => LM::ObjectsTable }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
 # rules declare and its loader's header.

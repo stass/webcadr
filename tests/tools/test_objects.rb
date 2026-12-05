@@ -195,7 +195,7 @@ class TestObjects < Minitest::Test
     assert_match(/word table lacks %%Q-POINTER/, error.message)
   end
 
-  # The layout reads the dispatches the model names (rules/objects.dl's
+  # The layout reads the dispatches the model names (strata/rules/objects.dl's
   # objects_section); the table's checks are the rules' constraints
   # (tests/tools/test_objects_rules.rb).
   def test_the_layout_sizes_a_legal_value_of_every_dispatch

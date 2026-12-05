@@ -1,0 +1,410 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/objects.dl, the objects table: how an area's
+# regions chain, the size dispatches of the microcode's STRUCTURE-INFO and
+# the size kind each entry reaches with the values it needs, the symbol's
+# words and cells, the string packing, and the bignum and flonum fields
+# and constants. profiles/100/README.md says what each section holds and
+# how the extractor reads it. The table is extracted, so its program
+# loads strata/rules/metadata.dl and strata/rules/extracted.dl with this
+# file; the design of facts and rules is docs/profile-datalog.md; the
+# loader is tools/lib/lm/objects_table.rb, and the object walkers
+# (src/core/objects.c through tools/gen-objects-table, and
+# tools/lib/lm/objects.rb) read the table as these rules leave it.
+#
+# Ids. A size dispatch is the source objects_<section>, its dispatch
+# table, and its entry of value V is objects_<section>_<V>; a size entry
+# is objects_sizes_<dispatch>_<target>, return for a return; a cited
+# sub-object under key K of a fact or section F is F_K, and the k-th
+# site objects_region_lists_sites<k>. Positions and sizes are bits of a
+# 32-bit word; words count words of an object.
+
+# ---- Closed vocabularies ----
+
+# The size dispatches, and the size kinds each one's entries may reach:
+# the cases the walkers implement. The readers take these lists from the
+# loader's model (LM::ObjectsTable), so they are stated only here. A
+# dispatch's ordinal is its place in the table and in objects_table.h; a
+# kind's is its place in the header's lm_obj_kind_t, after ILLEGAL.
+relation objects_section(name: symbol, ordinal: 0..4) lone per name, lone per ordinal.
+objects_section(name: :representation, ordinal: 0).
+objects_section(name: :list_words, ordinal: 1).
+objects_section(name: :first_word, ordinal: 2).
+objects_section(name: :header_types, ordinal: 3).
+objects_section(name: :array_types, ordinal: 4).
+relation objects_kind(name: symbol, ordinal: 0..14) lone per name, lone per ordinal.
+objects_kind(name: :list, ordinal: 0).
+objects_kind(name: :structure, ordinal: 1).
+objects_kind(name: :continue, ordinal: 2).
+objects_kind(name: :end, ordinal: 3).
+objects_kind(name: :symbol, ordinal: 4).
+objects_kind(name: :header, ordinal: 5).
+objects_kind(name: :header_forward, ordinal: 6).
+objects_kind(name: :body_forward, ordinal: 7).
+objects_kind(name: :array, ordinal: 8).
+objects_kind(name: :instance, ordinal: 9).
+objects_kind(name: :fef, ordinal: 10).
+objects_kind(name: :leader, ordinal: 11).
+objects_kind(name: :constant, ordinal: 12).
+objects_kind(name: :bignum, ordinal: 13).
+objects_kind(name: :elements, ordinal: 14).
+relation objects_section_kind(section: objects_section, kind: objects_kind) lone per kind.
+objects_section_kind(section: :representation, kind: :list).
+objects_section_kind(section: :representation, kind: :structure).
+objects_section_kind(section: :list_words, kind: :continue).
+objects_section_kind(section: :list_words, kind: :end).
+objects_section_kind(section: :first_word, kind: :symbol).
+objects_section_kind(section: :first_word, kind: :header).
+objects_section_kind(section: :first_word, kind: :header_forward).
+objects_section_kind(section: :first_word, kind: :body_forward).
+objects_section_kind(section: :first_word, kind: :array).
+objects_section_kind(section: :first_word, kind: :instance).
+objects_section_kind(section: :header_types, kind: :fef).
+objects_section_kind(section: :header_types, kind: :leader).
+objects_section_kind(section: :header_types, kind: :constant).
+objects_section_kind(section: :header_types, kind: :bignum).
+objects_section_kind(section: :array_types, kind: :elements).
+
+# The kinds a walker reads one entry's values of, so exactly one entry
+# has each.
+relation objects_single_kind(kind: objects_kind).
+objects_single_kind(kind: :list).
+objects_single_kind(kind: :symbol).
+objects_single_kind(kind: :instance).
+objects_single_kind(kind: :fef).
+objects_single_kind(kind: :leader).
+objects_single_kind(kind: :bignum).
+
+# A dispatch entry's action: go to its target, return, or ILLOP.
+relation objects_action(name: symbol).
+objects_action(name: :go).
+objects_action(name: :return).
+objects_action(name: :illegal).
+# Whether an array type's data words are boxed.
+relation objects_word_kind(name: symbol).
+objects_word_kind(name: :boxed).
+objects_word_kind(name: :unboxed).
+
+# region_lists' keys and the relation of the fact each holds.
+relation objects_region_key(key: symbol, relation: symbol) lone per key.
+objects_region_key(key: :area_table, relation: :objects_area_table).
+objects_region_key(key: :thread_table, relation: :objects_area_table).
+objects_region_key(key: :end_bit, relation: :objects_field).
+objects_region_key(key: :number, relation: :objects_field).
+objects_region_key(key: :fixed_areas, relation: :objects_fixed_areas).
+
+# A size entry's values: the keys each kind may carry, and of those the
+# ones it must (a constant needs boxed or unboxed, constant_words below);
+# a cited sub-object's relation.
+relation objects_size_value(key: symbol, kind: objects_kind).
+objects_size_value(key: :forward_words, kind: :list).
+objects_size_value(key: :words, kind: :symbol).
+objects_size_value(key: :boxed, kind: :constant).
+objects_size_value(key: :unboxed, kind: :constant).
+objects_size_value(key: :plus, kind: :bignum).
+objects_size_value(key: :size_word, kind: :instance).
+objects_size_value(key: :pc_field, kind: :fef).
+objects_size_value(key: :length_word, kind: :fef).
+objects_size_value(key: :length_field, kind: :leader).
+objects_size_value(key: :length_field, kind: :bignum).
+relation objects_size_needs(kind: objects_kind, key: symbol).
+objects_size_needs(kind: :list, key: :forward_words).
+objects_size_needs(kind: :symbol, key: :words).
+objects_size_needs(kind: :instance, key: :size_word).
+objects_size_needs(kind: :fef, key: :pc_field).
+objects_size_needs(kind: :fef, key: :length_word).
+objects_size_needs(kind: :leader, key: :length_field).
+objects_size_needs(kind: :bignum, key: :length_field).
+objects_size_needs(kind: :bignum, key: :plus).
+relation objects_size_part_key(key: symbol, relation: symbol) lone per key.
+objects_size_part_key(key: :size_word, relation: :objects_word).
+objects_size_part_key(key: :length_word, relation: :objects_word).
+objects_size_part_key(key: :pc_field, relation: :objects_field).
+objects_size_part_key(key: :length_field, relation: :objects_field).
+
+# Value is 2 to the power bits, for a dispatch's width.
+relation objects_two_to(bits: 0..8, value: 1..256) lone per bits.
+objects_two_to(bits: 0, value: 1).
+objects_two_to(bits: b + 1, value: v * 2) if objects_two_to(bits: b, value: v), b < 8.
+
+# ---- The facts ----
+
+# region_lists: its rule, and the fact each key holds: the area table and
+# the thread table with their area numbers, the end bit and the number
+# field of a chain word, and the citation of the fixed areas' regions.
+relation objects_region_lists(rule: string) one.
+relation objects_region_part(key: objects_region_key, part: fact) lone per key, lone per part.
+relation objects_area_table(id: symbol, name: string, area: 0..65535) lone per id.
+relation objects_field(id: symbol, name: string, position: 0..31, size: 1..32) lone per id.
+relation objects_fixed_areas(id: symbol, rule: string) lone per id.
+# The microcode's tests of the end bit while consing (the source is the
+# label), each with its role and the symbols it is checked to use.
+relation objects_site(source: source, ordinal: 0..255, role: string) lone per source, lone per ordinal.
+relation objects_site_symbol(source: objects_site, ordinal: 0..255, symbol: string) lone per (source, ordinal).
+
+# A size dispatch: its dispatch table (the source) on a field of bits
+# bits, and its entries, one per value of the field.
+relation objects_dispatch(source: source, section: objects_section, bits: 1..8) lone per source, lone per section.
+relation objects_entry(id: symbol, dispatch: objects_dispatch, value: 0..255, action: objects_action)
+    lone per id, lone per (dispatch, value).
+relation objects_entry_name(entry: objects_entry, name: string) lone per entry.
+relation objects_entry_target(entry: objects_entry, target: string) lone per entry.
+relation objects_executes_next(entry: objects_entry).
+# An array type's data words, boxed or not, and its ARRAY-ELEMENTS-PER-Q:
+# n elements per word when positive, -n words per element when negative.
+relation objects_array_entry(entry: objects_entry, words: objects_word_kind, elements_per_q: -32..32) lone per entry.
+
+# The size kind of every target and return the dispatches reach, in the
+# table's order, with the values its kind needs: at most one per entry
+# of the five dispatches, 5 * 256.
+relation objects_sizes(id: symbol) one.
+relation objects_size(id: symbol, ordinal: 0..1279, dispatch: string, kind: objects_kind, rule: string)
+    lone per id, lone per ordinal.
+relation objects_size_target(size: objects_size, target: string) lone per size.
+relation objects_size_forward_words(size: objects_size, words: 1..65535) lone per size.
+relation objects_size_words(size: objects_size, words: 1..65535) lone per size.
+relation objects_size_boxed(size: objects_size, words: 0..65535) lone per size.
+relation objects_size_unboxed(size: objects_size, words: 0..65535) lone per size.
+relation objects_size_plus(size: objects_size, words: 1..65535) lone per size.
+relation objects_size_part(size: objects_size, key: objects_size_part_key, part: fact)
+    lone per (size, key), lone per part.
+# A word offset from an object's header, by the constant naming it.
+relation objects_word(id: symbol, name: string, word: 1..65535) lone per id.
+
+# The symbol: its words (LENGTH-OF-ATOM-HEAD), the cold-load builder's
+# writer of them, and its cells by word.
+relation objects_symbol_words(id: symbol, words: 1..65535) one.
+relation objects_symbol_builder(id: symbol) one.
+relation objects_cell(id: symbol, ordinal: 0..255, name: symbol, word: 0..65535)
+    lone per id, lone per ordinal, lone per name, lone per word.
+relation objects_cell_rule(cell: objects_cell, rule: string) lone per cell.
+# A string's array type and the characters a word packs.
+relation objects_strings(id: symbol, array_type: string, elements_per_q: 1..4, rule: string) one.
+
+# The bignum and flonum fields and the exponent constants.
+relation objects_number_field(id: symbol, ordinal: 0..255, name: string, position: 0..31, size: 1..32)
+    lone per id, lone per ordinal, lone per name.
+relation objects_number_constant(id: symbol, ordinal: 0..255, name: string, value: 0..4294967295)
+    lone per id, lone per ordinal, lone per name.
+
+# ---- Facts, evidence and texts ----
+
+relation objects_fact(name: symbol, relation: symbol) lone per name.
+objects_fact(name: i, relation: :objects_area_table) if objects_area_table(id: i).
+objects_fact(name: i, relation: :objects_field) if objects_field(id: i).
+objects_fact(name: i, relation: :objects_fixed_areas) if objects_fixed_areas(id: i).
+objects_fact(name: i, relation: :objects_entry) if objects_entry(id: i).
+objects_fact(name: i, relation: :objects_sizes) if objects_sizes(id: i).
+objects_fact(name: i, relation: :objects_size) if objects_size(id: i).
+objects_fact(name: i, relation: :objects_word) if objects_word(id: i).
+objects_fact(name: i, relation: :objects_symbol_words) if objects_symbol_words(id: i).
+objects_fact(name: i, relation: :objects_symbol_builder) if objects_symbol_builder(id: i).
+objects_fact(name: i, relation: :objects_cell) if objects_cell(id: i).
+objects_fact(name: i, relation: :objects_strings) if objects_strings(id: i).
+objects_fact(name: i, relation: :objects_number_field) if objects_number_field(id: i).
+objects_fact(name: i, relation: :objects_number_constant) if objects_number_constant(id: i).
+fact(name: i, relation: r) if objects_fact(name: i, relation: r).
+
+# sizes' confirm (S1.8) covers every entry alike, so the section rests on
+# its entries' citations.
+evidenced(fact: s) if objects_sizes(id: s), objects_size(id: z), evidenced(fact: z).
+
+text(owner: :objects_region_lists, text: t) if objects_region_lists(rule: t).
+text(owner: i, text: t) if objects_area_table(id: i, name: t).
+text(owner: i, text: t) if objects_field(id: i, name: t).
+text(owner: i, text: t) if objects_fixed_areas(id: i, rule: t).
+text(owner: s, text: t) if objects_site(source: s, role: t).
+text(owner: s, text: t) if objects_site_symbol(source: s, symbol: t).
+text(owner: i, text: t) if objects_entry_name(entry: i, name: t).
+text(owner: i, text: t) if objects_entry_target(entry: i, target: t).
+text(owner: i, text: t) if objects_size(id: i, rule: t).
+text(owner: i, text: t) if objects_size_target(size: i, target: t).
+text(owner: i, text: t) if objects_word(id: i, name: t).
+text(owner: i, text: t) if objects_cell_rule(cell: i, rule: t).
+text(owner: i, text: t) if objects_strings(id: i, array_type: t).
+text(owner: i, text: t) if objects_strings(id: i, rule: t).
+text(owner: i, text: t) if objects_number_field(id: i, name: t).
+text(owner: i, text: t) if objects_number_constant(id: i, name: t).
+
+# ---- Derived relations ----
+
+# The ordinals of each ordered list, by the list and its owner.
+relation objects_ordinal(list: symbol, owner: symbol, ordinal: 0..1279).
+objects_ordinal(list: :sections, owner: :objects_sections, ordinal: k) if objects_section(ordinal: k).
+objects_ordinal(list: :kinds, owner: :objects_kinds, ordinal: k) if objects_kind(ordinal: k).
+objects_ordinal(list: :sites, owner: :objects_region_lists, ordinal: k) if objects_site(ordinal: k).
+objects_ordinal(list: :site_symbols, owner: s, ordinal: k) if objects_site_symbol(source: s, ordinal: k).
+objects_ordinal(list: :sizes, owner: :objects_sizes, ordinal: k) if objects_size(ordinal: k).
+objects_ordinal(list: :cells, owner: :objects_symbol, ordinal: k) if objects_cell(ordinal: k).
+objects_ordinal(list: :fields, owner: :objects_numbers, ordinal: k) if objects_number_field(ordinal: k).
+objects_ordinal(list: :constants, owner: :objects_numbers, ordinal: k) if objects_number_constant(ordinal: k).
+
+# The facts and sources the loader rebuilds with their one line citation
+# (every fact but sizes, which rests on its entries), and the sections
+# it rebuilds with their confirm.
+relation objects_cited(fact: symbol).
+objects_cited(fact: i) if objects_fact(name: i, relation: r), r != :objects_sizes.
+objects_cited(fact: s) if objects_site(source: s).
+objects_cited(fact: s) if objects_dispatch(source: s).
+relation objects_confirmed(fact: fact).
+objects_confirmed(fact: i) if objects_sizes(id: i).
+objects_confirmed(fact: i) if objects_strings(id: i).
+
+# The facts that are sub-objects of a section or a size entry.
+relation objects_part_fact(fact: fact).
+objects_part_fact(fact: i) if objects_area_table(id: i).
+objects_part_fact(fact: i) if objects_field(id: i).
+objects_part_fact(fact: i) if objects_fixed_areas(id: i).
+objects_part_fact(fact: i) if objects_word(id: i).
+
+# A dispatch entry's section, and the dispatch table it is an entry of.
+relation objects_entry_in(entry: objects_entry, section: objects_section, table: string) lone per entry.
+objects_entry_in(entry: e, section: s, table: d) if objects_entry(id: e, dispatch: h),
+    objects_dispatch(source: h, section: s), source(id: h, name: d).
+
+# The size entry a legal entry reaches: a go entry's by its dispatch
+# table and target, a return's by its dispatch table alone.
+# size_target_unique and size_return_unique below make it at most one.
+relation objects_reaches(entry: objects_entry, size: objects_size).
+objects_reaches(entry: e, size: z) if objects_entry(id: e, action: :go), objects_entry_in(entry: e, table: d),
+    objects_entry_target(entry: e, target: t), objects_size(id: z, dispatch: d),
+    objects_size_target(size: z, target: t).
+objects_reaches(entry: e, size: z) if objects_entry(id: e, action: :return), objects_entry_in(entry: e, table: d),
+    objects_size(id: z, dispatch: d), not objects_size_target(size: z).
+
+# The keys a size entry carries beside its own.
+relation objects_size_key(size: objects_size, key: symbol).
+objects_size_key(size: z, key: :forward_words) if objects_size_forward_words(size: z).
+objects_size_key(size: z, key: :words) if objects_size_words(size: z).
+objects_size_key(size: z, key: :boxed) if objects_size_boxed(size: z).
+objects_size_key(size: z, key: :unboxed) if objects_size_unboxed(size: z).
+objects_size_key(size: z, key: :plus) if objects_size_plus(size: z).
+objects_size_key(size: z, key: k) if objects_size_part(size: z, key: k).
+
+# A constant's boxed and unboxed words.
+relation objects_constant_words(size: objects_size, words: 0..131070) lone per size.
+objects_constant_words(size: z, words: b + u) if objects_size_boxed(size: z, words: b),
+    objects_size_unboxed(size: z, words: u).
+objects_constant_words(size: z, words: b) if objects_size_boxed(size: z, words: b), not objects_size_unboxed(size: z).
+objects_constant_words(size: z, words: u) if objects_size_unboxed(size: z, words: u), not objects_size_boxed(size: z).
+
+# The array_types entry a string's array type names, with its count.
+relation objects_string_entry(entry: objects_entry, elements_per_q: -32..32) lone per entry.
+objects_string_entry(entry: e, elements_per_q: n) if objects_strings(array_type: a),
+    objects_entry_name(entry: e, name: a), objects_entry_in(entry: e, section: :array_types),
+    objects_array_entry(entry: e, elements_per_q: n).
+
+# A release name gen-objects-table writes into C as part of a macro name
+# (LM_OBJ_NUM_<name>, hyphens made underscores), and the bytes such a
+# name may hold.
+relation objects_c_name(fact: fact, name: string).
+objects_c_name(fact: i, name: n) if objects_number_field(id: i, name: n).
+objects_c_name(fact: i, name: n) if objects_number_constant(id: i, name: n).
+relation objects_c_name_byte(byte: string).
+objects_c_name_byte(byte: c) if byte_position(position: p), p <= 37,
+    c = substr("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", p, 1).
+
+# The symbol's size, as the size dispatch gives it.
+relation objects_symbol_size(words: 1..65535).
+objects_symbol_size(words: w) if objects_size(id: z, kind: :symbol), objects_size_words(size: z, words: w).
+
+# ---- Constraints ----
+
+# Every ordered list runs from 0 without a gap.
+forbid ordinal_dense if objects_ordinal(list: l, owner: o, ordinal: k), k > 0, j = k - 1,
+    not objects_ordinal(list: l, owner: o, ordinal: j).
+
+# region_lists: every key holds a fact of its relation; the end bit is one
+# bit; a field lies inside the word.
+forbid region_key if objects_region_key(key: k), not objects_region_part(key: k).
+forbid region_part if objects_region_part(key: k, part: p), objects_region_key(key: k, relation: r),
+    not objects_fact(name: p, relation: r).
+
+# A cited record has one line citation and a confirmed section its
+# confirm, the shape the loader rebuilds (strata/rules/extracted.dl and
+# metadata.dl admit other citation forms and several citations).
+forbid cited_once if objects_cited(fact: f), c = count { cite_line(fact: f) }, c != 1.
+forbid confirmed if objects_confirmed(fact: f), not confirm(fact: f).
+
+# Every sub-object is some key's part, so no cited record goes unread;
+# a site is named by its label and a dispatch by its dispatch table.
+forbid part_joined if objects_part_fact(fact: p), not objects_region_part(part: p), not objects_size_part(part: p).
+forbid site_kind if objects_site(source: s), not source(id: s, kind: :label).
+forbid dispatch_kind if objects_dispatch(source: s), not source(id: s, kind: :dispatch).
+forbid end_bit_width if objects_region_part(key: :end_bit, part: p), objects_field(id: p, size: s), s != 1.
+forbid field_in_word if objects_field(position: p, size: s), p + s > 32.
+forbid number_field_in_word if objects_number_field(position: p, size: s), p + s > 32.
+
+# A number's name makes a C macro name: at most 64 bytes of upper-case
+# letters, digits and hyphens.
+forbid c_name_length if objects_c_name(name: n), length(n) > 64.
+forbid c_name_byte if objects_c_name(name: n), byte_position(position: p), p <= length(n), c = substr(n, p, 1),
+    not objects_c_name_byte(byte: c).
+
+# Size dispatches: each section is held, and a dispatch on a field of b
+# bits has exactly the entries 0 to 2^b - 1.
+forbid dispatch_held if objects_section(name: s), not objects_dispatch(section: s).
+forbid entry_range if objects_entry(dispatch: h, value: v), objects_dispatch(source: h, bits: b),
+    objects_two_to(bits: b, value: n), v >= n.
+forbid entry_count if objects_dispatch(source: h, bits: b), objects_two_to(bits: b, value: n),
+    c = count { objects_entry(dispatch: h) }, c != n.
+forbid entry_name if objects_entry_name(entry: a, name: n), objects_entry_name(entry: b, name: n), a != b,
+    objects_entry(id: a, dispatch: h), objects_entry(id: b, dispatch: h).
+
+# A go entry names its target and no other entry does; whether the next
+# instruction runs is said of legal entries only.
+forbid go_target if objects_entry(id: e, action: :go), not objects_entry_target(entry: e).
+forbid target_go if objects_entry_target(entry: e), not objects_entry(id: e, action: :go).
+forbid next_legal if objects_executes_next(entry: e), objects_entry(id: e, action: :illegal).
+
+# Every legal entry reaches a size entry of a kind its section may reach,
+# and every size entry is reached; no two size entries share a dispatch
+# table and target, or a dispatch table's return.
+forbid entry_sized if objects_entry(id: e, action: a), a != :illegal, not objects_reaches(entry: e).
+forbid size_reached if objects_size(id: z), not objects_reaches(size: z).
+forbid size_section if objects_reaches(entry: e, size: z), objects_entry_in(entry: e, section: s),
+    objects_size(id: z, kind: k), not objects_section_kind(section: s, kind: k).
+forbid size_target_unique if objects_size(id: a, dispatch: d), objects_size(id: b, dispatch: d), a != b,
+    objects_size_target(size: a, target: t), objects_size_target(size: b, target: t).
+forbid size_return_unique if objects_size(id: a, dispatch: d), objects_size(id: b, dispatch: d), a != b,
+    not objects_size_target(size: a), not objects_size_target(size: b).
+
+# Array types: every legal array_types entry, and only one, says whether
+# its words are boxed and packs a nonzero count; types sharing a target
+# share both.
+forbid array_needed if objects_entry_in(entry: e, section: :array_types), not objects_entry(id: e, action: :illegal),
+    not objects_array_entry(entry: e).
+forbid array_legal if objects_array_entry(entry: e), objects_entry(id: e, action: :illegal).
+forbid array_section if objects_array_entry(entry: e), not objects_entry_in(entry: e, section: :array_types).
+forbid array_count if objects_array_entry(elements_per_q: 0).
+forbid array_target_count if objects_entry_target(entry: a, target: t), objects_entry_target(entry: b, target: t),
+    objects_array_entry(entry: a, elements_per_q: n), objects_array_entry(entry: b, elements_per_q: m), n != m.
+forbid array_target_words if objects_entry_target(entry: a, target: t), objects_entry_target(entry: b, target: t),
+    objects_array_entry(entry: a, words: w), objects_array_entry(entry: b, words: x), w != x.
+
+# Sizes: one entry of each kind a walker reads values of; each entry
+# carries the values its kind needs and no other kind's; a constant's
+# words are 1 to 65535; a sub-object is a fact of its key's relation.
+forbid single_kind if objects_single_kind(kind: k), c = count { objects_size(kind: k) }, c != 1.
+forbid size_value if objects_size_key(size: z, key: k), objects_size(id: z, kind: kind),
+    not objects_size_value(key: k, kind: kind).
+forbid size_needs if objects_size(id: z, kind: kind), objects_size_needs(kind: kind, key: k),
+    not objects_size_key(size: z, key: k).
+forbid constant_words if objects_size(id: z, kind: :constant), not objects_constant_words(size: z).
+forbid constant_range if objects_constant_words(words: w), w < 1.
+forbid constant_total if objects_constant_words(words: w), w > 65535.
+forbid size_part if objects_size_part(key: k, part: p), objects_size_part_key(key: k, relation: r),
+    not objects_fact(name: p, relation: r).
+
+# The symbol: its words are the size dispatch's for a symbol; its cells
+# lie inside it, the print name among them.
+forbid symbol_words if objects_symbol_words(words: w), objects_symbol_size(words: v), w != v.
+forbid print_name if objects_symbol_words(), not objects_cell(name: :print_name).
+forbid cell_word if objects_cell(word: w), objects_symbol_words(words: n), w >= n.
+
+# Strings: a print name is read a byte at a time, so a word packs four
+# characters, the count of the array type the strings name.
+forbid string_type if objects_strings(), not objects_string_entry().
+forbid string_packing if objects_strings(elements_per_q: n), n != 4.
+forbid string_count if objects_strings(elements_per_q: n), objects_string_entry(elements_per_q: m), n != m.

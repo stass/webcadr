@@ -7,7 +7,7 @@ require_relative "../error"
 module LM
   module Gen
     # Turns a profile's objects table (the LM::ObjectsTable model of
-    # objects.dl), with the region-bits fields and area numbers of its
+    # strata/objects.dl), with the region-bits fields and area numbers of its
     # layout table (the LM::Layout model of layout.dl), into
     # include/lm/objects_table.h: the C data the core's object walker
     # (src/core/objects.c) reads.
@@ -16,7 +16,7 @@ module LM
     # dispatched field: the size kind its entry reaches, and the values that
     # kind needs (a constant's or symbol's words, an array type's elements
     # per word and boxedness). The dispatches and the kinds are the model's,
-    # the cases src/core/objects.c implements. rules/objects.dl has checked
+    # the cases src/core/objects.c implements. strata/rules/objects.dl has checked
     # the table's shape: dense dispatches, a size entry of one of its
     # dispatch's kinds for every legal entry, each kind's values present and
     # in range, the symbol's words, the string packing and the fields. The
@@ -62,7 +62,7 @@ module LM
       # A field's position and size.
       def field(value) = value.values_at("position", "size")
 
-      # The one size entry of kind, a kind rules/objects.dl's
+      # The one size entry of kind, a kind strata/rules/objects.dl's
       # objects_single_kind names; any other kind fails to match.
       def kind_entry(sizes, kind)
         sizes.select { _1["kind"] == kind } => [entry]
@@ -76,9 +76,9 @@ module LM
          *kind_values(sizes), *symbol_and_strings(table), *numbers(table["numbers"])]
       end
 
-      # The bignum and flonum fields and constants (objects.dl's numbers):
+      # The bignum and flonum fields and constants (strata/objects.dl's numbers):
       # LM_OBJ_NUM_<NAME>_POS and _SIZE for a field, LM_OBJ_NUM_<NAME> for a
-      # constant. rules/objects.dl requires each name to make a C name.
+      # constant. strata/rules/objects.dl requires each name to make a C name.
       def numbers(numbers)
         fields = numbers["fields"].flat_map do
           [define("NUM_#{c_name(_1["name"])}_POS", _1["position"]), define("NUM_#{c_name(_1["name"])}_SIZE", _1["size"])]

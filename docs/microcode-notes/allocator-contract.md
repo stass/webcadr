@@ -371,7 +371,7 @@ passes over a stack closure (section 12).
    `DTP-HEADER-FORWARD` words with CDR code `CDR-ERROR` behind. The new
    word is `w` with its pointer moved by the copy's offset.
 6. If the copy is a rational or a complex number (header type
-   `%HEADER-TYPE-RATIONAL` or `-COMPLEX`; `objects.dl`
+   `%HEADER-TYPE-RATIONAL` or `-COMPLEX`; `strata/objects.dl`
    `header_types` dispatch, three boxed words), run this test on each of the
    copy's words 1 and 2 as a store of the word at its own address,
    word 1 first (uc-tr 489-509). A flonum or bignum has no boxed words
@@ -396,7 +396,7 @@ into, into area spec `s`, leaving forward word `f`:
 
 1. The object's start `S` is `%FIND-STRUCTURE-LEADER` of `w` (`XFSL`,
    uc-sa 1025); its size is `STRUCTURE-INFO`'s boxed plus unboxed
-   words (`objects.dl` `objects_size` and its parts):
+   words (`strata/objects.dl` `objects_size` and its parts):
    flonum 2, rational or complex 3, bignum the header's length field
    plus 1. The runtime handles only
    `DTP-EXTENDED-NUMBER` whose word at `p` is a `DTP-HEADER` of type

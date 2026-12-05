@@ -8,8 +8,9 @@ require_relative "../objects_table"
 module LM
   module Profile
     # The objects table's record, as LM::Profile::Objects extracts it and
-    # LM::ObjectsTable rebuilds it, written as the facts objects.dl by
-    # docs/profile-datalog.md section 2's mapping ("Extracted tables"):
+    # LM::ObjectsTable rebuilds it, written as the Strata facts
+    # strata/objects.dl by docs/profile-datalog.md section 2's mapping
+    # ("Extracted tables"):
     #
     # * region_lists is a section without a header whose own value, its
     #   rule, is uncited: a one-row relation. Its cited sub-objects are
@@ -32,6 +33,8 @@ module LM
     # Lists keep their order in an ordinal column. A key no rule takes, a
     # citation with other keys, or a shape the facts cannot give back (an
     # executes_next on an illegal entry, words without elements_per_q) fails.
+    # The caller passes the columns strata/rules/objects.dl declares
+    # (StrataTable.schema), the header and the syntax.
     module ObjectsFacts
       Archive = Data.define(:name, :sha256)
       CITATION = %w[file line sha256].freeze
@@ -39,30 +42,30 @@ module LM
       ENTRY_KEYS = %w[value name action citation].freeze
       ENTRY_OPTIONAL = %w[target executes_next words elements_per_q].freeze
       # The document's size dispatches, in the order the facts write them;
-      # rules/objects.dl's objects_section requires each one's facts.
+      # strata/rules/objects.dl's objects_section requires each one's facts.
       DISPATCHES = %w[representation list_words first_word header_types array_types].freeze
 
       module_function
 
-      def write(document)
+      def write(document, schema:, about:, syntax:)
         expect(document, "objects", %w[table archive region_lists sizes symbol strings numbers] +
                                     DISPATCHES)
         raise ExtractError, "objects: the table is #{document["table"].inspect}" unless document["table"] == "objects"
 
         expect(document["archive"], "objects archive", %w[name sha256])
         Facts.write(table: "objects", archive: Archive.new(**document["archive"].transform_keys(&:to_sym)),
-                    files: digests(document), schema: ObjectsTable::SCHEMA, sections: sections(document))
+                    files: digests(document), schema:, sections: sections(document, schema), about:, syntax:)
       end
 
-      def sections(document) = [
-        Facts::Section.new(comment: "Region lists", facts: region_lists(document["region_lists"])),
+      def sections(document, schema) = [
+        Facts::Section.new(comment: "Region lists", facts: region_lists(document["region_lists"], schema)),
         *DISPATCHES.map do |section|
           Facts::Section.new(comment: "The #{section} dispatch", facts: dispatch(section, document[section]))
         end,
-        Facts::Section.new(comment: "Sizes", facts: sizes(document["sizes"])),
+        Facts::Section.new(comment: "Sizes", facts: sizes(document["sizes"], schema)),
         Facts::Section.new(comment: "Symbol and strings",
-                           facts: symbol(document["symbol"]) + strings(document["strings"])),
-        Facts::Section.new(comment: "Numbers", facts: numbers(document["numbers"]))
+                           facts: symbol(document["symbol"]) + strings(document["strings"], schema)),
+        Facts::Section.new(comment: "Numbers", facts: numbers(document["numbers"], schema))
       ]
 
       # Every release file a citation names, with its one digest.
@@ -84,13 +87,13 @@ module LM
         end
       end
 
-      def region_lists(lists)
+      def region_lists(lists, schema)
         base = :objects_region_lists
         expect(lists, "region_lists", [*ObjectsTable::REGION_PARTS.keys, "rule", "sites"])
         parts = ObjectsTable::REGION_PARTS.flat_map do |key, relation|
           id = Facts.id(base, key)
           [Facts.fact("objects_region_part", key: key.to_sym, part: id),
-           *cited(lists[key], where: "region_lists #{key}", relation:, id:)]
+           *cited(lists[key], schema, where: "region_lists #{key}", relation:, id:)]
         end
         [Facts.fact("objects_region_lists", rule: lists["rule"]), *parts,
          *list(lists["sites"], "region_lists sites").each_with_index.flat_map { site(_1, :"#{base}_sites#{_2}", _2) }]
@@ -158,13 +161,13 @@ module LM
                                            elements_per_q: counted["elements_per_q"])]
       end
 
-      def sizes(sizes)
+      def sizes(sizes, schema)
         expect(sizes, "sizes", %w[confirm entries])
         [Facts.fact("objects_sizes", id: :objects_sizes), Facts.fact("confirm", fact: :objects_sizes, text: sizes["confirm"]),
-         *list(sizes["entries"], "sizes entries").each_with_index.flat_map { size(_1, _2) }]
+         *list(sizes["entries"], "sizes entries").each_with_index.flat_map { size(_1, _2, schema) }]
       end
 
-      def size(size, ordinal)
+      def size(size, ordinal, schema)
         where = "size entry #{ordinal}"
         expect(size, where, SIZE_KEYS, optional: ObjectsTable::SIZE_COUNTS.keys + ObjectsTable::SIZE_PARTS.keys)
         id = Facts.id(:objects_sizes, size["dispatch"], size["target"] || "return")
@@ -172,7 +175,7 @@ module LM
                                     rule: size["rule"]),
          cite(id, size["citation"]),
          *size.slice("target").compact.map { Facts.fact("objects_size_target", size: id, target: _2) },
-         *size_counts(size, id), *size_parts(size, id, where)]
+         *size_counts(size, id), *size_parts(size, id, where, schema)]
       end
 
       def size_counts(size, id) =
@@ -181,11 +184,11 @@ module LM
         end
 
       # Each cited sub-object of a size entry is the fact <id>_<key>.
-      def size_parts(size, id, where) =
+      def size_parts(size, id, where, schema) =
         size.slice(*ObjectsTable::SIZE_PARTS.keys).flat_map do |key, part|
           part_id = Facts.id(id, key)
           [Facts.fact("objects_size_part", size: id, key: key.to_sym, part: part_id),
-           *cited(part, where: "#{where} #{key}", relation: ObjectsTable::SIZE_PARTS.fetch(key), id: part_id)]
+           *cited(part, schema, where: "#{where} #{key}", relation: ObjectsTable::SIZE_PARTS.fetch(key), id: part_id)]
         end
 
       def symbol(symbol)
@@ -205,27 +208,29 @@ module LM
          *cell.slice("rule").map { Facts.fact("objects_cell_rule", cell: id, rule: _2) }]
       end
 
-      def strings(strings)
+      def strings(strings, schema)
         expect(strings, "strings", %w[array_type elements_per_q rule confirm citation])
-        [*cited(strings.except("confirm"), where: "strings", relation: "objects_strings", id: :objects_strings),
+        [*cited(strings.except("confirm"), schema, where: "strings", relation: "objects_strings", id: :objects_strings),
          Facts.fact("confirm", fact: :objects_strings, text: strings["confirm"])]
       end
 
-      def numbers(numbers)
+      def numbers(numbers, schema)
         expect(numbers, "numbers", %w[fields constants])
         { "fields" => "objects_number_field", "constants" => "objects_number_constant" }.flat_map do |key, relation|
           list(numbers[key], "numbers #{key}").each_with_index.flat_map do |entry, ordinal|
             name = entry.is_a?(Hash) ? entry["name"] : nil
-            cited(entry, where: "numbers #{name.inspect}", relation:, id: Facts.id(:objects_numbers, name.to_s), ordinal:)
+            cited(entry, schema, where: "numbers #{name.inspect}", relation:, id: Facts.id(:objects_numbers, name.to_s),
+                                 ordinal:)
           end
         end
       end
 
       # The fact of a cited record: relation's row of id with the record's
-      # keys as its columns (ObjectsTable.record_columns) and extra values,
-      # and its citation. The record holds no other key.
-      def cited(record, where:, relation:, id:, **extra)
-        columns = ObjectsTable.record_columns(relation) - extra.keys
+      # keys as its columns (the columns schema declares but
+      # ObjectsTable::ADDED, which extra and id give), and its citation. The
+      # record holds no other key.
+      def cited(record, schema, where:, relation:, id:, **extra)
+        columns = schema.fetch(relation).keys - ObjectsTable::ADDED
         expect(record, where, [*columns.map(&:to_s), "citation"])
         [Facts.fact(relation, id:, **extra, **columns.to_h { [_1, record[_1.to_s]] }), cite(id, record["citation"])]
       end

@@ -322,8 +322,9 @@ fails rather than write output from a malformed one. The set:
   refuses an encoding shape the census cannot count.
 * `include/lm/objects_table.h`, which `tools/gen-objects-table`
   (`tools/lib/lm/gen/objects_table.rb`) writes from the facts
-  `profiles/100/objects.dl`, checked by `profiles/100/rules/objects.dl`,
-  and `layout.dl` (both run by the vendored awklog with `$(AWK)`): the
+  `profiles/100/strata/objects.dl`, checked by
+  `profiles/100/strata/rules/objects.dl`, and `strata/layout.dl` (both
+  checked by the vendored Strata): the
   size dispatches of STRUCTURE-INFO as rule arrays with each size kind's
   values, the region-list encoding, REGION-BITS' representation type,
   the area numbers, and the symbol and string layout that the object

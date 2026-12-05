@@ -6,7 +6,7 @@ require_relative "error"
 
 module LM
   # Reads objects out of a band's memory with the objects table
-  # (LM::ObjectsTable, profiles/100/objects.dl), the word table's fields and names (the
+  # (LM::ObjectsTable, profiles/100/strata/objects.dl), the word table's fields and names (the
   # LM::Word model of word.dl) and the FEF name word (the LM::Fef table): the
   # regions of an area, the object boundaries in a region, and a symbol's
   # print name.
@@ -22,7 +22,7 @@ module LM
     class ObjectError < Error; end
 
     # A byte field of a word; from takes an objects table field, which
-    # rules/objects.dl has checked lies inside a 32-bit word.
+    # strata/rules/objects.dl has checked lies inside a 32-bit word.
     Field = Data.define(:position, :size) do
       def self.from(entry) = new(position: entry.fetch("position"), size: entry.fetch("size"))
 
@@ -49,7 +49,7 @@ module LM
         @field = ->(name) { fields.fetch(name) { raise ObjectError, "word table lacks #{name}" } }
         @pointer, @data_type, @cdr_code = @field.call("%%Q-POINTER"), @field.call("%%Q-DATA-TYPE"), @field.call("%%Q-CDR-CODE")
         @types = word.codes(:word_data_types)
-        # rules/objects.dl has checked the objects table: one size entry of
+        # strata/rules/objects.dl has checked the objects table: one size entry of
         # kind list, every legal array type packing a nonzero count, and
         # strings packing four characters a word.
         table = objects.table

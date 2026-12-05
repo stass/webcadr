@@ -2,18 +2,24 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 require_relative "profile/facts"
 
 module LM
-  # The objects table, read from the facts profiles/100/objects.dl with the
-  # documents of the release, profiles/100/documents.dl. Loading runs
-  # rules/metadata.dl and rules/objects.dl over them (LM::Datalog): their
-  # declarations and constraints check the citations and marks and the
-  # table's structure (the region-list fields, each size dispatch's dense
-  # entries and the size kind every entry reaches, the values each kind
-  # needs, the symbol's words and cells, the string packing, the number
-  # fields), so the readers take the table as checked.
+  # The objects table, read with the vendored Strata from the facts
+  # profiles/100/strata/objects.dl, which profiles/100/extract writes, and
+  # the documents its archive is checked against, strata/documents.dl.
+  # strata/rules/metadata.dl, extracted.dl and objects.dl check them: the
+  # citations and marks and the table's structure (the region-list fields,
+  # each size dispatch's dense entries and the size kind every entry
+  # reaches, the values each kind needs, the symbol's words and cells, the
+  # string packing, the number fields), so the readers take the table as
+  # checked. A table with findings raises Strata::Rejected, which carries
+  # them. Strata reads the files with its own parser and never evaluates
+  # their text as Ruby. The rows reach the reader as each row's to_h, so
+  # no column is listed here: the declarations of strata/rules/objects.dl
+  # are the table's one list of columns, and the extractor writes the
+  # facts by them (StrataTable.schema).
   #
   # The model's table is the table as one String-keyed Hash, the shape of
   # the record the extractor (LM::Profile::Objects) reads from the release
@@ -39,61 +45,10 @@ module LM
     end
     private_constant :Model
 
-    I = Integer
-    S = String
-    Y = Symbol
-
-    # The table's relations and their columns, in declaration order: the
-    # writer's schema (with Facts::METADATA) and the loader's. Every
-    # integer is a count, a position, a word offset, a code or an ordinal,
-    # so every integer column is decimal (docs/profile-datalog.md section
-    # 2, "Values").
-    TABLE = {
-      "objects_region_lists" => { rule: S },
-      "objects_region_part" => { key: Y, part: Y },
-      "objects_area_table" => { id: Y, name: S, area: I },
-      "objects_field" => { id: Y, name: S, position: I, size: I },
-      "objects_fixed_areas" => { id: Y, rule: S },
-      "objects_site" => { source: Y, ordinal: I, role: S },
-      "objects_site_symbol" => { source: Y, ordinal: I, symbol: S },
-      "objects_dispatch" => { source: Y, section: Y, bits: I },
-      "objects_entry" => { id: Y, dispatch: Y, value: I, action: Y },
-      "objects_entry_name" => { entry: Y, name: S },
-      "objects_entry_target" => { entry: Y, target: S },
-      "objects_executes_next" => { entry: Y },
-      "objects_array_entry" => { entry: Y, words: Y, elements_per_q: I },
-      "objects_sizes" => { id: Y },
-      "objects_size" => { id: Y, ordinal: I, dispatch: S, kind: Y, rule: S },
-      "objects_size_target" => { size: Y, target: S },
-      "objects_size_forward_words" => { size: Y, words: I },
-      "objects_size_words" => { size: Y, words: I },
-      "objects_size_boxed" => { size: Y, words: I },
-      "objects_size_unboxed" => { size: Y, words: I },
-      "objects_size_plus" => { size: Y, words: I },
-      "objects_size_part" => { size: Y, key: Y, part: Y },
-      "objects_word" => { id: Y, name: S, word: I },
-      "objects_symbol_words" => { id: Y, words: I },
-      "objects_symbol_builder" => { id: Y },
-      "objects_cell" => { id: Y, ordinal: I, name: Y, word: I },
-      "objects_cell_rule" => { cell: Y, rule: S },
-      "objects_strings" => { id: Y, array_type: S, elements_per_q: I, rule: S },
-      "objects_number_field" => { id: Y, ordinal: I, name: S, position: I, size: I },
-      "objects_number_constant" => { id: Y, ordinal: I, name: S, value: I }
-    }.freeze
-
-    SCHEMA = { **TABLE, **Profile::Facts::METADATA }.freeze
-
-    # The closed vocabularies rules/objects.dl states, which the loader
-    # reads but no facts file may state.
-    VOCABULARY = {
-      "objects_section" => { name: Y, ordinal: I },
-      "objects_kind" => { name: Y, ordinal: I }
-    }.freeze
-
-    # The relations documents.dl and objects.dl state; every other relation
-    # is derived by the rules, so the facts cannot hold its rows.
-    STATED = [*%w[document release_file commit pin document_note cites_by cite_lines cite_section cite_file
-                  cite_bytes], *SCHEMA.keys].freeze
+    # The header of strata/objects.dl.
+    ABOUT = ["The objects table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/objects.dl, extracted.dl and metadata.dl",
+             "say what must hold of these facts; docs/profile-datalog.md is the design."].freeze
 
     # A size entry's optional counts, each a relation of its own.
     SIZE_COUNTS = { "forward_words" => "objects_size_forward_words", "words" => "objects_size_words",
@@ -107,22 +62,31 @@ module LM
                      "end_bit" => "objects_field", "number" => "objects_field",
                      "fixed_areas" => "objects_fixed_areas" }.freeze
 
+    # The columns of a cited record's relation that the record does not
+    # hold as keys: the id and the ordinal, which the facts add.
+    ADDED = %i[id ordinal].freeze
+
     module_function
 
-    # The keys of a cited record of relation, in the table: its columns but
-    # the id and the ordinal, which the facts add.
-    def record_columns(relation) = TABLE.fetch(relation).keys - %i[id ordinal]
+    def rules(profile_dir) =
+      %w[metadata.dl extracted.dl objects.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    # The facts files of the table, objects.dl with the documents file, and
-    # its rules files. A test passes edited copies.
-    def facts(profile_dir, objects: File.join(profile_dir, "objects.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, objects]
+    def facts(profile_dir) = %w[documents.dl objects.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl objects.dl].map { File.join(profile_dir, "rules", _1) }
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: { **SCHEMA, **VOCABULARY })
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked Strata model: the reader takes every
+    # relation's rows by name, each row as its to_h.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      relations = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
       dispatches = names(relations.fetch("objects_section"))
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations, dispatches:).table, dispatches:,
@@ -184,8 +148,7 @@ module LM
 
       # The cited record of fact id of relation, as the table holds it.
       def record(relation, id) =
-        @facts[relation].fetch(id).slice(*ObjectsTable.record_columns(relation)).transform_keys(&:to_s)
-                        .merge("citation" => citation(id))
+        @facts[relation].fetch(id).except(*ADDED).transform_keys(&:to_s).merge("citation" => citation(id))
 
       # The records joins (rows with a key and a part) name, by key;
       # relations gives each key's relation.

@@ -3942,7 +3942,7 @@ An instance is a `DTP-INSTANCE` (23) word whose pointer addresses its
 header, of data type `DTP-INSTANCE-HEADER` (24); the header's pointer
 addresses the instance descriptor, whose word 2
 (`%INSTANCE-DESCRIPTOR-SIZE`, the `size_word` of the `instance` size
-entry in `objects.dl`; qcom 1357) holds the instance's size in words,
+entry in `strata/objects.dl`; qcom 1357) holds the instance's size in words,
 header included. Slot `i`, 1 to size - 1,
 is the word at the header's location plus `i`.
 

@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Walks a band's objects with the objects table (profiles/100/objects.dl,
+# Walks a band's objects with the objects table (profiles/100/strata/objects.dl,
 # evidence/S1.8.md): lists the regions of an area through its region list,
 # steps through each region object by object, counts the objects by kind,
 # and prints the function names of the area's first FEFs. Then walks every
@@ -18,8 +18,8 @@
 #
 # BAND defaults to the label's current band, AREA to
 # MACRO-COMPILED-PROGRAM, NAMES (how many FEF names to print) to 8. Reads
-# the profile's disk and word tables with the vendored Strata, and its
-# layout, objects and fef tables through the vendored awklog, run with $AWK.
+# the profile's disk, word and objects tables with the vendored Strata, and
+# its layout and fef tables through the vendored awklog, run with $AWK.
 
 require_relative "lib/lm/band"
 require_relative "lib/lm/disk"

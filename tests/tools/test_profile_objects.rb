@@ -7,7 +7,6 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/objects"
 require_relative "../../tools/lib/lm/profile/objects_facts"
-require_relative "fact_text"
 
 # Runs the objects extractor on invented miniatures of its six release
 # files. Only the identifiers the extractor looks for are real: the file
@@ -262,21 +261,24 @@ class TestProfileObjects < Minitest::Test
 
   # ---- The record written as facts ----
 
-  # The extractor writes its record as facts objects.dl
+  # The extractor writes its record as the facts strata/objects.dl
   # (profiles/100/extract, LM::Profile::ObjectsFacts), reading the record
   # as its JSON text holds it: plain values.
   def written_record = JSON.parse(P.dump(P.document(table: "objects", archive: ARCHIVE, sections: extract)))
 
-  # The declared columns, to read written facts one per line (FactText).
-  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+  # The Strata program the written facts are read by, and how the
+  # extractor writes them: the columns it declares, the header, the syntax.
+  PROGRAM = LM::ObjectsTable.program(File.expand_path("../../profiles/100", __dir__))
+  FORMAT = { schema: LM::StrataTable.schema(PROGRAM), about: LM::ObjectsTable::ABOUT,
+             syntax: LM::Profile::Facts::STRATA }.freeze
 
-  def write(record) = FactText.flatten(LM::Profile::ObjectsFacts.write(record), columns: COLUMNS)
+  def write(record) = LM::Profile::ObjectsFacts.write(record, **FORMAT)
 
   def test_the_record_is_written_as_facts
-    facts = write(written_record)
-    assert_includes facts, "objects_dispatch(objects_first_word, first_word, 3).\n"
-    assert_includes facts, "objects_executes_next(objects_first_word_3).\n"
-    assert_includes facts, "objects_symbol_words(objects_symbol_words, 7).\n"
+    facts = PROGRAM.database(text: write(written_record))
+    assert_includes facts.rows(:objects_dispatch).map(&:to_h), { source: :objects_first_word, section: :first_word, bits: 3 }
+    assert_includes facts.rows(:objects_executes_next).map(&:to_h), { entry: :objects_first_word_3 }
+    assert_includes facts.rows(:objects_symbol_words).map(&:to_h), { id: :objects_symbol_words, words: 7 }
   end
 
   def test_a_key_no_rule_takes_fails_the_write

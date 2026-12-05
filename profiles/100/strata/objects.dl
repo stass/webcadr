@@ -1,11 +1,11 @@
-% SPDX-License-Identifier: MIT
-% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
-%
-% The objects table, written by profiles/100/extract from the
-% System 100 release; do not edit. rules/objects.dl and rules/metadata.dl
-% say what must hold of these facts; docs/profile-datalog.md is the design.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The objects table, written by profiles/100/extract from the System 100
+# release; do not edit. strata/rules/objects.dl, extracted.dl and metadata.dl
+# say what must hold of these facts; docs/profile-datalog.md is the design.
 
-archive(name: "sys-100-0.tar.gz",
+extracted_from(name: "sys-100-0.tar.gz",
     sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
 cited_file(file: "sys/cold/coldut.lisp",
     sha256: "7f5d92f5423f3292ba2a9e858f9848d3fecf79294324be75ab4dc928da06d204").
@@ -20,674 +20,676 @@ cited_file(file: "sys/ucadr/uc-parameters.lisp",
 cited_file(file: "sys/ucadr/uc-storage-allocation.lisp",
     sha256: "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31").
 
-% Region lists
+# Region lists
 objects_region_lists(rule: "AREA-REGION-LIST, indexed by area number, holds "
       "the area's first region number; REGION-LIST-THREAD, indexed by region "
       "number, holds the next region number of the same area. A word whose "
       "end_bit is set ends the chain (its number field then holds the area "
       "number, an AREA-REGION-LIST word with it set means the area has no "
       "region); otherwise its number field is the region number").
-objects_region_part(key: area_table, part: objects_region_lists_area_table).
-objects_area_table(id: objects_region_lists_area_table,
+objects_region_part(key: :area_table, part: :objects_region_lists_area_table).
+objects_area_table(id: :objects_region_lists_area_table,
     name: "AREA-REGION-LIST", area: 14) {
   cite_line(file: "sys/cold/qcom.lisp", line: 244).
 }
-objects_region_part(key: thread_table, part: objects_region_lists_thread_table).
-objects_area_table(id: objects_region_lists_thread_table,
+objects_region_part(key: :thread_table,
+    part: :objects_region_lists_thread_table).
+objects_area_table(id: :objects_region_lists_thread_table,
     name: "REGION-LIST-THREAD", area: 12) {
   cite_line(file: "sys/cold/qcom.lisp", line: 241).
 }
-objects_region_part(key: end_bit, part: objects_region_lists_end_bit).
-objects_field(id: objects_region_lists_end_bit, name: "BOXED-SIGN-BIT",
+objects_region_part(key: :end_bit, part: :objects_region_lists_end_bit).
+objects_field(id: :objects_region_lists_end_bit, name: "BOXED-SIGN-BIT",
     position: 24, size: 1) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 125).
 }
-objects_region_part(key: number, part: objects_region_lists_number).
-objects_field(id: objects_region_lists_number, name: "Q-POINTER", position: 0,
+objects_region_part(key: :number, part: :objects_region_lists_number).
+objects_field(id: :objects_region_lists_number, name: "Q-POINTER", position: 0,
     size: 25) {
   cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 97).
 }
-objects_region_part(key: fixed_areas, part: objects_region_lists_fixed_areas).
-objects_fixed_areas(id: objects_region_lists_fixed_areas,
+objects_region_part(key: :fixed_areas, part: :objects_region_lists_fixed_areas).
+objects_fixed_areas(id: :objects_region_lists_fixed_areas,
     rule: "the cold-load builder's CREATE-AREAS gives fixed area i the "
       "single region i, so a fixed area's table starts at the i-th "
       "REGION-ORIGIN entry") {
   cite_line(file: "sys/cold/coldut.lisp", line: 383).
 }
-source(id: objects_region_lists_sites0, kind: label, name: "LCONS0") {
+source(id: :objects_region_lists_sites0, kind: :label, name: "LCONS0") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 261).
   objects_site(ordinal: 0, role: "first region").
   objects_site_symbol(ordinal: 0, symbol: "JUMP-IF-BIT-SET").
   objects_site_symbol(ordinal: 1, symbol: "BOXED-SIGN-BIT").
 }
-source(id: objects_region_lists_sites1, kind: label, name: "RCONS0") {
+source(id: :objects_region_lists_sites1, kind: :label, name: "RCONS0") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 636).
   objects_site(ordinal: 1, role: "next region").
   objects_site_symbol(ordinal: 0, symbol: "JUMP-IF-BIT-CLEAR-XCT-NEXT").
   objects_site_symbol(ordinal: 1, symbol: "BOXED-SIGN-BIT").
 }
 
-% The representation dispatch
-source(id: objects_representation, kind: dispatch, name: "D-SINF") {
+# The representation dispatch
+source(id: :objects_representation, kind: :dispatch, name: "D-SINF") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1231).
-  objects_dispatch(section: representation, bits: 2).
+  objects_dispatch(section: :representation, bits: 2).
 }
-objects_entry(id: objects_representation_0, dispatch: objects_representation,
-    value: 0, action: go) {
+objects_entry(id: :objects_representation_0, dispatch: :objects_representation,
+    value: 0, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1231).
   objects_entry_name(name: "%REGION-REPRESENTATION-TYPE-LIST").
   objects_entry_target(target: "SINFL").
-  objects_executes_next.
+  objects_executes_next().
 }
-objects_entry(id: objects_representation_1, dispatch: objects_representation,
-    value: 1, action: go) {
+objects_entry(id: :objects_representation_1, dispatch: :objects_representation,
+    value: 1, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1232).
   objects_entry_name(name: "%REGION-REPRESENTATION-TYPE-STRUCTURE").
   objects_entry_target(target: "SINFS").
-  objects_executes_next.
+  objects_executes_next().
 }
-objects_entry(id: objects_representation_2, dispatch: objects_representation,
-    value: 2, action: illegal) {
+objects_entry(id: :objects_representation_2, dispatch: :objects_representation,
+    value: 2, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1233).
 }
-objects_entry(id: objects_representation_3, dispatch: objects_representation,
-    value: 3, action: illegal) {
+objects_entry(id: :objects_representation_3, dispatch: :objects_representation,
+    value: 3, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1234).
 }
 
-% The list_words dispatch
-source(id: objects_list_words, kind: dispatch, name: "D-SINFL") {
+# The list_words dispatch
+source(id: :objects_list_words, kind: :dispatch, name: "D-SINFL") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1238).
-  objects_dispatch(section: list_words, bits: 2).
+  objects_dispatch(section: :list_words, bits: 2).
 }
-objects_entry(id: objects_list_words_0, dispatch: objects_list_words, value: 0,
-    action: go) {
+objects_entry(id: :objects_list_words_0, dispatch: :objects_list_words,
+    value: 0, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1238).
   objects_entry_name(name: "CDR-NORMAL").
   objects_entry_target(target: "SINFL0").
-  objects_executes_next.
+  objects_executes_next().
 }
-objects_entry(id: objects_list_words_1, dispatch: objects_list_words, value: 1,
-    action: return) {
+objects_entry(id: :objects_list_words_1, dispatch: :objects_list_words,
+    value: 1, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1239).
   objects_entry_name(name: "CDR-ERROR").
 }
-objects_entry(id: objects_list_words_2, dispatch: objects_list_words, value: 2,
-    action: return) {
+objects_entry(id: :objects_list_words_2, dispatch: :objects_list_words,
+    value: 2, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1240).
   objects_entry_name(name: "CDR-NIL").
 }
-objects_entry(id: objects_list_words_3, dispatch: objects_list_words, value: 3,
-    action: go) {
+objects_entry(id: :objects_list_words_3, dispatch: :objects_list_words,
+    value: 3, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1241).
   objects_entry_name(name: "CDR-NEXT").
   objects_entry_target(target: "SINFL0").
-  objects_executes_next.
+  objects_executes_next().
 }
 
-% The first_word dispatch
-source(id: objects_first_word, kind: dispatch, name: "D-SINFS") {
+# The first_word dispatch
+source(id: :objects_first_word, kind: :dispatch, name: "D-SINFS") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1266).
-  objects_dispatch(section: first_word, bits: 5).
+  objects_dispatch(section: :first_word, bits: 5).
 }
-objects_entry(id: objects_first_word_0, dispatch: objects_first_word, value: 0,
-    action: illegal) {
+objects_entry(id: :objects_first_word_0, dispatch: :objects_first_word,
+    value: 0, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1266).
   objects_entry_name(name: "DTP-TRAP").
 }
-objects_entry(id: objects_first_word_1, dispatch: objects_first_word, value: 1,
-    action: illegal) {
+objects_entry(id: :objects_first_word_1, dispatch: :objects_first_word,
+    value: 1, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1267).
   objects_entry_name(name: "DTP-NULL").
 }
-objects_entry(id: objects_first_word_2, dispatch: objects_first_word, value: 2,
-    action: illegal) {
+objects_entry(id: :objects_first_word_2, dispatch: :objects_first_word,
+    value: 2, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1268).
   objects_entry_name(name: "DTP-FREE").
 }
-objects_entry(id: objects_first_word_3, dispatch: objects_first_word, value: 3,
-    action: illegal) {
+objects_entry(id: :objects_first_word_3, dispatch: :objects_first_word,
+    value: 3, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1269).
   objects_entry_name(name: "DTP-SYMBOL").
 }
-objects_entry(id: objects_first_word_4, dispatch: objects_first_word, value: 4,
-    action: return) {
+objects_entry(id: :objects_first_word_4, dispatch: :objects_first_word,
+    value: 4, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1270).
   objects_entry_name(name: "DTP-SYMBOL-HEADER").
-  objects_executes_next.
+  objects_executes_next().
 }
-objects_entry(id: objects_first_word_5, dispatch: objects_first_word, value: 5,
-    action: illegal) {
+objects_entry(id: :objects_first_word_5, dispatch: :objects_first_word,
+    value: 5, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1271).
   objects_entry_name(name: "DTP-FIX").
 }
-objects_entry(id: objects_first_word_6, dispatch: objects_first_word, value: 6,
-    action: illegal) {
+objects_entry(id: :objects_first_word_6, dispatch: :objects_first_word,
+    value: 6, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1272).
   objects_entry_name(name: "DTP-EXTENDED-NUMBER").
 }
-objects_entry(id: objects_first_word_7, dispatch: objects_first_word, value: 7,
-    action: go) {
+objects_entry(id: :objects_first_word_7, dispatch: :objects_first_word,
+    value: 7, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1273).
   objects_entry_name(name: "DTP-HEADER").
   objects_entry_target(target: "SINFSH").
 }
-objects_entry(id: objects_first_word_8, dispatch: objects_first_word, value: 8,
-    action: illegal) {
+objects_entry(id: :objects_first_word_8, dispatch: :objects_first_word,
+    value: 8, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1274).
   objects_entry_name(name: "DTP-GC-FORWARD").
 }
-objects_entry(id: objects_first_word_9, dispatch: objects_first_word, value: 9,
-    action: illegal) {
+objects_entry(id: :objects_first_word_9, dispatch: :objects_first_word,
+    value: 9, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1275).
   objects_entry_name(name: "DTP-EXTERNAL-VALUE-CELL-POINTER").
 }
-objects_entry(id: objects_first_word_10, dispatch: objects_first_word,
-    value: 10, action: illegal) {
+objects_entry(id: :objects_first_word_10, dispatch: :objects_first_word,
+    value: 10, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1276).
   objects_entry_name(name: "DTP-ONE-Q-FORWARD").
 }
-objects_entry(id: objects_first_word_11, dispatch: objects_first_word,
-    value: 11, action: go) {
+objects_entry(id: :objects_first_word_11, dispatch: :objects_first_word,
+    value: 11, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1277).
   objects_entry_name(name: "DTP-HEADER-FORWARD").
   objects_entry_target(target: "SINFS-HFWD").
 }
-objects_entry(id: objects_first_word_12, dispatch: objects_first_word,
-    value: 12, action: go) {
+objects_entry(id: :objects_first_word_12, dispatch: :objects_first_word,
+    value: 12, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1278).
   objects_entry_name(name: "DTP-BODY-FORWARD").
   objects_entry_target(target: "SINFS-BFWD").
 }
-objects_entry(id: objects_first_word_13, dispatch: objects_first_word,
-    value: 13, action: illegal) {
+objects_entry(id: :objects_first_word_13, dispatch: :objects_first_word,
+    value: 13, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1279).
   objects_entry_name(name: "DTP-LOCATIVE").
 }
-objects_entry(id: objects_first_word_14, dispatch: objects_first_word,
-    value: 14, action: illegal) {
+objects_entry(id: :objects_first_word_14, dispatch: :objects_first_word,
+    value: 14, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1280).
   objects_entry_name(name: "DTP-LIST").
 }
-objects_entry(id: objects_first_word_15, dispatch: objects_first_word,
-    value: 15, action: illegal) {
+objects_entry(id: :objects_first_word_15, dispatch: :objects_first_word,
+    value: 15, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1281).
   objects_entry_name(name: "DTP-U-ENTRY").
 }
-objects_entry(id: objects_first_word_16, dispatch: objects_first_word,
-    value: 16, action: illegal) {
+objects_entry(id: :objects_first_word_16, dispatch: :objects_first_word,
+    value: 16, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1282).
   objects_entry_name(name: "DTP-FEF-POINTER").
 }
-objects_entry(id: objects_first_word_17, dispatch: objects_first_word,
-    value: 17, action: illegal) {
+objects_entry(id: :objects_first_word_17, dispatch: :objects_first_word,
+    value: 17, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1283).
   objects_entry_name(name: "DTP-ARRAY-POINTER").
 }
-objects_entry(id: objects_first_word_18, dispatch: objects_first_word,
-    value: 18, action: go) {
+objects_entry(id: :objects_first_word_18, dispatch: :objects_first_word,
+    value: 18, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1284).
   objects_entry_name(name: "DTP-ARRAY-HEADER").
   objects_entry_target(target: "SINFSA").
 }
-objects_entry(id: objects_first_word_19, dispatch: objects_first_word,
-    value: 19, action: illegal) {
+objects_entry(id: :objects_first_word_19, dispatch: :objects_first_word,
+    value: 19, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1285).
   objects_entry_name(name: "DTP-STACK-GROUP").
 }
-objects_entry(id: objects_first_word_20, dispatch: objects_first_word,
-    value: 20, action: illegal) {
+objects_entry(id: :objects_first_word_20, dispatch: :objects_first_word,
+    value: 20, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1286).
   objects_entry_name(name: "DTP-CLOSURE").
 }
-objects_entry(id: objects_first_word_21, dispatch: objects_first_word,
-    value: 21, action: illegal) {
+objects_entry(id: :objects_first_word_21, dispatch: :objects_first_word,
+    value: 21, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1287).
   objects_entry_name(name: "DTP-SMALL-FLONUM").
 }
-objects_entry(id: objects_first_word_22, dispatch: objects_first_word,
-    value: 22, action: illegal) {
+objects_entry(id: :objects_first_word_22, dispatch: :objects_first_word,
+    value: 22, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1288).
   objects_entry_name(name: "DTP-SELECT-METHOD").
 }
-objects_entry(id: objects_first_word_23, dispatch: objects_first_word,
-    value: 23, action: illegal) {
+objects_entry(id: :objects_first_word_23, dispatch: :objects_first_word,
+    value: 23, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1289).
   objects_entry_name(name: "DTP-INSTANCE").
 }
-objects_entry(id: objects_first_word_24, dispatch: objects_first_word,
-    value: 24, action: go) {
+objects_entry(id: :objects_first_word_24, dispatch: :objects_first_word,
+    value: 24, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1290).
   objects_entry_name(name: "DTP-INSTANCE-HEADER").
   objects_entry_target(target: "SINFSI").
 }
-objects_entry(id: objects_first_word_25, dispatch: objects_first_word,
-    value: 25, action: illegal) {
+objects_entry(id: :objects_first_word_25, dispatch: :objects_first_word,
+    value: 25, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1291).
   objects_entry_name(name: "DTP-ENTITY").
 }
-objects_entry(id: objects_first_word_26, dispatch: objects_first_word,
-    value: 26, action: illegal) {
+objects_entry(id: :objects_first_word_26, dispatch: :objects_first_word,
+    value: 26, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1292).
   objects_entry_name(name: "DTP-STACK-CLOSURE").
 }
-objects_entry(id: objects_first_word_27, dispatch: objects_first_word,
-    value: 27, action: illegal) {
+objects_entry(id: :objects_first_word_27, dispatch: :objects_first_word,
+    value: 27, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1293).
   objects_entry_name(name: "DTP-SELF-REF-POINTER").
 }
-objects_entry(id: objects_first_word_28, dispatch: objects_first_word,
-    value: 28, action: illegal) {
+objects_entry(id: :objects_first_word_28, dispatch: :objects_first_word,
+    value: 28, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1294).
   objects_entry_name(name: "DTP-CHARACTER").
 }
-objects_entry(id: objects_first_word_29, dispatch: objects_first_word,
-    value: 29, action: illegal) {
+objects_entry(id: :objects_first_word_29, dispatch: :objects_first_word,
+    value: 29, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1295).
 }
-objects_entry(id: objects_first_word_30, dispatch: objects_first_word,
-    value: 30, action: illegal) {
+objects_entry(id: :objects_first_word_30, dispatch: :objects_first_word,
+    value: 30, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1295).
 }
-objects_entry(id: objects_first_word_31, dispatch: objects_first_word,
-    value: 31, action: illegal) {
+objects_entry(id: :objects_first_word_31, dispatch: :objects_first_word,
+    value: 31, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1295).
 }
 
-% The header_types dispatch
-source(id: objects_header_types, kind: dispatch, name: "D-SINFSH") {
+# The header_types dispatch
+source(id: :objects_header_types, kind: :dispatch, name: "D-SINFSH") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1355).
-  objects_dispatch(section: header_types, bits: 5).
+  objects_dispatch(section: :header_types, bits: 5).
 }
-objects_entry(id: objects_header_types_0, dispatch: objects_header_types,
-    value: 0, action: illegal) {
+objects_entry(id: :objects_header_types_0, dispatch: :objects_header_types,
+    value: 0, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1355).
   objects_entry_name(name: "%HEADER-TYPE-ERROR").
 }
-objects_entry(id: objects_header_types_1, dispatch: objects_header_types,
-    value: 1, action: go) {
+objects_entry(id: :objects_header_types_1, dispatch: :objects_header_types,
+    value: 1, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1356).
   objects_entry_name(name: "%HEADER-TYPE-FEF").
   objects_entry_target(target: "SINF-FEF").
 }
-objects_entry(id: objects_header_types_2, dispatch: objects_header_types,
-    value: 2, action: go) {
+objects_entry(id: :objects_header_types_2, dispatch: :objects_header_types,
+    value: 2, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1357).
   objects_entry_name(name: "%HEADER-TYPE-ARRAY-LEADER").
   objects_entry_target(target: "SINF-AL").
 }
-objects_entry(id: objects_header_types_3, dispatch: objects_header_types,
-    value: 3, action: illegal) {
+objects_entry(id: :objects_header_types_3, dispatch: :objects_header_types,
+    value: 3, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1358).
   objects_entry_name(name: "%HEADER-TYPE-UNUSED").
 }
-objects_entry(id: objects_header_types_4, dispatch: objects_header_types,
-    value: 4, action: go) {
+objects_entry(id: :objects_header_types_4, dispatch: :objects_header_types,
+    value: 4, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1359).
   objects_entry_name(name: "%HEADER-TYPE-FLONUM").
   objects_entry_target(target: "SINF-FLO").
 }
-objects_entry(id: objects_header_types_5, dispatch: objects_header_types,
-    value: 5, action: go) {
+objects_entry(id: :objects_header_types_5, dispatch: :objects_header_types,
+    value: 5, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1360).
   objects_entry_name(name: "%HEADER-TYPE-COMPLEX").
   objects_entry_target(target: "SINF-BRAT").
 }
-objects_entry(id: objects_header_types_6, dispatch: objects_header_types,
-    value: 6, action: go) {
+objects_entry(id: :objects_header_types_6, dispatch: :objects_header_types,
+    value: 6, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1361).
   objects_entry_name(name: "%HEADER-TYPE-BIGNUM").
   objects_entry_target(target: "SINF-BIG").
 }
-objects_entry(id: objects_header_types_7, dispatch: objects_header_types,
-    value: 7, action: go) {
+objects_entry(id: :objects_header_types_7, dispatch: :objects_header_types,
+    value: 7, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1362).
   objects_entry_name(name: "%HEADER-TYPE-RATIONAL").
   objects_entry_target(target: "SINF-BRAT").
 }
-objects_entry(id: objects_header_types_8, dispatch: objects_header_types,
-    value: 8, action: illegal) {
+objects_entry(id: :objects_header_types_8, dispatch: :objects_header_types,
+    value: 8, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1363).
   objects_entry_name(name: "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS").
 }
-objects_entry(id: objects_header_types_9, dispatch: objects_header_types,
-    value: 9, action: illegal) {
+objects_entry(id: :objects_header_types_9, dispatch: :objects_header_types,
+    value: 9, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1364).
   objects_entry_name(name: "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS").
 }
-objects_entry(id: objects_header_types_10, dispatch: objects_header_types,
-    value: 10, action: illegal) {
+objects_entry(id: :objects_header_types_10, dispatch: :objects_header_types,
+    value: 10, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1365).
   objects_entry_name(name: "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS").
 }
-objects_entry(id: objects_header_types_11, dispatch: objects_header_types,
-    value: 11, action: illegal) {
+objects_entry(id: :objects_header_types_11, dispatch: :objects_header_types,
+    value: 11, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1366).
   objects_entry_name(name: "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS").
 }
-objects_entry(id: objects_header_types_12, dispatch: objects_header_types,
-    value: 12, action: illegal) {
+objects_entry(id: :objects_header_types_12, dispatch: :objects_header_types,
+    value: 12, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_13, dispatch: objects_header_types,
-    value: 13, action: illegal) {
+objects_entry(id: :objects_header_types_13, dispatch: :objects_header_types,
+    value: 13, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_14, dispatch: objects_header_types,
-    value: 14, action: illegal) {
+objects_entry(id: :objects_header_types_14, dispatch: :objects_header_types,
+    value: 14, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_15, dispatch: objects_header_types,
-    value: 15, action: illegal) {
+objects_entry(id: :objects_header_types_15, dispatch: :objects_header_types,
+    value: 15, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_16, dispatch: objects_header_types,
-    value: 16, action: illegal) {
+objects_entry(id: :objects_header_types_16, dispatch: :objects_header_types,
+    value: 16, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_17, dispatch: objects_header_types,
-    value: 17, action: illegal) {
+objects_entry(id: :objects_header_types_17, dispatch: :objects_header_types,
+    value: 17, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_18, dispatch: objects_header_types,
-    value: 18, action: illegal) {
+objects_entry(id: :objects_header_types_18, dispatch: :objects_header_types,
+    value: 18, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_19, dispatch: objects_header_types,
-    value: 19, action: illegal) {
+objects_entry(id: :objects_header_types_19, dispatch: :objects_header_types,
+    value: 19, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_20, dispatch: objects_header_types,
-    value: 20, action: illegal) {
+objects_entry(id: :objects_header_types_20, dispatch: :objects_header_types,
+    value: 20, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_21, dispatch: objects_header_types,
-    value: 21, action: illegal) {
+objects_entry(id: :objects_header_types_21, dispatch: :objects_header_types,
+    value: 21, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_22, dispatch: objects_header_types,
-    value: 22, action: illegal) {
+objects_entry(id: :objects_header_types_22, dispatch: :objects_header_types,
+    value: 22, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_23, dispatch: objects_header_types,
-    value: 23, action: illegal) {
+objects_entry(id: :objects_header_types_23, dispatch: :objects_header_types,
+    value: 23, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_24, dispatch: objects_header_types,
-    value: 24, action: illegal) {
+objects_entry(id: :objects_header_types_24, dispatch: :objects_header_types,
+    value: 24, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_25, dispatch: objects_header_types,
-    value: 25, action: illegal) {
+objects_entry(id: :objects_header_types_25, dispatch: :objects_header_types,
+    value: 25, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_26, dispatch: objects_header_types,
-    value: 26, action: illegal) {
+objects_entry(id: :objects_header_types_26, dispatch: :objects_header_types,
+    value: 26, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_27, dispatch: objects_header_types,
-    value: 27, action: illegal) {
+objects_entry(id: :objects_header_types_27, dispatch: :objects_header_types,
+    value: 27, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_28, dispatch: objects_header_types,
-    value: 28, action: illegal) {
+objects_entry(id: :objects_header_types_28, dispatch: :objects_header_types,
+    value: 28, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_29, dispatch: objects_header_types,
-    value: 29, action: illegal) {
+objects_entry(id: :objects_header_types_29, dispatch: :objects_header_types,
+    value: 29, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_30, dispatch: objects_header_types,
-    value: 30, action: illegal) {
+objects_entry(id: :objects_header_types_30, dispatch: :objects_header_types,
+    value: 30, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
-objects_entry(id: objects_header_types_31, dispatch: objects_header_types,
-    value: 31, action: illegal) {
+objects_entry(id: :objects_header_types_31, dispatch: :objects_header_types,
+    value: 31, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1367).
 }
 
-% The array_types dispatch
-source(id: objects_array_types, kind: dispatch, name: "D-SINFSA") {
+# The array_types dispatch
+source(id: :objects_array_types, kind: :dispatch, name: "D-SINFSA") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1501).
-  objects_dispatch(section: array_types, bits: 5).
+  objects_dispatch(section: :array_types, bits: 5).
 }
-objects_entry(id: objects_array_types_0, dispatch: objects_array_types,
-    value: 0, action: illegal) {
+objects_entry(id: :objects_array_types_0, dispatch: :objects_array_types,
+    value: 0, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1502).
   objects_entry_name(name: "ART-ERROR").
 }
-objects_entry(id: objects_array_types_1, dispatch: objects_array_types,
-    value: 1, action: go) {
+objects_entry(id: :objects_array_types_1, dispatch: :objects_array_types,
+    value: 1, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1503).
   objects_entry_name(name: "ART-1B").
   objects_entry_target(target: "SINFSA-1B").
-  objects_array_entry(words: unboxed, elements_per_q: 32).
+  objects_array_entry(words: :unboxed, elements_per_q: 32).
 }
-objects_entry(id: objects_array_types_2, dispatch: objects_array_types,
-    value: 2, action: go) {
+objects_entry(id: :objects_array_types_2, dispatch: :objects_array_types,
+    value: 2, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1504).
   objects_entry_name(name: "ART-2B").
   objects_entry_target(target: "SINFSA-2B").
-  objects_array_entry(words: unboxed, elements_per_q: 16).
+  objects_array_entry(words: :unboxed, elements_per_q: 16).
 }
-objects_entry(id: objects_array_types_3, dispatch: objects_array_types,
-    value: 3, action: go) {
+objects_entry(id: :objects_array_types_3, dispatch: :objects_array_types,
+    value: 3, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1505).
   objects_entry_name(name: "ART-4B").
   objects_entry_target(target: "SINFSA-4B").
-  objects_array_entry(words: unboxed, elements_per_q: 8).
+  objects_array_entry(words: :unboxed, elements_per_q: 8).
 }
-objects_entry(id: objects_array_types_4, dispatch: objects_array_types,
-    value: 4, action: go) {
+objects_entry(id: :objects_array_types_4, dispatch: :objects_array_types,
+    value: 4, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1506).
   objects_entry_name(name: "ART-8B").
   objects_entry_target(target: "SINFSA-8B").
-  objects_array_entry(words: unboxed, elements_per_q: 4).
+  objects_array_entry(words: :unboxed, elements_per_q: 4).
 }
-objects_entry(id: objects_array_types_5, dispatch: objects_array_types,
-    value: 5, action: go) {
+objects_entry(id: :objects_array_types_5, dispatch: :objects_array_types,
+    value: 5, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1507).
   objects_entry_name(name: "ART-16B").
   objects_entry_target(target: "SINFSA-16B").
-  objects_array_entry(words: unboxed, elements_per_q: 2).
+  objects_array_entry(words: :unboxed, elements_per_q: 2).
 }
-objects_entry(id: objects_array_types_6, dispatch: objects_array_types,
-    value: 6, action: go) {
+objects_entry(id: :objects_array_types_6, dispatch: :objects_array_types,
+    value: 6, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1508).
   objects_entry_name(name: "ART-32B").
   objects_entry_target(target: "SINFSA-32B").
-  objects_array_entry(words: unboxed, elements_per_q: 1).
+  objects_array_entry(words: :unboxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_7, dispatch: objects_array_types,
-    value: 7, action: return) {
+objects_entry(id: :objects_array_types_7, dispatch: :objects_array_types,
+    value: 7, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1509).
   objects_entry_name(name: "ART-Q").
-  objects_executes_next.
-  objects_array_entry(words: boxed, elements_per_q: 1).
+  objects_executes_next().
+  objects_array_entry(words: :boxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_8, dispatch: objects_array_types,
-    value: 8, action: return) {
+objects_entry(id: :objects_array_types_8, dispatch: :objects_array_types,
+    value: 8, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1510).
   objects_entry_name(name: "ART-Q-LIST").
-  objects_executes_next.
-  objects_array_entry(words: boxed, elements_per_q: 1).
+  objects_executes_next().
+  objects_array_entry(words: :boxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_9, dispatch: objects_array_types,
-    value: 9, action: go) {
+objects_entry(id: :objects_array_types_9, dispatch: :objects_array_types,
+    value: 9, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1511).
   objects_entry_name(name: "ART-STRING").
   objects_entry_target(target: "SINFSA-8B").
-  objects_array_entry(words: unboxed, elements_per_q: 4).
+  objects_array_entry(words: :unboxed, elements_per_q: 4).
 }
-objects_entry(id: objects_array_types_10, dispatch: objects_array_types,
-    value: 10, action: return) {
+objects_entry(id: :objects_array_types_10, dispatch: :objects_array_types,
+    value: 10, action: :return) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1512).
   objects_entry_name(name: "ART-STACK-GROUP-HEAD").
-  objects_executes_next.
-  objects_array_entry(words: boxed, elements_per_q: 1).
+  objects_executes_next().
+  objects_array_entry(words: :boxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_11, dispatch: objects_array_types,
-    value: 11, action: go) {
+objects_entry(id: :objects_array_types_11, dispatch: :objects_array_types,
+    value: 11, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1513).
   objects_entry_name(name: "ART-SPECIAL-PDL").
   objects_entry_target(target: "SINF-BNDPDL").
-  objects_executes_next.
-  objects_array_entry(words: boxed, elements_per_q: 1).
+  objects_executes_next().
+  objects_array_entry(words: :boxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_12, dispatch: objects_array_types,
-    value: 12, action: go) {
+objects_entry(id: :objects_array_types_12, dispatch: :objects_array_types,
+    value: 12, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1514).
   objects_entry_name(name: "ART-HALF-FIX").
   objects_entry_target(target: "SINFSA-16B").
-  objects_array_entry(words: unboxed, elements_per_q: 2).
+  objects_array_entry(words: :unboxed, elements_per_q: 2).
 }
-objects_entry(id: objects_array_types_13, dispatch: objects_array_types,
-    value: 13, action: go) {
+objects_entry(id: :objects_array_types_13, dispatch: :objects_array_types,
+    value: 13, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1515).
   objects_entry_name(name: "ART-REG-PDL").
   objects_entry_target(target: "SINF-REGPDL").
-  objects_executes_next.
-  objects_array_entry(words: boxed, elements_per_q: 1).
+  objects_executes_next().
+  objects_array_entry(words: :boxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_14, dispatch: objects_array_types,
-    value: 14, action: go) {
+objects_entry(id: :objects_array_types_14, dispatch: :objects_array_types,
+    value: 14, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1516).
   objects_entry_name(name: "ART-FLOAT").
   objects_entry_target(target: "SINFSA-FLOAT").
-  objects_array_entry(words: unboxed, elements_per_q: -2).
+  objects_array_entry(words: :unboxed, elements_per_q: -2).
 }
-objects_entry(id: objects_array_types_15, dispatch: objects_array_types,
-    value: 15, action: go) {
+objects_entry(id: :objects_array_types_15, dispatch: :objects_array_types,
+    value: 15, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1517).
   objects_entry_name(name: "ART-FPS-FLOAT").
   objects_entry_target(target: "SINFSA-32B").
-  objects_array_entry(words: unboxed, elements_per_q: 1).
+  objects_array_entry(words: :unboxed, elements_per_q: 1).
 }
-objects_entry(id: objects_array_types_16, dispatch: objects_array_types,
-    value: 16, action: go) {
+objects_entry(id: :objects_array_types_16, dispatch: :objects_array_types,
+    value: 16, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1518).
   objects_entry_name(name: "ART-FAT-STRING").
   objects_entry_target(target: "SINFSA-16B").
-  objects_array_entry(words: unboxed, elements_per_q: 2).
+  objects_array_entry(words: :unboxed, elements_per_q: 2).
 }
-objects_entry(id: objects_array_types_17, dispatch: objects_array_types,
-    value: 17, action: go) {
+objects_entry(id: :objects_array_types_17, dispatch: :objects_array_types,
+    value: 17, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1519).
   objects_entry_name(name: "ART-COMPLEX-FLOAT").
   objects_entry_target(target: "SINFSA-CPLXFL").
-  objects_array_entry(words: unboxed, elements_per_q: -4).
+  objects_array_entry(words: :unboxed, elements_per_q: -4).
 }
-objects_entry(id: objects_array_types_18, dispatch: objects_array_types,
-    value: 18, action: go) {
+objects_entry(id: :objects_array_types_18, dispatch: :objects_array_types,
+    value: 18, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1520).
   objects_entry_name(name: "ART-COMPLEX").
   objects_entry_target(target: "SINFSA-CPLX").
-  objects_array_entry(words: boxed, elements_per_q: -2).
+  objects_array_entry(words: :boxed, elements_per_q: -2).
 }
-objects_entry(id: objects_array_types_19, dispatch: objects_array_types,
-    value: 19, action: go) {
+objects_entry(id: :objects_array_types_19, dispatch: :objects_array_types,
+    value: 19, action: :go) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1521).
   objects_entry_name(name: "ART-COMPLEX-FPS-FLOAT").
   objects_entry_target(target: "SINFSA-CPLX-FPSFL").
-  objects_array_entry(words: unboxed, elements_per_q: -2).
+  objects_array_entry(words: :unboxed, elements_per_q: -2).
 }
-objects_entry(id: objects_array_types_20, dispatch: objects_array_types,
-    value: 20, action: illegal) {
+objects_entry(id: :objects_array_types_20, dispatch: :objects_array_types,
+    value: 20, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_21, dispatch: objects_array_types,
-    value: 21, action: illegal) {
+objects_entry(id: :objects_array_types_21, dispatch: :objects_array_types,
+    value: 21, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_22, dispatch: objects_array_types,
-    value: 22, action: illegal) {
+objects_entry(id: :objects_array_types_22, dispatch: :objects_array_types,
+    value: 22, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_23, dispatch: objects_array_types,
-    value: 23, action: illegal) {
+objects_entry(id: :objects_array_types_23, dispatch: :objects_array_types,
+    value: 23, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_24, dispatch: objects_array_types,
-    value: 24, action: illegal) {
+objects_entry(id: :objects_array_types_24, dispatch: :objects_array_types,
+    value: 24, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_25, dispatch: objects_array_types,
-    value: 25, action: illegal) {
+objects_entry(id: :objects_array_types_25, dispatch: :objects_array_types,
+    value: 25, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_26, dispatch: objects_array_types,
-    value: 26, action: illegal) {
+objects_entry(id: :objects_array_types_26, dispatch: :objects_array_types,
+    value: 26, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_27, dispatch: objects_array_types,
-    value: 27, action: illegal) {
+objects_entry(id: :objects_array_types_27, dispatch: :objects_array_types,
+    value: 27, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_28, dispatch: objects_array_types,
-    value: 28, action: illegal) {
+objects_entry(id: :objects_array_types_28, dispatch: :objects_array_types,
+    value: 28, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_29, dispatch: objects_array_types,
-    value: 29, action: illegal) {
+objects_entry(id: :objects_array_types_29, dispatch: :objects_array_types,
+    value: 29, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_30, dispatch: objects_array_types,
-    value: 30, action: illegal) {
+objects_entry(id: :objects_array_types_30, dispatch: :objects_array_types,
+    value: 30, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
-objects_entry(id: objects_array_types_31, dispatch: objects_array_types,
-    value: 31, action: illegal) {
+objects_entry(id: :objects_array_types_31, dispatch: :objects_array_types,
+    value: 31, action: :illegal) {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1522).
 }
 
-% Sizes
-objects_sizes(id: objects_sizes) {
+# Sizes
+objects_sizes(id: :objects_sizes) {
   confirm(text: "S1.8: walk LOD2's regions with these sizes; every structure "
         "region must end at its free pointer").
 }
-objects_size(id: objects_sizes_d_sinf_sinfl, ordinal: 0, dispatch: "D-SINF",
-    kind: list,
+objects_size(id: :objects_sizes_d_sinf_sinfl, ordinal: 0, dispatch: "D-SINF",
+    kind: :list,
     rule: "the region holds CDR-coded list words, measured by list_words") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1250).
   objects_size_target(target: "SINFL").
   objects_size_forward_words(words: 2).
 }
-objects_size(id: objects_sizes_d_sinf_sinfs, ordinal: 1, dispatch: "D-SINF",
-    kind: structure,
+objects_size(id: :objects_sizes_d_sinf_sinfs, ordinal: 1, dispatch: "D-SINF",
+    kind: :structure,
     rule: "the region holds structures, measured from their first word by "
       "first_word") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1261).
   objects_size_target(target: "SINFS").
 }
-objects_size(id: objects_sizes_d_sinfl_sinfl0, ordinal: 2, dispatch: "D-SINFL",
-    kind: continue, rule: "the next word belongs to the same object") {
+objects_size(id: :objects_sizes_d_sinfl_sinfl0, ordinal: 2, dispatch: "D-SINFL",
+    kind: :continue, rule: "the next word belongs to the same object") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1249).
   objects_size_target(target: "SINFL0").
 }
-objects_size(id: objects_sizes_d_sinfl_return, ordinal: 3, dispatch: "D-SINFL",
-    kind: end, rule: "this word is the object's last") {
+objects_size(id: :objects_sizes_d_sinfl_return, ordinal: 3, dispatch: "D-SINFL",
+    kind: :end, rule: "this word is the object's last") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1250).
 }
-objects_size(id: objects_sizes_d_sinfs_return, ordinal: 4, dispatch: "D-SINFS",
-    kind: symbol, rule: "a symbol: `words` boxed words (LENGTH-OF-ATOM-HEAD)") {
+objects_size(id: :objects_sizes_d_sinfs_return, ordinal: 4, dispatch: "D-SINFS",
+    kind: :symbol,
+    rule: "a symbol: `words` boxed words (LENGTH-OF-ATOM-HEAD)") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1261).
   objects_size_words(words: 5).
 }
-objects_size(id: objects_sizes_d_sinfs_sinfsh, ordinal: 5, dispatch: "D-SINFS",
-    kind: header, rule: "measured by the header type, header_types") {
+objects_size(id: :objects_sizes_d_sinfs_sinfsh, ordinal: 5, dispatch: "D-SINFS",
+    kind: :header, rule: "measured by the header type, header_types") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1351).
   objects_size_target(target: "SINFSH").
 }
-objects_size(id: objects_sizes_d_sinfs_sinfs_hfwd, ordinal: 6,
-    dispatch: "D-SINFS", kind: header_forward,
+objects_size(id: :objects_sizes_d_sinfs_sinfs_hfwd, ordinal: 6,
+    dispatch: "D-SINFS", kind: :header_forward,
     rule: "a forwarded structure: this word and each following word, up to "
       "the first that is not a DTP-BODY-FORWARD pointing at it or the "
       "region's free pointer") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1307).
   objects_size_target(target: "SINFS-HFWD").
 }
-objects_size(id: objects_sizes_d_sinfs_sinfs_bfwd, ordinal: 7,
-    dispatch: "D-SINFS", kind: body_forward,
+objects_size(id: :objects_sizes_d_sinfs_sinfs_bfwd, ordinal: 7,
+    dispatch: "D-SINFS", kind: :body_forward,
     rule: "a forwarded structure whose first words lie below its header (an "
       "array leader): the words from here up to the DTP-HEADER-FORWARD it "
       "points at, which must lie above, then that word's header_forward "
@@ -695,8 +697,8 @@ objects_size(id: objects_sizes_d_sinfs_sinfs_bfwd, ordinal: 7,
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1300).
   objects_size_target(target: "SINFS-BFWD").
 }
-objects_size(id: objects_sizes_d_sinfs_sinfsa, ordinal: 8, dispatch: "D-SINFS",
-    kind: array,
+objects_size(id: :objects_sizes_d_sinfs_sinfsa, ordinal: 8, dispatch: "D-SINFS",
+    kind: :array,
     rule: "an array: its header words (the header, a long-length word when "
       "%%ARRAY-LONG-LENGTH-FLAG is set, and one word per dimension past the "
       "first, so %%ARRAY-NUMBER-DIMENSIONS plus the flag), then its data as "
@@ -707,186 +709,187 @@ objects_size(id: objects_sizes_d_sinfs_sinfsa, ordinal: 8, dispatch: "D-SINFS",
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1396).
   objects_size_target(target: "SINFSA").
 }
-objects_size(id: objects_sizes_d_sinfs_sinfsi, ordinal: 9, dispatch: "D-SINFS",
-    kind: instance,
+objects_size(id: :objects_sizes_d_sinfs_sinfsi, ordinal: 9, dispatch: "D-SINFS",
+    kind: :instance,
     rule: "an instance: the pointer field of the word size_word words past "
       "its header's pointer (the instance descriptor) is its size, all boxed") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1341).
   objects_size_target(target: "SINFSI").
-  objects_size_part(key: size_word,
-      part: objects_sizes_d_sinfs_sinfsi_size_word).
+  objects_size_part(key: :size_word,
+      part: :objects_sizes_d_sinfs_sinfsi_size_word).
 }
-objects_word(id: objects_sizes_d_sinfs_sinfsi_size_word,
+objects_word(id: :objects_sizes_d_sinfs_sinfsi_size_word,
     name: "%INSTANCE-DESCRIPTOR-SIZE", word: 2) {
   cite_line(file: "sys/cold/qcom.lisp", line: 1357).
 }
-objects_size(id: objects_sizes_d_sinfsh_sinf_fef, ordinal: 10,
-    dispatch: "D-SINFSH", kind: fef,
+objects_size(id: :objects_sizes_d_sinfsh_sinf_fef, ordinal: 10,
+    dispatch: "D-SINFSH", kind: :fef,
     rule: "a FEF: pc_field of the header is its boxed words; the pointer "
       "field of the word length_word words past the header is its total "
       "length") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1384).
   objects_size_target(target: "SINF-FEF").
-  objects_size_part(key: length_word,
-      part: objects_sizes_d_sinfsh_sinf_fef_length_word).
+  objects_size_part(key: :length_word,
+      part: :objects_sizes_d_sinfsh_sinf_fef_length_word).
 }
-objects_word(id: objects_sizes_d_sinfsh_sinf_fef_length_word,
+objects_word(id: :objects_sizes_d_sinfsh_sinf_fef_length_word,
     name: "%FEFHI-STORAGE-LENGTH", word: 1) {
   cite_line(file: "sys/cold/qcom.lisp", line: 762).
 }
-objects_size_part(size: objects_sizes_d_sinfsh_sinf_fef, key: pc_field,
-    part: objects_sizes_d_sinfsh_sinf_fef_pc_field).
-objects_field(id: objects_sizes_d_sinfsh_sinf_fef_pc_field,
+objects_size_part(size: :objects_sizes_d_sinfsh_sinf_fef, key: :pc_field,
+    part: :objects_sizes_d_sinfsh_sinf_fef_pc_field).
+objects_field(id: :objects_sizes_d_sinfsh_sinf_fef_pc_field,
     name: "%%FEFH-PC-IN-WORDS", position: 1, size: 14) {
   cite_line(file: "sys/cold/qcom.lisp", line: 732).
 }
-objects_size(id: objects_sizes_d_sinfsh_sinf_al, ordinal: 11,
-    dispatch: "D-SINFSH", kind: leader,
+objects_size(id: :objects_sizes_d_sinfsh_sinf_al, ordinal: 11,
+    dispatch: "D-SINFSH", kind: :leader,
     rule: "an array leader: length_field of the header is the words before "
       "the array header, all boxed; the array follows as first_word's array") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1391).
   objects_size_target(target: "SINF-AL").
-  objects_size_part(key: length_field,
-      part: objects_sizes_d_sinfsh_sinf_al_length_field).
+  objects_size_part(key: :length_field,
+      part: :objects_sizes_d_sinfsh_sinf_al_length_field).
 }
-objects_field(id: objects_sizes_d_sinfsh_sinf_al_length_field,
+objects_field(id: :objects_sizes_d_sinfsh_sinf_al_length_field,
     name: "%%ARRAY-LEADER-LENGTH", position: 0, size: 18) {
   cite_line(file: "sys/cold/qcom.lisp", line: 622).
 }
-objects_size(id: objects_sizes_d_sinfsh_sinf_flo, ordinal: 12,
-    dispatch: "D-SINFSH", kind: constant, rule: "a flonum: unboxed words") {
+objects_size(id: :objects_sizes_d_sinfsh_sinf_flo, ordinal: 12,
+    dispatch: "D-SINFSH", kind: :constant, rule: "a flonum: unboxed words") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1371).
   objects_size_target(target: "SINF-FLO").
   objects_size_unboxed(words: 2).
 }
-objects_size(id: objects_sizes_d_sinfsh_sinf_brat, ordinal: 13,
-    dispatch: "D-SINFSH", kind: constant,
+objects_size(id: :objects_sizes_d_sinfsh_sinf_brat, ordinal: 13,
+    dispatch: "D-SINFSH", kind: :constant,
     rule: "a complex or rational: boxed words") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1375).
   objects_size_target(target: "SINF-BRAT").
   objects_size_boxed(words: 3).
 }
-objects_size(id: objects_sizes_d_sinfsh_sinf_big, ordinal: 14,
-    dispatch: "D-SINFSH", kind: bignum,
+objects_size(id: :objects_sizes_d_sinfsh_sinf_big, ordinal: 14,
+    dispatch: "D-SINFSH", kind: :bignum,
     rule: "a bignum: the header's `length_field` plus `plus` unboxed words") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1379).
   objects_size_target(target: "SINF-BIG").
   objects_size_plus(words: 1).
-  objects_size_part(key: length_field,
-      part: objects_sizes_d_sinfsh_sinf_big_length_field).
+  objects_size_part(key: :length_field,
+      part: :objects_sizes_d_sinfsh_sinf_big_length_field).
 }
-objects_field(id: objects_sizes_d_sinfsh_sinf_big_length_field,
+objects_field(id: :objects_sizes_d_sinfsh_sinf_big_length_field,
     name: "BIGNUM-HEADER-LENGTH", position: 0, size: 18) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 2452).
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_1b, ordinal: 15,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_1b, ordinal: 15,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1415).
   objects_size_target(target: "SINFSA-1B").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_2b, ordinal: 16,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_2b, ordinal: 16,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1419).
   objects_size_target(target: "SINFSA-2B").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_4b, ordinal: 17,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_4b, ordinal: 17,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1423).
   objects_size_target(target: "SINFSA-4B").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_8b, ordinal: 18,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_8b, ordinal: 18,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1427).
   objects_size_target(target: "SINFSA-8B").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_16b, ordinal: 19,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_16b, ordinal: 19,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1431).
   objects_size_target(target: "SINFSA-16B").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_32b, ordinal: 20,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_32b, ordinal: 20,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1435).
   objects_size_target(target: "SINFSA-32B").
 }
-objects_size(id: objects_sizes_d_sinfsa_return, ordinal: 21,
-    dispatch: "D-SINFSA", kind: elements, rule: "one boxed word per element") {
+objects_size(id: :objects_sizes_d_sinfsa_return, ordinal: 21,
+    dispatch: "D-SINFSA", kind: :elements, rule: "one boxed word per element") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1405).
 }
-objects_size(id: objects_sizes_d_sinfsa_sinf_bndpdl, ordinal: 22,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinf_bndpdl, ordinal: 22,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "one boxed word per element; the words past the PDL pointer "
       "change only the boxed count, not the size") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1462).
   objects_size_target(target: "SINF-BNDPDL").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinf_regpdl, ordinal: 23,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinf_regpdl, ordinal: 23,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "one boxed word per element; the words past the PDL pointer "
       "change only the boxed count, not the size") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1458).
   objects_size_target(target: "SINF-REGPDL").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_float, ordinal: 24,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_float, ordinal: 24,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1450).
   objects_size_target(target: "SINFSA-FLOAT").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_cplxfl, ordinal: 25,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_cplxfl, ordinal: 25,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1439).
   objects_size_target(target: "SINFSA-CPLXFL").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_cplx, ordinal: 26,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_cplx, ordinal: 26,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "boxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1444).
   objects_size_target(target: "SINFSA-CPLX").
 }
-objects_size(id: objects_sizes_d_sinfsa_sinfsa_cplx_fpsfl, ordinal: 27,
-    dispatch: "D-SINFSA", kind: elements,
+objects_size(id: :objects_sizes_d_sinfsa_sinfsa_cplx_fpsfl, ordinal: 27,
+    dispatch: "D-SINFSA", kind: :elements,
     rule: "unboxed words by elements_per_q") {
   cite_line(file: "sys/ucadr/uc-storage-allocation.lisp", line: 1449).
   objects_size_target(target: "SINFSA-CPLX-FPSFL").
 }
 
-% Symbol and strings
-objects_symbol_words(id: objects_symbol_words, words: 5) {
+# Symbol and strings
+objects_symbol_words(id: :objects_symbol_words, words: 5) {
   cite_line(file: "sys/cold/qcom.lisp", line: 952).
 }
-objects_symbol_builder(id: objects_symbol_builder) {
+objects_symbol_builder(id: :objects_symbol_builder) {
   cite_line(file: "sys/cold/coldut.lisp", line: 602).
 }
-objects_cell(id: objects_symbol_cells_print_name, ordinal: 0, name: print_name,
-    word: 0) {
+objects_cell(id: :objects_symbol_cells_print_name, ordinal: 0,
+    name: :print_name, word: 0) {
   cite_line(file: "sys/ucadr/uc-fctns.lisp", line: 1999).
   objects_cell_rule(rule: "the pointer field of word 0 (DTP-SYMBOL-HEADER) "
         "is the address of the print name's array header, an ART-STRING").
 }
-objects_cell(id: objects_symbol_cells_value, ordinal: 1, name: value, word: 1) {
+objects_cell(id: :objects_symbol_cells_value, ordinal: 1, name: :value,
+    word: 1) {
   cite_line(file: "sys/ucadr/uc-fctns.lisp", line: 2101).
 }
-objects_cell(id: objects_symbol_cells_function, ordinal: 2, name: function,
+objects_cell(id: :objects_symbol_cells_function, ordinal: 2, name: :function,
     word: 2) {
   cite_line(file: "sys/ucadr/uc-fctns.lisp", line: 2111).
 }
-objects_cell(id: objects_symbol_cells_property_list, ordinal: 3,
-    name: property_list, word: 3) {
+objects_cell(id: :objects_symbol_cells_property_list, ordinal: 3,
+    name: :property_list, word: 3) {
   cite_line(file: "sys/ucadr/uc-fctns.lisp", line: 2115).
 }
-objects_cell(id: objects_symbol_cells_package, ordinal: 4, name: package,
+objects_cell(id: :objects_symbol_cells_package, ordinal: 4, name: :package,
     word: 4) {
   cite_line(file: "sys/ucadr/uc-fctns.lisp", line: 2119).
 }
-objects_strings(id: objects_strings, array_type: "ART-STRING",
+objects_strings(id: :objects_strings, array_type: "ART-STRING",
     elements_per_q: 4,
     rule: "characters fill a word from its least significant byte: "
       "character i of the string is byte i mod elements_per_q of data word "
@@ -896,48 +899,48 @@ objects_strings(id: objects_strings, array_type: "ART-STRING",
       text: "S1.8: the print names of LOD2's FEF names read as symbol names").
 }
 
-% Numbers
-objects_number_field(id: objects_numbers_bignum_header_sign, ordinal: 0,
+# Numbers
+objects_number_field(id: :objects_numbers_bignum_header_sign, ordinal: 0,
     name: "BIGNUM-HEADER-SIGN", position: 18, size: 1) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 2451).
 }
-objects_number_field(id: objects_numbers_bignum_header_length, ordinal: 1,
+objects_number_field(id: :objects_numbers_bignum_header_length, ordinal: 1,
     name: "BIGNUM-HEADER-LENGTH", position: 0, size: 18) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 2452).
 }
-objects_number_field(id: objects_numbers_header_flonum_exponent, ordinal: 2,
+objects_number_field(id: :objects_numbers_header_flonum_exponent, ordinal: 2,
     name: "HEADER-FLONUM-EXPONENT", position: 8, size: 11) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 563).
 }
-objects_number_field(id: objects_numbers_header_flonum_high_mantissa,
+objects_number_field(id: :objects_numbers_header_flonum_high_mantissa,
     ordinal: 3, name: "HEADER-FLONUM-HIGH-MANTISSA", position: 0, size: 8) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 564).
 }
-objects_number_field(id: objects_numbers_flonum_header_high_mantissa,
+objects_number_field(id: :objects_numbers_flonum_header_high_mantissa,
     ordinal: 4, name: "FLONUM-HEADER-HIGH-MANTISSA", position: 24, size: 8) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 565).
 }
-objects_number_field(id: objects_numbers_flonum_header_low_mantissa, ordinal: 5,
-    name: "FLONUM-HEADER-LOW-MANTISSA", position: 0, size: 24) {
+objects_number_field(id: :objects_numbers_flonum_header_low_mantissa,
+    ordinal: 5, name: "FLONUM-HEADER-LOW-MANTISSA", position: 0, size: 24) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 566).
 }
-objects_number_field(id: objects_numbers_small_flonum_exponent, ordinal: 6,
+objects_number_field(id: :objects_numbers_small_flonum_exponent, ordinal: 6,
     name: "SMALL-FLONUM-EXPONENT", position: 17, size: 8) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 575).
 }
-objects_number_field(id: objects_numbers_flonum_small_mantissa_field,
+objects_number_field(id: :objects_numbers_flonum_small_mantissa_field,
     ordinal: 7, name: "FLONUM-SMALL-MANTISSA-FIELD", position: 14, size: 17) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 578).
 }
-objects_number_constant(id: objects_numbers_flonum_exponent_excess, ordinal: 0,
+objects_number_constant(id: :objects_numbers_flonum_exponent_excess, ordinal: 0,
     name: "FLONUM-EXPONENT-EXCESS", value: 1024) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 604).
 }
-objects_number_constant(id: objects_numbers_small_flonum_exponent_offset,
+objects_number_constant(id: :objects_numbers_small_flonum_exponent_offset,
     ordinal: 1, name: "SMALL-FLONUM-EXPONENT-OFFSET", value: 896) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 576).
 }
-objects_number_constant(id: objects_numbers_small_flonum_max_exponent,
+objects_number_constant(id: :objects_numbers_small_flonum_max_exponent,
     ordinal: 2, name: "SMALL-FLONUM-MAX-EXPONENT", value: 255) {
   cite_line(file: "sys/ucadr/uc-arith.lisp", line: 577).
 }
