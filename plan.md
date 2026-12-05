@@ -211,7 +211,7 @@ and S3.5i pair.
 | S4.2 | Window-system screens; mouse; interactive time (engine 9.2) | Impl | G2, S3.6 | Frame dumps match; a scripted pointer session passes |
 | S4.3 | Collector on: forced flips during a workload | Impl | G2 | Images match at checkpoints |
 | S4.4 | Chaosnet peer: time and read-only file service for the pinned release tree as the system host, with the login it needs (E11: `LOD2` loads the local file system from the system host) | Impl | G2, S3.3b | The boot takes the date from the peer; `(make-system (quote local-file))` loads; `(fs:initialize-file-system)` formats `FILE` |
-| S4.5 | Local files: Zmacs edit, save, compile, load | Impl | S4.4 | The scripted session passes |
+| S4.5 | Local files: Zmacs edit, save, compile, load; the peer's replay counting, pack version 2, uploads and downloads (`docs/chaosnet-peer.md` 13, P8-P10) | Impl | S4.4 | The scripted session passes |
 | S4.6 | `DISK-SAVE`; a boot signal on the running machine; the H20 warm-boot comparison if S0.16c found the mechanism | Impl | S4.5 | The saved band boots here and in usim; the signalled boot reaches the Listener |
 | S4.7 | Fuzz and sanitizer pass; limits | Coord | S4.1 to S4.6 | Each fuzz target completes its fixed iteration budget with no crash or sanitizer report; the full suite passes under ASan and UBSan; every limit of engine 8.3 has a test that reaches it, and `docs/build.md` lists them |
 | S4.8 | H18 and H19 closed from the counts the sessions collected | Spec | S4.1 to S4.6 | Evidence notes; engine 4.5 updated in place |
@@ -262,9 +262,9 @@ and S3.5i pair.
 | ID | Package | Role | Needs | Done when |
 |---|---|---|---|---|
 | S7.1 | In-process Chaosnet switch beyond the S4.4 peer: other services and hosts | Impl | S4.4 | Guest sends and receives packets to a test peer |
-| S7.2 | File peer: MINI and the FILE subset the guest uses, over a user-chosen directory | Impl | S7.1 | Guest loads a source file from the host; traversal rejected |
+| S7.2 | File peer: MINI and the FILE commands beyond the S4.4 peer's subset (directory listing, properties) | Impl | S7.1 | Guest lists a directory on the peer and copies a binary file from it; traversal rejected |
 | S7.3 | Boot `LOD1`, build the world from pinned sources, save, boot the result | Impl | G3, S7.2 | Rebuilt band passes the G3 suite |
-| S7.4 | File import and export in the browser through the same peer | Impl | S7.2, G4 | Browser test |
+| S7.4 | File import and export in the browser beyond uploads and downloads (`docs/chaosnet-peer.md` 6.3, 6.4, built by P7): whole directories, and the local `FILE` system's files | Impl | S7.2, G4 | Browser test |
 | S7.5 | Release: reproducible build, static deploy with content-hashed names that keeps the previous deploy's files, per-component licenses, compatibility and limitation report, benchmark method | Impl | S7.3, G4, G5 | A second machine reproduces the build |
 
 **Gate G6.**
@@ -276,9 +276,10 @@ and S3.5i pair.
 - The boot PROM and the `MCR1` control-store and dispatch-memory contents
   are committed under `tests/fixtures` as AGPL data with their notice and
   digests (O2).
-- The page ships four separate, digest-verified assets, each with its AGPL
+- The page ships five separate, digest-verified assets, each with its AGPL
   notice and corresponding source: the release disk, the boot PROM, the
-  compiled microload and the Listener checkpoint (O4, O8). The compiled
+  compiled microload, the Listener checkpoint (O4, O8) and the release
+  pack the file peer fetches on demand (`docs/chaosnet-peer.md` 6.5). The compiled
   microload is a build product and is never committed; the browser has no
   microcode compiler.
 - Deterministic time advances on macroinstruction boundaries, as in the

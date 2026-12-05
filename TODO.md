@@ -143,12 +143,24 @@ that falls outside or between its packages.
   server is in E11 part 3. The peer and the fork changes it needs are
   `docs/chaosnet-peer.md` section 9; the fork changes (package P6b) are
   in the pinned fork, and packages P6a and P6c of its section 13 remain.
-- [Medium] docs/chaosnet-peer.md section 6.3: the peer serves the user
-  directory read-only, so files cannot be written out of the machine
-  (design 11.1, getting files out). Design `OPEN WRITE`, the write
-  `CLOSE` reply, `DELETE`, `RENAME` and `DIRECTORY` for the user store,
-  confined to new regular files inside the directory with bounded sizes,
-  with S4.5 or S7.1.
+- [Medium] docs/chaosnet-peer.md sections 3.1, 5.6 and 6.2-6.5: replay
+  counting (the peer's packets in `events_delivered`), pack version 2
+  with per-file digests and the pending store, uploads and the download
+  sink with the FILE write subset are designed and not built. Packages
+  P8, P9 and P10 of section 13 build them natively, P7 the browser side.
+- [Low] docs/chaosnet-peer.md section 5.6: `COPY-FILE` from the peer with
+  its default `:CHARACTERS :DEFAULT` first asks for the source's
+  properties, which over the FILE protocol is a one-file `DIRECTORY`
+  with the `DELETED` option (`io/file/open.lisp` 702-707,
+  `network/chaos/qfile.lisp` 1162-1182); the peer answers `UKC`, so
+  copying from `/upload/` or `/tree/` needs `:CHARACTERS T`. Implement
+  that `DIRECTORY` form from the store's table if users copy binary
+  files from the peer (plan S7.2).
+- [Low] usim fork, `adapter-events.c`: the exported `events_delivered`
+  counts only the replayed log's events and is 0 while recording, so an
+  image the reference exports while polling the peer does not resume
+  from its record (docs/chaosnet-peer.md sections 3.1 and 9). Count
+  every input the adapter records, as T0 does.
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v microseconds of virtual time after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
@@ -983,8 +995,8 @@ that falls outside or between its packages.
   `lm_cadr_run_t` has `peer` NULL and its interface no transmit service),
   so the page's machine asks for the date and cannot load `LOCAL-FILE`.
   Attach it as `tools/lm/micro_machine.c` does, with the browser's time
-  of day and the asset of `docs/chaosnet-peer.md` section 12's owner
-  decision (package P7).
+  of day and the pack fetched on demand (`docs/chaosnet-peer.md` section
+  6.5, package P7).
 - [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
   tests/fuzz/fuzz_events.c: the event source's function pointer and its
   cache of the last event served a run that asked for one event at each

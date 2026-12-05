@@ -1099,7 +1099,9 @@ Deterministic mode uses the reference's rule (`docs/reference.md`; usim's
 * The interval timer fires at the first boundary at which `vtime` has
   reached `timer_due`.
 * A logged input is delivered at the boundary its count names, when its
-  device can take it.
+  device can take it; an attached Chaosnet peer's packet after the
+  logged input, when the interface can take it. Each counts in
+  `events_delivered` ([`chaosnet-peer.md`](chaosnet-peer.md) 3.1).
 
 T0 applies the rule where the adapter does: before the boundary's
 DISPATCH executes it advances time, raises what is due in the device
@@ -1555,7 +1557,7 @@ rewrite:
 * Section 13.3: "on the order of a million macroinstructions per second"
   for the CADR is not supported; the bound is about 0.15 M/s.
 * Section 15: the roles of 4.1 and 4.4, the committed fixtures and the
-  page's four assets, as the rule edits below word them.
+  page's assets, as the rule edits below word them.
 * Sections 16 and 17: this document's risks and rejected alternatives.
 
 **Rule edits proposed to the owner.** Agents do not edit `CLAUDE.md`.
@@ -1577,7 +1579,8 @@ Each item is a proposal; `design.md` 15 follows the same wording.
 * **O4, O8.** Licensing, the page ships the release disk as a separate,
   digest-verified asset and "no other image is bundled without review":
   * name the assets: the release disk, the boot PROM, the compiled
-    microload and the Listener checkpoint, each separate and
+    microload, the Listener checkpoint and the release pack the file
+    peer fetches on demand (`chaosnet-peer.md` 6.5), each separate and
     digest-verified, with the AGPL notice and corresponding source;
   * nothing else is bundled without review.
 * **O9.** Licensing, the implementation role "does not read the release

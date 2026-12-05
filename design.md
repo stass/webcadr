@@ -703,9 +703,12 @@ time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. It reads the
 framebuffer and the overlay and posts events only between slices.
 
-The page fetches four assets, each digest-verified against the page's
-manifest: the release disk, the boot PROM, the T1 module and the Listener
-checkpoint (section 15). A missing T1 module means the machine runs T0; a
+The page fetches five assets, each digest-verified against the page's
+manifest: the release disk, the boot PROM, the T1 module, the Listener
+checkpoint and the release pack (section 15). The pack is fetched on
+demand: its index first, pinned by the manifest's digest, then each
+file when the guest reads it, verified against the index
+([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.5). A missing T1 module means the machine runs T0; a
 missing checkpoint means a cold boot. The page never stays blank: error
 handlers are installed before any module loads, and every failure, in
 page or worker, ends in one function that shows what happened, including
@@ -728,10 +731,15 @@ in a free `LOD` partition, avoids loading it at each cold boot. That the
 loaded file system works in `FILE` is provisional until E11 part 3 creates
 one in the reference; if it does not, files live only on the peer.
 
-Getting files in and out and building a world from sources use the same
-peer. It is a network endpoint, not Lisp semantics. It serves the release
-tree read-only as the system host and otherwise only a directory the user
-explicitly supplies. No packets leave the process; a relay to real
+Getting files in and out uses the same peer, and so does building a
+world from sources, which reads them from the release tree on the peer
+and writes what it compiles to the local file system in `FILE` (plan
+S7.3). It is a network endpoint, not Lisp semantics. It serves the release
+tree read-only as the system host, and the files the user uploads,
+read-only. It accepts writes only into one download directory, whose
+files reach the host only through the user: a question in the page, or
+an output directory named on `lm`'s command line
+([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.3, 6.4). No packets leave the process; a relay to real
 Chaosnet is out of scope. Without a peer the interface is isolated:
 transmissions complete and are dropped, and the boot asks for the date.
 
@@ -951,7 +959,9 @@ untrusted until checked.
   contents.
 * The guest has no host capabilities: no URL, path, LAN or host file
   access exists below the device registers. The file peer serves only the
-  release tree and a user-chosen directory and rejects traversal. No
+  release tree and the user's uploads, accepts writes only into its
+  download directory, never writes a host file itself, and rejects
+  traversal. No
   telemetry.
 * Limits: configured memory, disk size, overlay capacity, state-image
   size, slice budget, compiled-module size; each has a test that reaches
@@ -989,10 +999,13 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   digests. Build products such as the T1 module are never committed.
   Everything else is fetched by an explicit tool step against
   `profiles/100/sources.lock` (URL, digest, licence, role).
-- The public page ships four separate, digest-verified assets, each with
+- The public page ships five separate, digest-verified assets, each with
   the AGPL notice and corresponding source: the release disk, the boot
-  PROM, the T1 module (with the emitter at the commit that built it) and
-  the Listener checkpoint. Nothing else is bundled without review. The MIT
+  PROM, the T1 module (with the emitter at the commit that built it), the
+  Listener checkpoint and the release pack (with `sys-100-0.tar.gz` and
+  the pack builder at the commit that built it). The pack is the release
+  tree the file peer serves; the page fetches it on demand and verifies
+  it file by file. Nothing else is bundled without review. The MIT
   runtime and the AGPL world are distributed side by side as separate
   works. A user-supplied disk is also accepted.
 - unkernel code is reused only file by file after verifying an

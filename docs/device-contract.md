@@ -827,7 +827,10 @@ guest a path, URL or host file.
 | Network | Chaosnet | both | packets of 1 to 10000 words offered while `receive_empty` is set; transmitted packets to `net_send`, dropped without a peer (9.2, 9.4) |
 
 Under deterministic time the logged keyboard words, mouse events (7.3)
-and packets are the only inputs.
+and packets are the only inputs, with the packets of an attached
+Chaosnet peer, which are a function of the guest's packets, the peer's
+files and the start time. Each input delivered counts in
+`events_delivered` ([`chaosnet-peer.md`](chaosnet-peer.md) 3.1).
 
 ## 11. Unverified points
 

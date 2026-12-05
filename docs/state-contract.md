@@ -137,7 +137,18 @@ measurement structure (engine 6.1), which is not machine state
 | `vtime` | u64 | Virtual time in microseconds (engine 9.1, 9.2) |
 | `next_tick` | u64 | Virtual time of the next 60 Hz tick, a multiple of 16,667 |
 | `timer_due` | u64 | Virtual time the interval timer fires, 0 when not armed |
-| `events_delivered` | u64 | Logged inputs delivered |
+| `events_delivered` | u64 | Inputs delivered into the run's record: every logged key, mouse event and packet a boundary delivered or skipped, and every packet an attached Chaosnet peer delivered ([`chaosnet-peer.md`](chaosnet-peer.md) 3.1) |
+
+`events_delivered` is the length of the run's record so far, so a run
+and the replay of its record end with the same count. The log's
+position is not in the image: the machine keeps it beside the image
+state, power-on sets it to 0 and `lm_load_state` sets it to
+`events_delivered`. That is the right position exactly when the log
+holds every input the saving run delivered: the saving run's record, or
+the log it replayed when it had no peer attached. A checkpoint from a
+run with the peer therefore resumes from its record, with a fresh peer
+and no log, or with a fresh peer and a continuation script whose
+position starts at 0 (`chaosnet-peer.md` 3.1, 3.8).
 
 In a deterministic run from power-on, `vtime` at a boundary, before the
 boundary's work, is the clock reads so far plus `icount` - 1, or the

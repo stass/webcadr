@@ -60,7 +60,14 @@ Notes on `lm boot`:
   `--save-state-at B:OUT` saves it at boundary B on the way; the options
   repeat (at most 16) with B increasing and below `--boundaries`, and no
   two output files share a path. After `--load-state` the event log resumes
-  at the image's event count. A boundary the run never reached is reported.
+  at the image's `events_delivered`, the count of every input the saving
+  run delivered, logged or from the Chaosnet peer: the right position in
+  that run's record, or in the log a run without the peer replayed
+  ([`chaosnet-peer.md`](chaosnet-peer.md) 3.1). A log whose position
+  does not fit the image is refused. With `--peer-pack` as well, the log
+  is a continuation script read from its start, and an entry due before
+  the image's `icount` is refused. A boundary the run never
+  reached is reported.
 * `--events LOG` replays the keyboard words, mouse events and received
   Chaosnet packets of an event log
   ([`reference.md`](reference.md), Deterministic mode) under deterministic
