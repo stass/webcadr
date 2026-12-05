@@ -298,6 +298,13 @@ fetching pinned sources is a separate, explicit tool step.
 
 ## Committing
 
+* This is a hobby project, not a production service. Scale the gates
+  below to the risk: the emulator core, the microcode compiler and the
+  parsers of untrusted input (disks, bands, packs, state images, FEFs)
+  get all of them. The web page's look and wiring, documents, scripts and
+  development tools get one code-review subagent pass and the tests they
+  touch: no `aireview`, no re-review rounds, no sanitizer or fuzz run
+  unless they touch C. Fix real bugs; do not harden cosmetic findings.
 * Each solid progress should be committed in the git repository.
 * History is linear: no merge commits. Land a branch by rebasing it onto
   the target and fast-forwarding (`git rebase`, then `git merge --ff-only`);
