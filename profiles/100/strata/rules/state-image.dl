@@ -135,6 +135,17 @@ section_body(tag:) if devs_section(tag:).
 forbid section_empty if section(tag: t), not section_body(tag: t).
 forbid section_both if section_layout(tag: t), devs_section(tag: t).
 
+# A section tag is one to four capital letters: the image's section
+# header holds it in four NUL-padded bytes (docs/state-contract.md
+# section 2), and the generator writes it as character constants and in
+# the macro name LM_STATE_SECTION_<tag>, so a tag holds nothing that needs
+# escaping and no two tags share a macro.
+relation section_tag_fits(tag: section).
+section_tag_fits(tag: t) if section(tag: t), n = length(t), n >= 1, n <= 4.
+forbid section_tag_length if section(tag: t), not section_tag_fits(tag: t).
+forbid section_tag_letter if section(tag: t), byte_position(position: p), p <= length(t), c = substr(t, p, 1),
+    lower(c) = c.
+
 # A member is a field or a nested layout, not both.
 forbid one_member if field(layout: l, name: n), nested(layout: l, name: n).
 

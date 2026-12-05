@@ -224,6 +224,15 @@ class TestStateLayout < Minitest::Test
   def test_a_section_without_a_body_is_rejected =
     assert_finds [:section_empty], TABLE.without(TABLE.fetch(:devs_section))
 
+  def test_a_section_tag_with_a_character_other_than_a_capital_letter_is_rejected =
+    assert_finds [:section_tag_letter], with_device_section("E'ND")
+
+  def test_a_section_tag_of_five_letters_is_rejected =
+    assert_finds [:section_tag_length], with_device_section("ENDXY")
+
+  def test_an_empty_section_tag_is_rejected =
+    assert_finds [:section_tag_length], with_device_section("")
+
   def test_a_section_with_a_layout_and_the_device_record_is_rejected =
     assert_finds [:section_both], TABLE.with(fresh(:section_layout, tag: "DEVS", layout: :end))
 
@@ -341,6 +350,11 @@ class TestStateLayout < Minitest::Test
 
   # The table with row's columns changed.
   def changed(row, **columns) = TABLE.replace(row, row.with(**columns))
+
+  # A section at the next free ordinal, holding the device record so that
+  # it has a body: the edit draws only what its tag draws.
+  def with_device_section(tag) =
+    TABLE.with(fresh(:section, tag:, ordinal: 11), fresh(:devs_section, tag:))
 
   def section(tag) = TABLE.fetch(:section, tag:)
   def section_layout(tag) = TABLE.fetch(:section_layout, tag:)
