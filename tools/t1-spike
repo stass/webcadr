@@ -1,0 +1,40 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# The H16 spike's modules (engine 4.5, 11.3; tools/lib/lm/t1_spike.rb):
+# a stand-in for the core and a synthetic module of T1's shape for the
+# 16,384-word control store, with no microcode content.
+#
+#   tools/t1-spike [--shape block|instruction] [--weight N] OUTDIR
+#
+# OUTDIR, which must not exist, receives core.wasm and t1.wasm; the
+# output names t1.wasm's size and function count. tools/t1-spike-run.js
+# times them in each engine. The same options give the same bytes.
+
+require "fileutils"
+require "optparse"
+require_relative "lib/lm/t1_spike"
+
+USAGE = "usage: tools/t1-spike [--shape block|instruction] [--weight N] OUTDIR"
+
+options = { shape: :block, weight: 1 }
+OptionParser.new do |parser|
+  parser.banner = USAGE
+  parser.on("--shape SHAPE", %w[block instruction]) { options[:shape] = _1.to_sym }
+  parser.on("--weight N", Integer) { options[:weight] = _1 }
+end.parse!
+abort USAGE unless ARGV.size == 1
+out = ARGV.first
+abort "t1-spike: #{out} exists" if File.exist?(out)
+
+begin
+  spike = LM::T1Spike.t1(LM::T1Spike::Options.new(**options))
+rescue LM::T1Spike::SpikeError => e
+  abort "t1-spike: #{e.message}"
+end
+FileUtils.mkdir_p(out)
+File.binwrite(File.join(out, "core.wasm"), LM::T1Spike.core)
+File.binwrite(File.join(out, "t1.wasm"), spike.bytes)
+puts "t1.wasm #{spike.bytes.bytesize} bytes, #{spike.functions} functions, #{spike.blocks} blocks"

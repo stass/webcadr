@@ -515,16 +515,61 @@ typedef struct lm_cadr_executed {
 } lm_cadr_executed_t;
 
 /*
- * A count by the executing word's address, which the host may attach to
- * the measurement structure (NULL: not counted). A count goes to
- * prom[this] for a word fetched from the PROM, to control[this] for one
- * from the control store; `this` is any 14-bit address in either, a
- * PROM-mode address past the PROM's words included.
+ * A count by control-store address, in the space the executing word came
+ * from, which the host may attach to the measurement structure (NULL: not
+ * counted). A count goes to prom[i] for a word fetched from the PROM, to
+ * control[i] for one from the control store. The address i is the
+ * executing word's (`this`, any 14-bit address in either, a PROM-mode
+ * address past the PROM's words included), or for H14's control-store
+ * writes the address written.
  */
 typedef struct lm_cadr_address_counts {
 	uint64_t prom[LM_CADR_CONTROL_STORE_WORDS];
 	uint64_t control[LM_CADR_CONTROL_STORE_WORDS];
 } lm_cadr_address_counts_t;
+
+/* A count by dispatch-memory address, by the writing word's space as above. */
+typedef struct lm_cadr_dispatch_counts {
+	uint64_t prom[LM_CADR_DISPATCH_MEMORY_WORDS];
+	uint64_t control[LM_CADR_DISPATCH_MEMORY_WORDS];
+} lm_cadr_dispatch_counts_t;
+
+/* The writes the H14 log holds; more are counted, not logged. */
+#define LM_CADR_H14_LOG_ENTRIES 4096u
+
+typedef enum lm_cadr_h14_memory {
+	LM_CADR_H14_CONTROL_STORE,
+	LM_CADR_H14_DISPATCH_MEMORY,
+} lm_cadr_h14_memory_t;
+
+/* One write of the control store or dispatch memory by a control-store word. */
+typedef struct lm_cadr_h14_write {
+	uint64_t step;               /* the writing step, counted from power-on as counts.steps */
+	lm_cadr_h14_memory_t memory;
+	uint32_t address;            /* the location written */
+	uint32_t pc;                 /* the writing word's address, `this` */
+} lm_cadr_h14_write_t;
+
+/*
+ * H14 (engine 4.5): OA modification and the writes of the control store
+ * and dispatch memory, counted over executed (not inhibited) steps. Each
+ * count is in the space the executing word came from, so a write by a
+ * PROM word is the PROM's load and one by a control-store word comes
+ * after it. A control-store write is counted at the step that requests
+ * it, a JUMP whose transfer is WRITE-I-MEM; the store lands a step later
+ * (machine contract 2.1). The host clears the structure to start.
+ */
+typedef struct lm_cadr_h14 {
+	uint64_t executed;                       /* the executed steps counted, the denominator of the rest */
+	lm_cadr_address_counts_t oa_writes;      /* words that write OA-REG-LOW or OA-REG-HIGH, at their address */
+	uint64_t oa_low;                         /* of those, the writes of OA-REG-LOW */
+	uint64_t oa_high;                        /* and of OA-REG-HIGH */
+	lm_cadr_address_counts_t oa_modified;    /* words executed with OA modification in effect (OA not 0) */
+	lm_cadr_address_counts_t control_writes; /* control-store writes, at the address written */
+	lm_cadr_dispatch_counts_t dispatch_writes; /* dispatch-memory writes, at the address written */
+	uint64_t after_load;                     /* writes by control-store words; the first LM_CADR_H14_LOG_ENTRIES are in log */
+	lm_cadr_h14_write_t log[LM_CADR_H14_LOG_ENTRIES];
+} lm_cadr_h14_t;
 
 typedef struct lm_cadr_measure {
 	lm_cadr_marks_t marks;
@@ -537,6 +582,7 @@ typedef struct lm_cadr_measure {
 	 * Its slots sum to the steps counted since the host cleared it.
 	 */
 	lm_cadr_address_counts_t *steps_by_address;
+	lm_cadr_h14_t *h14; /* H14, a development measurement like steps_by_address; NULL: not counted */
 	/*
 	 * H12: for each form, the executed words that have it only through
 	 * OA modification: the word as modified has it, the fetched word not.

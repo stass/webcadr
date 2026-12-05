@@ -67,6 +67,7 @@ typedef struct step {
 	lm_cadr_fields_t f;
 	uint32_t pc;              /* `this`: the executing word's address */
 	uint64_t word;            /* the word as OA modified it */
+	uint64_t oa;              /* the OA register the executing word was modified by (H14) */
 	/* The stream as the step began, which its advance reads (10.2). */
 	uint32_t lc;
 	bool need_fetch;
@@ -746,6 +747,45 @@ execute(step_t *s)
 	return true;
 }
 
+/*
+ * H14 (engine 4.5): what an executed word did to OA, the control store
+ * and dispatch memory, counted in its space; a write by a control-store
+ * word is also logged with its step while the log has room.
+ */
+static void
+count_h14(const step_t *s, lm_cadr_h14_t *h14)
+{
+	const lm_cadr_fields_t *f = &s->f;
+	bool prom = s->executed.prom;
+	lm_cadr_h14_write_t write = {.step = s->m->counts.steps, .pc = s->pc};
+
+	h14->executed++;
+	if (s->oa != 0)
+		(prom ? h14->oa_modified.prom : h14->oa_modified.control)[s->pc]++;
+	if (s->executed.written && !f->dest_a_select &&
+	    (f->dest_functional == LM_CADR_DEST_OA_REG_LOW || f->dest_functional == LM_CADR_DEST_OA_REG_HIGH)) {
+		(prom ? h14->oa_writes.prom : h14->oa_writes.control)[s->pc]++;
+		if (f->dest_functional == LM_CADR_DEST_OA_REG_LOW)
+			h14->oa_low++;
+		else
+			h14->oa_high++;
+	}
+
+	if (f->opcode == LM_CADR_CLASS_JUMP && f->jump_transfer == LM_CADR_XFER_WRITE_I_MEM) {
+		write.memory = LM_CADR_H14_CONTROL_STORE;
+		write.address = f->jump_new_pc & UPC_MASK; /* as request_control_store_write() */
+		(prom ? h14->control_writes.prom : h14->control_writes.control)[write.address]++;
+	} else if (f->opcode == LM_CADR_CLASS_DISPATCH && f->misc == LM_CADR_MISC_WRITE_DISPATCH_RAM) {
+		write.memory = LM_CADR_H14_DISPATCH_MEMORY;
+		write.address = f->dispatch_address & LM_CADR_INDEX_MASK(LM_CADR_DISPATCH_MEMORY_INDEX_BITS);
+		(prom ? h14->dispatch_writes.prom : h14->dispatch_writes.control)[write.address]++;
+	} else {
+		return;
+	}
+	if (!prom && h14->after_load++ < LM_CADR_H14_LOG_ENTRIES)
+		h14->log[h14->after_load - 1u] = write;
+}
+
 /* The step (2.1) */
 
 static lm_cadr_status_t
@@ -771,7 +811,8 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 	if (!p->inhibit) {
 		uint64_t fetched = s.word;
 
-		s.word |= p->oa & LM_CADR_WORD48_MASK;
+		s.oa = p->oa & LM_CADR_WORD48_MASK;
+		s.word |= s.oa;
 		s.f = lm_cadr_decode(s.word);
 
 		uint32_t forms = word_forms(&s.f, s.word);
@@ -840,7 +881,9 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 	measure->marks = s.marks;
 	measure->executed = s.executed;
 
-	/* 11. Count, and by address when the host attached the counts (H13). */
+	/* 11. Count, and by address and H14's counts when the host attached them (H13, H14). */
+	if (measure->h14 != NULL && !s.executed.inhibited)
+		count_h14(&s, measure->h14);
 	m->counts.steps++;
 	if (measure->steps_by_address != NULL)
 		(s.executed.prom ? measure->steps_by_address->prom : measure->steps_by_address->control)[s.pc]++;

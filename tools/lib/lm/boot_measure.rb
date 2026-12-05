@@ -125,10 +125,10 @@ module LM
       end
     end
 
-    MEASURE_HEADER = "# lm-measure 3\n"
+    MEASURE_HEADER = "# lm-measure 4\n"
 
     def self.parse_measure(text)
-      raise FormatError, "not a version 3 measurement file" unless text.start_with?(MEASURE_HEADER)
+      raise FormatError, "not a version 4 measurement file" unless text.start_with?(MEASURE_HEADER)
       raise FormatError, "the measurement file was cut short" unless text.end_with?("\nend\n")
 
       span = /^steps (\d+) (\d+)$/.match(text) || raise(FormatError, "no steps record")

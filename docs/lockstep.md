@@ -82,7 +82,8 @@ Notes on `lm boot`:
 * `--measure OUT` writes the run's H18 count, total and by executing
   address, and H19 bus histogram
   ([engine](microcode-engine.md) 4.5), and its steps by executing
-  address (H13), as the measurement file below, whatever ended
+  address (H13) and its H14 counts of OA modification and of control-store
+  and dispatch-memory writes, as the measurement file below, whatever ended
   the run. No count is machine state and no step reads
   one, so the run's output lines, screen and images are those of the
   unmeasured run.
@@ -92,11 +93,14 @@ one space, counts in decimal:
 
 | Line | Record |
 |---|---|
-| 1 | `# lm-measure 3` |
+| 1 | `# lm-measure 4` |
 | 2 | `steps FROM TO`: the step counts from power-on where the measurement starts and where the run stopped; it covers steps `FROM` to `TO - 1`. A step that stops before it completes is not in the step count, but its access is counted (`h19`). `FROM` is 0 from power-on and the image's step count after `--load-state` |
 | 3 | `h18 COUNT`: the H18 count over that span: the reads of a PDL-buffer or SPC location the previous step wrote, and the map uses in the step after a map write (machine contract 2.4, 8.11) |
 | 4 on | `h18 SPACE ADDRESS COUNT`, one for each executing address the span counted, `SPACE` `prom` for a word fetched from the PROM and `control` for one from the control store, `ADDRESS` (`this`) as five octal digits, the `prom` records first, each space in increasing address order. The counts sum to the `h18 COUNT` of line 3. Addresses with a count of 0 have no record |
 | then | `h13 SPACE ADDRESS COUNT`: the steps the span executed at each address, `SPACE` and `ADDRESS` as for `h18`, an inhibited step at the address it would have executed, in the same order. The counts sum to `TO - FROM`. Addresses with a count of 0 have no record |
+| then | `h14 executed COUNT`, `h14 oa-low COUNT`, `h14 oa-high COUNT` and `h14 after-load COUNT`, in that order: the steps the span executed (`TO - FROM` less the inhibited steps), the executed words that wrote OA-REG-LOW and OA-REG-HIGH, and the control-store and dispatch-memory writes by words fetched from the control store, which follow the PROM's load |
+| then | `h14 oa-write SPACE ADDRESS COUNT`: the executed words that wrote either OA half, at their address; the counts sum to the two totals. Then `h14 oa SPACE ADDRESS COUNT`: the executed words OA modification was in effect on (OA not 0 when the word was fetched), at their address. Then `h14 control-write SPACE ADDRESS COUNT`: the control-store writes (JUMP words whose transfer is WRITE-I-MEM, counted at the step that requests the write), at the address written, `SPACE` the writing word's. Then `h14 dispatch-write SPACE ADDRESS COUNT`, the same for dispatch-memory writes, `ADDRESS` four octal digits. Each kind in the order of `h18`; inhibited steps count nothing; addresses with a count of 0 have no record |
+| then | `h14 write STEP MEMORY ADDRESS WRITER`, one for each logged write in step order, up to the first 4,096 (`LM_CADR_H14_LOG_ENTRIES`): `STEP` the writing step counted from power-on, `MEMORY` `control` (`ADDRESS` five octal digits) or `dispatch` (four), `WRITER` the writing word's address (`this`, five octal digits) |
 | then | `h19 ADDRESS READS WRITES`, one for each physical bus address at or above Xbus I/O (17000000) the span reached, in increasing address order, `ADDRESS` as eight octal digits; an access that stopped the run is counted. Addresses the span never reached have no record |
 | last | `end`; a file without it was cut short and is not a measurement |
 

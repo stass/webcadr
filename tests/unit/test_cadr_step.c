@@ -1630,6 +1630,104 @@ LM_TEST(cadr_step_counts_each_step_by_its_address_and_space)
 	LM_CHECK(by_address.prom[0] == 1 && by_address.prom[1] == 0);
 }
 
+/*
+ * H14: with the counts attached, a word that writes OA counts at its
+ * address and by the half it loads; the word OA then modifies counts at
+ * its address; an inhibited step counts nothing and leaves OA for the next
+ * word. A write of OA with 0 is a write, and no modification is then in
+ * effect. With no counts attached nothing is counted.
+ */
+LM_TEST(cadr_step_counts_oa_writes_and_the_words_oa_modifies)
+{
+	static lm_cadr_h14_t h14;
+	lm_cadr_t *m = machine_at(10);
+
+	put(m, 10, alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_f(LM_CADR_DEST_OA_REG_LOW)));
+	put(m, 11, alu(LM_CADR_ALU_SETZ, 0));
+	put(m, 12, alu(LM_CADR_ALU_SETZ, 0));
+	put(m, 13, alu(LM_CADR_ALU_SETA, F(A_SOURCE, 2) | dest_f(LM_CADR_DEST_OA_REG_HIGH)));
+	put(m, 14, alu(LM_CADR_ALU_SETZ, 0));
+	/* An A-memory destination whose address bits spell OA-REG-LOW is no OA write. */
+	put(m, 15, alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_a(0) | dest_f(LM_CADR_DEST_OA_REG_LOW)));
+	m->a_memory[1] = UINT32_C(1) << 14; /* the word's M destination becomes location 1 */
+	measure.h14 = &h14;
+	step_ok(m);
+	m->pending.inhibit = true;
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(h14.executed == 5 && h14.oa_writes.control[15] == 0 && m->pending.oa == 0);
+	LM_CHECK(h14.oa_writes.control[10] == 1 && h14.oa_writes.control[13] == 1 && h14.oa_low == 1 &&
+	         h14.oa_high == 1);
+	LM_CHECK(h14.oa_modified.control[11] == 0 && h14.oa_modified.control[12] == 1);
+	LM_CHECK(h14.oa_modified.control[10] == 0 && h14.oa_modified.control[13] == 0 &&
+	         h14.oa_modified.control[14] == 0);
+	LM_CHECK(h14.after_load == 0);
+
+	h14 = (lm_cadr_h14_t){0};
+	m = machine_at(10);
+	put(m, 10, alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_f(LM_CADR_DEST_OA_REG_LOW)));
+	put(m, 11, alu(LM_CADR_ALU_SETZ, 0));
+	m->a_memory[1] = UINT32_C(1) << 14;
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(h14.oa_writes.control[10] == 0 && h14.oa_low == 0 && h14.oa_modified.control[11] == 0);
+}
+
+/*
+ * H14: a control-store write counts at the address it writes, in the
+ * writing word's space, and so does a dispatch-memory write; a write by a
+ * control-store word, after the PROM's load, is logged with its step from
+ * power-on. A full log keeps its entries and counts on.
+ */
+LM_TEST(cadr_step_counts_control_store_and_dispatch_writes_and_logs_those_after_the_load)
+{
+	static lm_cadr_h14_t h14;
+	static uint64_t prom[LM_CADR_PROM_WORDS];
+	lm_cadr_t *m = machine_at(10);
+
+	put(m, 10, jump(LM_CADR_XFER_WRITE_I_MEM, 0, 300));
+	put(m, 11, alu(LM_CADR_ALU_SETZ, 0));
+	put(m, 12, dispatch(01234, F(MISC, LM_CADR_MISC_WRITE_DISPATCH_RAM)));
+	m->counts.steps = 500;
+	measure.h14 = &h14;
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(h14.control_writes.control[300] == 1 && h14.control_writes.prom[300] == 0);
+	LM_CHECK(h14.dispatch_writes.control[01234] == 1 && h14.dispatch_writes.prom[01234] == 0);
+	LM_CHECK(h14.after_load == 2);
+	LM_CHECK(h14.log[0].step == 500 && h14.log[0].memory == LM_CADR_H14_CONTROL_STORE && h14.log[0].address == 300 &&
+	         h14.log[0].pc == 10);
+	LM_CHECK(h14.log[1].step == 502 && h14.log[1].memory == LM_CADR_H14_DISPATCH_MEMORY &&
+	         h14.log[1].address == 01234 && h14.log[1].pc == 12);
+
+	h14 = (lm_cadr_h14_t){0};
+	h14.after_load = LM_CADR_H14_LOG_ENTRIES;
+	prom[0] = jump(LM_CADR_XFER_WRITE_I_MEM, 0, 301);
+	prom[1] = alu(LM_CADR_ALU_SETZ, 0);
+	prom[2] = dispatch(7, F(MISC, LM_CADR_MISC_WRITE_DISPATCH_RAM));
+	m = machine_at(0);
+	LM_CHECK(lm_cadr_fetch_load_prom(m->fetch, prom, COUNT(prom)));
+	lm_cadr_fetch_load_mode(fetch_source, 0, false);
+	measure.h14 = &h14;
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(h14.control_writes.prom[301] == 1 && h14.dispatch_writes.prom[7] == 1);
+	LM_CHECK(h14.after_load == LM_CADR_H14_LOG_ENTRIES);
+
+	m = machine_at(10);
+	put(m, 10, jump(LM_CADR_XFER_WRITE_I_MEM, 0, 302));
+	m->counts.steps = 77;
+	measure.h14 = &h14;
+	step_ok(m);
+	LM_CHECK(h14.control_writes.control[302] == 1 && h14.after_load == LM_CADR_H14_LOG_ENTRIES + 1u);
+	LM_CHECK(h14.log[LM_CADR_H14_LOG_ENTRIES - 1u].step == 0); /* not overwritten by step 77 */
+}
+
 /* 6.1, 7.4, 7.5: the remaining DISPATCH and POPJ cases */
 
 LM_TEST(cadr_step_dispatch_misc_3_with_lc_bit_1_set_keeps_the_rotation_usim_default)

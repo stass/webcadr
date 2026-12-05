@@ -13,9 +13,10 @@
 
 /*
  * What lm boot --measure collects over a run (engine 4.5 H18 and H19,
- * and H13): the run's first and last step counts, counted from power-on,
+ * H13 and H14): the run's first and last step counts, counted from power-on,
  * the H18 count, the same count by executing address, the steps by
- * executing address, and the bus histogram over the steps between them.
+ * executing address, the H14 counts, and the bus histogram over the
+ * steps between them.
  */
 typedef struct lm_measure {
 	uint64_t from;
@@ -23,6 +24,7 @@ typedef struct lm_measure {
 	uint64_t h18;
 	const lm_cadr_address_counts_t *h18_by_address;
 	const lm_cadr_address_counts_t *steps_by_address;
+	const lm_cadr_h14_t *h14;
 	const lm_cadr_bus_histogram_t *histogram;
 } lm_measure_t;
 
@@ -31,10 +33,11 @@ typedef struct lm_measure {
  * to out, a file lm_create_private() created: the header, the steps and
  * total h18 records, one h18 record for each counted PROM address, then
  * for each counted control-store address, the same h13 records for the
- * steps by address, one h19 record for each bus address the histogram
+ * steps by address, the h14 records, one h19 record for each bus address the histogram
  * counted, each group in increasing address order, and the end record,
  * whose absence marks a file cut short. measure->h18_by_address,
- * measure->steps_by_address and measure->histogram are not NULL. out is
+ * measure->steps_by_address, measure->h14 and measure->histogram are not
+ * NULL. out is
  * closed in every case. False when a write or the close fails.
  */
 bool lm_measure_write(FILE *out, const lm_measure_t *measure);

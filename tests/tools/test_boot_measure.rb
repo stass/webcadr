@@ -107,15 +107,15 @@ class TestBootMeasure < Minitest::Test
   end
 
   def test_measure_file_gives_the_span_and_steps_by_address
-    text = "# lm-measure 3\nsteps 0 10\nh18 0\nh13 prom 00001 4\nh13 control 00166 6\nh19 17000000 1 0\nend\n"
+    text = "# lm-measure 4\nsteps 0 10\nh18 0\nh13 prom 00001 4\nh13 control 00166 6\nh19 17000000 1 0\nend\n"
     assert_equal measure(from: 0, to: 10, counts: { ["prom", 1] => 4, ["control", 0o166] => 6 }),
                  BM.parse_measure(text)
   end
 
   def test_measure_file_whose_counts_miss_steps_or_lack_its_end_is_refused
-    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 3\nsteps 0 10\nh13 prom 00001 4\nend\n") }
-    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 3\nsteps 0 4\nh13 prom 00001 4\n") }
-    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 2\nsteps 0 4\nh13 prom 00001 4\nend\n") }
+    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 4\nsteps 0 10\nh13 prom 00001 4\nend\n") }
+    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 4\nsteps 0 4\nh13 prom 00001 4\n") }
+    assert_raises(BM::FormatError) { BM.parse_measure("# lm-measure 3\nsteps 0 4\nh13 prom 00001 4\nend\n") }
   end
 
   def test_phases_split_the_first_cut_by_space_and_difference_the_rest

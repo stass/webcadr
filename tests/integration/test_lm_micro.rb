@@ -192,18 +192,45 @@ class TestLmMicro < Minitest::Test
     assert text.ascii_only?
     assert_equal 0o600, File.stat(path).mode & 0o777
     header, steps, h18, *records, last = text.lines(chomp: true)
-    assert_equal ["# lm-measure 3", "end"], [header, last]
+    assert_equal ["# lm-measure 4", "end"], [header, last]
     assert_match(/\Ah18 \d+\z/, h18)
-    groups = records.group_by { _1[/\A(h18|h13|h19) /, 1] || flunk("bad record #{_1}") }
-    assert_equal records, groups.values_at("h18", "h13", "h19").compact.flatten, "records out of group order"
+    groups = records.group_by { _1[/\A(h18|h13|h14|h19) /, 1] || flunk("bad record #{_1}") }
+    assert_equal records, groups.values_at("h18", "h13", "h14", "h19").compact.flatten, "records out of group order"
     by_address = groups.fetch("h18", [])
     h19 = groups.fetch("h19", [])
     from, to = steps.split.drop(1).map(&:to_i)
     assert_equal h18.split[1].to_i, address_counts(by_address, "h18")
     assert_equal to - from, address_counts(groups.fetch("h13", []), "h13")
+    h14_records(groups.fetch("h14"))
     addresses = h19.map { _1[/\Ah19 (1[7][0-7]{6}) (\d+) (\d+)\z/, 1] || flunk("bad record #{_1}") }
     assert_equal addresses.sort.uniq, addresses
     { steps: steps.split.drop(1).map(&:to_i), h18: h18.split[1].to_i, h18_by_address: by_address, h19: h19 }
+  end
+
+  H14_KINDS = %w[oa-write oa control-write dispatch-write].freeze
+  H14_LOG_ENTRIES = 4096 # LM_CADR_H14_LOG_ENTRIES
+
+  # The h14 records (docs/lockstep.md 2), checked for shape and order: the
+  # four totals, the counts by address, then the write log, which holds
+  # the first writes up to its capacity. The OA writes by address sum to
+  # the two totals by half.
+  def h14_records(records)
+    totals = records.take(4).map { _1.match(/\Ah14 (executed|oa-low|oa-high|after-load) (\d+)\z/)&.captures || flunk("bad record #{_1}") }
+    assert_equal %w[executed oa-low oa-high after-load], totals.map(&:first)
+    executed, oa_low, oa_high, after_load = totals.map { _2.to_i }
+    tables, log = records.drop(4).partition { !_1.start_with?("h14 write ") }
+    assert_equal records.drop(4), tables + log, "h14 write records not last"
+    kinds = tables.map { _1[/\Ah14 (oa-write|oa|control-write|dispatch-write) /, 1] || flunk("bad record #{_1}") }
+    assert_equal kinds, kinds.sort_by { H14_KINDS.index(_1) }, "h14 records out of order"
+    by_kind = tables.group_by { _1.split[1] }
+    assert_equal oa_low + oa_high, address_counts(by_kind.fetch("oa-write", []), "h14 oa-write")
+    assert_operator address_counts(by_kind.fetch("oa", []), "h14 oa"), :<=, executed
+    address_counts(by_kind.fetch("control-write", []), "h14 control-write")
+    by_kind.fetch("dispatch-write", []).each do
+      assert_match(/\Ah14 dispatch-write (prom|control) [0-3][0-7]{3} [1-9]\d*\z/, _1)
+    end
+    log.each { assert_match(/\Ah14 write \d+ (control [0-3][0-7]{4}|dispatch [0-3][0-7]{3}) [0-3][0-7]{4}\z/, _1) }
+    assert_equal [after_load, H14_LOG_ENTRIES].min, log.size
   end
 
   # The KIND records by address, checked for shape and order: each
