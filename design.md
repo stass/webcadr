@@ -1,4 +1,4 @@
-# lispm-unkernel: a WebAssembly-native MIT Lisp Machine
+# webcadr: a WebAssembly-native MIT Lisp Machine
 
 **Target machine:** MIT CADR, System 100.0, microcode 323 (the LM-3 release).
 **Execution model:** a clean-room emulator of the CADR processor that
@@ -13,7 +13,7 @@ which this document summarises and which holds the detail
 
 ## 1. Summary
 
-lispm-unkernel runs the real System 100 world in a browser: the original
+webcadr runs the real System 100 world in a browser: the original
 compiler, Zmacs, window system, scheduler, file system and applications,
 on the original microcode. The CADR is a microprogrammed processor whose
 microcode implements a 16-bit macroinstruction set and everything under it:

@@ -1,6 +1,6 @@
-# lispm-unkernel working agreement
+# webcadr working agreement
 
-lispm-unkernel is a WebAssembly-native MIT CADR Lisp Machine: it runs the
+webcadr is a WebAssembly-native MIT CADR Lisp Machine: it runs the
 original System 100.0 world on a clean-room emulator of the CADR processor
 that executes the original PROM and microcode 323
 ([the microcode engine design](docs/microcode-engine.md)). Faster tiers (a

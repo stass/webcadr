@@ -1,4 +1,4 @@
-# lispm-unkernel implementation plan
+# webcadr implementation plan
 
 **Companions:** the [design specification](design.md) and the
 [microcode engine design](docs/microcode-engine.md). A reference such as

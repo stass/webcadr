@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
-# The lispm-unkernel build, for GNU make 3.81 or later. docs/build.md
+# The webcadr build, for GNU make 3.81 or later. docs/build.md
 # describes the targets, variables and outputs.
 #
 # One variant is built per invocation: VARIANT=native (default) or
