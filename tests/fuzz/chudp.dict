@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# Tokens for fuzz-chudp (tests/fuzz/fuzz_chudp.c): a datagram length, the
+# CHUDP header, the peer's and the guest's addresses (3060 and 3050, most
+# significant byte first), an RFC with four data bytes and the TIME
+# contact name as the words carry it (first byte in bits 7-0).
+length_13_words="\x00\x1e"
+chudp_header="\x01\x01\x00\x00"
+oz="\x06\x30"
+lispm="\x06\x28"
+rfc="\x01\x00\x00\x04"
+time_contact="ITEM"
+file_contact="IFEL"

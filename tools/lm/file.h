@@ -3,7 +3,7 @@
 
 /*
  * Reading a whole input file, bounded, creating an output file, and
- * parsing a command line count, for the lm commands.
+ * parsing a command line count and start time, for the lm commands.
  */
 
 #ifndef LM_TOOL_FILE_H
@@ -57,5 +57,12 @@ FILE *lm_create_private(const char *path);
  * UINT64_MAX. False, *value unchanged, for anything else.
  */
 bool lm_parse_count(const char *text, uint64_t *value);
+
+/*
+ * A start time as the reference's start_time is written (docs/reference.md,
+ * Deterministic mode): exactly YYYY-MM-DD HH:MM:SS, GMT, 1900 to 2035, as
+ * seconds since 1900-01-01 GMT. False, *out unspecified, for anything else.
+ */
+bool lm_parse_start_time(const char *text, uint64_t *out);
 
 #endif /* LM_TOOL_FILE_H */

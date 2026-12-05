@@ -76,17 +76,21 @@ WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/cadr/*.c \
 	src/peer/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
+# The native host's parts (docs/chaosnet-peer.md section 2): the CHUDP
+# socket. src/host/wasm.c is the Wasm core's.
+HOST_SRCS := src/host/chudp_socket.c
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
-LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
-# The unit tests also cover the lockstep record, trace, event log and the
-# micro-record machine (tools/lm).
+LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o) $(HOST_SRCS:%.c=$(O)/%.o)
+# The unit tests also cover the lockstep record, trace, event log, the
+# micro-record machine and the CHUDP front end (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/tv_dump.c tools/lm/file.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c \
-	tools/lm/cut.c tools/lm/measure.c tests/unit/small_disk.c \
+	tools/lm/cut.c tools/lm/measure.c tools/lm/peer_host.c \
+	tools/lm/peer_chudp.c $(HOST_SRCS) tests/unit/small_disk.c \
 	tests/unit/peer_guest.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
@@ -140,7 +144,7 @@ $(O)/%.o: %.c
 # so a deleted file's object does not linger in them.
 $(O)/sources.list $(W)/sources.list: FORCE
 	@mkdir -p $(@D)
-	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(TEST_SRCS)) > $@.tmp
+	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(HOST_SRCS) $(TEST_SRCS)) > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 $(CORE_LIB): $(CORE_OBJS) $(O)/sources.list
@@ -315,7 +319,8 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
 		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb \
-		tests/integration/test_lm_state_diff.rb tests/integration/test_lm_trace_compare.rb
+		tests/integration/test_lm_state_diff.rb tests/integration/test_lm_trace_compare.rb \
+		tests/integration/test_lm_peer.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -391,7 +396,7 @@ $(SEEDED)/state-image-seeded: tests/seeded/state_image_seeded.c $(CORE_SRCS) \
 # find the difference within the first CUT_SEEDED_STEPS steps after power-on.
 CUT_SEEDED_STEPS := 100
 CUT_SEEDED_SRCS := tests/seeded/cut_seeded.c tests/unit/small_disk.c tools/lm/cut.c \
-	tools/lm/micro_machine.c tools/lm/image.c tools/lm/file.c
+	tools/lm/micro_machine.c tools/lm/peer_host.c tools/lm/image.c tools/lm/file.c
 $(SEEDED)/cut-seeded: $(CUT_SEEDED_SRCS) $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h tools/lm/*.h tests/unit/*.h)
 	@mkdir -p $(@D)
@@ -588,7 +593,7 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -621,6 +626,11 @@ $(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
 		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c)
+
+$(F)/fuzz-chudp: tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c src/peer/*.h) \
+		$(wildcard include/lm/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h

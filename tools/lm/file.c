@@ -216,3 +216,54 @@ lm_parse_count(const char *text, uint64_t *value)
 	*value = v;
 	return true;
 }
+
+/* Days from 1900-01-01 to year-month-day of the proleptic Gregorian calendar, 1900 <= year. */
+static uint64_t
+days_since_1900(uint64_t year, uint64_t month, uint64_t day)
+{
+	/* Counted from March, so the leap day ends a year. */
+	uint64_t y = month <= 2 ? year - 1 : year;
+	uint64_t m = month <= 2 ? month + 9 : month - 3;
+	uint64_t days = y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 1;
+
+	return days - (UINT64_C(1899) * 365 + 1899 / 4 - 1899 / 100 + 1899 / 400 + 306);
+}
+
+/* The next n digits at *p as a number, *p moved past them; false when one is not a digit. */
+static bool
+digits(const char **p, unsigned n, uint64_t *out)
+{
+	*out = 0;
+	for (unsigned i = 0; i < n; i++, (*p)++) {
+		if (**p < '0' || **p > '9')
+			return false;
+		*out = *out * 10 + (uint64_t)(**p - '0');
+	}
+	return true;
+}
+
+/*
+ * A start time as the reference's start_time is written (docs/reference.md,
+ * Deterministic mode): exactly YYYY-MM-DD HH:MM:SS, GMT, 1900 to 2035, as
+ * seconds since 1900-01-01 GMT.
+ */
+bool
+lm_parse_start_time(const char *text, uint64_t *out)
+{
+	static const uint8_t month_days[12] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	uint64_t year, month, day, hour, minute, second;
+	const char *p = text;
+
+	if (strlen(text) != 19 || !digits(&p, 4, &year) || *p++ != '-' || !digits(&p, 2, &month) ||
+	    *p++ != '-' || !digits(&p, 2, &day) || *p++ != ' ' || !digits(&p, 2, &hour) || *p++ != ':' ||
+	    !digits(&p, 2, &minute) || *p++ != ':' || !digits(&p, 2, &second))
+		return false;
+	if (year < 1900 || year > 2035 || month < 1 || month > 12 || day < 1 || day > month_days[month - 1] ||
+	    hour > 23 || minute > 59 || second > 59)
+		return false;
+	/* February 29 only in a leap year. */
+	if (month == 2 && day == 29 && !(year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)))
+		return false;
+	*out = days_since_1900(year, month, day) * 86400 + hour * 3600 + minute * 60 + second;
+	return true;
+}

@@ -15,6 +15,7 @@
 
 #include "file.h"
 #include "image.h"
+#include "peer_host.h"
 #include "lm/cadr_chaos.h"
 #include "lm/cadr_disk.h"
 #include "lm/cadr_iob.h"
@@ -31,15 +32,6 @@
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
 #define FRAME_WORDS 256u
-
-/* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
-#define CHAOS_HOST_ADDRESS 03050u
-
-/* The peer's address, MIT-OZ's (docs/chaosnet-peer.md 3.2). */
-#define PEER_ADDRESS 03060u
-
-/* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
-#define SECONDS_1900_TO_1970 UINT64_C(2208988800)
 
 /* Every packet the peer delivers can be recorded as a chaos line the log reads back. */
 _Static_assert(LM_PEER_PACKET_WORDS <= LM_EVENT_CHAOS_MAX_WORDS, "a peer packet fits a chaos line");
@@ -217,7 +209,7 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 	vm->m.deterministic = true;
 	if (!lm_cadr_iob_init(&vm->iob, &vm->m, &vm->memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
 	    !lm_cadr_tv_init(&vm->tv, &vm->memory) ||
-	    !lm_cadr_chaos_init(&vm->chaos, &vm->memory, CHAOS_HOST_ADDRESS,
+	    !lm_cadr_chaos_init(&vm->chaos, &vm->memory, LM_PEER_LISPM_ADDRESS,
 	                        &(lm_cadr_chaos_host_t){.transmit = NULL})) {
 		lm_micro_machine_free(vm);
 		snprintf(error, size, "the device models refuse to attach");
@@ -301,30 +293,6 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 
 /* --- The Chaosnet peer ------------------------------------------------------ */
 
-/* Writes a packet's opcode, indexes, number and data, printable bytes as they are, to the trace. */
-static void
-trace_packet(FILE *trace, const char *direction, const uint32_t *words, uint32_t count)
-{
-	uint32_t nbytes;
-
-	if (count < 8u) {
-		fprintf(trace, "peer %s short packet of %" PRIu32 " words\n", direction, count);
-		return;
-	}
-	nbytes = words[1] & 07777u;
-	fprintf(trace, "peer %s op %03" PRIo32 " %" PRIo32 "->%" PRIo32 " #%" PRIu32 " ack %" PRIu32 " \"",
-	        direction, words[0] >> 8, words[5], words[3], words[6], words[7]);
-	for (uint32_t i = 0; i < nbytes && 8u + i / 2u < count; i++) {
-		uint32_t b = (words[8u + i / 2u] >> (8u * (i % 2u))) & 0377u;
-
-		if (b >= 040u && b < 0177u && b != '"' && b != '\\')
-			fputc((int)b, trace);
-		else
-			fprintf(trace, "\\%03" PRIo32, b);
-	}
-	fputs("\"\n", trace);
-}
-
 /* The interface's transmit service: each packet the guest sends goes to the peer, stamped with vtime. */
 static void
 transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
@@ -333,19 +301,11 @@ transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
 	lm_peer_receive_t result = lm_peer_receive(vm->peer, words, count, vm->m.counts.vtime);
 
 	if (vm->trace != NULL) {
-		trace_packet(vm->trace, "<-", words, count);
+		lm_peer_trace_packet(vm->trace, "<-", words, count);
 		if (result != LM_PEER_QUEUED)
 			fputs(result == LM_PEER_FULL ? "peer dropped: queue full\n" : "peer dropped: not for the peer\n",
 			      vm->trace);
 	}
-}
-
-/* The host's time of day for an interactive peer: the system clock, in seconds since 1900. */
-static uint64_t
-host_time_of_day(void *context)
-{
-	(void)context;
-	return (uint64_t)time(NULL) + SECONDS_1900_TO_1970;
 }
 
 /* True when the replayed log holds a packet. */
@@ -363,10 +323,8 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool
                              uint64_t start_time, char *error, size_t size)
 {
 	/* The interface's address, which a loaded image may have restored. */
-	lm_peer_config_t config = {.address = PEER_ADDRESS, .guest_address = vm->chaos.state.host_address};
-	lm_file_bytes_t file;
-	lm_pack_error_t refused;
-	uint32_t bad;
+	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS, .guest_address = vm->chaos.state.host_address};
+	uint8_t *pack;
 
 	if (vm->peer != NULL) {
 		snprintf(error, size, "the machine has a peer already");
@@ -386,30 +344,20 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool
 		config.start_time = start_time;
 	} else {
 		config.time_mode = LM_PEER_TIME_INTERACTIVE;
-		config.time_of_day = host_time_of_day;
+		config.time_of_day = lm_peer_host_time_of_day;
 	}
-	if (!lm_read_file(pack_path, LM_PACK_SIZE_MAX, &file)) {
-		snprintf(error, size, "cannot read the pack %s", pack_path);
+	if ((pack = lm_peer_load_pack(pack_path, &vm->pack_store, error, size)) == NULL)
 		return false;
-	}
-	if ((refused = lm_pack_open(file.bytes, file.size, &vm->pack_store, &bad)) != LM_PACK_OK) {
-		if (bad == LM_PACK_NO_ENTRY)
-			snprintf(error, size, "%s: %s", pack_path, lm_pack_strerror(refused));
-		else
-			snprintf(error, size, "%s: entry %" PRIu32 ": %s", pack_path, bad, lm_pack_strerror(refused));
-		free(file.bytes);
-		return false;
-	}
 	vm->peer = calloc(1, sizeof *vm->peer);
 	if (vm->peer == NULL || !lm_peer_init(vm->peer, &config) ||
 	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store)) {
 		snprintf(error, size, "%s", vm->peer == NULL ? "out of memory" : "the peer refuses its configuration");
 		free(vm->peer);
 		vm->peer = NULL;
-		free(file.bytes);
+		free(pack);
 		return false;
 	}
-	vm->pack = file.bytes;
+	vm->pack = pack;
 	vm->chaos.host = (lm_cadr_chaos_host_t){.transmit = transmit_to_peer, .context = vm};
 	return true;
 }
@@ -487,7 +435,7 @@ delivered(void *context, const lm_cadr_event_t *e)
 		vm->recorded_bytes += n > 0 ? (uint64_t)n : 0;
 	}
 	if (vm->trace != NULL && e->kind == LM_CADR_EVENT_CHAOS)
-		trace_packet(vm->trace, "->", e->words, e->nwords);
+		lm_peer_trace_packet(vm->trace, "->", e->words, e->nwords);
 }
 
 /* The run loop's view of the machine: its devices, its log, the peer and the report of deliveries. */

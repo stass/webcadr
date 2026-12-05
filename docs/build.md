@@ -23,7 +23,7 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), `lm peer --chudp` answering a TIME RFC datagram on 127.0.0.1 and refusing bad options (`test_lm_peer.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node: the self-test, the version line and `lm_create`'s refusals |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
@@ -376,6 +376,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-events` | an event log, checked whole, its first 64 events read back and, for a log of at most 64, turned into the run loop's keyboard words, mouse events and packets, which must be within the devices' ranges (`tests/fuzz/fuzz_events.c`); dictionary `tests/fuzz/events.dict` |
 | `build/fuzz/fuzz-peer` | a time mode, then operations on a Chaosnet peer (`tests/fuzz/fuzz_peer.c`): guest packets built from the input, well formed or with one word corrupted, a word out of 16 bits or the count off by one; steps; deliveries, some refused as by a busy interface; resends; and the FILE layer's calls, a data connection and a packet sent on a connection; traps on an offered packet that breaks `docs/chaosnet-peer.md` 3.3 (length, addresses, trailer, check word) or on a queue, ring, window or connection invariant broken |
+| `build/fuzz/fuzz-chudp` | datagrams, each a 2-byte big-endian length and its bytes, for the CHUDP decoder and, when it accepts one, a deterministic peer (`tests/fuzz/fuzz_chudp.c`); dictionary `tests/fuzz/chudp.dict`; traps on a refusal that reports words, an accepted datagram that does not frame back to its own bytes, or a peer packet the encoder refuses or that does not decode back to its words |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
 | `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired, in a machine of 4 frames and a disk of 8 blocks with a host limit of 1 MiB; an accepted image must read into a machine and be written back byte for byte (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, the base images and reader-rule samples of `docs/state-contract.md` 4, of about 340,000 bytes each, so a run needs `-max_len=1048576` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
@@ -392,7 +393,8 @@ largest seed, or libFuzzer truncates it: the state image seeds are about
 340,000 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
 -max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `fuzz-pack`
-runs after `tests/fuzz/pack-seeds CORPUS_DIR` with `-max_len=4096`. `fuzz-cadr-step`
+runs after `tests/fuzz/pack-seeds CORPUS_DIR` with `-max_len=4096`; `fuzz-chudp` with
+`-dict=tests/fuzz/chudp.dict -max_len=4096`. `fuzz-cadr-step`
 reads the committed PROM fixture from `$LM_PROM` or, by default, the path
 relative to the repository root, so it runs from the root: after
 `tests/fuzz/cadr-step-seeds CORPUS_DIR`, `build/fuzz/fuzz-cadr-step
@@ -444,6 +446,7 @@ lands.
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/state-image.dl`, `profiles/100/rules/state-image.dl`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
+| `src/peer/chudp.c`, `include/lm/chudp.h`, `src/host/chudp_socket.c`, `tools/lm/peer_chudp.c` | `lm-tests chudp_...`, `LM=build/native/lm ruby tests/integration/test_lm_peer.rb` | `make check`, a `fuzz-chudp` run |
 | `src/peer/pack.c`, `src/peer/store.c`, `tools/lib/lm/pack.rb`, `tools/build-pack` | `lm-tests pack_... store_...`, `ruby tests/tools/test_pack.rb`, `make check-pack` | `make check`, a `fuzz-pack` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |

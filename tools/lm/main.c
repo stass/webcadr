@@ -12,6 +12,7 @@
 #include "disasm.h"
 #include "label.h"
 #include "micro.h"
+#include "peer_chudp.h"
 #include "state.h"
 #include "trace.h"
 #include "ucensus.h"
@@ -38,7 +39,9 @@ usage(void)
 	    "       lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT\n"
 	    "       lm trace-compare REFERENCE T0\n"
 	    "       lm ucensus prom PROM\n"
-	    "       lm ucensus imem IMEM [COUNT]\n",
+	    "       lm ucensus imem IMEM [COUNT]\n"
+	    "       lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']\n"
+	    "               [--bridgeport N] [--bridgeport-local N] [--seconds N] [--peer-trace]\n",
 	    stderr);
 	return 2;
 }
@@ -77,6 +80,8 @@ run(int argc, char **argv)
 		return lm_trace_main(argc, argv);
 	if (argc >= 2 && strcmp(argv[1], "trace-compare") == 0)
 		return lm_trace_compare_main(argc, argv);
+	if (argc >= 2 && strcmp(argv[1], "peer") == 0)
+		return lm_peer_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "ucensus") == 0)
 		return lm_ucensus_main(argc - 2, argv + 2);
 	return usage();

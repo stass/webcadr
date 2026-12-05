@@ -891,6 +891,39 @@ trailer's destination from the third word from the end (`uch11-udp.c`
 * with the pack mounted;
 * translating between datagrams and `lm_peer_receive` / `lm_peer_next`.
 
+```
+lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']
+        [--bridgeport N] [--bridgeport-local N] [--seconds N] [--peer-trace]
+```
+
+`--bridgeport` is the peer's own port and `--bridgeport-local` usim's,
+named as usim's settings are, so both sides take the same two numbers.
+They default to 42042 and 42043 and must differ. 42043 is usim's
+documented default for `bridgeport_local`; 42042 for `bridgeport` is
+provisional (section 12). No option names an address: the socket is
+bound to and connected on 127.0.0.1 only. The guest is MIT-LISPM-1
+(3050) and the peer MIT-OZ (3060). The peer runs until SIGINT or
+SIGTERM, which it notices within 0.5 s, or for `--seconds N`, then
+writes its counters to standard error and exits 0. It exits 1 if the
+socket fails. `--peer-trace` writes the packets as `lm boot`'s
+does, and each refused datagram with its reason.
+
+The front end is three parts. The framing, `include/lm/chudp.h` and
+`src/peer/chudp.c`, is pure functions on caller memory, so it is
+portable and fuzzed with the peer. The socket, `src/host/chudp_socket.c`,
+binds, connects, reads and sends one datagram at a time without
+blocking. The loop, `tools/lm/peer_chudp.c`, runs rounds. A round reads
+at most 16 waiting datagrams, the size of the peer's inbound queue,
+hands each that the framing accepts to `lm_peer_receive`, calls
+`lm_peer_step`, and sends every packet the peer has to send. A packet
+is reported taken only once the socket accepted it, and a refused one
+is tried again at the next round. That does not make delivery reliable:
+UDP accepts a send to a port nobody holds and reports the loss, if at
+all, on a later call. Lost packets are recovered by the resends below
+and the guest's own retransmissions. Between rounds the loop waits for
+a datagram at most until the next resend is due, asks for it, and sends
+it in the round that follows.
+
 usim is configured with backend `udp`, bridge address 127.0.0.1, and
 bridge Chaosnet address 3060, which usim writes into the trailer's
 destination (`uch11-udp.c` 84-91, 230-237). The bridge address must be
@@ -990,8 +1023,13 @@ is what the user chose to expose.
 The UDP front end is a development tool on the loopback interface only.
 It accepts datagrams only from its connected peer address. It refuses a
 datagram that is not a version 1, function 1 CHUDP header followed by an
-even number of bytes, at most 255 words, and then applies section 3.3's
-checks before the peer sees it.
+even number of bytes, at least 11 words (a packet header and the
+trailer) and at most 255, and then applies section 3.3's checks before
+the peer sees it. The header's two argument bytes are written 0 and not
+read. A refused datagram is counted by reason and otherwise ignored. The
+front end sends only to its connected address and only what the peer
+produces from accepted packets, whose replies are bounded by section
+10's queues, so it cannot be used to send traffic elsewhere.
 
 ## 11. Tests
 
@@ -1029,15 +1067,27 @@ overflowing length, unsorted or equal names, a bad name. The builder's
 output from the pinned archive opens, and its `file/` entries match the
 archive.
 
+**CHUDP tests.** `tests/unit/test_chudp.c` checks the encoder's bytes,
+the decoder at every legal length and on each malformed field, and the
+front end over a pair of loopback sockets: a TIME RFC datagram is
+answered with the ANS, malformed and misaddressed datagrams are counted
+and unanswered, and a round reads at most the inbound queue's 16.
+`tests/integration/test_lm_peer.rb` starts `lm peer --chudp`, sends a
+TIME RFC datagram as usim would, expects the ANS with the start time,
+stops the peer with SIGTERM and checks its counters and its refused
+options.
+
 **Fuzz targets** (`tests/fuzz/`):
 
 * `fuzz_peer`: splits its input into a sequence of guest packets and
   feeds them to a peer with a small in-memory store. It checks that every
   outbound packet is well formed, and that queue and table bounds hold.
 * `fuzz_pack`: feeds the pack reader.
-* `fuzz_chudp`: feeds the CHUDP front end's datagram decoder.
+* `fuzz_chudp`: feeds the CHUDP front end's datagram decoder, and each
+  datagram it accepts to a peer, whose every outbound packet must frame
+  and decode back to its own words.
 
-Both run under ASan and UBSan with a fixed iteration budget (S4.7).
+They run under ASan and UBSan with a fixed iteration budget (S4.7).
 
 **Reference-derived vectors.** The guest's TIME RFC and the reference's
 ANS, from a recorded log that replays the TIME answer (E11 run 4), as a
@@ -1076,6 +1126,8 @@ configuration 2, is the S4.4 lockstep.
 | OPEN reply's date zone, year, length and author (5.3) | P6's session loads through them | UTC-5, the year as given, the length in the streamed units, author `LISPM` |
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
 | Whether the loaded file system works in `FILE` | E11 part 3 in the reference (P6) | design 11.1's fallback: files live only on the peer |
+| usim's default `bridgeport` (9) | P6c reads the fork's `ucfg.defs` | `lm peer` defaults to 42042, the conventional CHUDP port; P6c's `usim.ini` sets `bridgeport` and `bridgeport_local` explicitly, so a wrong default only costs an explicit option |
+| The `usim.ini` key of usim's bridge Chaosnet address (9) | P6c reads the fork's `ucfg.defs` | `docs/reference.md` names it as unrecorded |
 
 **Owner decisions.**
 

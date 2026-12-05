@@ -152,6 +152,37 @@ on this host: the peer of `docs/chaosnet-peer.md` section 9, or any
 local user while the peer is not running. The built-in lashup debugger
 opens a UDP socket when `lashup_target_port` is set (off by default).
 
+## Running with the Chaosnet peer
+
+The reference reaches the peer of `docs/chaosnet-peer.md` section 9
+through its `udp` backend: the recording run of the S4.4 session and E11
+part 3. Start the peer first, on this host:
+
+```sh
+make pack                                  # build/pack/sys-100-0.lmpk
+build/native/lm peer --chudp --peer-pack build/pack/sys-100-0.lmpk \
+    --start-time '2026-12-03 00:00:00'     # or no start time: the host clock
+```
+
+It serves on 127.0.0.1:42042 for usim at 127.0.0.1:42043
+(`--bridgeport`, `--bridgeport-local`) until SIGINT or SIGTERM or
+`--seconds N`, then prints what it queued, sent and dropped.
+`--peer-trace` prints every packet. Then run usim with the `[chaos]`
+section's `backend = local` replaced by:
+
+```ini
+backend = udp
+bridgeip = 127.0.0.1
+bridgeport = 42042
+bridgeport_local = 42043
+```
+
+with `bridgeport_local` equal to the peer's `--bridgeport-local`
+(42043 by default) and `udp_local_hybrid` left off. usim's bridge
+Chaosnet address must be 3060, MIT-OZ; the key that sets it is
+unrecorded (`docs/chaosnet-peer.md` section 12). `run-usim.sh` writes
+`backend = local` and has no option for these settings.
+
 ## Chaosnet interrupt
 
 The Chaosnet interface requests its Unibus interrupt (vector 270) for as
