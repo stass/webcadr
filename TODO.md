@@ -1021,6 +1021,15 @@ that falls outside or between its packages.
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
 
+### Web page
+
+- [Low] web/main.ts, web/style.css: the Keys pop-up takes focus off the
+  screen and does not close on Escape; on short wide windows (about
+  1200x420) the key clusters clip their rows.
+- [Low] docs/build.md (the page layout paragraph and the web module
+  table): still describe the dark-bezel layout and omit
+  web/key-clusters.ts.
+
 ## Security residuals
 
 - [Medium] tools/lm/peer_host.c (native download sink): reporting a
