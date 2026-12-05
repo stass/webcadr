@@ -635,7 +635,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  */
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
-  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "storage", "export",
+  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
     "keys", "keys-menu", "disk-name"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));

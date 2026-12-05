@@ -12,7 +12,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { attachInput, BrowserKeys, Keyboard, Mouse, switchesOf } from "../../web/input.ts";
+import { attachInput, BrowserKeys, DOUBLE_TAP_MS, Keyboard, Latches, Mouse, switchesOf, TEXT_MAX, TextInput } from "../../web/input.ts";
+import { CADET_SHIFTING, LOCK_KEYS } from "../../web/keymap.ts";
 import { CADET_KEYS, DEFAULT_KEY_MAP, PALETTE_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 
 /* The words of a usim event log in tests/fixtures/100, in order. */
@@ -263,7 +264,13 @@ class FakeElement extends EventTarget {
     this.captured = new Set();
     this.focused = 0;
     this.lockRequests = 0;
+    this.attributes = new Map();
+    this.dataset = {};
+    this.value = "";
   }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
   focus(options) {
     assert.deepEqual(options, { preventScroll: true });
     this.focused++;
@@ -316,10 +323,11 @@ function page() {
   const screen = new FakeElement();
   screen.owner = document;
   document.activeElement = screen;
+  const sink = Object.assign(new FakeElement("textarea"), { owner: document });
   const palette = new FakeElement("p");
   const window = new EventTarget();
   const { sent, send } = recorder();
-  const input = attachInput({ screen, document, window, palette, scale: () => 2 }, send);
+  const input = attachInput({ screen, sink, document, window, palette, scale: () => 2 }, send);
   /* Keys reach the document's capture listeners; the fake has no tree to propagate through. */
   const type = (code) => {
     const d = key("keydown", code);
@@ -327,7 +335,7 @@ function page() {
     document.dispatchEvent(key("keyup", code));
     return d.defaultPrevented;
   };
-  return { screen, document, window, palette, sent, input, type };
+  return { screen, sink, document, window, palette, sent, input, type };
 }
 
 test("through the page, typed keys and clicks reach the worker in order, and focus loss leaves nothing down", () => {
@@ -475,4 +483,213 @@ test("a palette key is let go when its primary button is, though another button 
   open.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 3 }));
   open.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 2 }));
   assert.deepEqual(sent, [press("Open parenthesis"), release("Open parenthesis")]);
+});
+
+/* Each key name's press and release, in turn: what typing a key alone sends. */
+const tapped = (...names) => names.flatMap((name) => [press(name), release(name)]);
+const text = (sent, now = () => 0) => {
+  const keyboard = new Keyboard(sent.send);
+  const shown = [];
+  const latches = new Latches(keyboard, (name, latch) => shown.push([name, latch]), now);
+  return { latches, shown, input: new TextInput(new BrowserKeys(keyboard), latches) };
+};
+const inserted = (data, more = {}) => ({ inputType: "insertText", data, cancelable: true, ...more });
+const sinkKey = (code, key, more = {}) => ({ code, key, keyCode: 0, isComposing: false, repeat: false, ...more });
+
+test("a soft keyboard's text is typed as the keys that type it, shifted characters inside Shift", () => {
+  const sent = recorder();
+  const { input } = text(sent);
+  assert.equal(input.beforeInput(inserted("a")), true);
+  assert.equal(input.beforeInput(inserted("A")), true);
+  assert.equal(input.beforeInput(inserted("(+ 1")), true);
+  assert.deepEqual(sent.sent, [
+    ...tapped("A"),
+    press("Left Shift"), ...tapped("A"), release("Left Shift"),
+    ...tapped("Open parenthesis"),
+    press("Left Shift"), ...tapped("Equals"), release("Left Shift"),
+    ...tapped("Space", "One"),
+  ]);
+});
+
+test("a line break or paragraph types Return, a backward delete Rubout, and curly quotes their straight keys", () => {
+  const sent = recorder();
+  const { input } = text(sent);
+  for (const inputType of ["insertLineBreak", "insertParagraph", "deleteContentBackward"])
+    assert.equal(input.beforeInput({ inputType, data: null, cancelable: true }), true);
+  input.text("\u2019\u201c");
+  assert.deepEqual(sent.sent, [...tapped("Return", "Return", "rubout"),
+    ...tapped("Apostrophe/center-dot"), press("Left Shift"), ...tapped("Apostrophe/center-dot"), release("Left Shift")]);
+});
+
+test("an input the browser will not let the page cancel, or of another kind, is left to the browser", () => {
+  const sent = recorder();
+  const { input } = text(sent);
+  assert.equal(input.beforeInput(inserted("a", { cancelable: false })), false);
+  assert.equal(input.beforeInput({ inputType: "insertReplacementText", data: null, cancelable: true }), false);
+  assert.equal(input.beforeInput({ inputType: "insertFromPaste", data: "a", cancelable: true }), true, "a paste is refused");
+  input.text("a".repeat(TEXT_MAX + 1));
+  assert.equal(sent.sent.length, 2 * TEXT_MAX, "an input types at most TEXT_MAX characters");
+  sent.sent.length = 0;
+  input.text("\u00e9\u{1f600}");
+  assert.deepEqual(sent.sent, [], "a character no Space Cadet key types is dropped");
+});
+
+test("a keydown that says nothing of its key (229, Unidentified, composing) is left to the input events", () => {
+  const sent = recorder();
+  const { input } = text(sent);
+  assert.equal(input.keyDown(sinkKey("", "Unidentified", { keyCode: 229 })), false);
+  assert.equal(input.keyDown(sinkKey("KeyA", "a", { keyCode: 229 })), false);
+  assert.equal(input.keyDown(sinkKey("KeyA", "a", { isComposing: true })), false);
+  assert.equal(input.keyDown(sinkKey("", "a")), false, "a soft keyboard's character keydown waits for its input event");
+  assert.deepEqual(sent.sent, []);
+  /* The 229 keydown and the input event it precedes type the character once. */
+  input.beforeInput(inserted("a"));
+  assert.deepEqual(sent.sent, tapped("A"));
+});
+
+test("at the sink a hardware key goes by position, and a soft Enter or Backspace types Return or Rubout", () => {
+  const sent = recorder();
+  const { input } = text(sent);
+  assert.equal(input.keyDown(sinkKey("KeyB", "b")), true);
+  assert.equal(input.keyDown(sinkKey("", "Enter")), true);
+  assert.equal(input.keyDown(sinkKey("", "Backspace")), true);
+  assert.equal(input.keyDown(sinkKey("", "Backspace", { repeat: true })), true);
+  assert.deepEqual(sent.sent, [press("B"), ...tapped("Return", "rubout")]);
+});
+
+test("a tapped modifier latches, applies to the next key, and lets go; a second tap lets it go unsent", () => {
+  const sent = recorder();
+  let clock = 0;
+  const { latches, input, shown } = text(sent, () => clock);
+  latches.tap("Left control");
+  assert.equal(latches.latch("Left control"), "latched");
+  assert.deepEqual(sent.sent, [], "a latched key is the page's alone");
+  input.text("x");
+  input.text("y");
+  assert.deepEqual(sent.sent, [press("Left control"), ...tapped("X"), release("Left control"), ...tapped("Y")]);
+  assert.equal(latches.latch("Left control"), "off");
+  sent.sent.length = 0;
+  latches.tap("Left Meta");
+  clock += DOUBLE_TAP_MS;
+  latches.tap("Left Meta");
+  assert.equal(latches.latch("Left Meta"), "off");
+  latches.tap("rubout");
+  assert.deepEqual(sent.sent, tapped("rubout"), "the let-go modifier sent nothing");
+  assert.deepEqual(shown, [["Left control", "latched"], ["Left control", "off"], ["Left Meta", "latched"], ["Left Meta", "off"]]);
+});
+
+test("two latched modifiers apply together to a keycap, which consumes them", () => {
+  const sent = recorder();
+  const { latches } = text(sent);
+  latches.tap("Left control");
+  latches.tap("Left Meta");
+  latches.tap("Abort");
+  latches.tap("Abort");
+  assert.deepEqual(sent.sent, [press("Left control"), press("Left Meta"), ...tapped("Abort"),
+    release("Left Meta"), release("Left control"), ...tapped("Abort")]);
+});
+
+test("a double tap locks a modifier for every key until a tap lets it go; a lock key stays down between taps", () => {
+  const sent = recorder();
+  let clock = 0;
+  const { latches, input } = text(sent, () => clock);
+  latches.tap("Left Hyper");
+  clock += DOUBLE_TAP_MS - 1;
+  latches.tap("Left Hyper");
+  assert.equal(latches.latch("Left Hyper"), "locked");
+  input.text("ab");
+  latches.tap("Left Hyper");
+  input.text("c");
+  assert.deepEqual(sent.sent, [press("Left Hyper"), ...tapped("A"), release("Left Hyper"),
+    press("Left Hyper"), ...tapped("B"), release("Left Hyper"), ...tapped("C")]);
+  sent.sent.length = 0;
+  latches.tap("Caps Lock");
+  input.text("d");
+  latches.tap("Caps Lock");
+  assert.deepEqual(sent.sent, [press("Caps Lock"), ...tapped("D/delta"), release("Caps Lock")]);
+});
+
+test("a Shift latched and a shifted character press Shift once", () => {
+  const sent = recorder();
+  const { latches, input } = text(sent);
+  latches.tap("Left Shift");
+  input.text("A");
+  assert.deepEqual(sent.sent, [press("Left Shift"), ...tapped("A"), release("Left Shift")]);
+});
+
+test("through the page, a touch on the screen focuses the sink, which types, empties and is the keys' target", () => {
+  const { screen, sink, document, sent, type } = page();
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 10, clientY: 10 }));
+  assert.equal(document.activeElement, sink);
+  assert.equal(screen.lockRequests, 0, "a touch asks for no pointer lock");
+  const before = event("beforeinput", { inputType: "insertText", data: "a" });
+  sink.dispatchEvent(before);
+  assert.equal(before.defaultPrevented, true, "the textarea is never written");
+  /* An IME's text reaches the textarea; it is typed when its composition ends, and the textarea emptied. */
+  sink.value = "b";
+  sink.dispatchEvent(event("input", { isComposing: true }));
+  assert.equal(sink.value, "b");
+  sink.dispatchEvent(event("compositionend"));
+  assert.equal(sink.value, "");
+  sink.value = "c";
+  sink.dispatchEvent(event("input", { isComposing: false }));
+  assert.equal(sink.value, "");
+  assert.equal(type("KeyD"), true, "a hardware key at the sink goes by position");
+  assert.deepEqual(sent, tapped("A", "B", "C", "D/delta"));
+  sent.length = 0;
+  document.dispatchEvent(key("keydown", "KeyE"));
+  sink.dispatchEvent(event("blur"));
+  assert.deepEqual(sent, [press("E"), release("E")], "the sink losing focus releases every key");
+});
+
+test("a finger's drag moves the mouse by the screen's scale, a tap clicks MOUSE-L, a drag clicks nothing", () => {
+  const { screen, sent } = page();
+  const touch = (type, x, y) => screen.dispatchEvent(pointer(type, { pointerId: 7, pointerType: "touch", clientX: x, clientY: y }));
+  touch("pointerdown", 1, 1);
+  touch("pointerup", 1, 1);
+  assert.deepEqual(sent, [], "the tap that opens the soft keyboard clicks nothing");
+  touch("pointerdown", 100, 100);
+  touch("pointermove", 110, 96);
+  touch("pointerup", 111, 96);
+  assert.deepEqual(sent, [{ type: "mouse", dx: 5, dy: -2, switches: 0 }]);
+  sent.length = 0;
+  touch("pointerdown", 50, 50);
+  touch("pointermove", 52, 51);
+  touch("pointerup", 52, 51);
+  assert.deepEqual(sent, [{ type: "mouse", dx: 1, dy: 0, switches: 0 },
+    { type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
+});
+
+test("a touch taps a keycap, which shows latched and pressed, and keeps the focus where it was", () => {
+  const { sink, document, palette, sent, screen } = page();
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 0, clientY: 0 }));
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, pointerType: "touch", clientX: 0, clientY: 0 }));
+  sent.length = 0;
+  const control = palette.children.find((b) => b.textContent === "Left control");
+  const touchstart = event("touchstart");
+  control.dispatchEvent(touchstart);
+  assert.equal(touchstart.defaultPrevented, true, "the soft keyboard stays open");
+  const down = pointer("pointerdown", { pointerId: 2, pointerType: "touch", button: 0 });
+  control.dispatchEvent(down);
+  assert.equal(down.defaultPrevented, true);
+  control.dispatchEvent(pointer("pointerup", { pointerId: 2, pointerType: "touch" }));
+  assert.equal(control.getAttribute("aria-pressed"), "true");
+  assert.equal(control.dataset.latch, "latched");
+  assert.equal(document.activeElement, sink);
+  sink.dispatchEvent(event("beforeinput", { inputType: "insertText", data: "x" }));
+  assert.deepEqual(sent, [press("Left control"), ...tapped("X"), release("Left control")]);
+  assert.equal(control.getAttribute("aria-pressed"), null);
+  assert.equal(control.dataset.latch, undefined);
+});
+
+test("each lock key is a shifting key, and focus loss releases a lock tapped down and shows it up", () => {
+  assert.ok([...LOCK_KEYS].every((name) => CADET_SHIFTING.has(name)));
+  const { screen, sink, palette, sent } = page();
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 0, clientY: 0 }));
+  const caps = palette.children.find((b) => b.textContent === "Caps Lock");
+  caps.dispatchEvent(pointer("pointerdown", { pointerId: 2, pointerType: "touch", button: 0 }));
+  assert.equal(caps.dataset.latch, "locked");
+  sink.dispatchEvent(event("blur"));
+  assert.deepEqual(sent, [press("Caps Lock"), release("Caps Lock")]);
+  assert.equal(caps.getAttribute("aria-pressed"), null);
 });

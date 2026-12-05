@@ -7,7 +7,8 @@
 # a TypeScript module web/keymap.ts imports: every key of the keyboard
 # table profiles/100/strata/keyboard.dl (LM::Keyboard, which checks it
 # with the vendored Strata), in key-number order, by its legend and
-# its press word. The release word is the press word with bit 8 set
+# its press word; the legends of the shifting and locking keys; and the
+# key that types each printing character. The release word is the press word with bit 8 set
 # (keymap.ts's RELEASE_BIT); the table's rules hold every key to that,
 # and this script refuses a table where they would not.
 #
@@ -23,16 +24,37 @@ require_relative "lib/lm/keyboard"
 module GenKeymap
   RELEASE_BIT = 0o400
 
+  # The printing characters, which in the Lisp Machine character set are
+  # ASCII's own (the file peer passes them through, docs/chaosnet-peer.md 5.5).
+  PRINTING = (0o40..0o176)
+
   module_function
 
   def call(profile_dir)
-    keys = LM::Keyboard.load(profile_dir).fetch("cadet_key").sort_by { _1[:code] }
+    model = LM::Keyboard.load(profile_dir)
+    keys = model.fetch("cadet_key").sort_by { _1[:code] }
     keys.each { check(_1) }
     duplicate = keys.map { _1[:label] }.tally.find { |_, count| count > 1 }
     raise LM::Error, "two keys have the legend #{duplicate.first.inspect}" if duplicate
 
-    module_text(keys)
+    by_id = keys.to_h { [_1[:id], _1] }
+    module_text(keys: keys, shifting: shifting(model, by_id), typing: typing(model, by_id))
   end
+
+  # The legends of the shifting and locking keys, in key-number order.
+  def shifting(model, by_id) =
+    model.fetch("cadet_shift_key").map { by_id.fetch(_1[:key]) }.sort_by { _1[:code] }.map { _1[:label] }
+
+  # Each printing character the keyboard types, in character order, with
+  # the key that types it and whether with Shift: a key that types it
+  # unshifted if there is one, else with Shift, the lower key number first.
+  def typing(model, by_id) =
+    model.fetch("cadet_key_char")
+      .select { PRINTING.cover?(_1[:char]) }
+      .sort_by { [_1[:shift], by_id.fetch(_1[:key])[:code]] }
+      .uniq { _1[:char] }
+      .sort_by { _1[:char] }
+      .map { { char: _1[:char].chr, label: by_id.fetch(_1[:key])[:label], shift: _1[:shift] == 1 } }
 
   def check(key)
     raise LM::Error, "#{key[:id]}: release is not press with bit 8 set" unless key[:release] == key[:press] | RELEASE_BIT
@@ -41,7 +63,11 @@ module GenKeymap
 
   def entry(key) = format("  [%<label>s, 0o%<press>o],", label: JSON.generate(key[:label]), press: key[:press])
 
-  def module_text(keys)
+  def typed(row) =
+    format("  [%<char>s, [%<label>s, %<shift>s]],",
+           char: JSON.generate(row[:char]), label: JSON.generate(row[:label]), shift: row[:shift])
+
+  def module_text(keys:, shifting:, typing:)
     <<~TS
       // SPDX-License-Identifier: MIT
       // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
@@ -52,6 +78,19 @@ module GenKeymap
 
       export const CADET_KEYS: ReadonlyMap<string, number> = new Map([
       #{keys.map { entry(_1) }.join("\n")}
+      ]);
+
+      // The shifting and locking keys, in key-number order.
+      export const CADET_SHIFTING: ReadonlySet<string> = new Set([
+      #{shifting.map { "  #{JSON.generate(_1)}," }.join("\n")}
+      ]);
+
+      // Each printing character the keyboard types, with the key that types
+      // it and whether with Shift: a key that types it unshifted if there is
+      // one, else with Shift, the lower key number first. The printing
+      // characters of the Lisp Machine character set are ASCII's own.
+      export const CADET_TYPING: ReadonlyMap<string, readonly [string, boolean]> = new Map([
+      #{typing.map { typed(_1) }.join("\n")}
       ]);
     TS
   end

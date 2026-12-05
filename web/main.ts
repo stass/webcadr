@@ -92,7 +92,8 @@ const page = new Page({
   ask,
   save: saveFile,
   persistence: navigator.storage,
-}, (send) => attachInput({ screen: canvas, document, window, palette, scale: () => shownScale }, send));
+}, (send) => attachInput({ screen: canvas, sink: byId<HTMLTextAreaElement>("text-sink"), document, window, palette,
+  scale: () => shownScale }, send));
 page.watch(window);
 /* web/input.ts filled the palette above; its keys go to their clusters as keycaps (web/key-clusters.ts). */
 arrangeKeys<HTMLButtonElement>(palette.querySelectorAll<HTMLButtonElement>(":scope > button"), byId("keys-shift"), byId("keys-command"));

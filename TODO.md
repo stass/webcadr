@@ -1039,6 +1039,16 @@ that falls outside or between its packages.
 - [Low] docs/build.md (the page layout paragraph and the web module
   table): still describe the dark-bezel layout and omit
   web/key-clusters.ts.
+- [Medium] web/input.ts touch input: not yet tried on a real iPhone or
+  Android phone. Confirm the soft keyboard opens on the screen's touch
+  (the sink is focused at pointerdown and again at pointerup), that a
+  keycap tap keeps it open, that Backspace on an empty sink reaches the
+  page (keydown or beforeinput), and how Gboard's composition reaches it
+  (typed only at the word's end).
+- [Medium] web/input.ts `TouchMouse`: touch clicks only MOUSE-L; there is
+  no way to press MOUSE-M or MOUSE-R (the system menu) by touch. A
+  two-finger tap for MOUSE-R, or palette buttons for the mouse's
+  buttons, would close it.
 
 ## Security residuals
 

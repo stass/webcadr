@@ -256,6 +256,31 @@ dialog button { margin-right: 6px; }
   box-shadow: 0 0 0 1px #000, 0 0 0 14px var(--bezel);
 }
 
+/* A finger on the screen is the mouse (web/input.ts TouchMouse), never a scroll or a zoom. */
+#screen { touch-action: none; }
+
+/*
+ * The text sink: invisible, at the screen's top left so a browser that
+ * scrolls a focused field into view scrolls to the screen, and at 16px
+ * so iOS does not zoom the page when it takes the focus.
+ */
+#monitor { position: relative; }
+#text-sink {
+  position: absolute;
+  top: 30px;
+  left: 30px;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  caret-color: transparent;
+  pointer-events: none;
+}
+
 #screen:focus { outline: none; }
 /* Drawn on the bezel, inside its 14px. */
 #screen:focus-visible { outline: 2px solid var(--paper); outline-offset: 5px; }
@@ -386,13 +411,16 @@ dialog button { margin-right: 6px; }
 .cluster button[data-wide] { grid-column: span 2; }
 .cluster button[data-symbol] { font-size: calc(var(--key-width) * 0.25); letter-spacing: 0; }
 
-/* Held: the key goes down, and its shadow with it. */
-.cluster button:active {
+/* Held, or latched by a tap (web/input.ts Latches): the key goes down, and its shadow with it. */
+.cluster button:active,
+.cluster button[aria-pressed="true"] {
   transform: translateY(3px);
   box-shadow: 0 0 0 var(--skirt-shadow), 0 1px 2px rgba(50, 40, 20, 0.3);
 }
 
 .cluster button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Locked by a double tap, or a lock key tapped down: ringed as well, as it stays down past the next key. */
+.cluster button[data-latch="locked"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Without room beside the screen: a pop-up menu over the monitor holding both clusters, opened by Keys. */
 #keys-menu {
@@ -503,6 +531,11 @@ dialog button { margin-right: 6px; }
 #notices:focus > li { display: block; margin: 2px 0; white-space: normal; }
 
 #wholine :focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+/* A portrait window (a phone): the screen at the top, where a soft keyboard leaves it in view. */
+@media (max-aspect-ratio: 3/4) and (pointer: coarse) {
+  #screen-area { place-items: start center; }
+}
 
 /* A narrow window: the bar's groups wrap as rows, without the rules between them. */
 @media (max-width: 1100px) {

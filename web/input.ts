@@ -5,17 +5,23 @@
 // the worker's key and mouse events (web/protocol.ts), one for each
 // press, release, motion or button change, in the order they happen,
 // never merged. The worker queues them in that order (web/machine.ts).
+// On a touch device the soft keyboard's text, the finger on the screen
+// and taps on the keycaps become the same events (TextInput, TouchMouse,
+// Latches).
 //
 // The invariant that keeps a key from staying down: the guest holds
 // exactly the Space Cadet keys some source holds now, a source being a
-// browser key or a pointer on a palette button. Every way a source can
-// lose its key without telling the page (focus leaving the screen, the
-// page hidden, macOS withholding a release while Command is down, a
+// browser key, a pointer on a palette button, a lock key tapped down by
+// touch, or a key Latches types (held only while it types it). A modifier
+// latched by touch is the page's alone, never held in the guest. Every way
+// a source can lose its key without telling the page (focus leaving the
+// screen or the text sink, the page hidden, macOS withholding a release while Command is down, a
 // release lost before a second press) ends in a Keyboard release, which
 // sends the release word.
 
 import type { InputEvent } from "./machine.ts";
-import { CADET_KEYS, DEFAULT_KEY_MAP, PALETTE_KEYS, RELEASE_BIT, REPORTED_UNDER_COMMAND } from "./keymap.ts";
+import { CADET_KEYS, CADET_SHIFTING, CADET_TYPING, DEFAULT_KEY_MAP, LOCK_KEYS, PALETTE_KEYS, RELEASE_BIT,
+  REPORTED_UNDER_COMMAND, TYPOGRAPHIC } from "./keymap.ts";
 import { MOUSE_COUNT_MAX, MOUSE_COUNT_MIN } from "./protocol.ts";
 
 export type Send = (event: InputEvent) => void;
@@ -215,9 +221,254 @@ function whole(motion: number, scale: number): [number, number] {
   return [clamped, clamped === count ? motion - count * scale : 0];
 }
 
+/* A latching key's state: let go, latched for the next key typed, or locked for every key until a tap lets it go. */
+export type Latch = "off" | "latched" | "locked";
+
+/* Two taps on a shifting keycap this close together (milliseconds) lock it. */
+export const DOUBLE_TAP_MS = 400;
+
+const TAPPED = "tap";
+const latchSource = (name: string) => `latch:${name}`;
+
+/*
+ * The palette by touch, and the keys typed as characters (TextInput): a
+ * finger cannot hold a keycap while the soft keyboard types, so a tap
+ * on a keycap acts at once. A tap on a shifting key latches it; the next
+ * key typed, a character or a keycap, is typed inside every latched and
+ * locked key, and then the latched ones let go. A second tap on a latched
+ * key lets it go, or locks it if it comes within DOUBLE_TAP_MS of the
+ * first; a tap on a locked key lets it go. A latched or locked key is the
+ * page's alone until a key is typed inside it: the guest sees its press
+ * just before the key's and its release just after, so letting one go
+ * sends nothing. A lock key (LOCK_KEYS) is the exception, as on the Space
+ * Cadet: one tap presses it in the guest and the next releases it, and it
+ * shows locked meanwhile. A tap on any other key presses and releases it.
+ * show(name, latch) is told each change, for the keycap to show.
+ */
+export class Latches {
+  private readonly keyboard: Keyboard;
+  private readonly show: (name: string, latch: Latch) => void;
+  private readonly now: () => number;
+  private readonly latches = new Map<string, Latch>();
+  private readonly latchedAt = new Map<string, number>();
+
+  constructor(keyboard: Keyboard, show: (name: string, latch: Latch) => void = () => undefined,
+              now: () => number = () => performance.now()) {
+    this.keyboard = keyboard;
+    this.show = show;
+    this.now = now;
+  }
+
+  tap(name: string): void {
+    if (LOCK_KEYS.has(name)) this.tapLock(name);
+    else if (CADET_SHIFTING.has(name)) this.tapShift(name);
+    else this.type(name);
+  }
+
+  /* Presses and releases the key name, with Shift if shifted, inside the latched and locked keys, which the latched then let go. */
+  type(name: string, shifted = false): void {
+    const inside = [...this.latches].filter(([held, latch]) => latch !== "off" && !LOCK_KEYS.has(held)).map(([held]) => held);
+    const around = [...new Set(shifted ? [...inside, "Left Shift"] : inside)];
+    for (const held of around) this.keyboard.press(latchSource(held), held);
+    this.keyboard.press(TAPPED, name);
+    this.keyboard.release(TAPPED);
+    for (const held of around.reverse()) this.keyboard.release(latchSource(held));
+    for (const held of inside) if (this.latches.get(held) === "latched") this.set(held, "off");
+  }
+
+  /* The lock keys let go, as the keyboard released them (focus loss). */
+  releaseLocks(): void {
+    for (const [held, latch] of this.latches) if (LOCK_KEYS.has(held) && latch !== "off") this.set(held, "off");
+  }
+
+  latch(name: string): Latch {
+    return this.latches.get(name) ?? "off";
+  }
+
+  private tapShift(name: string): void {
+    const latch = this.latch(name);
+    if (latch === "off") {
+      this.latchedAt.set(name, this.now());
+      this.set(name, "latched");
+    } else if (latch === "latched" && this.now() - this.latchedAt.get(name)! < DOUBLE_TAP_MS) {
+      this.set(name, "locked");
+    } else {
+      this.set(name, "off");
+    }
+  }
+
+  private tapLock(name: string): void {
+    if (this.latch(name) === "off") {
+      this.keyboard.press(latchSource(name), name);
+      this.set(name, "locked");
+    } else {
+      this.keyboard.release(latchSource(name));
+      this.set(name, "off");
+    }
+  }
+
+  private set(name: string, latch: Latch): void {
+    this.latches.set(name, latch);
+    this.show(name, latch);
+  }
+}
+
+/* The fields of a KeyboardEvent at the text sink TextInput reads. */
+export interface SinkKeyFields extends KeyFields {
+  key: string;
+  keyCode: number;
+  isComposing: boolean;
+}
+
+/* The fields of an InputEvent TextInput reads. */
+export interface InputFields {
+  inputType: string;
+  data: string | null;
+  cancelable: boolean;
+}
+
+/* The characters and named keys a soft keyboard types that are Space Cadet keys of their own. */
+const NAMED_CHARACTERS: ReadonlyMap<string, string> = new Map([
+  [" ", "Space"], ["\n", "Return"], ["\r", "Return"], ["\t", "tab"],
+]);
+
+/* The keys a soft keyboard's keydown may name without a position. */
+const NAMED_KEYS: ReadonlyMap<string, string> = new Map([["Enter", "Return"], ["Backspace", "rubout"]]);
+
+/* The most characters one input types: more (a long paste or dictation) would overrun the worker's queue. */
+export const TEXT_MAX = 256;
+
+/*
+ * The text sink: a hidden textarea that holds the focus on a touch
+ * device, so the soft keyboard opens, and whose typing becomes Space
+ * Cadet keys. A keydown whose key position the map knows (a hardware
+ * keyboard) goes through BrowserKeys as at the screen. A keydown that
+ * says nothing of its key (key "Unidentified", keyCode 229, or composing:
+ * a soft keyboard's usual report) is left to the input events that
+ * follow. Any other keydown of Enter or Backspace (a soft keyboard's,
+ * with no position) is typed as Return or Rubout. A keydown the page
+ * takes is prevented, so no input event follows it: each key reaches the
+ * guest one way only. Of the input events, a cancelable beforeinput that
+ * inserts text, a line break or deletes backward is typed and prevented,
+ * so the textarea stays empty; text that reaches the textarea anyway (an
+ * IME's composition, an autocorrection's replacement, any input the
+ * browser will not let the page cancel) is typed when the input
+ * or the composition ends, and the textarea emptied (attachInput).
+ * Characters are typed through Latches as the keys that type them
+ * (CADET_TYPING), capitals and other shifted characters inside Shift; a
+ * character no Space Cadet key types is dropped (an emoji, or iOS's
+ * smart dash and ellipsis; its curly quotes are typed as straight ones),
+ * as is a paste or a drop, and past TEXT_MAX characters an input's rest.
+ * A latched modifier applies to keys typed here and to keycaps, not to a
+ * hardware keyboard's keys, which carry their own modifiers.
+ */
+export class TextInput {
+  private readonly keys: BrowserKeys;
+  private readonly latches: Latches;
+
+  constructor(keys: BrowserKeys, latches: Latches) {
+    this.keys = keys;
+    this.latches = latches;
+  }
+
+  /* A keydown at the sink: whether the page took it. */
+  keyDown(event: SinkKeyFields): boolean {
+    if (event.isComposing || event.keyCode === 229 || event.key === "Unidentified") return false;
+    if (this.keys.keyDown(event)) return true;
+    const name = NAMED_KEYS.get(event.key);
+    if (name === undefined) return false;
+    if (!event.repeat) this.latches.type(name);
+    return true;
+  }
+
+  /* A beforeinput at the sink: whether the page took it, so the caller prevents it. */
+  beforeInput(event: InputFields): boolean {
+    if (!event.cancelable) return false;
+    switch (event.inputType) {
+      case "insertText": this.text(event.data ?? ""); return true;
+      case "insertLineBreak": case "insertParagraph": this.latches.type("Return"); return true;
+      case "deleteContentBackward": this.latches.type("rubout"); return true;
+      /* Refused: a paste or a drop is not typing, and a long one would overrun the worker's queue. */
+      case "insertFromPaste": case "insertFromDrop": return true;
+      default: return false;
+    }
+  }
+
+  /* Types each character of text, up to TEXT_MAX of them. */
+  text(text: string): void {
+    for (const typed of [...text].slice(0, TEXT_MAX)) {
+      const char = TYPOGRAPHIC.get(typed) ?? typed;
+      const name = NAMED_CHARACTERS.get(char);
+      if (name !== undefined) {
+        this.latches.type(name);
+        continue;
+      }
+      const key = CADET_TYPING.get(char);
+      if (key !== undefined) this.latches.type(key[0], key[1]);
+    }
+  }
+}
+
+/* The fields of a PointerEvent TouchMouse reads. */
+export interface TouchFields {
+  clientX: number;
+  clientY: number;
+}
+
+/* A touch that moves less than this far in all (CSS pixels) is a tap. */
+export const TAP_SLOP = 8;
+
+/*
+ * A finger on the screen as the mouse (touch has no pointer lock): a drag
+ * moves the cursor by the finger's motion, as relative motion through
+ * Mouse (so scaled as the mouse's is), and a tap, a touch that moved less
+ * than TAP_SLOP in all, clicks MOUSE-L when the finger lifts. A touch
+ * presses no button while it moves, so a drag never drags in the guest.
+ */
+export class TouchMouse {
+  private readonly mouse: Mouse;
+  private last: TouchFields | undefined;
+  private travel = 0;
+  private click = true;
+
+  constructor(mouse: Mouse) {
+    this.mouse = mouse;
+  }
+
+  /* A touch begins; one that only opens the soft keyboard (click false) clicks nothing when it lifts. */
+  down(event: TouchFields, click = true): void {
+    this.last = { clientX: finite(event.clientX), clientY: finite(event.clientY) };
+    this.travel = 0;
+    this.click = click;
+  }
+
+  move(event: TouchFields): void {
+    if (this.last === undefined) return;
+    const [x, y] = [finite(event.clientX), finite(event.clientY)];
+    const [dx, dy] = [x - this.last.clientX, y - this.last.clientY];
+    this.last = { clientX: x, clientY: y };
+    this.travel += Math.hypot(dx, dy);
+    this.mouse.pointer({ movementX: dx, movementY: dy, buttons: 0 });
+  }
+
+  up(event: TouchFields): void {
+    if (this.last === undefined) return;
+    this.move(event);
+    this.last = undefined;
+    if (this.travel >= TAP_SLOP || !this.click) return;
+    this.mouse.pointer({ movementX: 0, movementY: 0, buttons: 1 });
+    this.mouse.pointer({ movementX: 0, movementY: 0, buttons: 0 });
+  }
+
+  cancel(): void {
+    this.last = undefined;
+  }
+}
+
 /* The page elements input attaches to, as far as it uses them. */
 export interface InputTargets {
   screen: HTMLElement; /* focusable; the target of keys and the pointer */
+  sink: HTMLTextAreaElement; /* the text sink a touch on the screen focuses (TextInput) */
   document: Document;
   window: Window; /* whose blur says the page lost focus to another window */
   palette: HTMLElement; /* receives a button for each palette key */
@@ -227,6 +478,7 @@ export interface InputTargets {
 export interface Input {
   keyboard: Keyboard;
   mouse: Mouse;
+  latches: Latches;
   /* Releases every key and button the guest holds. */
   releaseAll(): void;
 }
@@ -238,20 +490,28 @@ export interface Input {
  * those keys included; keys the browser keeps for itself (Command-W,
  * Command-Tab) are what the palette is for. A click on the screen
  * focuses it and asks for pointer lock, so motion is relative and
- * unbounded. The primary pointer (the mouse, or a first touch) reaches
+ * unbounded. The primary pointer (the mouse, or a pen) reaches
  * the guest only while it is locked to the screen or captured by a press
- * that began there, so a drag from elsewhere presses nothing. The screen
- * or the window losing focus, or the page hidden, releases every key and
- * button.
+ * that began there, so a drag from elsewhere presses nothing. A touch on
+ * the screen instead focuses the text sink, so the soft keyboard opens,
+ * and drives the mouse through TouchMouse; the sink's typing goes
+ * through TextInput, and a touch on a keycap through Latches. The screen,
+ * the sink or the window losing focus, or the page hidden, releases every
+ * key and button.
  */
 export function attachInput(targets: InputTargets, send: Send,
                             map: ReadonlyMap<string, string> = DEFAULT_KEY_MAP): Input {
-  const { screen, document, window, palette, scale } = targets;
+  const { screen, sink, document, window, palette, scale } = targets;
   const keyboard = new Keyboard(send);
   const keys = new BrowserKeys(keyboard, map);
   const mouse = new Mouse(send, scale);
+  const touchMouse = new TouchMouse(mouse);
+  const buttons = new Map<string, HTMLButtonElement>();
+  const latches = new Latches(keyboard, (name, latch) => showLatch(buttons.get(name), latch));
+  const text = new TextInput(keys, latches);
   const releaseAll = () => {
     keyboard.releaseAll();
+    latches.releaseLocks();
     mouse.releaseAll();
   };
 
@@ -267,21 +527,50 @@ export function attachInput(targets: InputTargets, send: Send,
     document.addEventListener(type, (event) => keys.observeCommand(event.metaKey), true);
 
   /* In the capture phase, so the page's own handlers see no key the guest takes. */
-  const focused = () => document.activeElement === screen;
   const take = (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
   };
-  document.addEventListener("keydown", (event) => focused() && keys.keyDown(event) && take(event), true);
-  document.addEventListener("keyup", (event) => focused() && keys.keyUp(event) && take(event), true);
-  screen.addEventListener("blur", releaseAll);
-  window.addEventListener("blur", releaseAll);
+  document.addEventListener("keydown", (event) => {
+    const at = document.activeElement;
+    if (at === screen ? keys.keyDown(event) : at === sink && text.keyDown(event)) take(event);
+  }, true);
+  document.addEventListener("keyup", (event) => {
+    const at = document.activeElement;
+    if ((at === screen || at === sink) && keys.keyUp(event)) take(event);
+  }, true);
+  sink.addEventListener("beforeinput", (event) => text.beforeInput(event) && event.preventDefault());
+  /* What reached the textarea all the same (an IME's composition, once it ends) is typed, and the textarea emptied. */
+  const flush = () => {
+    const typed = sink.value;
+    sink.value = "";
+    text.text(typed);
+  };
+  sink.addEventListener("input", (event) => (event as globalThis.InputEvent).isComposing || flush());
+  sink.addEventListener("compositionend", flush);
+  for (const target of [screen, sink, window]) target.addEventListener("blur", releaseAll);
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && releaseAll());
 
   const locked = () => document.pointerLockElement === screen;
   const active = (event: PointerEvent) => locked() || screen.hasPointerCapture(event.pointerId);
+  const touch = (event: PointerEvent) => event.pointerType === "touch";
   screen.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
+    if (touch(event)) {
+      /*
+       * Focused inside the touch's own handlers (here and again at its
+       * pointerup), as a browser opens a soft keyboard only for a focus a
+       * user's gesture makes; which of the two iOS and Android honour is
+       * not verified on a device. Prevented, so no mouse event moves the
+       * focus back. The touch that opens the keyboard clicks nothing.
+       */
+      event.preventDefault();
+      const opening = document.activeElement !== sink;
+      sink.focus({ preventScroll: true });
+      if (!locked()) screen.setPointerCapture(event.pointerId);
+      touchMouse.down(event, !opening);
+      return;
+    }
     screen.focus({ preventScroll: true });
     /* Capture throws while a pointer is locked; locked, every event reaches the screen anyway. */
     if (!locked()) {
@@ -293,16 +582,50 @@ export function attachInput(targets: InputTargets, send: Send,
   screen.addEventListener("pointermove", (event) => {
     if (!event.isPrimary || !active(event)) return;
     const parts = event.getCoalescedEvents?.() ?? [];
-    for (const part of parts.length > 0 ? parts : [event]) mouse.pointer(part);
+    for (const part of parts.length > 0 ? parts : [event]) {
+      if (touch(event)) touchMouse.move(part);
+      else mouse.pointer(part);
+    }
   });
-  screen.addEventListener("pointerup", (event) => event.isPrimary && active(event) && mouse.pointer(event));
-  screen.addEventListener("pointercancel", (event) => event.isPrimary && mouse.releaseAll());
+  screen.addEventListener("pointerup", (event) => {
+    if (!event.isPrimary || !active(event)) return;
+    if (touch(event)) {
+      if (document.activeElement !== sink) sink.focus({ preventScroll: true });
+      touchMouse.up(event);
+    }
+    else mouse.pointer(event);
+  });
+  screen.addEventListener("pointercancel", (event) => {
+    if (!event.isPrimary) return;
+    touchMouse.cancel();
+    mouse.releaseAll();
+  });
   screen.addEventListener("lostpointercapture", (event) => event.isPrimary && !locked() && mouse.releaseAll());
   document.addEventListener("pointerlockchange", () => locked() || mouse.releaseAll());
   screen.addEventListener("contextmenu", (event) => event.preventDefault());
 
-  for (const name of PALETTE_KEYS) palette.append(paletteButton(document, keyboard, name));
-  return { keyboard, mouse, releaseAll };
+  for (const name of PALETTE_KEYS) {
+    /* A tap types after any text an IME still holds, so the keys reach the guest in the order typed. */
+    const button = paletteButton(document, keyboard, () => {
+      flush();
+      latches.tap(name);
+    }, name);
+    buttons.set(name, button);
+    palette.append(button);
+  }
+  return { keyboard, mouse, latches, releaseAll };
+}
+
+/* A keycap shows its key latched or locked as held down, and says it is pressed. */
+function showLatch(button: HTMLButtonElement | undefined, latch: Latch): void {
+  if (button === undefined) return;
+  if (latch === "off") {
+    button.removeAttribute("aria-pressed");
+    delete button.dataset.latch;
+  } else {
+    button.setAttribute("aria-pressed", "true");
+    button.dataset.latch = latch;
+  }
 }
 
 /* Asks for pointer lock; a refusal (no support, too soon after a release) leaves capture to carry the pointer. */
@@ -318,17 +641,24 @@ function requestLock(screen: HTMLElement): void {
  * A palette key: held while a pointer holds the button down with its
  * primary button (a chord's other buttons do not hold it), each pointer
  * its own source. Pressing it keeps the focus where it was, so a palette
- * modifier and a typed key combine.
+ * modifier and a typed key combine. A touch instead taps it (Latches),
+ * prevented, so it neither moves the focus nor closes the soft keyboard.
  */
-function paletteButton(document: Document, keyboard: Keyboard, name: string): HTMLButtonElement {
+function paletteButton(document: Document, keyboard: Keyboard, tap: () => void, name: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = name;
   const source = (event: PointerEvent) => `palette:${name}:${event.pointerId}`;
   button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
   button.addEventListener("contextmenu", (event) => event.preventDefault());
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    if (event.pointerType === "touch") {
+      event.preventDefault();
+      tap();
+      return;
+    }
     button.setPointerCapture(event.pointerId);
     keyboard.press(source(event), name);
   });

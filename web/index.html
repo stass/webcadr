@@ -52,13 +52,17 @@
       <div id="monitor">
         <canvas id="screen" width="768" height="963" tabindex="0"
           aria-label="The machine's screen: click it, then type to the machine"></canvas>
+        <!-- The soft keyboard's target: a touch on the screen focuses it (web/input.ts TextInput). -->
+        <textarea id="text-sink" tabindex="-1" aria-label="Type to the machine" rows="1"
+          autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
+          inputmode="text" enterkeyhint="enter"></textarea>
         <h1 id="badge">webcadr</h1>
       </div>
       <!-- Beside the monitor when the window has room; otherwise a pop-up menu the Keys command opens. -->
       <div id="keys-menu" class="window" hidden>
-        <h2 class="label">Space Cadet keys: hold one with the pointer while typing</h2>
+        <h2 class="label">Space Cadet keys: hold one with the pointer while typing, or tap one to latch it</h2>
         <div id="palette" role="group" aria-label="Space Cadet keys"
-          title="Space Cadet keys: hold one with the pointer while typing">
+          title="Space Cadet keys: hold one with the pointer while typing, or tap one to latch it">
           <div id="keys-shift" class="cluster" role="group" aria-label="Shift keys"></div>
           <div id="keys-command" class="cluster" role="group" aria-label="Command keys"></div>
         </div>

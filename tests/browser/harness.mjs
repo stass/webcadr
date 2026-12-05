@@ -77,16 +77,18 @@ const LAUNCH = {
 
 /*
  * Launches the named browser headless with a clean profile and opens the
- * page with the test hook. offsite collects every request to another
+ * page with the test hook, in a context with contextOptions (Playwright's
+ * newContext: a phone's viewport and touch, say). offsite collects every request to another
  * origin, each aborted; errors collects the page's uncaught errors.
  */
-export async function openPage(name, origin) {
+export async function openPage(name, origin, contextOptions = {}) {
   const proxy = await blackHole();
   let browser;
   try {
     browser = await playwright[name].launch({ headless: true, ...LAUNCH[name],
       proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: "127.0.0.1" } });
-    const context = await browser.newContext({ viewport: { width: 1024, height: 1400 }, serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width: 1024, height: 1400 }, ...contextOptions,
+      serviceWorkers: "block" });
     const offsite = [];
     await context.route("**/*", (route) => {
       const url = route.request().url();

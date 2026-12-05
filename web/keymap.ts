@@ -14,9 +14,25 @@
 // recording of every key (tests/fixtures/100/cadet-all-keys.events). A
 // key is named here by its legend as the table writes it.
 
-import { CADET_KEYS } from "./cadet-keys.ts";
+import { CADET_KEYS, CADET_SHIFTING, CADET_TYPING } from "./cadet-keys.ts";
 
-export { CADET_KEYS };
+export { CADET_KEYS, CADET_SHIFTING, CADET_TYPING };
+
+/*
+ * The locking keys among the shifting keys: on the Space Cadet each stays
+ * down from one press to the next, so a tap on one's keycap by touch
+ * presses it and the next tap releases it (web/input.ts Latches).
+ */
+export const LOCK_KEYS: ReadonlySet<string> = new Set(["Caps Lock", "Mode lock", "Alt Lock"]);
+
+/*
+ * The characters a soft keyboard types that no Space Cadet key types,
+ * each as the one the user meant: the curly quotes iOS's smart
+ * punctuation puts in place of the straight ones.
+ */
+export const TYPOGRAPHIC: ReadonlyMap<string, string> = new Map([
+  ["\u2018", "'"], ["\u2019", "'"], ["\u201c", "\""], ["\u201d", "\""],
+]);
 
 /*
  * The release word is the press word with bit 8 set (keyboard.dl's word
