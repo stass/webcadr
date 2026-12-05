@@ -61,6 +61,10 @@ typedef struct lm_jit_options {
 	 */
 	bool no_inline_forms;
 	lm_jit_report_t *report; /* NULL, or filled for every address */
+#ifdef LM_T1_SEEDED
+	/* DISPATCH_TARGET_AT_BUILD's dispatch memory, LM_CADR_DISPATCH_MEMORY_WORDS words, as the build saw it. */
+	const uint32_t *seed_dmem;
+#endif
 } lm_jit_options_t;
 
 /*

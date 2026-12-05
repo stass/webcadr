@@ -121,9 +121,10 @@ at most once in a generation and never while the PROM is enabled (engine
 
 *Quiet* (section 3.1) means that the pending group holds nothing but a
 read in flight: the step is not inhibited, `unpc` is `upc + 1`, OA is
-zero, and no stream advance, control-store write or PROM-disable change
-is due. From a quiet state rules 2, 4 and 8 of `step()` have nothing
-left to do at run time, and rules 1 and 3 store constants.
+zero, and no stream advance or control-store write is due; and the
+fetch source answers no code while a PROM-disable change is due (3.3).
+From a quiet state with code in force rules 2, 4 and 8 of `step()` have
+nothing left to do at run time, and rules 1 and 3 store constants.
 
 A word the emitter does not handle is *declined* (section 4.1): its
 address belongs to no block, so T0 executes it. Declining is always
@@ -206,7 +207,11 @@ the field's stored value:
 | The OA register | 0, all 64 bits of its field | the step's word is modified |
 | A stream advance due | none | the step ends with an advance and may stop on a conflict (rule 2) |
 | A control-store write due | none, with its address and word 0 | the step ends by changing the control store |
-| A PROM-disable change due | none | the step ends by changing the fetch source |
+
+A PROM-disable change due is not among them: the step it is due in ends
+by changing the fetch source, and while it is due the fetch source
+answers no code (3.3), so no block is entered and `quiet()` need not
+test it.
 
 A read in flight (`md_due`, `md_word`) may have any value: reads are
 frequent, and every compiled step delivers MD as rule 5 does.
@@ -275,8 +280,8 @@ on a slice's device work (engine 9.3).
 
 **One call of `lm_cadr_fetch_end_step` is rule 9 for the whole block.**
 Rule 9 does something in two cases only. A PROM-disable change was due
-when the step began: a quiet entry excludes it. Or the step changed the
-mode register's PROM-disable bit: the operation that did so returns
+when the step began: the fetch source then answers no code (3.3), so no
+block is entered. Or the step changed the mode register's PROM-disable bit: the operation that did so returns
 *exit*, and the block returns at the end of that instruction (5.3). So
 the bit has its entry value at the start of every step of the block,
 only the last step can have changed it, and the call with the mode read
@@ -1184,14 +1189,14 @@ checked by `wasm-tools validate` only (section 14).
 |---|---|---|
 | Framing | A control store whose every word has a stop form, so every word is declined, emits a module that validates and instantiates against the core; the routine that emits an operation call and its status test, emitted into a one-function module by a test entry, validates; two emissions are identical; a capacity below the module's size gives `TOO_LARGE` and no file | The process id written into the module, so two emissions differ; the append check removed, so the oversized module is written |
 | Key and ABI | The module's key section holds the core's ABI version and the control store's digest; the Wasm build's offset, width and size assertions hold; the generator run on a copy of `src/jit` with one edit gives another version, for an edit to each of an operation's argument row, a field's width, an inline row and the code that emits a step; a module that carries the unedited copy's version is refused by the loader at step 3 of section 7 and writes no slot | One offset of the table changed: the Wasm build fails, and the ABI version differs. The generator hashing only the offsets and function types: the edited copies keep the version, and the loader admits the module emitted before the edit |
-| Inline forms | Each row against the function it stands for, over every value of its fields and the vector set | One row emitting its neighbour's function: a wrong ALU function, a mask index off by one, a condition inverted |
+| Inline forms | Each row against the function it stands for, over every value of its fields and the vector set | One row emitting its neighbour's function: a wrong ALU function, a mask index off by one. No inline form computes a condition (5.4: conditional words and jump conditions are their operations'), so there is no inverted condition to seed |
 | A step's stores | Whole-state equality at every exit of the microprograms | Each store of rules 1, 3 and 11 omitted in turn; MD not delivered in a tail |
 | Transfers | Every JUMP transfer type with and without N, taken and not taken, with and without POPJ; a DISPATCH of each transfer type in the dispatch word, with and without N, push-own-address and POPJ, including a fall-through with both, after which the next address is inhibited once and then executed, and a call with both, which returns to the DISPATCH; a transfer at address 16,383, whose tail is address 0; a tail whose word is declined; a tail that a constant N inhibits over a declined word | The tail emitted with constant `unpc` after a return; the POPJ made by the emitter after a DISPATCH; the inhibited tail executing its word |
 | Status | A microprogram whose bus access answers `UNIMPLEMENTED`, and one whose bus faults on its Nth access: the stop record, the step count and the state digest equal T0's | The status test omitted after one operation call; *fault* handled as *exit*; *exit* returning before the instruction's POPJ; a register stored before a faulting call in one emitted step, which leaves the report and the count right |
 | Working values | Two words that read the map through the M source, the first answered with a nonzero value and the second with `UNIMPLEMENTED`: the second computes with zero, as in T0 | The operation's write of zero on a stopped access removed |
 | Operation arguments | The generated microprograms run a second time against a module emitted with `--no-inline-forms` (rule 1 of 5.4), so that compiled code calls every operation: whole-state equality at every exit, for words whose M source, A source and result all differ, and for consecutive steps of a block that call one operation with different words. The generator refuses a row whose argument or yield is outside the sets of 5.2 | Two arguments of one operation's row exchanged; an operation's yield loaded from the member beside it; rule 1 storing the word of the block's first step at every step |
 | The funnel | A nonzero OA write followed by its modified word; an OA write of zero, which stays compiled; a return through the main loop's address, whose delay slot runs in T0; a mode-register write that clears PROM-disable | Each condition of the funnel removed in turn |
-| Quiet | A block's first address reached inhibited, in a delay slot, with OA set, with an advance due, with a control-store write due, with a PROM-disable change due; with `upc` above 16,383 from a state image; and, set directly in the machine, a write address that is nonzero but not due | Each condition of `quiet()` removed in turn |
+| Quiet | A block's first address reached inhibited, in a delay slot, with OA set, with an advance due, with a control-store write due; with `upc` above 16,383 from a state image; and, set directly in the machine, a write address that is nonzero but not due | Each condition of `quiet()` removed in turn |
 | `retire` | The PROM-disable change of the funnel's row completes one step later, as in T0; a declined slot runs T0 | The call of `lm_cadr_fetch_end_step` removed |
 | Budget | A run given each step count across a block stops at that count with the module in force, and its image equals T0's; with a bus that reports device work at one step of a block, `lm_cadr_run` given each budget across the block retires the steps T0 retires | The units test removed from `retire`, so a run oversteps; the funnel's device-work condition removed, so the block runs past the step T0 stops after |
 | Cutting | A boundary stop is returned before every boundary's DISPATCH with the module in force (the engine's boundary-stop test); a DISPATCH in a delay slot | A DISPATCH compiled in the middle of a block, so a boundary is passed unreported; a DISPATCH compiled as a tail |
@@ -1204,6 +1209,25 @@ checked by `wasm-tools validate` only (section 14).
 | Boot and system | The boot to the Listener, a boot signal on a running machine, and the G3 suite with the module in force | One wrong inline row built into `MCR1`'s module: the boot's record digest differs from T0's |
 | Validity | Every module of the generator of section 10 validates | One form's body left with a value on the stack: `wasm-tools validate` rejects its module |
 | Hostile input | The fuzz target of section 10 | A checked append replaced by an unchecked one: the sanitizer reports the corpus's oversized input. The malformed body of the row above: the target's validation rejects the first input that compiles that form |
+
+`make check-seeded` runs the seeds of `include/lm/t1_seed.h`, which
+cover every row but three. A seed counts as caught only when its test
+reports a failed comparison: the unit runner a failed test, the harness
+under Node a difference from T0, `cmp` two emissions that differ. A crash,
+a harness error or an unknown seed is an error of the run, never a catch.
+The Key and ABI row's seeded generator is a Ruby test of `make
+check-tools` (`tests/tools/test_t1_abi.rb`), run on the edited copies of
+`src/jit`. The page switch's seed needs the worker's loading of section 7
+and runs with it. Hostile input's seeds need the fuzz target built with
+the seed and run under the sanitizers, which belongs with the sanitizer
+and fuzz runs before a landing, not in `make check-seeded`; its unchecked
+append is a seed of its own, apart from the Framing row's, which keeps
+every append checked and ignores only the module's final capacity test. A
+seed that only a boundary reveals, a DISPATCH in the middle of a block,
+runs the boot comparison on `MCR1`'s module from the seeded emitter over
+a slice that passes boundaries. The Boot row's wrong inline row is the
+Inline forms row's wrong ALU function, run on both the boot and the
+generated microprograms.
 
 The engine's T1 row (section 12 there) is covered by these rows: its
 "register not written back before an exit" is a store of a step
@@ -1288,8 +1312,8 @@ emitted module is that it validates.
 | S6.4b | The interface table's operations, with their arguments and yields, and its working-values rows (5.2, 6.2); the call routine reading an operation's row; `lm compile --no-inline-forms`; ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
 | S6.4c | JUMP and DISPATCH words compiled: the transfer and the tail, rule 2 of the cut; the generator for the two classes; the fuzz target, which validates every module it emits (section 10), and P10's measurement; P1's histogram and P2's size |
 | S6.5 | In `step.c`: `step_t` in `src/cadr/step.h` with the members compiled code reaches leading it, its size in the interface table and the Wasm build's assertions of the working values; the helpers as the operations of 5.2, bodies that take the word's fields and the step's values and entries that decode the working values' word, with total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
-| S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` |
-| S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch of section 7 |
+| S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` but the page switch's and Hostile input's (section 11) |
+| S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch of section 7 with its seed |
 
 ## 15. Rejected alternatives
 

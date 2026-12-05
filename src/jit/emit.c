@@ -17,6 +17,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef LM_T1_SEEDED
+#include <unistd.h> /* getpid, for MODULE_HOLDS_PROCESS_ID */
+#endif
 
 #include "emit.h"
 
@@ -98,8 +101,10 @@ put_operation_call(writer_t *w, uint32_t op)
 
 	put_local(w, OP_LOCAL_GET, LOCAL_WORKING);
 	for (size_t i = 0; i < 3; i++) {
-		if (row->arguments[i] != 0)
-			put_local(w, OP_LOCAL_GET, value_local(row->arguments[i]));
+		size_t k = LM_T1_SEED(ARGUMENTS_EXCHANGED) && i < 2 && row->arguments[1] != 0 ? 1 - i : i;
+
+		if (row->arguments[k] != 0)
+			put_local(w, OP_LOCAL_GET, value_local(row->arguments[k]));
 		else
 			put_i32_const(w, 0);
 	}
@@ -116,15 +121,19 @@ put_operation_call(writer_t *w, uint32_t op)
 	put_local(w, OP_LOCAL_TEE, LOCAL_STATUS);
 	put_i32_const(w, LM_T1_STATUS_FAULT);
 	put(w, OP_I32_AND);
-	put(w, OP_IF);
-	put(w, BLOCK_EMPTY);
-	put_i32_const(w, LM_T1_STATUS_FAULT);
-	put(w, OP_RETURN);
-	put(w, OP_END);
+	if (LM_T1_SEED(STATUS_TEST_OMITTED) && op == LM_T1_OP_WRITE_DESTINATION) {
+		put(w, OP_DROP);
+	} else {
+		put(w, OP_IF);
+		put(w, BLOCK_EMPTY);
+		put_i32_const(w, LM_T1_SEED(FAULT_AS_EXIT) ? LM_T1_STATUS_EXIT : LM_T1_STATUS_FAULT);
+		put(w, OP_RETURN);
+		put(w, OP_END);
+	}
 
 	switch (row->yields) {
 	case LM_T1_YIELDS_SOURCES:
-		put_yield(w, WORKING_FIELD(M_VALUE), LOCAL_M);
+		put_yield(w, LM_T1_SEED(YIELD_FROM_NEIGHBOUR) ? WORKING_FIELD(A_VALUE) : WORKING_FIELD(M_VALUE), LOCAL_M);
 		put_yield(w, WORKING_FIELD(A_VALUE), LOCAL_A);
 		break;
 	case LM_T1_YIELDS_RESULT:
@@ -137,6 +146,15 @@ put_operation_call(writer_t *w, uint32_t op)
 }
 
 /* Blocks (4.2) */
+
+#ifdef LM_T1_SEEDED
+/* WORD_OF_FIRST_STEP's word: the first step's of the block being emitted. */
+static uint64_t seed_first_word;
+/* DISPATCH_TARGET_AT_BUILD's dispatch memory (lm_jit_options_t). */
+static const uint32_t *seed_dmem;
+#else
+#define seed_first_word UINT64_C(0)
+#endif
 
 typedef struct block {
 	uint32_t first;
@@ -202,7 +220,8 @@ cut(plan_t *p)
 			address++;
 			b->count++;
 		} while (!ends && address < WORDS && b->count < LM_T1_BLOCK_STEPS &&
-		    lm_jit_compiled(p->words[address]) && !is_dispatch(p->words[address]));
+		    lm_jit_compiled(p->words[address]) &&
+		    (!is_dispatch(p->words[address]) || LM_T1_SEED(DISPATCH_MID_BLOCK)));
 	}
 	for (address = 0; address < WORDS; address++)
 		p->slot[address] = (uint16_t)p->block_count;
@@ -300,10 +319,13 @@ put_advance(writer_t *w, uint32_t address, start_t start)
 		put_address_of(w, unpc, 1);
 		put_store(w, unpc, 0);
 	} else {
-		put_store_constant(w, upc, start.unpc & ADDRESS_MASK);
-		put_store_constant(w, unpc, (start.unpc + 1u) & ADDRESS_MASK);
+		if (!LM_T1_SEED(STORE_UPC_OMITTED))
+			put_store_constant(w, upc, start.unpc & ADDRESS_MASK);
+		if (!LM_T1_SEED(STORE_UNPC_OMITTED))
+			put_store_constant(w, unpc, (start.unpc + 1u) & ADDRESS_MASK);
 	}
-	put_store_constant(w, MACHINE_FIELD(OPC0), address);
+	if (!LM_T1_SEED(STORE_OPC_OMITTED))
+		put_store_constant(w, MACHINE_FIELD(OPC0), address);
 }
 
 /* Rule 5: if md_due is nonzero, decrement it, and at zero move md_word to MD and clear it. */
@@ -338,6 +360,8 @@ put_count(writer_t *w)
 {
 	const field_t steps = MACHINE_FIELD(STEPS);
 
+	if (LM_T1_SEED(STORE_COUNT_OMITTED))
+		return;
 	put_base(w, steps);
 	put_load(w, steps, 0);
 	put_i64_const(w, 1);
@@ -360,7 +384,8 @@ put_tail(writer_t *w, const plan_t *p, uint32_t address, start_t next)
 	uint32_t at = (address + 1u) & ADDRESS_MASK;
 	uint64_t word = p->words[at];
 
-	if (next.inhibit == INHIBITED || (lm_jit_compiled(word) && !is_dispatch(word)))
+	if (next.inhibit == INHIBITED ||
+	    (lm_jit_compiled(word) && (!is_dispatch(word) || LM_T1_SEED(DISPATCH_AS_TAIL))))
 		(void)put_step(w, p, at, next, TAIL);
 }
 
@@ -392,7 +417,8 @@ put_transferred(writer_t *w, const plan_t *p, uint32_t address, position_t posit
 static start_t
 after_jump(const lm_cadr_fields_t *f)
 {
-	return (start_t){ .unpc_loaded = f->jump_transfer == LM_CADR_XFER_RETURN,
+	return (start_t){ .unpc_loaded = f->jump_transfer == LM_CADR_XFER_RETURN &&
+	                                 !LM_T1_SEED(TAIL_CONSTANT_UNPC_AFTER_RETURN),
 	    .unpc = f->jump_new_pc, .inhibit = f->jump_n ? INHIBITED : EXECUTES };
 }
 
@@ -411,12 +437,20 @@ put_execute(writer_t *w, const plan_t *p, uint32_t address, position_t position,
 {
 	const lm_cadr_fields_t f = lm_cadr_decode(p->words[address]);
 
+	if (LM_T1_SEED(REGISTER_STORED_BEFORE_FAULT) && f.dest_functional == LM_CADR_DEST_VMA_START_READ)
+		put_store_constant(w, MACHINE_FIELD(MD), 0);
 	if (!(p->inline_forms && put_form_sources(w, &f)))
 		*calls |= put_operation_call(w, LM_T1_OP_READ_SOURCES);
 	switch (f.opcode) {
 	case LM_CADR_CLASS_DISPATCH:
 		/* The operation makes the transfer, the POPJ the dispatch left and the stream advance. */
 		*calls |= put_operation_call(w, LM_T1_OP_DISPATCH);
+#ifdef LM_T1_SEEDED
+		if (LM_T1_SEED(DISPATCH_TARGET_AT_BUILD) && seed_dmem != NULL)
+			put_store_constant(w, MACHINE_FIELD(UNPC), seed_dmem[f.dispatch_address] & ADDRESS_MASK);
+#endif
+		if (LM_T1_SEED(DISPATCH_EMITS_POPJ) && f.popj)
+			*calls |= put_operation_call(w, LM_T1_OP_RETURN);
 		put_transferred(w, p, address, position, after_dispatch);
 		return false;
 	case LM_CADR_CLASS_JUMP:
@@ -437,6 +471,8 @@ put_execute(writer_t *w, const plan_t *p, uint32_t address, position_t position,
 		break;
 	}
 	if (f.popj) {
+		if (LM_T1_SEED(EXIT_BEFORE_POPJ))
+			put_exit_test(w);
 		*calls |= put_operation_call(w, LM_T1_OP_RETURN);
 		put_transferred(w, p, address, position, after_popj);
 		return false;
@@ -458,15 +494,19 @@ put_step(writer_t *w, const plan_t *p, uint32_t address, start_t start, position
 	bool falls = true;
 
 	/* Rule 1: the executing address and the word, which a stop report reads and every operation decodes. */
-	put_store_constant(w, WORKING_FIELD(PC), address);
-	put_base(w, word_field);
-	put_i64_const(w, word);
-	put_store(w, word_field, 0);
+	if (!LM_T1_SEED(STORE_PC_OMITTED))
+		put_store_constant(w, WORKING_FIELD(PC), address);
+	if (!LM_T1_SEED(STORE_WORD_OMITTED)) {
+		put_base(w, word_field);
+		put_i64_const(w, LM_T1_SEED(WORD_OF_FIRST_STEP) ? seed_first_word : word);
+		put_store(w, word_field, 0);
+	}
 
 	put_advance(w, address, start);
-	put_md_delivery(w);
+	if (!(LM_T1_SEED(TAIL_MD_UNDELIVERED) && position == TAIL))
+		put_md_delivery(w);
 
-	switch (start.inhibit) {
+	switch (LM_T1_SEED(INHIBITED_TAIL_EXECUTES) && start.inhibit == INHIBITED ? EXECUTES : start.inhibit) {
 	case INHIBITED:
 		put_store_constant(w, inhibit, 0);
 		break;
@@ -527,6 +567,9 @@ put_block_body(writer_t *body, uint32_t index, const void *arg)
 	const block_t b = p->blocks[index];
 
 	put_prologue(body);
+#ifdef LM_T1_SEEDED
+	seed_first_word = p->words[b.first];
+#endif
 	for (uint32_t i = 0; i <= b.count; i++) {
 		put(body, OP_BLOCK);
 		put(body, BLOCK_EMPTY);
@@ -664,6 +707,13 @@ emit_module(const uint8_t digest[LM_SHA256_BYTES], const contents_t *c, uint8_t 
 	put_bytes(&section, version, sizeof version);
 	put_bytes(&section, digest, LM_SHA256_BYTES);
 	put_section(&module, SECTION_CUSTOM, &section);
+#ifdef LM_T1_SEEDED
+	if (LM_T1_SEED(MODULE_HOLDS_PROCESS_ID)) {
+		put_name(&section, "lm.t1.seed");
+		put_u32(&section, (uint32_t)getpid());
+		put_section(&module, SECTION_CUSTOM, &section);
+	}
+#endif
 
 	put_u32(&section, 2);
 	put_type(&section, LM_T1_TYPE_BLOCK_PARAMS, LM_T1_TYPE_BLOCK_RESULTS);
@@ -708,7 +758,7 @@ emit_module(const uint8_t digest[LM_SHA256_BYTES], const contents_t *c, uint8_t 
 	put_section(&module, SECTION_CODE, &section);
 
 	free(scratch);
-	if (module.full)
+	if (module.full && !LM_T1_SEED(MODULE_FULL_IGNORED))
 		return LM_JIT_TOO_LARGE;
 	*length = module.length;
 	return LM_JIT_OK;
@@ -772,6 +822,9 @@ lm_jit_emit(lm_cadr_fetch_t *fetch, const lm_jit_options_t *options, uint8_t *ou
 		return LM_JIT_NO_MEMORY;
 	p->inline_forms = options == NULL || !options->no_inline_forms;
 	p->report = options != NULL ? options->report : NULL;
+#ifdef LM_T1_SEEDED
+	seed_dmem = options != NULL ? options->seed_dmem : NULL;
+#endif
 	for (uint32_t address = 0; address < WORDS; address++)
 		p->words[address] = lm_cadr_fetch_control_word(fetch, address);
 	cut(p);

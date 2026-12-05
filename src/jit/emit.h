@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "jit.h"
+#include "lm/t1_seed.h"
 
 /* WebAssembly 1.0 encodings (the core specification's chapter 5). */
 enum {
@@ -39,6 +40,7 @@ enum {
 	OP_BR_TABLE = 0x0e,
 	OP_RETURN = 0x0f,
 	OP_CALL_INDIRECT = 0x11,
+	OP_DROP = 0x1a,
 	OP_LOCAL_GET = 0x20,
 	OP_LOCAL_SET = 0x21,
 	OP_LOCAL_TEE = 0x22,

@@ -738,6 +738,44 @@ that falls outside or between its packages.
 
 ### T1 emitter
 
+- [Medium] tests/wasm/t1_programs.c: the generated microprograms cover
+  ALU and BYTE forms, the transfers, MD in a tail, the status, the
+  stream advance, a control-store and a dispatch-memory write, but not
+  every word class of section 10's generator, functional sources and
+  destinations in particular; each such class wants a program run under
+  both modules.
+- [Medium] Hostile input row of docs/design-ucode-compiler.md 11: no
+  build of tests/fuzz/fuzz_jit.c with LM_T1_SEEDED exists. Add a seed
+  that skips `put_bytes`'s capacity test in src/jit/emit.h (the row's
+  unchecked append; MODULE_FULL_IGNORED keeps every append checked) and
+  a seeded fuzz build that runs it and FORM_LEAVES_A_VALUE under the
+  sanitizers in the pre-landing sanitizer and fuzz runs.
+- [Medium] Key and ABI row of docs/design-ucode-compiler.md 11: the
+  seeded Wasm build with one table offset changed is not built, and
+  tests/tools/test_t1_abi.rb checks only that the offsets-and-types
+  generator keeps the version, not that the loader then admits the
+  module emitted before the edit.
+- [Medium] tests/wasm/t1.mjs `view`: the terminal comparison covers the
+  stop's status, cause, upc and word but not its request or access
+  (address, write, detail), which the Wasm core does not export
+  (src/host/wasm.c) and the state digest excludes; export them and
+  compare the whole stop record.
+- [Medium] tests/seeded/t1-seeded: a `programs` seed is caught by the
+  first program that differs, not by the one its row names;
+  REGISTER_STORED_BEFORE_FAULT changes the unimplemented program too, so
+  it can count as caught without the fault program's comparison. Let
+  t1.mjs run one named program and give each such seed its program.
+- [Medium] tests/wasm/t1_programs.c `forms`: each inline form runs on one
+  operand pair, not over section 11's boundary and pseudo-random vector
+  set, and the M-memory fill skips the edge values; run each form over
+  the vectors.
+- [Medium] Passing cases of docs/design-ucode-compiler.md 11 that no
+  harness runs with a module in force: a transfer at 16,383 whose tail at
+  address 0 executes (tests/unit/test_jit.c checks only the emitted
+  code), the Stale words row, and the offer after a state load and after
+  a boot signal. tests/wasm/t1.mjs requires only that the boot retires
+  some step in blocks, not section 12's compiled share.
+
 - [Low] src/jit/emit.h `put_store`: section 10's rule that every store is
   at an interface-table row plus a masked index holds only while each
   caller pushes `put_base` of the same field first. Its eleven call sites,

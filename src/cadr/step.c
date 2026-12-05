@@ -17,6 +17,7 @@
 #include <stddef.h>
 
 #include "lm/cadr.h"
+#include "lm/t1_seed.h"
 #include "step.h"
 
 #define BIT(n) (UINT32_C(1) << (n))
@@ -134,7 +135,7 @@ bus_request(step_t *s, lm_cadr_request_t request, uint32_t *value)
 
 	if (uses_map(request))
 		s->map_used = true;
-	if (value != NULL)
+	if (value != NULL && !LM_T1_SEED(STOPPED_ACCESS_KEEPS_VALUE))
 		*value = 0;
 	switch (s->bus->call(s->bus->context, s->m, request, &answer, &access)) {
 	case LM_CADR_BUS_OK:
@@ -797,8 +798,10 @@ funnel(const step_t *s, bool done)
 
 	if (!done)
 		return LM_T1_STATUS_FAULT;
-	if (s->access_stopped || m->pending.oa != 0 || m->pending.advance_due ||
-	    lm_cadr_fetch_code(m->fetch) == NULL || lm_cadr_bus_work(s->bus) != s->work)
+	if ((s->access_stopped && !LM_T1_SEED(FUNNEL_ACCESS)) || (m->pending.oa != 0 && !LM_T1_SEED(FUNNEL_OA)) ||
+	    (m->pending.advance_due && !LM_T1_SEED(FUNNEL_ADVANCE)) ||
+	    (lm_cadr_fetch_code(m->fetch) == NULL && !LM_T1_SEED(FUNNEL_CODE)) ||
+	    (lm_cadr_bus_work(s->bus) != s->work && !LM_T1_SEED(FUNNEL_WORK)))
 		return LM_T1_STATUS_EXIT;
 	return LM_T1_STATUS_CONTINUE;
 }
@@ -1130,24 +1133,31 @@ _Static_assert(sizeof(lm_cadr_pending_t) == 40, "quiet(): the pending group's si
 
 /*
  * The quiet state (3.1): the pending group holds nothing but a read in
- * flight, each field tested on its stored value. Nothing else decides
- * whether compiled code may run from a state.
+ * flight, each field tested on its stored value. With the fetch source's
+ * answer (lm_cadr_fetch_code), nothing else decides whether compiled code
+ * may run from a state. Each condition is one line; its seed removes it.
  */
 static bool
 quiet(const lm_cadr_t *m)
 {
 	const lm_cadr_pending_t *p = &m->pending;
 
-	return m->upc <= UPC_MASK && p->unpc == ((m->upc + 1u) & UPC_MASK) && !p->inhibit && p->oa == 0 &&
-	       !p->advance_due && !p->cs_write_due && p->cs_write_address == 0 && p->cs_write_word == 0 &&
-	       !lm_cadr_fetch_prom_disable_due(m->fetch);
+	return (m->upc <= UPC_MASK || LM_T1_SEED(QUIET_UPC)) &&
+	       (p->unpc == ((m->upc + 1u) & UPC_MASK) || LM_T1_SEED(QUIET_DELAY_SLOT)) &&
+	       (!p->inhibit || LM_T1_SEED(QUIET_INHIBIT)) &&
+	       (p->oa == 0 || LM_T1_SEED(QUIET_OA)) &&
+	       (!p->advance_due || LM_T1_SEED(QUIET_ADVANCE)) &&
+	       (!p->cs_write_due || LM_T1_SEED(QUIET_CS_WRITE_DUE)) &&
+	       (p->cs_write_address == 0 || LM_T1_SEED(QUIET_CS_WRITE_ADDRESS)) &&
+	       (p->cs_write_word == 0 || LM_T1_SEED(QUIET_CS_WRITE_WORD));
 }
 
 /*
  * A block (design 3.2), which leaves the machine as the steps it retired
  * leave it in T0, but for rule 9, which one call makes for the whole
  * block (3.2):
- * - a quiet entry has no PROM-disable change due;
+ * - no block is entered with a PROM-disable change due, since the fetch
+ *   source then answers no code (lm_cadr_fetch_code);
  * - only the block's last step can change the mode register's bit, since
  *   the funnel ends the block at that instruction.
  * A block that retires nothing declined its address: OK, with the
@@ -1176,7 +1186,8 @@ run_block(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm
 	}
 	if (m->counts.steps == before)
 		return LM_CADR_OK;
-	lm_cadr_fetch_end_step(m->fetch, mode);
+	if (!LM_T1_SEED(RETIRE_END_STEP))
+		lm_cadr_fetch_end_step(m->fetch, mode);
 	if (s.access_stopped) {
 		stop_step(&s, LM_CADR_UNIMPLEMENTED, LM_CADR_CAUSE_ACCESS);
 		report_access(stop, s.first_request, &s.first_access);
@@ -1202,7 +1213,7 @@ lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bu
 	uint64_t before = m->counts.steps;
 	lm_cadr_status_t status;
 
-	if (enter != NULL && quiet(m) && units >= LM_T1_BLOCK_STEPS + 1u) {
+	if (enter != NULL && quiet(m) && (units >= LM_T1_BLOCK_STEPS + 1u || LM_T1_SEED(RETIRE_UNITS))) {
 		status = run_block(m, measure, bus, enter, stop);
 		if (status != LM_CADR_OK || m->counts.steps != before)
 			return status;

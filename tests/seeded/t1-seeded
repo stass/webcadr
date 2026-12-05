@@ -1,0 +1,111 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# T1's seeded failures (include/lm/t1_seed.h, make check-seeded): runs
+# each seed's test with the seed in force and requires it to fail. The
+# unseeded runs must pass first, so a test that always fails catches
+# nothing. Fails naming every seed whose test still passed.
+#
+#   t1-seeded TESTS WRITER WORK NODE CORE PROM CONTROL_STORE [DISK]
+#
+# TESTS and WRITER are the seeded unit tests and microprogram writer; WORK
+# holds this run's directory, removed on exit, and in it the writer's
+# output, a new directory each time it runs, removed after each seed;
+# CONTROL_STORE is MCR1's, whose module the writer emits for the boot's
+# seeds. DISK, the
+# release disk, is needed by every seed but the native ones, which run
+# alone without it, the others reported skipped.
+
+set -u
+tests=$1 writer=$2 work=$3 node=$4 core=$5 prom=$6 control_store=$7 disk=${8:-}
+# The boot's slice: past the PROM's 1,352,365 steps and into the
+# microload's macroinstruction boundaries.
+boot_steps=3000000
+mkdir -p "$work" && run=`mktemp -d "$work/run.XXXXXX"` || exit 2
+trap 'rm -rf "$run"' EXIT
+trap 'exit 2' HUP INT TERM
+
+# Writes the microprograms under seed $1 into a new directory, printed;
+# with $2, also the boot's module, DIR/boot.wasm.
+programs() {
+	dir=`mktemp -d "$run/programs.XXXXXX"` || return 2
+	LM_T1_SEED=$1 "$writer" "$prom" "$disk" "$dir" ${2:+"$control_store"} >/dev/null || return 2
+	echo "$dir"
+}
+
+writer_failed() {
+	echo "t1-seeded: $1: the writer failed" >&2
+	exit 2
+}
+
+# Whether command $2... exits with status $1. Output is discarded.
+exits_with() {
+	want=$1
+	shift
+	"$@" >/dev/null 2>&1
+	[ $? -eq "$want" ]
+}
+
+# Whether test $2 fails with seed $1 in force, as it must: the unit
+# runner reports a failed test (1, not a crash or an unknown seed), t1.mjs
+# a difference from T0 (3, not a harness failure), cmp a difference (1).
+fails() {
+	case $2 in
+	native)
+		exits_with 1 env LM_T1_SEED="$1" "$tests" ;;
+	programs)
+		dir=`programs "$1"` || writer_failed "$1"
+		exits_with 3 "$node" tests/wasm/t1.mjs programs "$core" "$prom" "$disk" "$dir" ;;
+	boot)
+		dir=`programs "$1" boot` || writer_failed "$1"
+		exits_with 3 "$node" tests/wasm/t1.mjs "$core" "$dir/boot.wasm" "$prom" "$disk" $boot_steps ;;
+	twice)
+		a=`programs "$1"` && b=`programs "$1"` || writer_failed "$1"
+		exits_with 1 cmp -s "$a/forms.wasm" "$b/forms.wasm" ;;
+	*)
+		echo "t1-seeded: $1: no test named $2" >&2
+		exit 2 ;;
+	esac
+}
+
+# Whether every test of seed $1 that $2 names, joined by +, fails.
+caught() {
+	for test in `echo "$2" | tr + ' '`; do
+		fails "$1" "$test" || return 1
+	done
+	return 0
+}
+
+"$tests" >/dev/null || { echo "t1-seeded: the unseeded T1 tests fail" >&2; exit 1; }
+if [ -n "$disk" ] && [ ! -f "$disk" ]; then
+	echo "t1-seeded: $disk: no such file" >&2
+	disk=
+fi
+if [ -n "$disk" ]; then
+	dir=`programs NONE boot` && again=`programs NONE` || writer_failed NONE
+	cmp -s "$dir/forms.wasm" "$again/forms.wasm" ||
+		{ echo "t1-seeded: two unseeded emissions differ" >&2; exit 1; }
+	"$node" tests/wasm/t1.mjs programs "$core" "$prom" "$disk" "$dir" >/dev/null ||
+		{ echo "t1-seeded: the unseeded microprograms fail" >&2; exit 1; }
+	"$node" tests/wasm/t1.mjs "$core" "$dir/boot.wasm" "$prom" "$disk" $boot_steps >/dev/null ||
+		{ echo "t1-seeded: the unseeded boot fails" >&2; exit 1; }
+	rm -rf "$dir" "$again"
+fi
+
+# The table the seeded binary was built with: a name and a test a line.
+table=`LM_T1_SEED=list "$tests"` && [ -n "$table" ] ||
+	{ echo "t1-seeded: the seeded tests list no seed" >&2; exit 2; }
+uncaught= skipped=
+for entry in `echo "$table" | tr ' ' :`; do
+	seed=${entry%:*} test=${entry#*:}
+	if [ "$test" != native ] && [ -z "$disk" ]; then
+		skipped="$skipped $seed"
+	elif ! caught "$seed" "$test"; then
+		uncaught="$uncaught $seed"
+	fi
+	rm -rf "$run"/programs.*
+done
+[ -z "$skipped" ] || echo "check-seeded: T1: skipped, no release disk (LM_REF):$skipped"
+[ -z "$uncaught" ] || { echo "check-seeded: T1: not caught:$uncaught" >&2; exit 1; }
+echo "check-seeded: T1: every seed run was caught"

@@ -269,7 +269,7 @@ put_q_control(writer_t *w, uint32_t control)
 static bool
 put_alu(writer_t *w, const lm_cadr_fields_t *f)
 {
-	const lm_jit_alu_form_t *form = lm_jit_alu_form(f->alu_function);
+	const lm_jit_alu_form_t *form = lm_jit_alu_form(f->alu_function ^ (LM_T1_SEED(FORM_ALU_NEIGHBOUR) ? 1u : 0u));
 
 	if (f->alu_conditional)
 		return false;
@@ -299,7 +299,8 @@ put_byte(writer_t *w, const lm_cadr_fields_t *f)
 
 	if (mode == LM_CADR_BYTE_MODE_UNNAMED_0 || f->misc == LM_CADR_MISC_INSTRUCTION_STREAM)
 		return false;
-	mask = lm_cadr_byte_mask((mode & BYTE_MR) ? 1u : 0u, f->rotation, f->byte_length_minus_1);
+	mask = lm_cadr_byte_mask((mode & BYTE_MR) ? 1u : 0u, f->rotation,
+	                         f->byte_length_minus_1 + (LM_T1_SEED(FORM_MASK_OFF_BY_ONE) ? 1u : 0u));
 	put_local(w, OP_LOCAL_GET, LOCAL_M);
 	if (mode & BYTE_SR) {
 		put_i32_const(w, f->rotation & 31u);
@@ -312,6 +313,8 @@ put_byte(writer_t *w, const lm_cadr_fields_t *f)
 	put(w, OP_I32_AND);
 	put(w, OP_I32_OR);
 	put_local(w, OP_LOCAL_SET, LOCAL_RESULT);
+	if (LM_T1_SEED(FORM_LEAVES_A_VALUE))
+		put_i32_const(w, 0);
 	return true;
 }
 

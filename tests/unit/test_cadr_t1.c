@@ -30,10 +30,30 @@
 #define BOUNDARY_UPC 0166u
 #define ZERO_WORD_UPC 030241u /* an MCR1 word that is 0 */
 #define PROM_DISABLE (UINT32_C(1) << LM_CADR_MODE_PROMDISABLE_POS)
+/* An SPC word's bit 14: a return through it makes a stream advance due (machine contract 7.2). */
+#define SPC_ADVANCE_BIT (UINT32_C(1) << 14)
 #define UPC_MASK LM_CADR_INDEX_MASK(LM_CADR_CONTROL_STORE_INDEX_BITS)
+
+/*
+ * What a scripted bus does at one access of a run, counted from 1 (the
+ * other accesses are answered OK, a read with ANSWER_BASE plus the
+ * access's number): it answers UNIMPLEMENTED, reports WORK_UNITS of
+ * device work, or writes 0 to the mode register, clearing PROM-disable.
+ */
+typedef enum { ANSWERS, UNIMPLEMENTED, DEVICE_WORK, CLEARS_PROM_DISABLE } act_t;
+typedef struct script {
+	uint32_t at;
+	act_t act;
+	uint32_t accesses;
+	uint64_t work;
+} script_t;
+
+#define ANSWER_BASE 0x1230u
+#define WORK_UNITS 1000u
 
 /* One machine with its own fetch source, memory and devices. */
 typedef struct rig {
+	script_t script;
 	uint64_t fetch_storage[20000];
 	uint32_t memory_words[FRAMES * LM_CADR_PAGE_WORDS];
 	lm_cadr_memory_t memory;
@@ -145,6 +165,9 @@ call(struct lm_cadr_step *s, unsigned k, uint32_t a1, uint32_t a2)
  * a DISPATCH; the instruction transfers; a status is EXIT; or the block
  * has LM_T1_BLOCK_STEPS steps. A declined first word retires nothing.
  */
+/* The status of the last instruction that transferred in c_block, which ends the block there. */
+static uint32_t transfer_status;
+
 static uint32_t
 c_block(struct lm_cadr_step *s, uint32_t address)
 {
@@ -198,6 +221,8 @@ c_block(struct lm_cadr_step *s, uint32_t address)
 		if (status & LM_T1_STATUS_FAULT)
 			return LM_T1_STATUS_FAULT;
 		m->counts.steps++;                             /* rule 11 */
+		if (transferred)
+			transfer_status = status;
 		if (status == LM_T1_STATUS_EXIT)
 			return LM_T1_STATUS_EXIT;
 		if (transferred)
@@ -232,6 +257,150 @@ t0_to(uint64_t steps)
 		if (run(&t0_rig, steps - t0_rig.m.counts.steps, false) != LM_CADR_BUDGET)
 			return false;
 	return t0_rig.m.counts.steps == steps;
+}
+
+/*
+ * The equivalence at every exit (design 11): t1 makes `retires` single
+ * retires, the budget lm_t1_retire gives; after each, t0 runs to t1's step
+ * count and the two must hold the same state. When t1 stops, t0 instead
+ * runs with the budget the retire had, so it also attempts the instruction
+ * that stopped, and the stops, the step counts and the states must agree
+ * (the terminal comparison). Returns false at the first difference,
+ * printing where; *stopped says whether the run ended in a terminal stop.
+ */
+static bool
+lockstep(unsigned retires, bool *stopped)
+{
+	const uint64_t budget = LM_CADR_DIGEST_UNITS + LM_T1_BLOCK_STEPS + 1u;
+
+	*stopped = false;
+	for (unsigned i = 0; i < retires && !*stopped; i++) {
+		lm_cadr_status_t status = run(&t1_rig, budget, true);
+		bool agree;
+
+		*stopped = status != LM_CADR_BUDGET;
+		agree = *stopped ? run(&t0_rig, budget, false) == status && t0_rig.m.counts.steps == t1_rig.m.counts.steps
+		                 : t0_to(t1_rig.m.counts.steps);
+		if (!agree || !same_state(&t0_rig, &t1_rig)) {
+			printf("  differs after retire %u, step %llu, t1 status %d\n", i,
+			       (unsigned long long)t1_rig.m.counts.steps, (int)status);
+			return false;
+		}
+	}
+	return true;
+}
+
+/* Words of the test programs */
+
+#define FIELD(name, value) \
+	(((uint64_t)(value) & ((UINT64_C(1) << LM_CADR_F_##name##_SIZE) - 1)) << LM_CADR_F_##name##_POS)
+#define SETM_WORD (FIELD(OPCODE, LM_CADR_CLASS_ALU) | FIELD(ALU_FUNCTION, LM_CADR_ALU_SETM) | \
+	FIELD(OUTPUT_BUS, LM_CADR_OBUS_OUTPUT_SELECTOR_NORMAL))
+/* A word every stage declines and T0 stops at: the statistics bit is stop form S1. */
+#define STOP_WORD FIELD(STATISTICS, 1)
+#define PROGRAM_WORDS 64u
+#define ENTRY 8u
+
+/* M memory i & 31 to A memory 0700 + i: each step leaves its own mark. */
+static uint64_t
+copy_word(uint32_t i)
+{
+	return SETM_WORD | FIELD(M_ADDRESS, i) | FIELD(DEST_A_SELECT, 1) | FIELD(DEST_A_ADDRESS, 0700u + i);
+}
+
+/* Functional source code to A memory 0700 + i. */
+static uint64_t
+source_word(uint32_t code, uint32_t i)
+{
+	return SETM_WORD | FIELD(M_FUNCTIONAL, 1) | FIELD(M_ADDRESS, code) | FIELD(DEST_A_SELECT, 1) |
+	       FIELD(DEST_A_ADDRESS, 0700u + i);
+}
+
+/* M memory i & 31 to functional destination code. */
+static uint64_t
+destination_word(uint32_t i, uint32_t code)
+{
+	return SETM_WORD | FIELD(M_ADDRESS, i) | FIELD(DEST_FUNCTIONAL, code);
+}
+
+static lm_cadr_bus_result_t
+scripted_call(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *value, lm_cadr_access_t *access)
+{
+	script_t *s = context;
+
+	(void)access;
+	if (++s->accesses == s->at) {
+		switch (s->act) {
+		case UNIMPLEMENTED:
+			return LM_CADR_BUS_UNIMPLEMENTED;
+		case DEVICE_WORK:
+			s->work += WORK_UNITS;
+			break;
+		case CLEARS_PROM_DISABLE:
+			lm_cadr_fetch_write_mode(m->fetch, 0);
+			break;
+		case ANSWERS:
+			break;
+		}
+	}
+	if (request != LM_CADR_REQUEST_WRITE)
+		*value = ANSWER_BASE + s->accesses;
+	return LM_CADR_BUS_OK;
+}
+
+/*
+ * A new fetch source and a powered-on machine whose control store holds
+ * copy_word(i) at each address i below PROGRAM_WORDS, with word k of
+ * `words` replacing address ENTRY + k, and STOP_WORD everywhere else;
+ * PROM-disable in force, upc at ENTRY, M memory i holding a distinct
+ * nonzero value, in interactive time, on a bus that `script` drives. The
+ * digest is computed, so an offer is in force at once.
+ */
+static lm_cadr_t *
+program(rig_t *r, const uint64_t *words, size_t count, script_t script)
+{
+	lm_cadr_fetch_t *fetch = lm_cadr_fetch_init(r->fetch_storage, sizeof(r->fetch_storage));
+	lm_cadr_t *m = &r->m;
+
+	LM_CHECK(fetch != NULL);
+	LM_CHECK(lm_cadr_power_on(m, fetch, &r->measure, NULL, 0));
+	for (uint32_t i = 0; i < LM_CADR_CONTROL_STORE_WORDS; i++)
+		lm_cadr_fetch_store(m->fetch, i, i < PROGRAM_WORDS ? copy_word(i) : STOP_WORD);
+	for (size_t k = 0; k < count; k++)
+		lm_cadr_fetch_store(m->fetch, ENTRY + (uint32_t)k, words[k]);
+	for (uint32_t i = 0; i < 32; i++)
+		*lm_cadr_m(m, i) = 0x10000u * (i + 1u) + i;
+	lm_cadr_fetch_load_mode(m->fetch, PROM_DISABLE, false);
+	m->upc = ENTRY;
+	m->pending = (lm_cadr_pending_t){.unpc = ENTRY + 1u};
+	memset(r->memory_words, 0, sizeof(r->memory_words));
+	LM_CHECK(lm_cadr_memory_init(&r->memory, r->memory_words, FRAMES * LM_CADR_PAGE_WORDS, FRAMES));
+	r->script = script;
+	r->bus = (lm_cadr_bus_t){.call = scripted_call, .context = &r->script, .work = &r->script.work};
+	LM_CHECK(lm_cadr_iob_init(&r->iob, m, &r->memory, &(lm_cadr_iob_host_t){.click = NULL}));
+	LM_CHECK(lm_cadr_tv_init(&r->tv, &r->memory));
+	(void)lm_cadr_fetch_digest(m->fetch, mcr1_digest);
+	return m;
+}
+
+/* t0 and t1 on one program, t1 offered the C block. */
+static void
+both(const uint64_t *words, size_t count, script_t script)
+{
+	program(&t0_rig, words, count, script);
+	lm_cadr_t *m = program(&t1_rig, words, count, script);
+
+	LM_CHECK(lm_cadr_fetch_claim(m->fetch, mcr1_digest) && lm_cadr_fetch_offer(m->fetch, c_block));
+}
+
+/* Lockstep over a few blocks, which must agree, and at least one step retired compiled. */
+static void
+check_lockstep(void)
+{
+	bool stopped;
+
+	LM_CHECK(lockstep(4, &stopped));
+	LM_CHECK(t1_rig.measure.compiled_steps > 0);
 }
 
 LM_TEST(cadr_t1_claim_is_granted_once_and_an_offer_needs_a_claim)
@@ -273,10 +442,17 @@ LM_TEST(cadr_t1_fetch_code_answers_at_the_digests_generation_with_prom_disable_i
 	LM_CHECK(lm_cadr_fetch_code(m->fetch) == NULL);
 	lm_cadr_fetch_write_mode(m->fetch, PROM_DISABLE);
 	LM_CHECK(lm_cadr_fetch_code(m->fetch) == c_block);
-	/* A change due, as a state image may hold it. */
-	lm_cadr_fetch_load_mode(m->fetch, PROM_DISABLE, true);
+	/*
+	 * A step that began with PROM-disable clear and set it: the change is
+	 * due, the PROM supplies the next fetch, and the generation has not
+	 * moved, so only the due change keeps the answer NULL.
+	 */
+	lm_cadr_fetch_end_step(m->fetch, 0);
+	LM_CHECK(lm_cadr_fetch_prom_disable_due(m->fetch) && lm_cadr_fetch_from_prom(m->fetch));
 	LM_CHECK(lm_cadr_fetch_code(m->fetch) == NULL);
-	lm_cadr_fetch_load_mode(m->fetch, PROM_DISABLE, false);
+	/* The change completes one step later and moves the generation. */
+	lm_cadr_fetch_end_step(m->fetch, PROM_DISABLE);
+	LM_CHECK(lm_cadr_fetch_code(m->fetch) == NULL);
 	(void)lm_cadr_fetch_digest(m->fetch, digest);
 	LM_CHECK(lm_cadr_fetch_code(m->fetch) == c_block);
 }
@@ -285,26 +461,11 @@ LM_TEST(cadr_t1_c_block_leaves_t0s_state_at_every_exit_of_the_prom_run)
 {
 	prom_in_control_store(&t0_rig);
 	lm_cadr_t *m = prom_in_control_store(&t1_rig);
-	uint64_t retires = 0;
+	bool stopped;
 
 	LM_CHECK(lm_cadr_fetch_claim(m->fetch, mcr1_digest) && lm_cadr_fetch_offer(m->fetch, c_block));
 	LM_CHECK(same_state(&t0_rig, &t1_rig));
-	for (; retires < 20000; retires++) {
-		lm_cadr_status_t status = run(&t1_rig, LM_CADR_DIGEST_UNITS + LM_T1_BLOCK_STEPS + 1u, true);
-
-		if (!t0_to(m->counts.steps) || !same_state(&t0_rig, &t1_rig)) {
-			LM_CHECK(false);
-			printf("  differs after retire %llu, step %llu\n", (unsigned long long)retires,
-			       (unsigned long long)m->counts.steps);
-			return;
-		}
-		/* A stop at an exit is S6.6's terminal comparison; this run has none. */
-		if (status != LM_CADR_BUDGET) {
-			LM_CHECK(false);
-			printf("  t1 stopped %d at retire %llu\n", (int)status, (unsigned long long)retires);
-			return;
-		}
-	}
+	LM_CHECK(lockstep(20000, &stopped) && !stopped);
 	LM_CHECK(t1_rig.measure.compiled_steps > m->counts.steps / 2);
 	LM_CHECK(t0_rig.measure.compiled_steps == 0);
 }
@@ -325,4 +486,129 @@ LM_TEST(cadr_t1_module_whose_digest_differs_retires_no_step)
 	LM_CHECK(memcmp(&t0_rig.stop, &t1_rig.stop, sizeof t0_rig.stop) == 0);
 	LM_CHECK(t1_rig.measure.compiled_steps == 0);
 	LM_CHECK(same_state(&t0_rig, &t1_rig));
+}
+
+/*
+ * Quiet (3.1): the program's entry reached in each state that is not
+ * quiet, set directly in both machines. The first retire must take that
+ * step in T0, retiring nothing compiled, and the retires after it agree.
+ */
+static void
+from_state(void (*unquiet)(lm_cadr_t *m), const char *name)
+{
+	bool stopped;
+
+	both(NULL, 0, (script_t){0});
+	unquiet(&t0_rig.m);
+	unquiet(&t1_rig.m);
+	LM_CHECK(lockstep(1, &stopped) && !stopped);
+	if (t1_rig.measure.compiled_steps != 0) {
+		LM_CHECK(false);
+		printf("  %s: the step ran compiled\n", name);
+	}
+	LM_CHECK(lockstep(8, &stopped));
+}
+
+static void inhibited(lm_cadr_t *m) { m->pending.inhibit = true; }
+static void in_a_delay_slot(lm_cadr_t *m) { m->pending.unpc = 40; }
+static void with_oa_set(lm_cadr_t *m) { m->pending.oa = FIELD(DEST_A_ADDRESS, 1); }
+static void with_an_advance_due(lm_cadr_t *m) { m->pending.advance_due = true; }
+static void with_a_write_address_not_due(lm_cadr_t *m) { m->pending.cs_write_address = 20; }
+static void with_a_write_word_not_due(lm_cadr_t *m) { m->pending.cs_write_word = copy_word(3); }
+/* A change due as a step that set PROM-disable leaves it: the generation does not move. */
+static void
+with_a_prom_disable_change_due(lm_cadr_t *m)
+{
+	lm_cadr_fetch_end_step(m->fetch, lm_cadr_fetch_mode(m->fetch) ^ PROM_DISABLE);
+}
+static void with_upc_above_the_store(lm_cadr_t *m) { m->upc += LM_CADR_CONTROL_STORE_WORDS; }
+
+/* A write of word 0 at address 0, so that only its due flag tells the state from a quiet one. */
+static void with_a_control_store_write_due(lm_cadr_t *m) { m->pending.cs_write_due = true; }
+
+LM_TEST(cadr_t1_a_state_that_is_not_quiet_runs_t0)
+{
+	from_state(inhibited, "inhibited");
+	from_state(in_a_delay_slot, "in_a_delay_slot");
+	from_state(with_oa_set, "with_oa_set");
+	from_state(with_an_advance_due, "with_an_advance_due");
+	from_state(with_a_control_store_write_due, "with_a_control_store_write_due");
+	from_state(with_a_write_address_not_due, "with_a_write_address_not_due");
+	from_state(with_a_write_word_not_due, "with_a_write_word_not_due");
+	from_state(with_a_prom_disable_change_due, "with_a_prom_disable_change_due");
+	from_state(with_upc_above_the_store, "with_upc_above_the_store");
+}
+
+/*
+ * The funnel (5.3): a step in the middle of a block that leaves OA set,
+ * its access stopped, PROM-disable cleared or device work done ends the
+ * block there, as T0's run loop would test it. A return through an SPC
+ * word with bit 14 makes a stream advance due (machine contract 7.2); it
+ * ends its block, and its status must be EXIT, so that no tail is run.
+ */
+/* Pushes a return to 30 through which the stream advances. */
+static void
+push_advancing_return(lm_cadr_t *m)
+{
+	m->spc_pointer = (m->spc_pointer + 1u) & LM_CADR_INDEX_MASK(LM_CADR_SPC_STACK_INDEX_BITS);
+	*lm_cadr_spc(m, m->spc_pointer) = SPC_ADVANCE_BIT | 30u;
+}
+
+LM_TEST(cadr_t1_the_funnel_ends_a_block_where_the_run_loop_must_test)
+{
+	const uint64_t oa[] = { copy_word(8), destination_word(9, LM_CADR_DEST_OA_REG_LOW), copy_word(10) };
+	const uint64_t returns[] = { copy_word(8), copy_word(9) | FIELD(POPJ, 1) };
+	const uint64_t map_read[] = { copy_word(8), source_word(LM_CADR_MSRC_MEMORY_MAP_DATA, 9), copy_word(10) };
+	const uint64_t write[] = { copy_word(8), destination_word(9, LM_CADR_DEST_VMA_START_WRITE), copy_word(10) };
+	bool stopped;
+
+	both(oa, 3, (script_t){0});
+	check_lockstep();
+	both(returns, 2, (script_t){0});
+	push_advancing_return(&t0_rig.m);
+	push_advancing_return(&t1_rig.m);
+	transfer_status = LM_T1_STATUS_CONTINUE;
+	check_lockstep();
+	LM_CHECK(transfer_status == LM_T1_STATUS_EXIT);
+	both(map_read, 3, (script_t){.at = 1, .act = UNIMPLEMENTED});
+	LM_CHECK(lockstep(4, &stopped) && stopped && t1_rig.stop.status == LM_CADR_UNIMPLEMENTED);
+	LM_CHECK(t1_rig.measure.compiled_steps == 2);
+	both(write, 3, (script_t){.at = 1, .act = CLEARS_PROM_DISABLE});
+	check_lockstep();
+	both(write, 3, (script_t){.at = 1, .act = DEVICE_WORK});
+	check_lockstep();
+}
+
+/*
+ * The working values (5.2): two words read the map through the M source,
+ * the first answered and the second UNIMPLEMENTED; the second computes
+ * with zero, as in T0, where each step has new working values.
+ */
+LM_TEST(cadr_t1_a_stopped_access_yields_zero_within_a_block)
+{
+	const uint64_t reads[] = { source_word(LM_CADR_MSRC_MEMORY_MAP_DATA, 8),
+		                   source_word(LM_CADR_MSRC_MEMORY_MAP_DATA, 9) };
+	bool stopped;
+
+	both(reads, 2, (script_t){.at = 2, .act = UNIMPLEMENTED});
+	LM_CHECK(lockstep(1, &stopped) && stopped && t1_rig.measure.compiled_steps == 2);
+	LM_CHECK(*lm_cadr_a(&t1_rig.m, 0710) == ANSWER_BASE + 1u && *lm_cadr_a(&t1_rig.m, 0711) == 0);
+}
+
+/*
+ * The budget (3.2): a run given each budget across a block, with and
+ * without device work at one of its steps, stops where T0's does.
+ */
+LM_TEST(cadr_t1_a_run_stops_at_each_budget_where_t0_does)
+{
+	const uint64_t write[] = { copy_word(8), copy_word(9), destination_word(10, LM_CADR_DEST_VMA_START_WRITE) };
+	const script_t scripts[] = { {0}, {.at = 1, .act = DEVICE_WORK} };
+
+	for (size_t k = 0; k < 2; k++)
+		for (uint64_t budget = 1; budget <= LM_T1_BLOCK_STEPS + 8u; budget++) {
+			both(write, 3, scripts[k]);
+			LM_CHECK(run(&t1_rig, budget, false) == run(&t0_rig, budget, false));
+			LM_CHECK(same_state(&t0_rig, &t1_rig));
+			LM_CHECK(budget <= LM_T1_BLOCK_STEPS || t1_rig.measure.compiled_steps > 0);
+		}
 }

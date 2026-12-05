@@ -43,24 +43,38 @@ class TestT1Abi < Minitest::Test
     end
   end
 
-  # Each edit gives another version: an operation's text, a field's
-  # width, and the code that emits.
-  def test_one_edit_in_the_directory_changes_the_version
-    base = A.version(JIT)
-    edits = [["interface.json", '"t0": "transfer_return"', '"t0": "transfer_return with N"'],
-             ["interface.json", '"t0": "lm_cadr_alu_word", "arguments": ["M", "A"]',
-              '"t0": "lm_cadr_alu_word", "arguments": ["A", "M"]'],
-             ["interface.json", '"name": "UPC", "member": "upc", "offset": 29008, "width": 4',
-              '"name": "UPC", "member": "upc", "offset": 29008, "width": 8'],
-             ["forms.c", "[LM_CADR_ALU_AND] = { false, { 0x8,", "[LM_CADR_ALU_AND] = { false, { 0x9,"],
-             ["emit.c", "(start.unpc + 1u) & ADDRESS_MASK", "(start.unpc + 2u) & ADDRESS_MASK"]]
-    versions = edits.map do |file, from, to|
+  # An edit to each of an operation's text and argument row, a field's
+  # width, an inline row and the code that emits a step.
+  EDITS = [["interface.json", '"t0": "transfer_return"', '"t0": "transfer_return with N"'],
+           ["interface.json", '"t0": "lm_cadr_alu_word", "arguments": ["M", "A"]',
+            '"t0": "lm_cadr_alu_word", "arguments": ["A", "M"]'],
+           ["interface.json", '"name": "UPC", "member": "upc", "offset": 29008, "width": 4',
+            '"name": "UPC", "member": "upc", "offset": 29008, "width": 8'],
+           ["forms.c", "[LM_CADR_ALU_AND] = { false, { 0x8,", "[LM_CADR_ALU_AND] = { false, { 0x9,"],
+           ["emit.c", "(start.unpc + 1u) & ADDRESS_MASK", "(start.unpc + 2u) & ADDRESS_MASK"]].freeze
+
+  # The versions `version` gives src/jit and each edited copy, distinct ones only.
+  def distinct_versions(version)
+    edited = EDITS.map do |file, from, to|
       with_copy do |copy|
         edit(File.join(copy, file), from, to)
-        A.version(copy)
+        version.call(copy)
       end
     end
-    assert_equal edits.size + 1, [base, *versions].uniq.size
+    [version.call(JIT), *edited].uniq.size
+  end
+
+  # The seeded generator of section 11's Key and ABI row: one that hashes
+  # only the table's offsets and function types.
+  def offsets_and_types(dir) =
+    Digest::SHA256.digest(File.read(File.join(dir, "interface.json")).scan(/"offset": \d+|"types": \{[^}]*\}/).join)
+
+  def test_one_edit_in_the_directory_changes_the_version
+    assert_equal EDITS.size + 1, distinct_versions(A.method(:version))
+  end
+
+  def test_the_edits_catch_a_generator_that_hashes_only_offsets_and_types
+    assert_operator distinct_versions(method(:offsets_and_types)), :<, EDITS.size + 1
   end
 
   def test_a_comment_a_new_file_or_a_rename_changes_the_version

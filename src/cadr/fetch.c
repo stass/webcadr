@@ -17,6 +17,7 @@
 #include <stdalign.h>
 
 #include "lm/cadr.h"
+#include "lm/t1_seed.h"
 #include "microload_table.h"
 
 #define CS_MASK LM_CADR_INDEX_MASK(LM_CADR_CONTROL_STORE_INDEX_BITS)
@@ -276,7 +277,7 @@ lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed)
 bool
 lm_cadr_fetch_claim(lm_cadr_fetch_t *fetch, const uint8_t digest[LM_SHA256_BYTES])
 {
-	if (fetch->claimed)
+	if (fetch->claimed && !LM_T1_SEED(CLAIM_TWICE))
 		return false;
 	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
 		fetch->claim_digest[i] = digest[i];
@@ -291,7 +292,8 @@ lm_cadr_fetch_offer(lm_cadr_fetch_t *fetch, lm_cadr_code_t *enter)
 	if (!fetch->claimed || enter == NULL)
 		return false;
 	fetch->enter = enter;
-	fetch->claim_matches = same_digest(fetch->digest, fetch->claim_digest);
+	if (!LM_T1_SEED(OFFER_DEFERS_COMPARISON))
+		fetch->claim_matches = same_digest(fetch->digest, fetch->claim_digest);
 	return true;
 }
 
@@ -303,8 +305,11 @@ lm_cadr_fetch_offer(lm_cadr_fetch_t *fetch, lm_cadr_code_t *enter)
 lm_cadr_code_t *
 lm_cadr_fetch_code(const lm_cadr_fetch_t *fetch)
 {
-	if (fetch->enter == NULL || fetch->digest_generation != fetch->generation || !fetch->claim_matches ||
-	    (fetch->mode & PROM_DISABLE) == 0 || fetch->prom_disable_due)
+	if (fetch->enter == NULL ||
+	    (fetch->digest_generation != fetch->generation && !LM_T1_SEED(CODE_IGNORES_GENERATION)) ||
+	    (!fetch->claim_matches && !LM_T1_SEED(CODE_IGNORES_DIGEST)) ||
+	    ((fetch->mode & PROM_DISABLE) == 0 && !LM_T1_SEED(CODE_KEEPS_PROM_DISABLE)) ||
+	    (fetch->prom_disable_due && !LM_T1_SEED(CODE_IGNORES_PROM_DISABLE_DUE)))
 		return NULL;
 	return fetch->enter;
 }

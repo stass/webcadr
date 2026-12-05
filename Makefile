@@ -650,7 +650,33 @@ $(SEEDED)/cut-seeded: $(CUT_SEEDED_SRCS) $(CORE_SRCS) \
 	@mkdir -p $(@D)
 	$(CC) $(WARNINGS) -O1 -DLM_STATE_SEEDED -Iinclude -o $@ $(CUT_SEEDED_SRCS) $(CORE_SRCS)
 
-check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
+# T1's seeds (include/lm/t1_seed.h, docs/design-ucode-compiler.md 11):
+# the T1 unit tests and the microprogram writer built with LM_T1_SEEDED,
+# which tests/seeded/t1-seeded runs once per seed, requiring the test
+# named beside it to fail. The writer's programs need the release disk in
+# LM_REF; without it those seeds are reported skipped.
+T1_SEEDED_TESTS := tests/unit/test_cadr_t1.c tests/unit/test_jit.c
+T1_PROGRAMS_SRCS := tests/wasm/t1_programs.c tools/lm/micro_machine.c tools/lm/file.c tools/lm/image.c \
+	tools/lm/micro_record.c tools/lm/lockstep.c tools/lm/peer_host.c tools/lm/peer_chudp.c $(HOST_SRCS)
+T1_SEEDED_DEPS := $(CORE_SRCS) $(JIT_SRCS) $(wildcard include/lm/*.h src/core/*.h src/cadr/*.h src/jit/*.h \
+	tools/lm/*.h tests/unit/*.h)
+$(SEEDED)/t1/registry.h: $(T1_SEEDED_TESTS)
+	@mkdir -p $(@D)
+	$(AWK) -f tests/unit/registry.awk $(T1_SEEDED_TESTS) > $@
+$(SEEDED)/t1-tests: tests/seeded/t1_seed.c tests/unit/runner.c $(T1_SEEDED_TESTS) $(SEEDED)/t1/registry.h \
+		$(T1_SEEDED_DEPS)
+	$(CC) $(WARNINGS) -O1 -DLM_T1_SEEDED -Iinclude -Itests/unit -I$(SEEDED)/t1 -o $@ \
+		tests/seeded/t1_seed.c tests/unit/runner.c $(T1_SEEDED_TESTS) $(CORE_SRCS) $(JIT_SRCS)
+$(SEEDED)/t1-programs: tests/seeded/t1_seed.c $(T1_PROGRAMS_SRCS) $(T1_SEEDED_DEPS)
+	@mkdir -p $(@D)
+	$(CC) $(WARNINGS) -O1 -DLM_T1_SEEDED -Iinclude -o $@ tests/seeded/t1_seed.c $(T1_PROGRAMS_SRCS) \
+		$(CORE_SRCS) $(JIT_SRCS)
+
+check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded $(SEEDED)/t1-tests $(SEEDED)/t1-programs \
+		$(WASM_CORE)
+	WASM_TOOLS=$(WASM_TOOLS) tests/seeded/t1-seeded $(SEEDED)/t1-tests $(SEEDED)/t1-programs $(SEEDED)/t1 \
+		"$(NODE)" $(WASM_CORE) tests/fixtures/100/microload/promh.mcr tests/fixtures/100/microload/mcr1.imem \
+		"$${LM_REF:+$$LM_REF/disk-sys-100-0.img}"
 	@$(SEEDED)/cut-seeded tests/fixtures/100/microload/promh.mcr $(CUT_SEEDED_STEPS); \
 	if [ $$? -ne 1 ]; then echo "check-seeded: the cut harness did not catch MD left out" >&2; exit 1; fi
 	rm -rf $(SEEDED)/state-image-samples
@@ -762,8 +788,19 @@ check-g2w: $(LM_BIN) $(WASM_CORE)
 # exit, and a module whose key differs retires no step. Not part of check:
 # it needs the module and the release disk. Skipped, with a message,
 # without them.
-check-t1: $(WASM_CORE)
+T1_PROGRAMS := $(O)/t1-programs
+$(T1_PROGRAMS): $(T1_PROGRAMS_SRCS) $(CORE_LIB) $(JIT_SRCS) $(wildcard include/lm/*.h src/jit/*.h tools/lm/*.h)
+	$(CC) $(NATIVE_CFLAGS) $(NATIVE_LDFLAGS) -o $@ $(T1_PROGRAMS_SRCS) $(JIT_SRCS) $(CORE_LIB)
+
+check-t1: $(WASM_CORE) $(T1_PROGRAMS)
 	@if [ -f "$(T1_MODULE)" ] && [ -n "$$LM_REF" ] && [ -f "$$LM_REF/disk-sys-100-0.img" ]; then \
+		mkdir -p "$(T1_WORK)" && programs=`mktemp -d "$(T1_WORK)/programs.XXXXXX"` || exit 2; \
+		trap 'rm -rf "$$programs"' EXIT; \
+		trap 'exit 2' HUP INT TERM; \
+		$(T1_PROGRAMS) tests/fixtures/100/microload/promh.mcr "$$LM_REF/disk-sys-100-0.img" \
+			"$$programs" && \
+		$(NODE) tests/wasm/t1.mjs programs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr \
+			"$$LM_REF/disk-sys-100-0.img" "$$programs" && \
 		$(NODE) tests/wasm/t1.mjs $(WASM_CORE) $(T1_MODULE) tests/fixtures/100/microload/promh.mcr \
 			"$$LM_REF/disk-sys-100-0.img"; \
 	else \
