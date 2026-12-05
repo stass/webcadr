@@ -114,6 +114,11 @@ that falls outside or between its packages.
   the latch (E12, The `b1` halt and the `b2` cursor): the change is for
   observable results, not a cause of that halt; the dumps differ in the
   map-reload and PDL-fault meters and the map reuse pointer.
+  It also costs speed: from the Listener checkpoint, `(si:setup-cpt)`
+  at boundary 230,000,000 raises T0's steps to boundary 260,000,000
+  from 9,576,850,873 to 11,152,762,855 (`/Volumes/Optaine/lispm/review/try/`
+  `idleA`, `idleB`); how much of that is the latch rather than the
+  60-cycle work is unmeasured, and a run with the level rule would say.
 - [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
   store need-fetch; each step derives it from LC, byte mode and a
   flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;

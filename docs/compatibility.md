@@ -99,6 +99,62 @@ partition, and microcompiled functions the world loads into the control
 store. The PROM, while it is enabled, also runs on T0 with no record and
 no boundaries, in either mode; G1p compares its run by the micro record.
 
+## System 100 behaviour that looks like a fault
+
+Some of what a user meets in the release world is System 100's own
+behaviour, which the machine reproduces as it should.
+
+### The Inspector traps as it starts
+
+System I brings up an Inspect Frame whose typeout pane
+shows `>>TRAP 3036 (ARGTYP CONS M-T T CAR CAR)` in
+`TV::INSPECT-PRINTER`, called from `(:METHOD
+TV:FUNCTION-TEXT-SCROLL-WINDOW :PRINT-ITEM)` with `LINE` the symbol
+`TV::INSPECT-PRINTER`, `ARG` `NIL` and `ITEM-NO` 0. The cause is in the
+release's `FUNCTION-TEXT-SCROLL-WINDOW :SETUP` (`sys/window/tscrol.lisp`
+lines 225-239): its argument is the list (print function, print
+function argument, items, top item, label, item generator), and with no
+item generator it pushes every element of that list into the items
+array, not the elements of the items, its third. Item 0 is therefore the
+print function's name, and `INSPECT-PRINTER`, which takes each item as a
+list of things to print (`sys/window/inspct.lisp` lines 148-160), takes
+its `CAR`. The Inspector's display lists reach `:SETUP` in that shape
+(`inspct.lisp` lines 92-100, 121-138), so every inspection without an
+item generator fails the same way. No System 98, 99 or 100 patch in the
+release changes the method.
+
+Evidence: the reference (usim fork, `LM_REF` the `ref-chudp` build),
+booted from power-on with the typed session's date and System I typed
+at boundary 170,000,000, shows the same trap with the same arguments and
+the same panes at boundary 200,000,000, without a login or the
+Chaosnet peer; T0 from the shipped Listener checkpoint shows the same
+screen. At the Listener, `(send w :setup (list 'foo 'bar (list 1 2) 0))`
+on a fresh `TV:INSPECT-WINDOW` leaves the items `(FOO BAR (1 2) 0)`, not
+`(1 2)`.
+
+### The mouse is idle until `(si:setup-cpt)`
+
+After a boot the cursor does not follow the mouse and the buttons do
+nothing at an idle Listener. The microcode reads the mouse only in the
+60-cycle work of its Xbus interrupt, which at an idle Listener only the
+TV's frame interrupt enters, and System 100 enables that interrupt (TV
+mode bit 3) only in `SI:SETUP-CPT`, which a boot does not call
+(`docs/device-contract.md` 7.3 and 8.2; `profiles/100/evidence/E12.md`,
+Idle mouse tracking). `(si:setup-cpt)` at the Listener writes the main
+TV's mode as 14 octal (interrupt enable and black on white, clock mode
+0), loads the default CPT sync program into the sync RAM and writes the
+vertical spacing register; it changes no keyboard or console state.
+After it the mouse is tracked for the rest of the session. Bit 2,
+black on white, inverts the display's polarity (`docs/device-contract.md` 8.3),
+so the page, which shows the inverse of bit 2, turns to light on dark.
+
+Upstream usim tracks the mouse without the call: it raises the Xbus
+interrupt at every tick whatever mode bit 3 holds
+(`usim/tv.c` lines 23-27 and 135-146 in `usim-2023-03-24.tar.gz`,
+`profiles/100/sources.lock`). The CADR's TV board requests the interrupt only with bit 3 set
+(E12, TV frame interrupt: the schematics); the machine and the
+reference fork follow the board.
+
 ## Facts whose only source is usim
 
 A profile entry with status `oracle-only` takes its fact from usim's
