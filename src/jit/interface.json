@@ -14,7 +14,8 @@
     { "name": "SLOT_COUNT", "value": 16384, "meaning": "the slots of the block region, one per control-store address" },
     { "name": "BLOCK_STEPS", "value": 32, "meaning": "the most words in a block, a tail step not counted (P1)" },
     { "name": "MODULE_BYTES", "value": 8388608, "meaning": "the bound on a module's size (P2)" },
-    { "name": "OP_ENTRY_BYTES", "value": 4, "meaning": "the size of an entry of lm_t1_ops, a Wasm32 function pointer" }
+    { "name": "OP_ENTRY_BYTES", "value": 4, "meaning": "the size of an entry of lm_t1_ops, a Wasm32 function pointer" },
+    { "name": "WORKING_SIZE", "value": 144, "meaning": "the size of the working values, step_t, which the Wasm build asserts; a member added fails the build until this row is revisited, when to ask whether compiled code must store it (5.2)" }
   ],
   "operations": [
     { "index": 0, "name": "READ_SOURCES", "t0": "read_sources: the M source from M memory, from the map through bus_request or from lm_cadr_read_functional, and the A source from A memory", "arguments": [], "yields": ["M_VALUE", "A_VALUE"] },

@@ -724,6 +724,14 @@ that falls outside or between its packages.
 - [Low] src/jit module size (P2): MCR1's module is 4,503,478 bytes with
   every class compiled, 54% of the bound. A further saving is to emit
   simplified ALU terms (SETM is `(m & ~a) | (m & a)` today).
+- [Low] src/cadr/step.c: the cost T0's own steps pay for the funnel
+  through T1's operations and their per-class decode is unmeasured. S6.7
+  measures it (docs/design-ucode-compiler.md section 12).
+- [Low] src/image/state_core.c `lm_state_digest`: the scratch is cleared
+  only after a successful write. A writer rule that refuses after
+  serializing (C4, a count past `LM_STATE_COUNT_LIMIT` once a step is
+  retired) leaves the refused image in it. Clear the written span on that
+  path too, with a regression that drives the late refusal.
 
 ### Core words
 

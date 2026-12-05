@@ -419,6 +419,41 @@ LM_TEST(state_save_refuses_a_machine_stopped_fault_or_unimplemented)
 	free(v.bytes);
 }
 
+/*
+ * The digest of a machine stopped FAULT is the digest of the image it
+ * would save running, and the scratch it was written to is cleared: no
+ * loadable image of the stopped machine is left behind.
+ */
+LM_TEST(state_digest_of_a_stopped_machine_leaves_no_image_in_its_scratch)
+{
+	lm_file_bytes_t v;
+	uint8_t *out, *scratch;
+	uint8_t want[LM_SHA256_BYTES], got[LM_SHA256_BYTES];
+	size_t written = 0;
+	bool cleared = true;
+
+	LM_CHECK(read_named("V", &v));
+	if (v.bytes == NULL || !rig_power_on(4, DISK_BLOCKS, &v) || (out = malloc(v.size)) == NULL ||
+	    (scratch = malloc(v.size)) == NULL) {
+		LM_CHECK(false);
+		return;
+	}
+	check_load(&v, prom.bytes, NULL, NULL, LM_STATE_OK);
+	LM_CHECK(lm_save_state(&rig.core, out, v.size, &written) == LM_STATE_OK && written == v.size);
+	lm_sha256(out, written, want);
+	memset(scratch, 0xa5, v.size);
+	rig.cpu.stopped.status = LM_CADR_FAULT;
+	LM_CHECK(lm_state_digest(&rig.core, scratch, v.size, got) == LM_STATE_OK);
+	LM_CHECK(memcmp(got, want, sizeof want) == 0);
+	for (size_t i = 0; i < v.size; i++)
+		cleared = cleared && scratch[i] == 0;
+	LM_CHECK(cleared);
+	LM_CHECK(lm_save_state(&rig.core, out, v.size, &written) == LM_STATE_STOPPED);
+	free(scratch);
+	free(out);
+	free(v.bytes);
+}
+
 /* A record holding the Chaosnet request with bit 10 set and bit 15 clear: the load presents it. */
 LM_TEST(state_load_presents_a_held_interrupt_request)
 {

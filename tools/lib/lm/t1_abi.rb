@@ -146,7 +146,8 @@ module LM
        operation_rows(table[:operations]),
        fields("LM_T1_WORKING", table[:working_values]),
        fields("LM_T1_MACHINE", table[:machine]),
-       machine_list(table[:machine]),
+       field_list("LM_T1_WORKING_FIELDS", table[:working_values]),
+       field_list("LM_T1_MACHINE_FIELDS", table[:machine]),
        "#endif /* LM_T1_ABI_H */\n"].join("\n")
     end
 
@@ -205,11 +206,12 @@ module LM
         "#define LM_T1_OPERATION_ROWS(X) \\\n#{entries.join(" \\\n")}\n"
     end
 
-    # X(NAME, member, offset, width) for each machine field, which the Wasm
-    # build asserts against the compiler's layout of lm_cadr_t.
-    def machine_list(rows)
+    # X(NAME, member, offset, width) for each row, which the Wasm build
+    # asserts against the compiler's layout: the working values in
+    # src/cadr/step.c, the machine fields in src/host/wasm.c.
+    def field_list(macro, rows)
       entries = rows.map { "\tX(#{_1[:name]}, #{_1[:member]}, #{_1[:offset]}, #{_1[:width]})" }
-      "#define LM_T1_MACHINE_FIELDS(X) \\\n#{entries.join(" \\\n")}\n"
+      "#define #{macro}(X) \\\n#{entries.join(" \\\n")}\n"
     end
 
     def comment(row) = (row[:meaning] || row[:t0]).to_s.gsub("*/", "* /")

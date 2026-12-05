@@ -294,19 +294,39 @@ lm_save_state_size(lm_state_core_t *c)
 	return lm_state_image_size(&s);
 }
 
-lm_state_rule_t
-lm_save_state(lm_state_core_t *c, uint8_t *out, size_t capacity, size_t *size)
+/* The image of core as it stands, stopped or not. */
+static lm_state_rule_t
+write_image(lm_state_core_t *c, uint8_t *out, size_t capacity, size_t *size)
 {
 	block_cursor_t cursor = { 0 };
-	lm_state_source_t s;
+	lm_state_source_t s = source_of(c, &cursor);
 
-	if (c->cpu->stopped.status == LM_CADR_FAULT || c->cpu->stopped.status == LM_CADR_UNIMPLEMENTED)
-		return LM_STATE_STOPPED;
-	s = source_of(c, &cursor);
 	if (lm_state_image_size(&s) > capacity)
 		return LM_STATE_ESPACE;
 	devs_out(c);
 	return lm_state_image_write(&s, out, capacity, size);
+}
+
+lm_state_rule_t
+lm_save_state(lm_state_core_t *c, uint8_t *out, size_t capacity, size_t *size)
+{
+	if (c->cpu->stopped.status == LM_CADR_FAULT || c->cpu->stopped.status == LM_CADR_UNIMPLEMENTED)
+		return LM_STATE_STOPPED;
+	return write_image(c, out, capacity, size);
+}
+
+lm_state_rule_t
+lm_state_digest(lm_state_core_t *c, uint8_t *scratch, size_t capacity, uint8_t digest[LM_SHA256_BYTES])
+{
+	size_t size = 0;
+	lm_state_rule_t rule = write_image(c, scratch, capacity, &size);
+
+	if (rule == LM_STATE_OK)
+		lm_sha256(scratch, size, digest);
+	/* No loadable image of a stopped machine is left behind. */
+	for (size_t i = 0; i < size; i++)
+		scratch[i] = 0;
+	return rule;
 }
 
 /* ---- Loading ---- */

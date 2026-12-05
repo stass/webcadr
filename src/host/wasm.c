@@ -133,6 +133,12 @@ LM_WASM_EXPORT("lm_pack_fetched") int32_t lm_wasm_pack_fetched(uint32_t first);
 LM_WASM_EXPORT("lm_pack_fetch_failed") bool lm_wasm_pack_fetch_failed(uint32_t first);
 LM_WASM_EXPORT("lm_upload_reserve") uint8_t *lm_wasm_upload_reserve(const char *name, size_t name_len, size_t length);
 LM_WASM_EXPORT("lm_upload_add") bool lm_wasm_upload_add(void);
+LM_WASM_EXPORT("lm_t1_abi") const uint8_t *lm_wasm_t1_abi(void);
+LM_WASM_EXPORT("lm_t1_claim") bool lm_wasm_t1_claim(const uint8_t *digest);
+LM_WASM_EXPORT("lm_t1_offer") bool lm_wasm_t1_offer(void);
+LM_WASM_EXPORT("lm_t1_retire") int32_t lm_wasm_t1_retire(void);
+LM_WASM_EXPORT("lm_t1_state_digest") const uint8_t *lm_wasm_t1_state_digest(void);
+LM_WASM_EXPORT("lm_t1_compiled_steps") uint64_t lm_wasm_t1_compiled_steps(void);
 
 /* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
 #define MEMORY_FRAMES 8192u
@@ -1159,4 +1165,126 @@ lm_wasm_upload_add(void)
 		return fail("the upload is refused: ", lm_upload_strerror(refused));
 	error_text[0] = '\0';
 	return true;
+}
+
+/* T1: the compiled microload (docs/design-ucode-compiler.md 3.2, 3.3, 7) */
+
+static const uint8_t t1_abi[LM_T1_ABI_VERSION_BYTES] = LM_T1_ABI_VERSION;
+static uint8_t t1_state_digest[LM_SHA256_BYTES];
+
+_Static_assert(LM_T1_SLOT_COUNT == LM_CADR_CONTROL_STORE_WORDS && (LM_T1_SLOT_COUNT & (LM_T1_SLOT_COUNT - 1u)) == 0,
+               "T1 ABI: one slot for each control-store address, masked by the count less one");
+
+/* A block's C type, LM_T1_TYPE_BLOCK: the working values' address in, a status out. */
+typedef uint32_t t1_block_t(struct lm_cadr_step *working);
+
+/*
+ * The entry the fetch source is offered (3.2): calls the module's table
+ * slot of the control-store address. In Wasm32 a function pointer is a
+ * table index, so the call is a call_indirect of the block type. The
+ * caller's quiet test has checked that the address is below 16,384; the
+ * mask keeps the index inside the block region whatever it is given.
+ */
+static uint32_t
+t1_enter(struct lm_cadr_step *working, uint32_t address)
+{
+	t1_block_t *block = (t1_block_t *)(uintptr_t)(LM_T1_SLOT_BASE + (address & (LM_T1_SLOT_COUNT - 1u)));
+
+	return block(working);
+}
+
+/* The code ABI version this core was built with, LM_T1_ABI_VERSION_BYTES bytes (section 7 step 3). */
+const uint8_t *
+lm_wasm_t1_abi(void)
+{
+	return t1_abi;
+}
+
+/*
+ * The claim (section 7 step 4) of the control-store digest at digest, 32
+ * bytes: granted once in the life of the instance, before the module is
+ * instantiated. False, with the reason in lm_error, with no machine, a
+ * buffer outside the memory, or a claim already granted.
+ */
+bool
+lm_wasm_t1_claim(const uint8_t *digest)
+{
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (!in_memory(digest, LM_SHA256_BYTES))
+		return fail("a buffer lies outside the memory", "");
+	if (!lm_cadr_fetch_claim(vm->m.fetch, digest))
+		return fail("a module was already claimed in this instance", "");
+	error_text[0] = '\0';
+	return true;
+}
+
+/*
+ * The offer (section 7 step 6), after the claimed module's instantiation
+ * has written the block region: from now on the fetch source answers with
+ * the module whenever its digest is the control store's. False, with the
+ * reason in lm_error, with no machine or no claim granted.
+ */
+bool
+lm_wasm_t1_offer(void)
+{
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (!lm_cadr_fetch_offer(vm->m.fetch, t1_enter))
+		return fail("no module is claimed", "");
+	error_text[0] = '\0';
+	return true;
+}
+
+/*
+ * One step or one block (design 11): lm_run's run with run->one, and a
+ * budget that covers a lookup's digest units and a block, so a block is
+ * entered wherever the machine may enter one. Returns the stop's status;
+ * -1 with no machine. Boundaries are crossed with their work made; their
+ * records are not folded into lm_digest.
+ */
+int32_t
+lm_wasm_t1_retire(void)
+{
+	lm_cadr_run_t run;
+
+	if (vm == NULL)
+		return -1;
+	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
+	                      .log_count = vm->log_count, .peer = vm->peer, .one = true};
+	return (int32_t)lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run,
+	                            LM_CADR_DIGEST_UNITS + LM_T1_BLOCK_STEPS + 1u, &vm->stop);
+}
+
+/*
+ * The SHA-256 of the state image of the machine as it stands, stopped or
+ * not (lm_state_digest), 32 bytes valid until the next call; NULL, with
+ * the reason in lm_error, with no machine or when the image cannot be
+ * written. The image is written to the save buffer, so the last image
+ * lm_save_state returned is gone and lm_saved_size reads 0.
+ */
+const uint8_t *
+lm_wasm_t1_state_digest(void)
+{
+	lm_state_rule_t rule;
+
+	if (vm == NULL) {
+		fail("no machine", "");
+		return NULL;
+	}
+	vm->image_size = 0;
+	if (!identify(vm))
+		return NULL;
+	if ((rule = lm_state_digest(&vm->core, vm->image, vm->image_capacity, t1_state_digest)) != LM_STATE_OK) {
+		fail("the state is not written: ", lm_state_rule_name(rule));
+		return NULL;
+	}
+	return t1_state_digest;
+}
+
+/* The steps retired in T1's blocks since power-on or a load (lm_cadr_measure_t); 0 with no machine. */
+uint64_t
+lm_wasm_t1_compiled_steps(void)
+{
+	return vm != NULL ? vm->measure.compiled_steps : 0;
 }

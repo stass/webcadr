@@ -222,6 +222,40 @@ typedef struct lm_cadr_microload {
  */
 const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed);
 
+/*
+ * T1's module (docs/design-ucode-compiler.md 3.3, 7). The entry is the
+ * host's function: it calls the block of control-store address `address`
+ * (below 16,384) with the step's working values (src/cadr/step.h) and
+ * returns the block's status, an LM_T1_STATUS_ value of lm/t1_abi.h.
+ */
+struct lm_cadr_step;
+typedef uint32_t lm_cadr_code_t(struct lm_cadr_step *working, uint32_t address);
+
+/*
+ * The claim (section 7 step 4): granted once in the life of the fetch
+ * source, for the control-store digest of the module's key; false, with
+ * nothing changed, for every later claim. The claim and the offer belong
+ * to this host's copy, like the generation: power-on and a state load
+ * leave them in place.
+ */
+bool lm_cadr_fetch_claim(lm_cadr_fetch_t *fetch, const uint8_t digest[LM_SHA256_BYTES]);
+
+/*
+ * The offer (section 7 step 6): puts the claimed digest in force with
+ * enter, comparing it with the digest held now; false, with nothing
+ * changed, when no claim was granted or enter is NULL.
+ */
+bool lm_cadr_fetch_offer(lm_cadr_fetch_t *fetch, lm_cadr_code_t *enter);
+
+/*
+ * The fetch source's answer (3.3): the offered entry when a module has
+ * been offered, the digest held was computed at the current generation
+ * and equals the offered one, and the mode register's PROM-disable bit is
+ * set with no change due; NULL otherwise. Only the lookups compute the
+ * digest, so after any change the answer is NULL until the next lookup.
+ */
+lm_cadr_code_t *lm_cadr_fetch_code(const lm_cadr_fetch_t *fetch);
+
 
 /*
  * What one step leaves for the next (machine contract 1;
@@ -592,6 +626,12 @@ typedef struct lm_cadr_measure {
 	 */
 	uint64_t h12[LM_CADR_FORMS];
 	lm_cadr_executed_t executed;
+	/*
+	 * The steps retired in T1's blocks (docs/design-ucode-compiler.md
+	 * 3.2). Compiled code keeps none of the measurements above, so they
+	 * are defined only for a core that has been offered no module.
+	 */
+	uint64_t compiled_steps;
 } lm_cadr_measure_t;
 
 /*
@@ -729,6 +769,10 @@ typedef struct lm_cadr_event {
  * length of the run's record so far and a replay of the record ends with
  * the run's count (docs/chaosnet-peer.md 3.1). Only logged delivery
  * advances m->log_position.
+ *
+ * With one set the run returns BUDGET after its first step or T1 block
+ * (docs/design-ucode-compiler.md 3.2), so a test sees the machine at
+ * every exit of every block.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;
@@ -740,6 +784,7 @@ typedef struct lm_cadr_run {
 	struct lm_peer *peer;
 	void (*delivered)(void *context, const lm_cadr_event_t *event);
 	void *delivered_context;
+	bool one;
 } lm_cadr_run_t;
 
 /* The 60 Hz tick period in microseconds (docs/state-contract.md 1.4). */

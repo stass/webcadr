@@ -181,7 +181,7 @@ STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 .PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
-.PHONY: check-generated check-tools check-repro check-release-disk
+.PHONY: check-generated check-tools check-repro check-release-disk check-t1
 .PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
@@ -747,6 +747,20 @@ check-mouse-lockstep: $(LM_BIN)
 # release disk in LM_REF. Skipped, with a message, without it or Node.
 check-g2w: $(LM_BIN) $(WASM_CORE)
 	LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tests/integration/test_g2w_images.rb
+
+# T1's module on the Wasm core (plan.md S6.5, tests/wasm/t1.mjs): the
+# module `make t1-module` built, offered to the core, boots the release
+# disk in LM_REF to the state T0 reaches at every checkpoint and block
+# exit, and a module whose key differs retires no step. Not part of check:
+# it needs the module and the release disk. Skipped, with a message,
+# without them.
+check-t1: $(WASM_CORE)
+	@if [ -f "$(T1_MODULE)" ] && [ -n "$$LM_REF" ] && [ -f "$$LM_REF/disk-sys-100-0.img" ]; then \
+		$(NODE) tests/wasm/t1.mjs $(WASM_CORE) $(T1_MODULE) tests/fixtures/100/microload/promh.mcr \
+			"$$LM_REF/disk-sys-100-0.img"; \
+	else \
+		echo "check-t1: skipped: needs $(T1_MODULE) (make t1-module) and LM_REF's disk-sys-100-0.img"; \
+	fi
 
 # The browser's display, pixel-exact (plan.md S5.2): the screen the page
 # builds from the rows the worker posts, on the Wasm core under Node

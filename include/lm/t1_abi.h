@@ -11,10 +11,10 @@
 /* The code ABI version: the SHA-256 of src/jit (6.2). */
 #define LM_T1_ABI_VERSION_BYTES 32
 #define LM_T1_ABI_VERSION { \
-	0x3d, 0x6e, 0x07, 0xaa, 0x68, 0x55, 0x30, 0xec, \
-	0x71, 0x14, 0x43, 0x72, 0xc0, 0xb2, 0x89, 0x63, \
-	0x9c, 0xb4, 0x51, 0x27, 0xd6, 0x81, 0xde, 0xb2, \
-	0xac, 0x95, 0x4b, 0xec, 0x72, 0x78, 0x05, 0x86 }
+	0x28, 0xb0, 0xcf, 0x57, 0x36, 0xd9, 0x03, 0x7c, \
+	0xb1, 0x66, 0x9d, 0x08, 0xdd, 0xcf, 0x76, 0x0f, \
+	0xdb, 0x92, 0x01, 0x51, 0x50, 0x51, 0x81, 0xc9, \
+	0xdd, 0xfd, 0x73, 0xce, 0x19, 0x15, 0x3c, 0x95 }
 
 #define LM_T1_STATUS_CONTINUE 0 /* nothing to report; compiled code goes on */
 #define LM_T1_STATUS_EXIT 1 /* the instruction must be the block's last */
@@ -34,6 +34,7 @@
 #define LM_T1_BLOCK_STEPS 32 /* the most words in a block, a tail step not counted (P1) */
 #define LM_T1_MODULE_BYTES 8388608 /* the bound on a module's size (P2) */
 #define LM_T1_OP_ENTRY_BYTES 4 /* the size of an entry of lm_t1_ops, a Wasm32 function pointer */
+#define LM_T1_WORKING_SIZE 144 /* the size of the working values, step_t, which the Wasm build asserts; a member added fails the build until this row is revisited, when to ask whether compiled code must store it (5.2) */
 
 #define LM_T1_OP_READ_SOURCES 0 /* read_sources: the M source from M memory, from the map through bus_request or from lm_cadr_read_functional, and the A source from A memory */
 #define LM_T1_OP_WRITE_DESTINATION 1 /* write_destination: the A-memory write, or lm_cadr_write_functional, the write mark, the memory cycle it starts, and the M and A scratchpad copies */
@@ -122,6 +123,15 @@
 /* the step count (rule 11) */
 #define LM_T1_MACHINE_STEPS_OFFSET 29056
 #define LM_T1_MACHINE_STEPS_WIDTH 8
+
+#define LM_T1_WORKING_FIELDS(X) \
+	X(MACHINE, m, 0, 4) \
+	X(OPS, ops, 4, 4) \
+	X(WORD, word, 8, 8) \
+	X(PC, pc, 16, 4) \
+	X(M_VALUE, m_value, 20, 4) \
+	X(A_VALUE, a_value, 24, 4) \
+	X(RESULT, result, 28, 4)
 
 #define LM_T1_MACHINE_FIELDS(X) \
 	X(A_MEMORY, a_memory[0], 4, 4) \

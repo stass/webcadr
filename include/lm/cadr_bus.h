@@ -75,4 +75,11 @@ typedef struct lm_cadr_bus {
 	const uint64_t *work;
 } lm_cadr_bus_t;
 
+/* The bus side's device work so far; 0 for a bus without any. */
+static inline uint64_t
+lm_cadr_bus_work(const lm_cadr_bus_t *bus)
+{
+	return bus->work != NULL ? *bus->work : 0;
+}
+
 #endif

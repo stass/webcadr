@@ -44,6 +44,19 @@ struct lm_cadr_fetch {
 	uint64_t digest_generation;
 	uint8_t digest[LM_SHA256_BYTES];
 	const lm_cadr_microload_t *record;
+
+	/*
+	 * T1's module (design-ucode-compiler 3.3, 7), this host's and not the
+	 * machine's: init clears it, and power-on and a state load leave it.
+	 * claimed: the one claim, for claim_digest, was granted. enter: the
+	 * offer, NULL until made. claim_matches: claim_digest equals digest,
+	 * evaluated at the offer and whenever the digest is computed, so it is
+	 * the comparison of condition 3 kept with the digest, as record is.
+	 */
+	bool claimed;
+	uint8_t claim_digest[LM_SHA256_BYTES];
+	lm_cadr_code_t *enter;
+	bool claim_matches;
 };
 
 static bool
@@ -95,7 +108,12 @@ lm_cadr_fetch_init(void *storage, size_t size)
 
 	fetch->generation = 0;
 	fetch->digest_generation = 0;
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		fetch->digest[i] = fetch->claim_digest[i] = 0;
 	fetch->record = NULL;
+	fetch->claimed = false;
+	fetch->enter = NULL;
+	fetch->claim_matches = false;
 	lm_cadr_fetch_power_on(fetch);
 	return fetch;
 }
@@ -229,6 +247,7 @@ lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES])
 		lm_sha256_final(&ctx, fetch->digest);
 		fetch->digest_generation = fetch->generation;
 		fetch->record = find_record(fetch->digest);
+		fetch->claim_matches = fetch->claimed && same_digest(fetch->digest, fetch->claim_digest);
 	}
 	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
 		digest[i] = fetch->digest[i];
@@ -252,4 +271,40 @@ lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed)
 	if (computed != NULL)
 		*computed = fresh;
 	return found;
+}
+
+bool
+lm_cadr_fetch_claim(lm_cadr_fetch_t *fetch, const uint8_t digest[LM_SHA256_BYTES])
+{
+	if (fetch->claimed)
+		return false;
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		fetch->claim_digest[i] = digest[i];
+	fetch->claimed = true;
+	return true;
+}
+
+/* An offer made after a lookup computed the digest takes effect at once (3.3). */
+bool
+lm_cadr_fetch_offer(lm_cadr_fetch_t *fetch, lm_cadr_code_t *enter)
+{
+	if (!fetch->claimed || enter == NULL)
+		return false;
+	fetch->enter = enter;
+	fetch->claim_matches = same_digest(fetch->digest, fetch->claim_digest);
+	return true;
+}
+
+/*
+ * Conditions 2 and 4 are read from the state at each call: a mode-register
+ * write changes condition 4 without moving the generation, and the funnel
+ * of the operations depends on seeing it.
+ */
+lm_cadr_code_t *
+lm_cadr_fetch_code(const lm_cadr_fetch_t *fetch)
+{
+	if (fetch->enter == NULL || fetch->digest_generation != fetch->generation || !fetch->claim_matches ||
+	    (fetch->mode & PROM_DISABLE) == 0 || fetch->prom_disable_due)
+		return NULL;
+	return fetch->enter;
 }

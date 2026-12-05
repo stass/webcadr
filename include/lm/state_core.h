@@ -136,4 +136,15 @@ uint64_t lm_save_state_size(lm_state_core_t *core);
  */
 lm_state_rule_t lm_save_state(lm_state_core_t *core, uint8_t *out, size_t capacity, size_t *size);
 
+/*
+ * The SHA-256 of the bytes lm_save_state() writes of core as it stands,
+ * written to scratch[0, capacity) on the way and cleared after, whether or not the machine
+ * is stopped: a stopped machine yields a digest and no image, so it still
+ * cannot be saved or loaded (docs/design-ucode-compiler.md 11). The stop
+ * record is not in the image; a caller compares it apart. LM_STATE_ESPACE,
+ * with digest unwritten, as lm_save_state().
+ */
+lm_state_rule_t lm_state_digest(lm_state_core_t *core, uint8_t *scratch, size_t capacity,
+                                uint8_t digest[LM_SHA256_BYTES]);
+
 #endif /* LM_STATE_CORE_H */
