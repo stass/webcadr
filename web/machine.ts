@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The worker's run loop (design.md 10.3; engine 9.2, 10): runs the core in
+// slices bounded by steps and by elapsed time, delivers the host's time
+// and the queued input between calls of lm_run, notices framebuffer
+// changes, applies the idle policy and reports stops. It owns no platform
+// API: the clock, the scheduler and the outgoing messages come from a
+// RunHost, so the browser worker and the Node tests run the same loop.
+
+import { KeyOffer, Status, type CoreExports } from "./core.ts";
+
+/* One input event from the page, already checked (web/protocol.ts). */
+export type InputEvent =
+  | { type: "key"; word: number }
+  | { type: "mouse"; dx: number; dy: number; switches: number };
+
+/*
+ * Why the machine stopped running: it halted itself, a step or the host
+ * failed, or it reached the step limit the page set (a finished budget).
+ * After a stop the loop schedules nothing more.
+ */
+export type StopReport =
+  | { kind: "halt"; upc: number; steps: bigint }
+  | { kind: "error"; message: string; steps: bigint }
+  | { kind: "budget"; steps: bigint };
+
+/* What the page is told between slices. */
+export interface RunStatus {
+  steps: bigint;
+  icount: bigint;
+  vtime: bigint;
+  stepsPerSecond: number;
+  idle: boolean;
+}
+
+/* One finished slice, for an instrument (tools/web-loop.mjs): its steps and why it was or was not quiet. */
+export interface SliceRecord {
+  ran: bigint;
+  tookInput: boolean;
+  changed: boolean;
+  idle: boolean;
+}
+
+/*
+ * Engine 9.2's idle policy: after quietSlices consecutive slices with no
+ * input taken and no framebuffer change, run at most stepsPerSecond steps
+ * per host second until input is taken or the screen changes. The core
+ * models no device output the host can see (src/host/wasm.c attaches no
+ * Chaosnet transmit or audio), so input and the screen are the whole
+ * test. The thresholds are unmeasured (TODO.md), so the default is null:
+ * no throttling.
+ */
+export interface IdlePolicy {
+  quietSlices: number;
+  stepsPerSecond: number;
+}
+
+export const NO_THROTTLING: IdlePolicy | null = null;
+
+/* The platform services the loop uses. */
+export interface RunHost {
+  /* Monotonic host time in milliseconds. */
+  now(): number;
+  /* Runs fn once after delayMs; 0 yields to the event loop and runs fn next (a MessageChannel in the worker). */
+  schedule(delayMs: number, fn: () => void): void;
+  status(status: RunStatus): void;
+  /* A copy of the TV memory, the loop's to give away. */
+  frame(words: Uint32Array): void;
+  /* Something the loop refused or dropped, said instead of done silently. */
+  notice(text: string): void;
+  stop(report: StopReport): void;
+  sliceEnded?(slice: SliceRecord): void;
+}
+
+export interface RunOptions {
+  /* The steps of one lm_run call: well under a 60 Hz tick at T0's speed (tools/lm/micro.c INTERACTIVE_SLICE). */
+  chunkSteps: number;
+  /* A slice ends at its first chunk boundary after this much host time, then the loop yields. */
+  sliceMs: number;
+  /* The least host time between two frames posted, and between two status reports. */
+  frameMs: number;
+  statusMs: number;
+  /* The steps after which the run stops with a budget report; 0n for none. */
+  stepLimit: bigint;
+  /* The most input events waiting; one more is dropped with a notice. */
+  queueLimit: number;
+  idle: IdlePolicy | null;
+}
+
+export const DEFAULT_OPTIONS: RunOptions = Object.freeze({
+  chunkSteps: 50_000,
+  sliceMs: 10,
+  frameMs: 50,
+  statusMs: 500,
+  stepLimit: 0n,
+  queueLimit: 4096,
+  idle: NO_THROTTLING,
+});
+
+/* What the chunks of one slice did: ran to the slice's end, or stopped. */
+type Chunks = { stopped: false; ran: bigint; tookInput: boolean } | { stopped: true; report: StopReport };
+
+/*
+ * The run loop over one interactive core. start() runs the first slice;
+ * input() queues an event and, when the loop sleeps under the idle
+ * policy, wakes it. Each scheduled slice carries the generation it was
+ * scheduled in, and a wake starts a new one, so a sleeping slice's
+ * callback that fires late runs nothing.
+ */
+export class RunLoop {
+  private readonly core: CoreExports;
+  private readonly host: RunHost;
+  private readonly options: RunOptions;
+  private readonly queue: InputEvent[] = [];
+  private readonly startTime: number;
+  private readonly startVtime: bigint;
+  private generation = 0;
+  private stopped = false;
+  private sleeping = false;
+  private quietSlices = 0;
+  /* The frame state: the TV memory as last seen, whether the page has not had it yet, and when it last had one. */
+  private screen: Uint32Array;
+  private screenPending = true;
+  private lastFrame = -Infinity;
+  private lastStatus: number;
+  private stepsAtStatus: bigint;
+
+  constructor(core: CoreExports, host: RunHost, options: RunOptions = DEFAULT_OPTIONS) {
+    const idle = options.idle;
+    if (idle !== null && !(Number.isInteger(idle.quietSlices) && idle.quietSlices >= 1 &&
+        Number.isFinite(idle.stepsPerSecond) && idle.stepsPerSecond >= 1))
+      throw new RangeError("an idle policy needs at least one quiet slice and one step a second");
+    this.core = core;
+    this.host = host;
+    this.options = options;
+    this.startTime = host.now();
+    this.startVtime = core.lm_vtime();
+    this.screen = this.framebuffer().slice();
+    this.lastStatus = this.startTime;
+    this.stepsAtStatus = core.lm_steps();
+  }
+
+  start(): void {
+    this.scheduleSlice(0);
+  }
+
+  input(event: InputEvent): void {
+    if (this.stopped) {
+      this.host.notice(`the machine has stopped: ${event.type} event dropped`);
+      return;
+    }
+    if (this.queue.length >= this.options.queueLimit) {
+      this.host.notice(`the input queue holds ${this.options.queueLimit} events: ${event.type} event dropped`);
+      return;
+    }
+    this.queue.push(event);
+    if (this.sleeping) this.scheduleSlice(0);
+  }
+
+  private scheduleSlice(delayMs: number): void {
+    const generation = ++this.generation;
+    this.sleeping = delayMs > 0;
+    this.host.schedule(delayMs, () => {
+      if (generation === this.generation && !this.stopped) this.slice();
+    });
+  }
+
+  private get idle(): boolean {
+    return this.options.idle !== null && this.quietSlices >= this.options.idle.quietSlices;
+  }
+
+  /*
+   * One slice: the chunks, then the slice's screen and quiet count, the
+   * reports, and the next slice: at once, or, idle with nothing taken,
+   * after a sleep that keeps the policy's rate.
+   */
+  private slice(): void {
+    this.sleeping = false;
+    const begin = this.host.now();
+    const idle = this.idle;
+    const chunks = this.runChunks(begin, idle);
+    if (chunks.stopped) return this.halt(chunks.report);
+    const changed = this.noteFramebuffer();
+    this.quietSlices = chunks.tookInput || changed ? 0 : this.quietSlices + 1;
+    this.host.sliceEnded?.({ ran: chunks.ran, tookInput: chunks.tookInput, changed, idle });
+    const sleep = idle && !chunks.tookInput && !changed;
+    this.postFrame(false);
+    this.postStatus(false);
+    this.scheduleSlice(sleep ? this.sleepAfter(chunks.ran, begin) : 0);
+  }
+
+  /*
+   * Runs chunks of lm_run, each after the step limit's check, the host's
+   * time and at most one queued event, until the slice's time is up (or,
+   * idle, one chunk), or the machine stops.
+   */
+  private runChunks(begin: number, idle: boolean): Chunks {
+    let tookInput = false;
+    let ran = 0n;
+    try {
+      do {
+        const steps = this.core.lm_steps();
+        const chunk = this.chunkFor(steps);
+        if (chunk === 0n) return { stopped: true, report: { kind: "budget", steps } };
+        const vtime = this.startVtime + BigInt(Math.floor((this.host.now() - this.startTime) * 1000));
+        if (!this.core.lm_advance_time(vtime))
+          return { stopped: true, report: this.error("the core is not under interactive time") };
+        const delivered = this.deliverOne();
+        if (delivered === "no machine") return { stopped: true, report: this.error("the core took no key: no interactive machine") };
+        tookInput ||= delivered === "taken";
+        const status = this.core.lm_run(chunk, 0n);
+        ran += this.core.lm_steps() - steps;
+        if (status !== Status.BUDGET) return { stopped: true, report: this.stopOf(status) };
+      } while (!idle && this.host.now() - begin < this.options.sliceMs);
+    } catch (error) {
+      return { stopped: true, report: this.error(`the core failed: ${String(error)}`) };
+    }
+    return { stopped: false, ran, tookInput };
+  }
+
+  /* The next chunk's steps: the chunk, cut at the step limit; 0n at the limit. */
+  private chunkFor(steps: bigint): bigint {
+    const chunk = BigInt(this.options.chunkSteps);
+    if (this.options.stepLimit === 0n) return chunk;
+    const left = this.options.stepLimit - steps;
+    return left <= 0n ? 0n : left < chunk ? left : chunk;
+  }
+
+  /* The host time an idle slice of `ran` steps, begun at begin, waits so the rate stays within the policy. */
+  private sleepAfter(ran: bigint, begin: number): number {
+    const now = this.host.now();
+    const due = (Number(ran) * 1000) / this.options.idle!.stepsPerSecond - (now - begin);
+    /* A screen still pending is posted when its frame interval ends, not after the whole sleep. */
+    const frameDue = this.screenPending ? this.lastFrame + this.options.frameMs - now : Infinity;
+    return Math.max(1, Math.min(due, frameDue));
+  }
+
+  /*
+   * Offers the queue's first event to the core, in arrival order and
+   * never coalesced: a key the keyboard is busy with stays first and
+   * holds back the events behind it. A refused event is dropped with a
+   * notice.
+   */
+  private deliverOne(): "none" | "taken" | "busy" | "refused" | "no machine" {
+    const event = this.queue[0];
+    if (event === undefined) return "none";
+    if (event.type === "mouse") {
+      this.queue.shift();
+      if (this.core.lm_mouse(event.dx, event.dy, event.switches)) return "taken";
+      this.host.notice(`the mouse refused the event ${event.dx} ${event.dy} ${event.switches}`);
+      return "refused";
+    }
+    const answer = this.core.lm_offer_key(event.word);
+    switch (answer) {
+      case KeyOffer.BUSY:
+        return "busy";
+      case KeyOffer.TAKEN:
+        this.queue.shift();
+        return "taken";
+      case KeyOffer.REFUSED:
+        this.queue.shift();
+        this.host.notice(`the keyboard refused the word ${event.word.toString(8)}`);
+        return "refused";
+      default: /* KeyOffer.NO_MACHINE, or a value the export does not give */
+        return "no machine";
+    }
+  }
+
+  private error(message: string): StopReport {
+    return { kind: "error", message, steps: this.core.lm_steps() };
+  }
+
+  private stopOf(status: number): StopReport {
+    const steps = this.core.lm_steps();
+    const upc = this.core.lm_stop_upc() >>> 0;
+    if (status === Status.HALT) return { kind: "halt", upc, steps };
+    const name = status === Status.UNIMPLEMENTED ? "UNIMPLEMENTED" : status === Status.FAULT ? "FAULT" : `status ${status}`;
+    const word = this.core.lm_stop_word().toString(8);
+    return this.error(`${name}, cause ${this.core.lm_stop_cause()}, at micro-PC ${upc.toString(8)}, word ${word}`);
+  }
+
+  /* Ends the loop: the screen as the stop left it, a last status, then the report. */
+  private halt(report: StopReport): void {
+    this.stopped = true;
+    this.queue.length = 0;
+    try {
+      this.noteFramebuffer();
+      this.postFrame(true);
+      this.postStatus(true);
+    } finally {
+      this.host.stop(report);
+    }
+  }
+
+  /* The core's TV memory, a view made afresh since a memory grow detaches the old buffer. */
+  private framebuffer(): Uint32Array {
+    return new Uint32Array(this.core.memory.buffer, this.core.lm_framebuffer() >>> 0,
+      this.core.lm_framebuffer_words() >>> 0);
+  }
+
+  /* Whether the TV memory changed since it was last seen; a change is pending for the page. */
+  private noteFramebuffer(): boolean {
+    const current = this.framebuffer();
+    if (sameWords(current, this.screen)) return false;
+    this.screen = current.slice();
+    this.screenPending = true;
+    return true;
+  }
+
+  /* Posts the pending screen when frameMs has passed since the last, or at once when forced. */
+  private postFrame(force: boolean): void {
+    const now = this.host.now();
+    if (!this.screenPending || (!force && now - this.lastFrame < this.options.frameMs)) return;
+    this.host.frame(this.screen.slice());
+    this.screenPending = false;
+    this.lastFrame = now;
+  }
+
+  /* Posts the status when statusMs has passed since the last, or at once when forced. */
+  private postStatus(force: boolean): void {
+    const now = this.host.now();
+    if (!force && now - this.lastStatus < this.options.statusMs) return;
+    const steps = this.core.lm_steps();
+    const elapsed = now - this.lastStatus;
+    this.host.status({
+      steps,
+      icount: this.core.lm_icount(),
+      vtime: this.core.lm_vtime(),
+      stepsPerSecond: elapsed > 0 ? (Number(steps - this.stepsAtStatus) * 1000) / elapsed : 0,
+      idle: this.idle,
+    });
+    this.lastStatus = now;
+    this.stepsAtStatus = steps;
+  }
+}
+
+function sameWords(a: Uint32Array, b: Uint32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}

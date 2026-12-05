@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>webcadr (development page)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1em; }
+  #status { font-family: ui-monospace, monospace; }
+  canvas { border: 1px solid #888; image-rendering: pixelated; }
+</style>
+<script>
+  // Installed before any module loads, so a failure to load one is shown.
+  addEventListener("error", (event) => {
+    const status = document.getElementById("status");
+    if (status !== null) status.textContent = "page error: " + (event.message || event.type);
+  }, true);
+</script>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<p id="status">loading the page</p>
+<p>
+  <label>PROM image <input id="prom" type="file"></label>
+  <label>Disk image <input id="disk" type="file"></label>
+  <button id="start" disabled>Start</button>
+</p>
+<ul id="notices"></ul>
+<canvas id="screen" width="768" height="963"></canvas>
+</body>
+</html>

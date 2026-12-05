@@ -14,7 +14,8 @@
  * PROM, a disk whose read-only base image the host serves block by block
  * through lm_host.disk_read, an in-memory write overlay of a capacity the
  * host chooses, the IOB, TV and Chaosnet devices, and deterministic time
- * with a replayed event log. docs/build.md, The Wasm machine interface,
+ * with a replayed event log, or interactive time with the host's input
+ * between slices (lm_set_interactive). docs/build.md, The Wasm machine interface,
  * lists the exports and how a host drives them.
  *
  * Memory comes from a bump allocator over memory.grow and is never freed:
@@ -79,6 +80,12 @@ LM_WASM_EXPORT("lm_save_state") const uint8_t *lm_wasm_save_state(void);
 LM_WASM_EXPORT("lm_saved_size") size_t lm_wasm_saved_size(void);
 LM_WASM_EXPORT("lm_screen") const char *lm_wasm_screen(void);
 LM_WASM_EXPORT("lm_screen_size") size_t lm_wasm_screen_size(void);
+LM_WASM_EXPORT("lm_set_interactive") bool lm_wasm_set_interactive(void);
+LM_WASM_EXPORT("lm_advance_time") bool lm_wasm_advance_time(uint64_t vtime);
+LM_WASM_EXPORT("lm_offer_key") int32_t lm_wasm_offer_key(uint32_t word);
+LM_WASM_EXPORT("lm_mouse") bool lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches);
+LM_WASM_EXPORT("lm_framebuffer") const uint32_t *lm_wasm_framebuffer(void);
+LM_WASM_EXPORT("lm_framebuffer_words") uint32_t lm_wasm_framebuffer_words(void);
 
 /* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
 #define MEMORY_FRAMES 8192u
@@ -567,4 +574,87 @@ size_t
 lm_wasm_screen_size(void)
 {
 	return vm != NULL ? vm->screen_size : 0;
+}
+
+/*
+ * Interactive time (engine 9.2) for a machine with no event log that has
+ * taken no step, as lm boot --interactive allows it: from then on the host
+ * delivers its time and its input between slices (lm_advance_time,
+ * lm_offer_key, lm_mouse). False, with the reason in lm_error, otherwise.
+ */
+bool
+lm_wasm_set_interactive(void)
+{
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (vm->log_count != 0 || vm->m.counts.steps != 0)
+		return fail("interactive time is set from power-on, with no event log", "");
+	vm->m.deterministic = false;
+	return true;
+}
+
+/*
+ * The host's time between slices under interactive time
+ * (lm_cadr_advance_time): vtime, in microseconds, is the machine's
+ * starting value plus the host's monotonic time since; the clock never
+ * moves backwards, and a slow host gives fewer ticks, not a burst. False
+ * with no machine or under deterministic time.
+ */
+bool
+lm_wasm_advance_time(uint64_t vtime)
+{
+	lm_cadr_run_t run;
+
+	if (vm == NULL)
+		return false;
+	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos};
+	return lm_cadr_advance_time(&vm->m, &run, vtime);
+}
+
+/*
+ * Offers one keyboard word between slices under interactive time
+ * (lm_cadr_iob_offer_key; device contract 7.2): 0 when the keyboard took
+ * it, 1 when it is busy and the word is to be offered again later, 2 when
+ * the word is refused (wider than 24 bits, or its boot signal refused).
+ * -1, with nothing changed, with no machine or under deterministic time,
+ * whose keys come only from the log.
+ */
+int32_t
+lm_wasm_offer_key(uint32_t word)
+{
+	_Static_assert(LM_CADR_IOB_KEY_TAKEN == 0 && LM_CADR_IOB_KEY_BUSY == 1 && LM_CADR_IOB_KEY_REFUSED == 2,
+	               "the export's codes are the enum's");
+	if (vm == NULL || vm->m.deterministic)
+		return -1;
+	return (int32_t)lm_cadr_iob_offer_key(&vm->iob, word);
+}
+
+/*
+ * One mouse event between slices under interactive time
+ * (lm_cadr_iob_mouse; device contract 7.3). False, with nothing changed,
+ * with no machine, under deterministic time, or for a count or switch
+ * outside the board's range.
+ */
+bool
+lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches)
+{
+	return vm != NULL && lm_cadr_iob_mouse(&vm->iob, dx, dy, switches);
+}
+
+/*
+ * The TV memory (lm_cadr_tvds_t memory), lm_framebuffer_words words: pixel
+ * i in display order is bit i mod 32 of word i / 32 (lm_cadr_tv_pbm), 768
+ * pixels a line. The host reads it between slices only; NULL and 0 with
+ * no machine.
+ */
+const uint32_t *
+lm_wasm_framebuffer(void)
+{
+	return vm != NULL ? vm->tv.state.memory : NULL;
+}
+
+uint32_t
+lm_wasm_framebuffer_words(void)
+{
+	return vm != NULL ? LM_CADR_TV_MEMORY_WORDS : 0;
 }

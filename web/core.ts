@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The Wasm core's interface as its hosts see it (src/host/wasm.c;
+// docs/build.md, The Wasm machine interface): the exports' types and the
+// small pieces every host needs to drive them, shared by the browser
+// worker (web/worker.ts), the Node host (tools/wasm-boot.mjs) and the
+// Wasm self-test. Plain ECMAScript with no DOM, worker or Node API, so
+// Node runs it unchanged by stripping its types.
+
+/* The disk's block size in bytes (LM_DISK_BLOCK_BYTES). */
+export const BLOCK_BYTES = 1024;
+
+/* lm_run's statuses (lm_cadr_status_t). */
+export const Status = {
+  OK: 0,
+  UNIMPLEMENTED: 1,
+  HALT: 2,
+  FAULT: 3,
+  BUDGET: 4,
+  BOUNDARY: 5,
+} as const;
+
+/* lm_offer_key's answers (lm_cadr_iob_key_t), -1 for no interactive machine. */
+export const KeyOffer = { TAKEN: 0, BUSY: 1, REFUSED: 2, NO_MACHINE: -1 } as const;
+
+/* The exports a host uses; addresses and sizes are i32, counts u64 (bigint). */
+export interface CoreExports {
+  memory: WebAssembly.Memory;
+  lm_alloc(size: number): number;
+  lm_error(): number;
+  lm_create(prom: number, promSize: number, diskBlocks: number, log: number, logSize: number,
+    overlayBlocks: number): number;
+  lm_run(steps: bigint, boundary: bigint): number;
+  lm_steps(): bigint;
+  lm_icount(): bigint;
+  lm_vtime(): bigint;
+  lm_stop_cause(): number;
+  lm_stop_upc(): number;
+  lm_stop_word(): bigint;
+  lm_set_interactive(): number;
+  lm_advance_time(vtime: bigint): number;
+  lm_offer_key(word: number): number;
+  lm_mouse(dx: number, dy: number, switches: number): number;
+  lm_framebuffer(): number;
+  lm_framebuffer_words(): number;
+}
+
+/* A refusal by the core or a host-side check, with the reason as text. */
+export class CoreError extends Error {}
+
+/* The NUL-terminated ASCII string at address in memory; empty when none is there. */
+export function readCString(memory: WebAssembly.Memory, address: number): string {
+  const bytes = new Uint8Array(memory.buffer);
+  const end = bytes.indexOf(0, address);
+  return new TextDecoder("ascii").decode(bytes.subarray(address, end < 0 ? address : end));
+}
+
+/* Copies bytes into a buffer the core allocates and returns its address; throws when memory is out. */
+export function place(core: Pick<CoreExports, "memory" | "lm_alloc">, bytes: Uint8Array): number {
+  const address = core.lm_alloc(bytes.length) >>> 0;
+  if (address === 0 && bytes.length > 0) throw new CoreError("out of Wasm memory");
+  new Uint8Array(core.memory.buffer, address, bytes.length).set(bytes);
+  return address;
+}
+
+/*
+ * The lm_host.disk_read import over a disk of `blocks` blocks: checks the
+ * core's request against the disk and the memory, then has fill copy the
+ * blocks from byte `offset` of the disk into view, returning false on a
+ * failure. The import's contract (src/host/wasm.c): 0 when every block is
+ * read, else 1; it never throws.
+ */
+export function diskReader(blocks: number, memory: () => WebAssembly.Memory,
+  fill: (view: Uint8Array, offset: number) => boolean): (block: number, n: number, dst: number) => number {
+  return (block, n, dst) => {
+    [block, n, dst] = [block >>> 0, n >>> 0, dst >>> 0];
+    const length = n * BLOCK_BYTES;
+    if (n === 0 || block + n > blocks || dst + length > memory().buffer.byteLength) return 1;
+    try {
+      return fill(new Uint8Array(memory().buffer, dst, length), block * BLOCK_BYTES) ? 0 : 1;
+    } catch {
+      return 1;
+    }
+  };
+}
+
+/*
+ * Instantiates the core over a disk held in memory, powers the machine on
+ * with the PROM image and no event log, and sets interactive time. The
+ * overlay holds every block of the disk, so it never fills. Throws
+ * CoreError with the core's reason on a refusal.
+ */
+export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: Uint8Array, disk: Uint8Array):
+  Promise<CoreExports> {
+  if (disk.length === 0 || disk.length % BLOCK_BYTES !== 0)
+    throw new CoreError(`the disk is not a whole number of ${BLOCK_BYTES}-byte blocks`);
+  const blocks = disk.length / BLOCK_BYTES;
+  let core: CoreExports | undefined;
+  const read = diskReader(blocks, () => core!.memory, (view, offset) => {
+    view.set(disk.subarray(offset, offset + view.length));
+    return true;
+  });
+  const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read } });
+  core = instance.exports as unknown as CoreExports;
+  const refused = () => new CoreError(readCString(core!.memory, core!.lm_error() >>> 0));
+  if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks)) throw refused();
+  if (!core.lm_set_interactive()) throw refused();
+  return core;
+}

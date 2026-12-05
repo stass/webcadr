@@ -2,10 +2,10 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
 # Runs `make check` (ASCII and generated-file checks, the Ruby tool tests,
-# the native and ASan+UBSan unit tests, and the Wasm core's validation,
-# import check and Node self-test) on the Ruby 3.2 floor, then the
-# reproducibility check. Actions are pinned to commits; the comment names
-# the release each commit is.
+# the native and ASan+UBSan unit tests, the Wasm core's validation,
+# import check and Node self-test, and the page's Node tests) on the Ruby
+# 3.2 floor, then the reproducibility check. Actions are pinned to
+# commits; the comment names the release each commit is.
 
 name: ci
 
@@ -33,7 +33,9 @@ jobs:
           ruby-version: "3.2"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "24"
+      - name: Install TypeScript and esbuild
+        run: npm install --global typescript@7.0.2 esbuild@0.28.2
       - name: Install Clang and LLD
         run: sudo apt-get update && sudo apt-get install -y clang lld
       - name: Install wasm-tools

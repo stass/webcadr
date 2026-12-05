@@ -24,8 +24,9 @@
 // No npm dependencies.
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFileSync } from "node:fs";
+// The pieces every host of the core shares with the browser worker.
+import { BLOCK_BYTES, CoreError, diskReader, place as placeIn, readCString } from "../web/core.ts";
 
-const BLOCK_BYTES = 1024;
 // The core's limits (include/lm/cadr.h LM_CADR_PROM_IMAGE_BYTES,
 // include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
 const PROM_BYTES = 20480;
@@ -110,23 +111,14 @@ function openDisk(path, memory) {
   if (size % BLOCK_BYTES !== 0) die(`${path}: not a whole number of ${BLOCK_BYTES}-byte blocks`);
   const blocks = size / BLOCK_BYTES;
   if (blocks > 0xffffffff) die(`${path}: too large`);
-  // The import's contract (src/host/wasm.c): 0 when every block is read, else 1; it never throws.
-  const read = (block, n, dst) => {
-    [block, n, dst] = [block >>> 0, n >>> 0, dst >>> 0];
-    const length = n * BLOCK_BYTES;
-    if (n === 0 || block + n > blocks || dst + length > memory().buffer.byteLength) return 1;
-    const view = new Uint8Array(memory().buffer, dst, length);
-    try {
-      for (let done = 0; done < length; ) {
-        const got = readSync(fd, view, done, length - done, block * BLOCK_BYTES + done);
-        if (got <= 0) return 1;
-        done += got;
-      }
-    } catch {
-      return 1;
+  const read = diskReader(blocks, memory, (view, offset) => {
+    for (let done = 0; done < view.length; ) {
+      const got = readSync(fd, view, done, view.length - done, offset + done);
+      if (got <= 0) return false;
+      done += got;
     }
-    return 0;
-  };
+    return true;
+  });
   return { fd, blocks, read };
 }
 
@@ -155,18 +147,14 @@ function readBounded(path, limit, what) {
   }
 }
 
-function readCString(memory, address) {
-  const bytes = new Uint8Array(memory.buffer);
-  const end = bytes.indexOf(0, address);
-  return new TextDecoder("ascii").decode(bytes.subarray(address, end < 0 ? address : end));
-}
-
 // Copies bytes into a buffer the core allocates; returns its address.
 function place(core, bytes) {
-  const address = core.lm_alloc(bytes.length) >>> 0;
-  if (address === 0 && bytes.length > 0) die("out of Wasm memory");
-  new Uint8Array(core.memory.buffer, address, bytes.length).set(bytes);
-  return address;
+  try {
+    return placeIn(core, bytes);
+  } catch (error) {
+    if (error instanceof CoreError) die(error.message);
+    throw error;
+  }
 }
 
 function write(path, core, address, size) {

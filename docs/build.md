@@ -2,11 +2,12 @@
 
 One Makefile builds and checks everything (design.md section 12). It needs
 GNU make 3.81 or later (the version macOS ships), Clang, Ruby 3.2 or later,
-Node, Homebrew's LLVM and LLD for the Wasm32 core, and `wasm-tools`. There
-is no configure step and no third-party library.
+Node 24 or later, Homebrew's LLVM and LLD for the Wasm32 core, `wasm-tools`,
+and TypeScript and esbuild for the page (`web/`). There is no configure
+step and no third-party library.
 
 ```sh
-brew install llvm lld wasm-tools node ruby   # macOS development tools
+brew install llvm lld wasm-tools node ruby typescript esbuild   # macOS development tools
 make            # native lm and unit tests, and the Wasm32 core
 make check      # the full gate: every check below except check-repro
 make check-dev  # the same without the sanitizer variant
@@ -21,10 +22,13 @@ make check-repro
 | `native` | `lm` and the unit-test runner for the current `VARIANT` |
 | `wasm` | the freestanding Wasm32 core, `build/wasm/lm-core.wasm` |
 | `check` | `check-dev` and `check-asan` |
-| `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
+| `web` | the page and the machine's worker in `build/web`: `index.html`, `main.js`, `worker.js` (each entry type-checked by `tsc` under its own `web/tsconfig*.json`, then bundled by esbuild with a metafile) and a copy of the core |
+| `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm`, `check-web` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
 | `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), `lm peer --chudp` answering a TIME RFC datagram on 127.0.0.1 and refusing bad options (`test_lm_peer.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node: the self-test, the version line and `lm_create`'s refusals |
+| `check-web` | `node --test tests/web/`: the worker's run loop (`web/machine.ts`) over a scripted core and a manual clock (slices bounded by time, the host's time and one input event before each `lm_run`, the queue's order and bound, stop reports, frames, the idle policy and its default), the worker's message checks (`web/protocol.ts`), with `LM_REF` holding the release disk, the interactive exports and the run loop on the real core (`tests/web/core.test.mjs`, skipped otherwise), and the bundles' metafiles and text, which show that the page's bundle neither includes the core binding or the run loop nor names a WebAssembly API or core export |
+| `serve-web` | serves `build/web` on `127.0.0.1:WEB_PORT` (8000) with `python3 -m http.server`, a plain static server, for a manual smoke test. With `WEB_PROM` and `WEB_DISK` it serves `build/web-dev` instead, which links the page's files, the two images and a `dev-config.json` naming them (and `WEB_STEPS`, a step limit, 0 for none), and the page starts the machine itself; without them the page asks for the two files; one alone is refused. The images and the core are not digest-verified, and the page says so |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
@@ -150,7 +154,8 @@ the linking spike's subject (plan.md S1.7) and are not part of this build.
 `src/host/wasm.c` assembles one machine per module instance, as `lm boot`
 does natively (`tools/lm/micro_machine.c`): the reference's 2048K words
 of memory, the PROM, the disk, the IOB, TV and Chaosnet devices, and
-deterministic time with a replayed event log. All of it lives in the
+deterministic time with a replayed event log, or interactive time with
+the host's input between slices (`lm_set_interactive`). All of it lives in the
 module's linear memory, taken from a bump allocator over `memory.grow`
 that never frees, so every buffer the host reads is fresh, zeroed memory
 before the core writes it.
@@ -175,6 +180,11 @@ memory at the price of a `FAULT` when it fills.
 | `lm_save_state()`, `lm_saved_size()` | A version 3 state image, in a core buffer sized at `lm_create` for the largest the overlay allows (address space comparable to the overlay's, touched only as far as a save writes), valid until the next save; the first save hashes the whole base image for IDNT |
 | `lm_screen()`, `lm_screen_size()` | The screen as `lm boot --screen` writes it |
 | `lm_error()` | The last refusal's text |
+| `lm_set_interactive()` | Interactive time (engine 9.2) for a machine with no event log that has taken no step; false, with the reason in `lm_error()`, otherwise |
+| `lm_advance_time(vtime)` | Delivers the host's time between slices under interactive time (`lm_cadr_advance_time`): the ticks and the interval timer it makes due; false under deterministic time |
+| `lm_offer_key(word)` | Offers one keyboard word between slices under interactive time (`lm_cadr_iob_offer_key`): 0 taken, 1 busy (offer it again later), 2 refused; -1 with no machine or under deterministic time |
+| `lm_mouse(dx, dy, switches)` | One mouse event between slices under interactive time (`lm_cadr_iob_mouse`); false under deterministic time or out of range |
+| `lm_framebuffer()`, `lm_framebuffer_words()` | The TV memory, read between slices: pixel `i` is bit `i` mod 32 of word `i` / 32, 768 pixels a line |
 
 `tools/wasm-boot.mjs` is the Node host. It takes `lm boot`'s options
 (`--steps`, `--boundaries`, `--events`, `--save-state-at`,
@@ -186,6 +196,26 @@ core accepts, or an input that is not a regular file, before reading
 it. On the development machine it runs the typed session at about 13
 million steps a second over the whole 250,000,000-boundary session, four
 fifths of the native `lm boot`'s 16 million.
+
+### The page and the worker
+
+`web/` holds the browser host (design.md 10.3), in TypeScript that uses
+only erasable syntax, so Node runs the shared modules unchanged by
+stripping their types and `make web` bundles them with esbuild:
+
+| File | Role |
+|---|---|
+| `web/core.ts` | The core's exports as a host sees them, `lm_host.disk_read` over a disk the host holds (`diskReader`), and `createInteractive`, which powers a machine on with no event log under interactive time. `tools/wasm-boot.mjs` uses its helpers too |
+| `web/machine.ts` | The run loop, `RunLoop`, over a `RunHost` that supplies the clock, the scheduler and the outgoing messages. A slice runs `lm_run` in chunks of 50,000 steps, delivering the host's time and at most one queued input event before each, until 10 ms of host time have passed; then it posts a copy of the TV memory when it changed (at most every 50 ms), a status every 500 ms, and yields. HALT, UNIMPLEMENTED, FAULT, a trap and the page's step limit end the loop with a stop report. The idle policy (engine 9.2) is a parameter whose default, `NO_THROTTLING`, never throttles |
+| `web/protocol.ts` | The messages between page and worker, and `checkPageMessage`, which checks every field of a message from the page before the worker acts on it |
+| `web/worker.ts` | The dedicated worker: the only code that instantiates the core. It yields between slices through a `MessageChannel` and sleeps with `setTimeout` only under an idle policy |
+| `web/main.ts`, `web/index.html` | The development page: it reads the PROM and the disk from picked files or the URLs of `dev-config.json` (same origin only, redirects included), transfers them to the worker, which fetches the core beside it, and shows the status, notices, the stop report and the screen |
+
+`tools/web-loop.mjs MODULE PROM DISK SECONDS` runs the same loop under
+Node on the real core with no input and prints, each second, the steps,
+the slices, how many were quiet (no framebuffer change) and the frames
+posted: a smoke test of the worker's path without a browser, and the
+instrument for the idle policy's trace.
 
 ## The unit-test runner
 
@@ -418,7 +448,9 @@ from recording file times. The `asan` variant is not compared.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on Ubuntu with Ruby 3.2, the syntax floor:
-it installs Clang and LLD from the distribution, Node 22, and `wasm-tools`
+it installs Clang and LLD from the distribution, Node 24 (whose type
+stripping runs `web/*.ts` under Node), TypeScript and esbuild with `npm
+install --global` at the versions pinned in the workflow, and `wasm-tools`
 with `cargo install --locked` at the version pinned in the workflow, then
 runs
 `make check` and `make check-repro` with `CC=clang WASM_CC=clang
@@ -440,7 +472,8 @@ lands.
 | `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run |
 | `src/peer/`, `include/lm/peer.h` | `lm-tests` with the affected `peer_...` tests | `make check`, a `fuzz-peer` run |
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
-| `src/host/wasm.c`, `src/host/wasm-imports.txt`, `tools/wasm-boot.mjs` | `make check-wasm`, `make check-g2w` | `make check`, `make check-g2w` |
+| `src/host/wasm.c`, `src/host/wasm-imports.txt`, `tools/wasm-boot.mjs`, `web/core.ts` | `make check-wasm`, `make check-web`, `make check-g2w` | `make check`, `make check-g2w` |
+| `web/` | `make check-web` | `make check`, `make serve-web` by hand |
 | `tools/lm/` | `make check-unit` | `make check` |
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |

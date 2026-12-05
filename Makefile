@@ -17,6 +17,10 @@ WASM_CC    ?= /usr/local/opt/llvm/bin/clang
 WASM_LD    ?= /usr/local/opt/lld/bin/wasm-ld
 WASM_TOOLS ?= wasm-tools
 NODE       ?= node
+TSC        ?= tsc
+ESBUILD    ?= esbuild
+# The plain static server of `make serve-web`, a development tool only.
+PYTHON     ?= python3
 # libFuzzer ships with Homebrew LLVM, not with Apple clang.
 FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
@@ -121,8 +125,8 @@ GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
 GENERATED += profiles/100/evidence/H12-census.md
 
-.PHONY: all native wasm generate clean
-.PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
+.PHONY: all native wasm web generate clean serve-web
+.PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
 .PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
@@ -297,7 +301,7 @@ check-generated: $(GENERATED:%=$(BUILD)/gen/%)
 
 check: check-dev check-asan
 
-check-dev: check-ascii check-generated check-tools check-native check-wasm
+check-dev: check-ascii check-generated check-tools check-native check-wasm check-web
 
 check-native:
 	$(MAKE) VARIANT=native check-unit check-symbols
@@ -326,6 +330,66 @@ check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
 	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr
+
+# The browser page and the machine's worker (web/; design.md 10.3): each
+# entry type-checked under its own library (DOM for the page, WebWorker
+# for the worker) and bundled with its metafile, which check-web reads.
+WEB_DIR    := $(BUILD)/web
+WEB_TS     := $(wildcard web/*.ts)
+WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm
+
+web: $(WEB_FILES)
+
+$(WEB_DIR)/main.js: $(WEB_TS) web/tsconfig.json
+	@mkdir -p $(WEB_DIR)
+	$(TSC) -p web/tsconfig.json
+	$(ESBUILD) web/main.ts --bundle --format=esm --target=es2022 --log-level=warning \
+		--metafile=$(WEB_DIR)/main.meta.json --outfile=$@
+
+$(WEB_DIR)/worker.js: $(WEB_TS) web/tsconfig.worker.json
+	@mkdir -p $(WEB_DIR)
+	$(TSC) -p web/tsconfig.worker.json
+	$(ESBUILD) web/worker.ts --bundle --format=esm --target=es2022 --log-level=warning \
+		--metafile=$(WEB_DIR)/worker.meta.json --outfile=$@
+
+$(WEB_DIR)/index.html: web/index.html
+	@mkdir -p $(WEB_DIR)
+	cp web/index.html $@
+
+$(WEB_DIR)/lm-core.wasm: $(WASM_CORE)
+	@mkdir -p $(WEB_DIR)
+	cp $(WASM_CORE) $@
+
+# The worker's run loop and message checks under Node, over a scripted
+# core, and the bundles' check that the page never runs the core.
+check-web: web
+	WEB_BUILD=$(WEB_DIR) $(NODE) --test tests/web/
+
+# Serves the page on 127.0.0.1:$(WEB_PORT) from a plain static server for
+# a manual smoke test. Without WEB_PROM and WEB_DISK it serves build/web,
+# and the page asks for the two files. With both it serves
+# build/web-dev, which links the page's files, the two images and a
+# dev-config.json naming them (WEB_STEPS, optional, stops the machine
+# after that many steps), so the page starts the machine itself; build/web
+# never holds the images or the config. One of the two alone is refused.
+WEB_PORT   ?= 8000
+WEB_STEPS  ?= 0
+WEB_DEV    := $(BUILD)/web-dev
+
+serve-web: web
+	@if [ -n "$(WEB_PROM)$(WEB_DISK)" ] && { [ -z "$(WEB_PROM)" ] || [ -z "$(WEB_DISK)" ]; }; then \
+		echo "serve-web: WEB_PROM and WEB_DISK go together" >&2; exit 2; fi
+	@for f in "$(WEB_PROM)" "$(WEB_DISK)"; do \
+		if [ -n "$$f" ] && [ ! -f "$$f" ]; then echo "serve-web: $$f is not a regular file" >&2; exit 2; fi; done
+	@if [ -n "$(WEB_PROM)" ]; then \
+		rm -rf $(WEB_DEV) && mkdir -p $(WEB_DEV) && \
+		for f in $(notdir $(WEB_FILES)); do ln -s "$(abspath $(WEB_DIR))/$$f" $(WEB_DEV)/$$f || exit 1; done && \
+		ln -s "$(abspath $(WEB_PROM))" $(WEB_DEV)/dev-prom && \
+		ln -s "$(abspath $(WEB_DISK))" $(WEB_DEV)/dev-disk && \
+		printf '{"prom": "dev-prom", "disk": "dev-disk", "stepLimit": %s}\n' "$(WEB_STEPS)" > $(WEB_DEV)/dev-config.json && \
+		exec $(PYTHON) -m http.server --bind 127.0.0.1 --directory $(WEB_DEV) $(WEB_PORT); \
+	fi; \
+	exec $(PYTHON) -m http.server --bind 127.0.0.1 --directory $(WEB_DIR) $(WEB_PORT)
 
 check-ascii:
 	$(RUBY) tools/check-ascii

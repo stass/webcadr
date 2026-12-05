@@ -56,6 +56,11 @@ function refuses(core, args, reason) {
   if (!reason.test(text)) fail(`lm_create's reason ${JSON.stringify(text)} does not match ${reason}`);
   if (core.lm_run(1n, 0n) !== -1) fail("lm_run ran a refused machine");
   if (core.lm_save_state() !== 0) fail("lm_save_state saved a refused machine");
+  // The interactive host's exports (web/core.ts) refuse too, changing nothing.
+  if (core.lm_set_interactive()) fail("lm_set_interactive accepted a refused machine");
+  if (core.lm_advance_time(1n) || core.lm_mouse(1, 0, 0)) fail("a refused machine took the host's time or a mouse event");
+  if (core.lm_offer_key(1) !== -1) fail("a refused machine took a key");
+  if (core.lm_framebuffer() !== 0 || core.lm_framebuffer_words() !== 0) fail("a refused machine has a framebuffer");
 }
 
 const core = instantiate();

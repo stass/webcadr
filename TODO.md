@@ -839,8 +839,8 @@ that falls outside or between its packages.
   the same machine (memory size, Chaosnet address, the order of the
   device inits, deterministic time, the overlay). `check-g2w` catches a
   divergence, but one owner in the core, taking caller-owned buffers,
-  would leave each host only its allocation and I/O; S5.1's worker is
-  the third host and the moment to do it.
+  would leave each host only its allocation and I/O. The browser worker
+  (`web/`) drives the Wasm core's assembly and adds none.
 - [Medium] `tests/wasm/selftest.mjs`: `check` covers only `lm_create`'s
   refusals that need no disk label. A successful create, the overlay and
   event-log refusals, `lm_run`'s budget and boundary stops, a save and
@@ -987,6 +987,27 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Low] web/machine.ts `RunLoop.input`: after any stop the loop drops input,
+  but engine 10 lets a boot signal restart a machine stopped HALT or
+  UNIMPLEMENTED, and boot words arrive as keyboard words
+  (`lm_offer_key`). When the page forwards keys, let a boot word through
+  after a stop other than FAULT and resume the loop.
+- [Medium] web/machine.ts `IdlePolicy` (engine 9.2): the idle policy is
+  built but unmeasured, so the page runs `NO_THROTTLING`. The measurement
+  needs a trace of the idle Listener: which slices change the TV memory
+  (a blinking cursor, the clock in the who-line), how far apart those
+  changes are, and whether disk or Chaosnet activity continues while no
+  input arrives. The page's machine cannot reach the Listener yet: with
+  no Chaosnet peer it waits at the date prompt (the item below), and the
+  Wasm core loads no state image, so it cannot start from the Listener
+  checkpoint (S5.6). Once either lands, run `tools/web-loop.mjs` at the
+  idle Listener for some minutes and choose `quietSlices` (quiet slices
+  before throttling, longer than the longest gap between cursor blinks)
+  and `stepsPerSecond` (a rate at which the 60 Hz handler and the cursor
+  still run on time); edit engine 9.2 to state them as measured. Until
+  then no throttling is the specified default. E12's note that the
+  60-cycle handler's work at an idle Listener depends on
+  `(si:setup-cpt)` bears on what the trace shows.
 - [Low] src/host/wasm.c: the Wasm core attaches no Chaosnet peer (its
   `lm_cadr_run_t` has `peer` NULL and its interface no transmit service),
   so the page's machine asks for the date and cannot load `LOCAL-FILE`.
