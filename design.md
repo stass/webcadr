@@ -579,31 +579,37 @@ below the 1.3 times a cache must gain to be kept (engine 11.2).
 
 ### 9.3 T1: the microload compiled to Wasm
 
-T1 is the release microload's control store compiled to one Wasm module by
-`lm compile`, which boots T0 and emits the control store as it stands at
-the PROM's exit (or at the Listener, if the microcode writes it after the
-load, H14). Two builds give the same bytes; a module over its size bound
-fails the build. The module is a translation of AGPL code: it is never
-committed and ships as a separate digest-verified asset with the AGPL
-notice and corresponding source (decision O4).
+T1 is the release microload's control store compiled to one Wasm module
+by `lm compile`, whose boot form (the only one the page's build uses)
+boots T0 and emits the control store as it stands at the PROM's exit (or
+at the Listener, if the microcode writes it after the load, H14). Two
+builds give the same bytes; a module over its size bound fails the
+build. The module is a translation of AGPL code: it is never committed
+and ships as a separate digest-verified asset with the AGPL notice and
+corresponding source (decision O4).
 
 The host instantiates the verified module and offers it to the core
 between slices; it imports the core's memory and function table only and
 is installed over stub slots (E13). The core enters it only while the
 fetch source's digest, computed at the current generation by a lookup,
-equals the module's key. Straight-line runs become inline data-path
-code; anything with an effect outside the registers is a call to the
-operation T0 uses; dispatch memory is read at run time; an instruction
-that leaves the OA register nonzero returns to T0. Budget units are
-charged per block, and a block is entered only when the units left cover
-it, so a run takes exactly the steps T0 would; nothing guest-visible
-depends on where a slice ends. Whether each browser engine instantiates
-a module of this shape within the worker's start-up allowance is H16
-([engine](docs/microcode-engine.md) 11.3).
-[T1's design document](docs/design-ucode-compiler.md) cuts the control
-store into blocks, one function each, and gives the entry test, the
-operations, the module's contents and key, its loading in the worker,
-the tests and the landing rule.
+equals the module's key, which the module carries in a custom section
+the host checks before instantiating it. Straight-line runs become
+inline data-path code; anything with an effect outside the registers is
+a call to the operation T0 uses, through a vector of table indices the
+core holds; dispatch memory is read at run time; an instruction that
+leaves the OA register nonzero returns to T0. Budget units are charged
+per block, and a block is entered only when the units left cover it, so
+a run takes exactly the steps T0 would; nothing guest-visible depends on
+where a slice ends. Whether each browser engine instantiates a module of
+this shape within the worker's start-up allowance is H16
+([engine](docs/microcode-engine.md) 11.3); the allowance is 1 s,
+provisional (T1's design, P3). T1 lands if it runs at least 2 times T0
+on two of engine 11.5's three workloads in Wasm under Node's V8; the
+browsers are reported. [T1's design
+document](docs/design-ucode-compiler.md) cuts the control store into
+blocks, one function each, and gives the entry test, the operations, the
+module's contents and key, its loading in the worker, the tests and the
+landing rule.
 
 ### 9.4 T2: macroinstruction paths
 
@@ -747,21 +753,23 @@ file the user picks replaces the release disk. Its overlay is a separate
 directory whose header records the file's SHA-256, so neither disk's
 changes are ever applied to the other; another file finds an overlay
 made for another disk and runs without saving, as any mismatch does,
-until the user resets it. The pack is fetched on
-demand: its index first, pinned by the manifest's digest, then each
-file when the guest reads it, verified against the index
-([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.5). A missing T1 module means the machine runs T0; a
-missing checkpoint means a cold boot. The page never stays blank: error
-handlers are installed before any module loads, and every failure, in
-page or worker, ends in one function that shows what happened, including
-that the machine is running T0. Browser tests drive the page through a
-test hook that exists only when the page's URL carries the `test-hook`
-query parameter: it reports the page's status, the keys and buttons the
-guest holds and the SHA-256 of the screen in the PBM form `lm boot
---screen` writes (or of a band of its rows), and it injects keys and mouse events through the
-page's own input. It is a property of the page's window, so only script
-on the page's origin reaches it, and it grants that script nothing it
-could not already do through the document.
+until the user resets it. The pack is fetched on demand: its index
+first, pinned by the manifest's digest, then each file when the guest
+reads it, verified against the index
+([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.5). A missing T1 module
+means the machine runs T0, as does a page whose URL carries the `tier=0`
+query parameter; a missing checkpoint means a cold boot. The page never
+stays blank: error handlers are installed before any module loads, and
+every failure, in page or worker, ends in one function that shows what
+happened, including that the machine is running T0. Browser tests drive
+the page through a test hook that exists only when the page's URL
+carries the `test-hook` query parameter: it reports the page's status,
+the keys and buttons the guest holds and the SHA-256 of the screen in
+the PBM form `lm boot --screen` writes (or of a band of its rows), and
+it injects keys and mouse events through the page's own input. It is a
+property of the page's window, so only script on the page's origin
+reaches it, and it grants that script nothing it could not already do
+through the document.
 
 ## 11. Files, network and persistence
 
@@ -1023,7 +1031,7 @@ untrusted until checked.
   the machine structure at a fixed offset or a constant or masked index
   into an internal memory, never the fetch source, or through an
   operation call. A fuzz target runs the emitter over random control-store
-  contents.
+  contents and validates every module it emits with `wasm-tools validate`.
 * The guest has no host capabilities: no URL, path, LAN or host file
   access exists below the device registers. The file peer serves only the
   release tree and the user's uploads, accepts writes only into its

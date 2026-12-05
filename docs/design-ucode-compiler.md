@@ -33,7 +33,9 @@ The requirements, all from engine 11.1 and 11.3:
    through the function T0 uses.
 4. Nothing is compiled, and no compiler exists, in the deployed runtime.
 5. Two builds give the same bytes, the module's size is bounded, and a
-   module for another control store or another core is never entered.
+   module for another control store or another core is never entered
+   (the key pairs the module with the control store and the emitter; the
+   build and the manifest pair it with the core: 6.2).
 6. T1 lands only if it runs at least twice as fast as T0 (section 12).
 
 ### 1.2 Evidence
@@ -51,7 +53,7 @@ repository is `webcadr-results`; each record is cited by path and commit.
 | Control-store and dispatch-memory writes | 28,833 and 4,096, all by PROM words during the load; none after it in the boot or two Listener sessions (H14). The compile and collector workloads are open (P8) | the S6.3a record |
 | A module of 16,384 instructions cut into one function per block | 2,726 functions, 0.7 to 1.3 MB; compiled and instantiated in under 45 ms by V8, SpiderMonkey and JavaScriptCore; each engine's optimising tier runs it 1.3 to 4.0 times faster than its baseline tier (H16) | the S6.3a record |
 | The same module cut into one function per instruction | 3 to 7 times slower in every engine, and below the baseline tier in SpiderMonkey. Each instruction costs one `call_indirect` from the core's instance into the module's and a return: 17 to 24 ns | the S6.3a record |
-| The worker's start-up allowance | no value in the engine or design.md | section 13, P3 |
+| The worker's start-up allowance | none measured: the spike gives tens of milliseconds, and the allowance is 1 s, provisional | section 13, P3 |
 
 Two limits of the H16 spike matter here. Its instructions were synthetic,
 so its speeds say nothing about T1's; what carries over is the shape:
@@ -161,7 +163,7 @@ and none needs a list of cases:
   T0's report. A bus stop reaches compiled code as an operation's status.
 * **Staging.** An emitter that declines every word already emits a
   correct module. Each class of instruction is added without changing
-  what is correct, only what is fast (section 15).
+  what is correct, only what is fast (section 14).
 
 ### 2.2 What it adds, and what it asks of a maintainer
 
@@ -362,7 +364,7 @@ declined when:
 * its class is one the emitter does not compile. The emitter compiles a
   class as a whole, because every part of a step has T0's function as
   its fallback (5.4), and an emitter that compiles no class is correct
-  (section 15).
+  (section 14).
 
 The emitter evaluates `compiled` with T0's decoder and T0's
 classification, which `lm` links: `lm_cadr_decode` and
@@ -509,7 +511,9 @@ loading entry *k* of the vector and making a `call_indirect`. The
 working values carry the vector's address. The module's imports are the
 same two for every module, which is why design 17 rejects function
 imports; the index is read from the vector, so the core's link has
-nothing to place.
+nothing to place. A fixed table index for each operation would have the
+link or the host place every one; the vector needs no slot placed, at the
+cost of one load a call.
 
 **Working values in a block.** `step()` builds its working values anew
 for every step: zero, but for the executing address, the word and the
@@ -553,6 +557,14 @@ point, so its state at a fault is T0's, and the property of 2.1 holds
 with nothing excluded. `execute()` calls the same operations: it goes
 on after *exit*, because `step()` ends with the instruction in any case,
 and returns on *fault*.
+
+There are three statuses and not two because compiled code, on *fault*,
+stops where T0's step stops, and the state at a fault is T0's with no
+exception to the rule. Two statuses, continue and exit, would exclude
+the machine behind a `FAULT` from the comparison, on the ground that
+nothing can save or resume it, and would leave open what an instruction
+does after its bus has failed. The third status costs one compare after
+a call.
 
 Every operation ends in one function, the *funnel*, which returns
 *exit* when any of these holds and *continue* otherwise:
@@ -744,7 +756,11 @@ in `src/jit` keeps the version, and a module emitted before it holds
 the earlier constants. The build covers that case and the version does
 not: a module is emitted from the tree its core is built from, and the
 page enters only the module its manifest pins by digest (design 10.3).
-Whether to hash the machine's source too is decision 8.
+The version does not hash the machine's source. Hashing it would close
+this gap, so that a module is entered only by a core built from the same
+source, at the cost of a second set of files to name and a new version on
+every edit to the machine; the build and the manifest already pair a
+module with its core.
 
 The fetch source's storage is private to `fetch.c` and has no entry in
 the table, so no emitted address can reach the control store, the PROM
@@ -786,7 +802,8 @@ lm compile --prom PROM --disk DISK -o MODULE
 lm compile --control-store FILE -o MODULE
 ```
 
-The first form is the page's. It powers T0 on, runs it until
+The first form is the only one the page's build uses, so the asset's
+provenance is the release disk's. It powers T0 on, runs it until
 PROM-disable is in force with no change due, and emits the control
 store as it stands there. It refuses a control store that has no
 microload record, so the page's module is for a microload the profile
@@ -796,8 +813,8 @@ workload shows the microcode writing the control store after the load:
 the form then emits at the Listener.
 
 The second form emits the given contents, in the format of the
-committed `mcr1.imem` fixture, with or without a record. Tests use it
-for generated microprograms, and it builds `MCR1`'s module in a
+committed `mcr1.imem` fixture, with or without a record. Only tests use
+it, for generated microprograms, and it builds `MCR1`'s module in a
 checkout that has no disk. Because the module depends on the control
 store alone, both forms give the same bytes for the same contents; the
 build compares them when the disk is present.
@@ -855,11 +872,17 @@ module stays in the table and in force and goes on retiring steps;
 the refusal does not send the machine back to T0. Where the first load
 failed, the machine stays on T0.
 
-How long steps 2 to 6 may take is the start-up allowance, P3. Nothing
-waits on it and nothing enforces it at run time: it is a criterion of
-the browser tests, and the time it measures is how long the machine
-runs at T0's speed before T1 takes over, and how long instantiation
-holds the worker between two slices.
+How long steps 2 to 6 may take is the start-up allowance, 1 s and
+provisional (P3). Nothing waits on it and nothing enforces it at run
+time: it is a criterion of the browser tests, and the time it measures
+is how long the machine runs at T0's speed before T1 takes over, and how
+long instantiation holds the worker between two slices.
+
+When the page's URL carries the `tier=0` query parameter, the worker
+runs none of these steps and the machine runs T0 for its life. The
+parameter is one test in the worker, and it lets a user or a bug report
+tell a T1 defect from a T0 one. It selects nothing in the core, which is
+T0 until it is offered a module.
 
 ## 8. Concurrency and failure
 
@@ -941,23 +964,25 @@ source cannot be addressed (6.2).
 the manifest. Each has a test that reaches it.
 
 **The fuzz target** (`tests/fuzz/fuzz_jit.c`) runs the emitter under
-ASan and UBSan over arbitrary control-store contents, given as a list
-of address and word pairs over a zeroed store so that inputs stay
-small, and with a capacity small enough that some inputs reach
-`TOO_LARGE`. Each input must give `TOO_LARGE` or a module that
-validates, and the target validates every module it emits before it
-returns: it checks the framing in process (section order, every length
-within the buffer, 16,384 element entries, each naming a function that
-exists) and passes the bytes to `wasm-tools validate`, run as a child
-process. This validation is part of the target and nothing stands in
-for it. Validating only the inputs the fuzzer keeps would miss an
-invalid body that reaches no new coverage, and the generator below
-covers each form, not arbitrary contents. A run in which an emitted
-module went unvalidated does not meet S6.4c. If the child process is
-too slow for the iteration budget (P10), the budget is reduced and the
-validation stays. Implementation agents do
-not run the target; the coordinator runs its iteration budget once on
-the integrated tree.
+ASan and UBSan over arbitrary control-store contents, given as a list of
+address and word pairs over a zeroed store so that inputs stay small,
+and with a capacity small enough that some inputs reach `TOO_LARGE`.
+Each input must give `TOO_LARGE` or a module that validates, and the
+target validates every module it emits before it returns: it checks the
+framing in process (section order, every length within the buffer,
+16,384 element entries, each naming a function that exists) and passes
+the bytes to `wasm-tools validate`, run as a child process. This
+validation is part of the target and nothing stands in for it. The child
+process needs nothing new in the development tools; a validator library
+linked into the target would be faster and is a new development
+dependency, which the target does not take. Validating only the inputs
+the fuzzer keeps would miss an invalid body that reaches no new
+coverage, and the generator below covers each form, not arbitrary
+contents. A run in which an emitted module went unvalidated does not
+meet S6.4c. If the child process is too slow for the iteration budget
+(P10), the budget is reduced and the validation stays. Implementation
+agents do not run the target; the coordinator runs its iteration budget
+once on the integrated tree.
 
 Validity is also tested without the fuzzer. A function body is built
 from the word's class and field values, so a generator enumerates
@@ -1009,7 +1034,7 @@ DISPATCH, where the run loop's lookup computes the digest (3.3).
 
 The forms test and every test that executes a module need `retire` and
 the operations, so they run with the harness. Before that, a module is
-checked by `wasm-tools validate` only (section 15).
+checked by `wasm-tools validate` only (section 14).
 
 | Area | Passing case | Seeded failure it must catch |
 |---|---|---|
@@ -1029,6 +1054,7 @@ checked by `wasm-tools validate` only (section 15).
 | The offer | A module offered after the boot has computed the digest retires steps from the next quiet state; the offer is in force again after a state load and after a boot signal | The offer's comparison left to the next digest computation, so the module never comes into force |
 | Key mismatch | A module offered to a machine whose control store differs in one word retires no step; one with another ABI version is refused by the host | The digest comparison removed, so the mismatched module retires steps |
 | One module | With a module in force, the loader given a second module of the same ABI version and another digest is refused at the claim; the table's slots and the digest in force are unchanged, and the first module goes on retiring steps equal to T0's | The claim granted twice, so the second module's functions run under the first module's digest |
+| The page switch | The page loaded with `tier=0` fetches no module, retires no step in compiled code and reaches the Listener; without it the module is loaded | The worker's test for the parameter removed: the module loads and retires steps with `tier=0` |
 | Dispatch memory | A dispatch-memory write followed by a DISPATCH through the written word | The DISPATCH emitted as a transfer to the target dispatch memory held when the module was built |
 | Boot and system | The boot to the Listener, a boot signal on a running machine, and the G3 suite with the module in force | One wrong inline row built into `MCR1`'s module: the boot's record digest differs from T0's |
 | Validity | Every module of the generator of section 10 validates | One form's body left with a value on the stack: `wasm-tools validate` rejects its module |
@@ -1047,21 +1073,27 @@ release disk, so both tiers execute the same steps, and a run counts
 only if it stops at the same step count with the same record digest as
 T0's.
 
-* T1 and plain T0, both in Wasm under Node, in interleaved rounds whose
+* T1 and T0, both in Wasm under Node, in interleaved rounds whose
   order is balanced (the S6.2 record names the fault to avoid), medians
   reported, on a quiet host.
 * Reported beside them: usim, T0 native, the three browsers, the build
-  time, the module's size, the time of section 7's steps 2 to 5 (P3),
+  time, the module's size, the time of section 7's steps 2 to 6 (P3),
   the share of steps retired in blocks, and the share of compiled steps
   that call an operation.
 
-**The rule.** T1 lands if it runs at least 2.0 times as fast as plain T0
+**The rule.** T1 lands if it runs at least 2.0 times as fast as T0
 in steps per second on at least two of the three workloads, in Wasm
 under V8. Otherwise it stays off: the page ships no module, the
 emitter and its tests stay in the tree, and the report says why. The
 bar is twice T0 as T0 stands, with no decode cache (engine 11.5). If it
 lands, the G3 suite passes with it on and the module becomes a page
 asset (decision O4).
+
+Wasm under Node's V8 decides, because it is the reproducible
+measurement; the browsers are reported. If an engine runs T1 slower than
+T0 or misses P3, H16's default applies to that engine (P3), and the
+owner makes the choice it names. No per-engine switch is built before a
+measurement asks for one.
 
 What the bar asks, as an estimate and not a measurement: T0 in Wasm
 takes about 70 ns a step, so T1 must average under 35 ns. A step with
@@ -1096,60 +1128,7 @@ plan.md's.
 | P9 | `lm compile` gives its boot 100,000,000 steps to reach the PROM's exit | H13: the PROM and the cold boot before the first macroinstruction are 0.03% of 7.4 G steps, about 2.2 M | S6.4a: the step count at which the first form emits; the limit becomes ten times it | 100,000,000 |
 | P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | Not measured | S6.4c: executions per second of the target with the validation on | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
 
-## 14. Open decisions
-
-Each is the owner's; the design proceeds on the recommendation. Where
-an edit to another document already assumes a recommendation, the item
-says which.
-
-1. **A third status.** With *fault*, compiled code stops where T0's
-   step stops and the state at a fault is T0's without an exception to
-   the rule. The alternative has two statuses, continue and exit, and
-   excludes the machine behind a `FAULT` from the comparison, on the
-   ground that nothing can save or resume it. *Recommendation:* three.
-   It costs one compare after a call and removes the question of what
-   an instruction does after its bus has failed. Engine 11.1 and design
-   9.1 are worded for three; with two, their sentences on *fault* go
-   and section 5.3 changes.
-2. **Which measurement is the gate.** T1 exists only in Wasm.
-   *Recommendation:* Wasm under Node's V8 decides, because it is the
-   reproducible one; the browsers are reported. If an engine runs T1
-   slower than T0 or misses P3, H16's default applies to that engine
-   and the choice it names comes back to the owner; no per-engine
-   switch is built before a measurement asks for it.
-3. **A switch on the page.** *Recommendation:* the page accepts a
-   `tier=0` query parameter that makes the worker skip the module. It
-   is one test in the worker, and it lets a user or a bug report tell a
-   T1 defect from a T0 one.
-4. **The module from the fixture.** *Recommendation:* the page's build
-   uses only the first form of `lm compile`, from the release disk, so
-   the asset's provenance is the disk's; tests may use the second.
-5. **Where the key is carried.** Plan S6.4a says the module exports its
-   key. *Recommendation:* the custom section of 6.1, because the ABI
-   version has to be checked before instantiation writes the table.
-   Engine 11.3 says the module "carries" its key, which either choice
-   satisfies.
-6. **How operations are reached.** The alternative to the vector of 5.2
-   is a fixed table index for each operation, which the link or the
-   host has to place. *Recommendation:* the vector, which needs no slot
-   placed, at the cost of one load a call. Design 17's row is worded
-   for the vector.
-7. **The fuzz target's validator.** Every module the target emits is
-   validated whichever is chosen (section 10); the choice is the means.
-   The child process needs nothing new and is slow. A validator library
-   linked into the target is fast and is a new development dependency.
-   *Recommendation:* the child process, with P10's reduced budget if it
-   is too slow; a linked validator only if that budget is judged too
-   small to be a fuzz run.
-8. **What the code ABI version covers.** The hash of `src/jit` (6.2)
-   leaves one dependency outside the key: how T0 reads a word. Hashing
-   the machine's source as well closes it, so that a module is entered
-   only by a core built from the same source, at the cost of a second
-   set of files to name and a new version on every edit to the machine.
-   *Recommendation:* `src/jit` alone, because the build and the
-   manifest already pair a module with its core.
-
-## 15. Build order
+## 14. Build order
 
 The plan builds T1 in stages S6.4a to S6.7. The order is safe because
 of 2.1: at every stage the emitter emits a correct module, a word it
@@ -1164,9 +1143,9 @@ emitted module is that it validates.
 | S6.4c | JUMP and DISPATCH words compiled: the transfer and the tail, rule 2 of the cut; the generator for the two classes; the fuzz target, which validates every module it emits (section 10), and P10's measurement; P1's histogram and P2's size |
 | S6.5 | In `step.c`: the helpers as operations with field arguments, total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
 | S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` |
-| S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch if decision 3 is taken |
+| S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch of section 7 |
 
-## 16. Rejected alternatives
+## 15. Rejected alternatives
 
 | Alternative | Why not |
 |---|---|
@@ -1179,6 +1158,12 @@ emitted module is that it validates.
 | Folding dispatch memory | It is not part of the fetch source, so no generation covers it (engine 3.6) |
 | Inline code for everything a step does | A second implementation of the bus, the map and the devices' side effects |
 | Operation calls for everything, with no inline forms | Correct and the starting point of each stage; at about 20 ns a call it cannot approach the engine's target |
-| A run option that selects the tier | A core that is offered no module is T0, so the option would be a second way to say the same thing |
+| A run option in the core that selects the tier | A core that is offered no module is T0, so the option would be a second way to say the same thing. The page's `tier=0` only decides whether the worker offers the module (section 7) |
 | A hand-kept ABI number | A forgotten increment lets an old module write a new core's table |
 | A native T1 | Another emitter and another loader for a tier whose target is the browser; the native core runs T0 |
+| Two statuses, continue and exit | The machine behind a `FAULT` would be excluded from the state comparison, and what an instruction does after its bus has failed would be a question (5.3) |
+| A fixed table index for each operation | The link or the host has to place every one; the vector needs no slot (5.2) |
+| The key as an exported global | The host could read it only after instantiation, which writes the table (6.1) |
+| Hashing the machine's source into the ABI version | A second set of files to name and a new version on every edit to the machine; the build and the manifest pair a module with its core (6.2) |
+| The page's module built from the committed control-store fixture | The asset's provenance would not be the release disk's (6.5) |
+| A validator library linked into the fuzz target | A new development dependency; the child process validates every module and the iteration budget is reduced if it is slow (section 10, P10) |

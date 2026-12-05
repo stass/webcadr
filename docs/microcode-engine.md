@@ -1233,7 +1233,8 @@ PROM-disable change it made itself.
 whole machine state equals what T0 would hold. Equivalence is equality
 with nothing excluded, so no list of dead registers has to be argued.
 
-`--tier=0` runs T0 with nothing installed and is supported at every stage.
+`--tier=0` runs T0 with nothing installed and is supported at every stage;
+the page's `tier=0` query parameter makes the worker offer no module.
 Single-stepping, micro tracing and comparison at an exact step run T0.
 
 ### 11.2 The decode cache
@@ -1263,13 +1264,16 @@ the runtime only decides whether to enter the shipped module.
 [T1's design document](design-ucode-compiler.md) gives the construction;
 this section states what the engine requires of it.
 
-* **Build.** `lm compile` boots T0 from the release disk and the PROM and
-  emits the control store as it stands at the PROM's exit, or at the
-  Listener if the microcode writes it after the load (H14). The
-  module carries its key: the control store's digest (3.6) and the code
-  ABI version. Two builds give the same bytes, and a module over the size
-  bound fails the build. Tests build it the same way and run it under
-  Node.
+* **Build.** `lm compile` boots T0 from the release disk and the PROM
+  and emits the control store as it stands at the PROM's exit, or at the
+  Listener if the microcode writes it after the load (H14). The module
+  carries its key (the control store's digest (3.6) and the code ABI
+  version) in a custom section the host reads before it instantiates the
+  module. The page's build uses only the boot form of `lm compile`, so
+  the asset's provenance is the release disk's; tests may build from the
+  committed control-store fixture. Two builds give the same bytes, and a
+  module over the size bound fails the build. Tests build it the same
+  way and run it under Node.
 * **Distribution.** The module is a translation of the AGPL microload. It
   is never committed. The page ships it as a separate asset, verified
   against a pinned digest, with the AGPL notice and the corresponding
@@ -1277,26 +1281,27 @@ this section states what the engine requires of it.
   built it.
 * **Installation.** The host instantiates the verified module and offers
   it to the core between slices. A module whose ABI version is not the
-  core's is refused. The core enters the module only while the lookup's
-  answer (3.6) holds: the digest was computed at the current generation
-  and equals the module's key. After any change to the fetch source,
-  compiled code runs again only once a lookup has computed the new digest
-  and it is the module's. Otherwise, and while the PROM is enabled, T0 runs.
-  Nothing is compiled or awaited at run time.
-  Whether each engine instantiates the module within the worker's
-  start-up allowance is H16: the spike's modules of this shape
-  instantiate in tens of milliseconds in V8, SpiderMonkey and
-  JavaScriptCore (provisional).
+  core's is refused before instantiation, which writes the core's table.
+  The core enters the module only while the lookup's answer (3.6) holds:
+  the digest was computed at the current generation and equals the
+  module's key. After any change to the fetch source, compiled code runs
+  again only once a lookup has computed the new digest and it is the
+  module's. Otherwise, and while the PROM is enabled, T0 runs. Nothing
+  is compiled or awaited at run time. Whether each engine instantiates
+  the module within the worker's start-up allowance (1 s, provisional;
+  T1's design, P3) is H16: the spike's modules of this shape instantiate
+  in tens of milliseconds in V8, SpiderMonkey and JavaScriptCore
+  (provisional).
 * **Shape.** Straight-line runs of instructions become code that makes
   each instruction's state changes in order. The pure data path
   (scratchpad reads and writes, ALU, byte, jump conditions) is inline;
-  anything with an effect outside the registers is a call to the operation
-  T0 uses. T1's design cuts the control store into blocks, one
-  function each, entered at any of their addresses; the H16 spike
-  favours functions per block, which all
-  three engines optimise, over functions per instruction, which run 3 to
-  7 times slower and which SpiderMonkey's default tiering does not
-  optimise (provisional).
+  anything with an effect outside the registers is a call to the
+  operation T0 uses, reached through a vector of table indices the core
+  holds. T1's design cuts the control store into blocks, one function
+  each, entered at any of their addresses; the H16 spike favours
+  functions per block, which all three engines optimise, over functions
+  per instruction, which run 3 to 7 times slower and which
+  SpiderMonkey's default tiering does not optimise (provisional).
 * **Sequencing.** Compiled code keeps the model of 3.2. Where an
   instruction's successor is static the emitter stores `upc` and `unpc`
   as constants; a return, a dispatch and any other transfer go back to
@@ -1370,11 +1375,14 @@ histogram also serves code compiled during the session.
 ### 11.5 Targets and measurement
 
 Every figure is a provisional target, not a measurement of this engine.
+Wasm under Node's V8 decides whether T1 lands, because it is the
+reproducible measurement; the browsers are reported, and no per-engine
+switch is built before a measurement asks for one.
 
 | Tier | Target in Wasm under V8 | In macroinstructions at 36.9 steps each | Basis | If missed |
 |---|---|---|---|---|
 | T0 | none | | It is the specification | Reported |
-| T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 on two workloads; below that it stays off and the result is reported |
+| T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 on two of the three workloads below; below that it stays off and the result is reported |
 | T2 | 10 M macroinstructions/s on macrocode-bound workloads | | An estimate | T2 lands at 2 times T1 on two workloads; below that it is not extended |
 
 For scale, a CADR runs at most 5.56 M steps/s, about 0.15 M
@@ -1430,7 +1438,7 @@ under its seed.
 | Boot | From power-on: the image at boundary 1 equals the oracle's; digests agree to the Listener; full images agree at checkpoints; a boot signal on a running machine reaches the Listener again; one on a machine stopped `FAULT` is refused | A seeded wrong step is located to its step by `lm compare` and the micro record; the `FAULT` refusal removed |
 | T1 | T0 and T1 state equal at every boundary on the boot, the fixtures and generated microprograms; the test fails unless the steps under test were retired in compiled code; a block that writes the control store ahead of itself, and one that changes PROM-disable, complete that instruction and exit before the changed word; a dispatch-memory write followed by a dispatch; an OA-modified successor; a run given a step count stops at that count. A module offered to a machine whose control store differs in one word, or with another ABI version, retires no step. Two builds give identical bytes | Emitter faults, one per construct: a wrong ALU function, a register not written back before an exit, the status test omitted after one operation call, an exit taken before the instruction's sequencing is complete. A module entered at another generation; the key comparison removed, so the mismatched module retires steps |
 | T2 | For every path, a state that passes its guards and one that fails each guard, both equal to T0's state at the next boundary; a dispatch-memory word changed under an installed path; the path counter proves the path ran | A path with one register write removed; a guard removed |
-| Hostile input | T0 from random control-store contents and state for a bounded number of steps under ASan and UBSan; the emitter over random contents emits a module that validates or refuses | A bus bound removed: the fuzz corpus's out-of-range address must be reported by the sanitizer |
+| Hostile input | T0 from random control-store contents and state for a bounded number of steps under ASan and UBSan; the emitter over random contents emits a module that `wasm-tools validate` accepts, or refuses | A bus bound removed: the fuzz corpus's out-of-range address must be reported by the sanitizer |
 
 System tests (the error handler, forced collection, `DISK-SAVE` and
 reboot, the window system) exercise microcode, not runtime code. They are
