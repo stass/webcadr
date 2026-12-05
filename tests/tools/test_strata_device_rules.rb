@@ -4,6 +4,7 @@
 
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/strata_devices"
+require_relative "strata_findings"
 
 # The checks Strata makes of the device table (docs/strata-trial.md): each
 # constraint of strata/rules/metadata.dl and strata/rules/devices.dl, and
@@ -13,6 +14,8 @@ require_relative "../../tools/lib/lm/strata_devices"
 # edited database has, so an edit that also breaks something else fails.
 # These are the cases of tests/tools/test_device_rules.rb, restated.
 class TestStrataDeviceRules < Minitest::Test
+  include StrataFindings
+
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   PROGRAM = LM::StrataDevices.program(PROFILE)
   TABLE = LM::StrataDevices.database(PROFILE, program: PROGRAM)
@@ -212,26 +215,6 @@ class TestStrataDeviceRules < Minitest::Test
                  changed(interrupt_request, name: :reset_condition)
 
   private
-
-  # Asserts that database's findings are exactly expected, in Strata's
-  # order, each as `summary` gives it.
-  def assert_finds(expected, database) = assert_equal expected, database.check.findings.map { summary(_1) }
-
-  # A finding by what tells it apart: a violation by its label; a misfit
-  # or dangling value by its relation and column; a duplicate or missing
-  # row by its relation and key. A restated row or a failure would be a
-  # mistake of the edit, named by its kind and the row's relation.
-  def summary(finding)
-    case finding
-    in Strata::Violation[label:] then label
-    in Strata::Misfit[row:, column:] then [:misfit, row.class.relation.name, column]
-    in Strata::Dangling[row:, column:] then [:dangling, row.class.relation.name, column]
-    in Strata::Duplicate[relation:, key:] then [:duplicate, relation, key]
-    in Strata::Missing[relation:, key:] then [:missing, relation, key]
-    in Strata::Restated[row:] then [:restated, row.class.relation.name]
-    in Strata::Failure[operation:] then [:failure, operation]
-    end
-  end
 
   # The one stated row of relation with the key's values.
   def stated(relation, **key) = TABLE.fetch(relation, **key)

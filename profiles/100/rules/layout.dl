@@ -93,14 +93,14 @@
 #decl layout_page_hash_table(id: symbol, entry_words: 1..16, cold_load_pages: 1..65536,
                              cold_load_entries: 1..16777216) one.
 #decl layout_value(id: symbol, value: 0..4294967295) lone per id.
-#decl layout_hash_byte(id: symbol, hash: source, ordinal: 0..1, position: 0..31)
-    lone per id, lone per (hash, ordinal).
+#decl layout_hash_byte(id: symbol, page_hash: source, ordinal: 0..1, position: 0..31)
+    lone per id, lone per (page_hash, ordinal).
 #decl layout_hash_byte_size(byte: layout_hash_byte, size: 1..32) lone per byte.
 #decl layout_hash_byte_size_less(byte: layout_hash_byte, name: string, minus: 0..31) lone per byte.
-#decl layout_hash_constant(id: symbol, hash: source, ordinal: 0..0, value: 0..4294967295)
-    lone per id, lone per (hash, ordinal).
-#decl layout_hash_register(hash: source, ordinal: 0..1, name: string)
-    lone per (hash, ordinal), lone per (hash, name).
+#decl layout_hash_constant(id: symbol, page_hash: source, ordinal: 0..0, value: 0..4294967295)
+    lone per id, lone per (page_hash, ordinal).
+#decl layout_hash_register(page_hash: source, ordinal: 0..1, name: string)
+    lone per (page_hash, ordinal), lone per (page_hash, name).
 #decl layout_lookup_end(id: symbol, ending: string, rule: string) lone per id.
 
 % A ucadr.sym symbol, an A-memory register: its memory and address

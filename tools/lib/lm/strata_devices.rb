@@ -2,12 +2,11 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "../../../vendor/strata/lib/strata"
 require_relative "devices"
+require_relative "strata_table"
 
 module LM
-  # The device table read with the vendored Strata, for the Strata trial
-  # (docs/strata-trial.md): the facts profiles/100/strata/devices.dl and
+  # The device table read with the vendored Strata (docs/strata-trial.md): the facts profiles/100/strata/devices.dl and
   # documents.dl, checked by strata/rules/metadata.dl and
   # strata/rules/devices.dl, which list every check. It builds the same
   # LM::Devices::Model as LM::Devices, which reads the awklog copy of the
@@ -25,8 +24,6 @@ module LM
   # (LANGUAGE.md R11), so devices come by name and a device's cadr ranges
   # and io devices sorted, as LM::Devices sorts them.
   module StrataDevices
-    class Error < LM::Error; end
-
     # The relations the model's metadata holds (rules/metadata.dl).
     METADATA = %w[archive document release_file commit pin document_note cites_by
                   cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
@@ -49,20 +46,9 @@ module LM
     def load(profile_dir, database: database(profile_dir)) = build(database.check!)
 
     def build(model)
-      check_ids_are_facts(model)
+      StrataTable.check_ids_are_facts(model)
       Devices::Model.new(archive: model.fetch(:archive).to_h, devices: devices(model), entries: entries(model),
                          metadata: METADATA.to_h { [_1, model.rows(_1.to_sym).map(&:to_h)] })
-    end
-
-    # Every row of a relation whose first column is named id is a fact: it
-    # has the row fact(name: id, relation:) (docs/profile-datalog.md
-    # section 2), so a cited relation a rules file leaves out of fact,
-    # which would escape every constraint over fact, fails here.
-    def check_ids_are_facts(model)
-      model.program.relations.each_value.select { _1.column_names.first == :id }.each do |relation|
-        missing = model.rows(relation.name).find { !model.find(:fact, name: _1.id, relation: relation.name) }
-        raise Error, "#{relation.name}(id: :#{missing.id}) has no row fact(name: :#{missing.id})" if missing
-      end
     end
 
     # The devices by name, each with its registers in address order.
@@ -92,6 +78,6 @@ module LM
         .sort.to_h { |id, section, name| [id, Devices::Entry.new(id:, section:, name:)] }
     end
 
-    private_class_method :check_ids_are_facts, :devices, :register, :entries
+    private_class_method :devices, :register, :entries
   end
 end

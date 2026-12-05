@@ -21,10 +21,13 @@ source_kind(name: :label).
 source_kind(name: :variable).
 source_kind(name: :form).
 
-# A release file an extracted table cites by line, with its SHA-256. The
-# extractor writes one row per file its citations name, and the archive
-# row of documents.dl, so two tables extracted from different releases
-# fail archive's one and cited_file's lone per file.
+# The archive an extracted table was read from, which must be the one
+# documents.dl states (archive); and a release file the table cites by
+# line, with its SHA-256, one row per file its citations name. Two tables
+# extracted from different releases fail foreign_archive and cited_file's
+# lone per file.
+relation extracted_from(name: string, sha256: string) one.
+forbid foreign_archive if extracted_from(name: n, sha256: s), not archive(name: n, sha256: s).
 relation cited_file(file: string, sha256: string) lone per file.
 digested(file:, sha256:) if cited_file(file:, sha256:).
 

@@ -130,6 +130,11 @@ GENERATED += profiles/100/evidence/H12-census.md
 GENERATED += web/asset-manifest.ts
 GENERATED += web/cadet-keys.ts
 
+# The Strata copy of the layout table with its rules (docs/strata-trial.md),
+# which tools/gen-address-layout and tools/gen-objects-table read.
+STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl layout.dl)
+
 .PHONY: all native wasm web web-release generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -214,8 +219,8 @@ $(BUILD)/gen/src/isa/decode_tables.h: profiles/100/isa.dl profiles/100/documents
 	AWK="$(AWK)" $(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/address_layout.h: profiles/100/layout.dl profiles/100/fef.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl profiles/100/rules/fef.dl profiles/100/io.json FORCE
+$(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) profiles/100/fef.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/fef.dl profiles/100/io.json FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
@@ -227,8 +232,7 @@ $(BUILD)/gen/include/lm/fef_layout.h: profiles/100/fef.dl profiles/100/documents
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.dl profiles/100/rules/objects.dl \
-		profiles/100/layout.dl profiles/100/documents.dl profiles/100/rules/metadata.dl \
-		profiles/100/rules/layout.dl FORCE
+		$(STRATA_LAYOUT) profiles/100/documents.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
 	mv $@.tmp $@

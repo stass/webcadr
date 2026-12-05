@@ -128,11 +128,11 @@ module LM
       "layout_page_hash_table" => { id: Symbol, entry_words: Integer, cold_load_pages: Integer,
                                     cold_load_entries: Integer },
       "layout_value" => { id: Symbol, value: Integer },
-      "layout_hash_byte" => { id: Symbol, hash: Symbol, ordinal: Integer, position: Integer },
+      "layout_hash_byte" => { id: Symbol, page_hash: Symbol, ordinal: Integer, position: Integer },
       "layout_hash_byte_size" => { byte: Symbol, size: Integer },
       "layout_hash_byte_size_less" => { byte: Symbol, name: String, minus: Integer },
-      "layout_hash_constant" => { id: Symbol, hash: Symbol, ordinal: Integer, value: Datalog::Octal },
-      "layout_hash_register" => { hash: Symbol, ordinal: Integer, name: String },
+      "layout_hash_constant" => { id: Symbol, page_hash: Symbol, ordinal: Integer, value: Datalog::Octal },
+      "layout_hash_register" => { page_hash: Symbol, ordinal: Integer, name: String },
       "layout_lookup_end" => { id: Symbol, ending: String, rule: String },
       "layout_memory_symbol" => { id: Symbol, name: String, memory: String, value: Datalog::Octal },
       "layout_pht_register" => { table: Symbol, ordinal: Integer, symbol: Symbol },
@@ -327,13 +327,13 @@ module LM
 
       def page_hash(id)
         sizes, less = by("layout_hash_byte_size", :byte), by("layout_hash_byte_size_less", :byte)
-        fields = rows("layout_hash_byte").select { _1[:hash] == id }.sort_by { _1[:ordinal] }.map do |b|
+        fields = rows("layout_hash_byte").select { _1[:page_hash] == id }.sort_by { _1[:ordinal] }.map do |b|
           HashByte.new(id: b[:id], position: b[:position], size: sizes[b[:id]]&.fetch(:size),
                        size_less: less[b[:id]]&.then { SizeLess.new(name: _1[:name], minus: _1[:minus]) })
         end
-        constants = rows("layout_hash_constant").select { _1[:hash] == id }.sort_by { _1[:ordinal] }
+        constants = rows("layout_hash_constant").select { _1[:page_hash] == id }.sort_by { _1[:ordinal] }
                                                .map { Value.new(id: _1[:id], value: _1[:value]) }
-        registers = rows("layout_hash_register").select { _1[:hash] == id }.sort_by { _1[:ordinal] }.map { _1[:name] }
+        registers = rows("layout_hash_register").select { _1[:page_hash] == id }.sort_by { _1[:ordinal] }.map { _1[:name] }
         PageHash.new(source: source(id), byte_fields: fields, constants:, registers:)
       end
 

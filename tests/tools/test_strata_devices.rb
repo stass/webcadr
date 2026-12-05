@@ -63,7 +63,7 @@ class TestStrataDevices < Minitest::Test
     labels = ->(paths, pattern) { paths.flat_map { File.read(_1).scan(pattern).flatten }.sort }
     strata_rules = [*LM::StrataDevices.rules(PROFILE), File.join(PROFILE, "strata", "rules", "extracted.dl")]
     Strata.program(files: strata_rules)
-    assert_equal labels.(LM::Devices.rules(PROFILE), /^(\w+) ::/), labels.(strata_rules, /^forbid (\w+)/)
+    assert_equal labels.(LM::Devices.rules(PROFILE), /^(\w+) ::/), labels.(strata_rules, /^forbid (\w+)/) - %w[foreign_archive]
   end
 
   # The device table cannot state a relation only an extracted table
@@ -80,7 +80,7 @@ class TestStrataDevices < Minitest::Test
   def test_an_id_row_without_its_fact_row_is_rejected
     model = Strata.program(text: "relation fact(name: symbol, relation: symbol).\nrelation thing(id: symbol).\n")
                   .database(text: "thing(id: :a).\n").check!
-    error = assert_raises(LM::StrataDevices::Error) { LM::StrataDevices.build(model) }
+    error = assert_raises(LM::StrataTable::Error) { LM::StrataDevices.build(model) }
     assert_equal "thing(id: :a) has no row fact(name: :a)", error.message
   end
 end

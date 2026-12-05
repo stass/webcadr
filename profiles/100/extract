@@ -31,6 +31,7 @@ require_relative "../../tools/lib/lm/profile/objects_facts"
 require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
+require_relative "../../tools/lib/lm/strata_layout"
 
 ROOT = File.expand_path("../..", __dir__)
 PROFILE = __dir__
@@ -45,6 +46,10 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
 # facts of its own maps its sections instead.
 FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
           "objects" => LM::Profile::ObjectsFacts, "isa" => LM::Profile::IsaFacts }.freeze
+
+# The tables with a Strata copy (docs/strata-trial.md section 4), each with
+# its Strata loader, whose program declares the columns of strata/T.dl.
+STRATA = { "layout" => LM::StrataLayout }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -90,8 +95,18 @@ def extract(name, extractor, archive)
     # A mapping reads the record as its JSON text holds it: plain values.
     outputs["#{name}.dl"] = mapping.write(JSON.parse(json))
   elsif own_facts
-    outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
-                                                    schema: extractor::SCHEMA, sections: extractor.facts(sections))
+    digests = files.to_h { [_1.path, _1.sha256] }
+    facts = extractor.facts(sections)
+    outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests, schema: extractor::SCHEMA,
+                                                    sections: facts)
+    # A table with a Strata copy is also written in Strata's language,
+    # with the columns its Strata rules declare.
+    if (strata = STRATA[name])
+      outputs["strata/#{name}.dl"] =
+        LM::Profile::Facts.write(table: name, archive:, files: digests, sections: facts, about: strata::ABOUT,
+                                 schema: LM::StrataTable.schema(strata.program(PROFILE)),
+                                 syntax: LM::Profile::Facts::STRATA)
+    end
   end
   outputs
 end
@@ -131,7 +146,7 @@ begin
   else
     outputs.each { |file, text| write_table(File.join(PROFILE, file), text) }
   end
-rescue LM::Error, SystemCallError, JSON::ParserError, OptionParser::ParseError => e
+rescue LM::Error, Strata::Error, SystemCallError, JSON::ParserError, OptionParser::ParseError => e
   warn "extract: #{e.message}"
   exit 1
 end

@@ -1,0 +1,560 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/layout.dl, the layout table: the System 100
+# constants the runtime sizes its tables with, the virtual address space,
+# the areas and where the cold load puts the fixed ones, the system
+# communication words, the scratch pad, the region bits, the page hash
+# table and its entry fields, the physical page data, the level-2 map
+# loads, the direct address windows and the A-memory registers. This is
+# the Strata rewrite of profiles/100/rules/layout.dl for the Strata trial
+# (docs/strata-trial.md), constraint for constraint and label for label
+# (tests/tools/test_strata_layout.rb compares the labels). The table is
+# extracted, so its program loads strata/rules/metadata.dl and
+# strata/rules/extracted.dl; profiles/100/README.md says what each
+# section holds and how the extractor reads it; the design of facts and
+# rules is docs/profile-datalog.md; the loader is
+# tools/lib/lm/strata_layout.rb.
+#
+# Ids. A section is layout_<section>; an entry of a list is its section's
+# id and its name; a sub-object under key k of a fact f is f_k, the k-th
+# element of a list under k is f_k<k>, and the k-th element of a derived
+# fact's derived_from is f_from<k>. layout_part(owner: f, key: k, part: p)
+# joins f to the fact p under its key k. A section headed by the release
+# list it reads is that list's source, and its entries name it in their
+# list column. Sizes and positions count words, bits within a 32-bit
+# word, or pages. An address, a mask, a byte specifier and other bit
+# patterns are declared in octal, so the facts and findings print them so.
+
+# ---- The facts ----
+
+# The DEFCONSTs the table uses, written as form (DEFCONST); a constant's
+# release name and value.
+relation layout_constants(form: string) one.
+relation layout_constant(id: symbol, name: string, value: 0..4294967295) lone per id, lone per name.
+
+# The virtual address space: pages of page_size words, numbered by
+# page_bits upward to mapped_bits, in pointers of pointer_bits.
+relation layout_address_space(id: symbol, page_size: 1..65536, page_bits: 1..16, pointer_bits: 1..31,
+                              mapped_bits: 1..31, pages: 1..2147483648) one.
+
+# layout_part(owner:, key:, part:): the fact part is what owner's key
+# holds (a sub-object of the JSON record); layout_part_kind says which
+# keys each relation's facts have and what their parts are.
+relation layout_part(owner: fact, key: symbol, part: fact) lone per (owner, key), lone per part.
+
+# AREA-LIST in order, number its index; the cold-load pages and region
+# size of an area the cold-load lists name; a fixed area (up to
+# last_fixed); the cold-load list of a set; an area on a set's list.
+relation layout_area(id: symbol, list: source, number: 0..255, name: string)
+    lone per id, lone per number, lone per name.
+relation layout_area_pages(area: layout_area, pages: 1..65536) lone per area.
+relation layout_area_region_size(area: layout_area, words: 0..33554432) lone per area.
+relation layout_fixed_area(area: layout_area).
+relation layout_area_set(set: symbol, list: source) lone per set.
+relation layout_area_in_set(area: layout_area, set: layout_area_set).
+
+# Where the cold load puts the fixed areas: each area's words from its
+# origin, and the origin of the first dynamic area.
+relation layout_area_layout(id: symbol, dynamic_origin: 0..0o200000000) one.
+relation layout_area_place(area: layout_area, origin: 0..0o200000000, words: 1..33554432) lone per area.
+
+# The system communication words: the ASSIGN-VALUES assignment of their
+# codes, and each word's code and value, its index in the area.
+relation layout_assignment(id: symbol, shift: 0..31, init: 0..65535, delta: 1..65535) lone per id.
+relation layout_sys_com_word(id: symbol, list: source, name: string, code: 0..65535, value: 0..65535)
+    lone per id, lone per name, lone per code.
+
+# The scratch pad: a word's index in its list, and its offset in the
+# scratch pad, for the pointers and parameters (SCRATCH-STORE-Q places
+# them; nothing places the temps).
+relation layout_scratch_pad(id: symbol) one.
+relation layout_scratch_word(id: symbol, list: source, name: string, index: 0..255)
+    lone per id, lone per (list, name), lone per (list, index).
+relation layout_scratch_offset(word: layout_scratch_word, offset: 0..255) lone per word.
+
+# Q-REGION-BITS-VALUES in order; the byte specifier an entry of it or of
+# PAGE-VALUES is, size bits from bit position. A byte field is held four
+# ways, by what it belongs to: an entry's byte specifier (layout_byte_spec,
+# keyed by the entry), a cited field of its own (layout_field), a
+# microcode DEF-DATA-FIELD with its name (layout_microcode_field) and a
+# hash byte field with its order and possibly named width
+# (layout_hash_byte).
+relation layout_region_bit(id: symbol, list: source, ordinal: 0..255, name: string, value: 0..4294967295)
+    lone per id, lone per name, lone per ordinal.
+relation layout_byte_spec(entry: fact, position: 0..31, size: 1..32) lone per entry.
+
+# PAGE-VALUES; a microcode DEF-DATA-FIELD (a page value's counterpart,
+# the map reload's fields); a PHT field the microcode has and the list
+# lacks.
+relation layout_page_value(id: symbol, list: source, name: string, value: 0..0o37777777777)
+    lone per id, lone per name.
+relation layout_microcode_field(id: symbol, name: string, position: 0..31, size: 1..32) lone per id.
+relation layout_microcode_only(list: source, field: layout_microcode_field) lone per field.
+
+# The page hash table: entry_words words an entry, its cold-load size; a
+# cited value of its own (the probe stride, the no-entry index); the
+# page hash's byte fields in order, each with a size or the named
+# assembler width less minus; its constants and registers in order; where
+# a lookup ends and the rule that says so.
+relation layout_page_hash_table(id: symbol, entry_words: 1..16, cold_load_pages: 1..65536,
+                                cold_load_entries: 1..16777216) one.
+relation layout_value(id: symbol, value: 0..4294967295) lone per id.
+relation layout_hash_byte(id: symbol, page_hash: source, ordinal: 0..1, position: 0..31)
+    lone per id, lone per (page_hash, ordinal).
+relation layout_hash_byte_size(byte: layout_hash_byte, size: 1..32) lone per byte.
+relation layout_hash_byte_size_less(byte: layout_hash_byte, name: string, minus: 0..31) lone per byte.
+relation layout_hash_constant(id: symbol, page_hash: source, ordinal: 0..0, value: 0..0o37777777777)
+    lone per id, lone per (page_hash, ordinal).
+relation layout_hash_register(page_hash: source, ordinal: 0..1, name: string)
+    lone per (page_hash, ordinal), lone per (page_hash, name).
+relation layout_lookup_end(id: symbol, ending: string, rule: string) lone per id.
+
+# A ucadr.sym symbol, an A-memory register: its memory and address
+# there. The page hash table's registers in order; the state registers
+# in order.
+relation layout_memory_symbol(id: symbol, name: string, memory: string, value: 0..0o177777)
+    lone per id, lone per name, lone per value.
+relation layout_pht_register(table: layout_page_hash_table, ordinal: 0..255, symbol: layout_memory_symbol)
+    lone per (table, ordinal), lone per symbol.
+relation layout_state_register(ordinal: 0..255, symbol: layout_memory_symbol) lone per ordinal, lone per symbol.
+
+# The physical page data: its cold-load size; a cited byte field of its
+# word (pht_index, gc_data).
+relation layout_physical_page_data(id: symbol, cold_load_pages: 1..65536, cold_load_frames: 1..16777216,
+                                   cold_load_memory_words: 1..4294967296) one.
+relation layout_field(id: symbol, position: 0..31, size: 1..32) lone per id.
+
+# The level-2 map loads: the reload block, the swap statuses that reach
+# it and the map statuses its verify dispatch halts at; the wired pages'
+# map word and its decoded fields, and the BYTE-VALUEs it is made of.
+# The reload is derived from its cited parts (dispatch, verify, word,
+# map_bits, entry_bits) and carries the experiment that confirms the map
+# loads; the wired map is read directly.
+relation layout_map_reload(reload: source) one.
+relation layout_swap_status(reload: layout_map_reload, status: 0..7).
+relation layout_halting_map_status(verify: source, status: 0..7).
+relation layout_wired_map(wired: source, map_bits: 0..0o37777777777, access_code: 0..3, status_code: 0..7,
+                          meta_bits: 0..0o77, representation_type: 0..3, extra_pdl_meta_bit: 0..1,
+                          oldspace_meta_bit: 0..1, rule: string) one.
+relation layout_wired_byte_value(wired: layout_wired_map, field: string, value: 0..4294967295, position: 0..31)
+    lone per (wired, field).
+
+# The direct address windows (the DEFCONSTs form names): each window's
+# address, the literal and byte it is read from, and the microcode's
+# ASSIGNs of it (microcode) and of it below mapped_bits (internal);
+# A-LOWEST-DIRECT-VIRTUAL-ADDRESS, its initial value and the ASSIGN its
+# parameter form names (initial_form).
+relation layout_address_windows(id: symbol, form: string) one.
+relation layout_window(id: symbol, section: layout_address_windows, window: symbol, name: string,
+                       address: 0..0o37777777777, literal: 0..0o37777777777, position: 0..31, size: 1..32)
+    lone per id, lone per window.
+relation layout_assign(id: symbol, name: string, value: 0..0o37777777777) lone per id.
+relation layout_lowest_direct(symbol: layout_memory_symbol, initial: 0..0o37777777777, initial_form: source) one.
+
+# A-MEMORY-ARRAY-LOCATIONS.
+relation layout_a_memory_array(id: symbol, list: source, name: string, value: 0..0o177777)
+    lone per id, lone per name.
+
+# The value a named source in a conflicts_with gives (docs/profile-datalog.md
+# section 2, "Named sources"): the builder's origin of an area.
+relation layout_source_value(source: source, value: 0..0o37777777777) lone per source.
+
+# ---- Facts, evidence and texts, for strata/rules/metadata.dl ----
+
+relation layout_fact(name: symbol, relation: symbol) lone per name.
+layout_fact(name: i, relation: :layout_constant) if layout_constant(id: i).
+layout_fact(name: i, relation: :layout_address_space) if layout_address_space(id: i).
+layout_fact(name: i, relation: :layout_area) if layout_area(id: i).
+layout_fact(name: i, relation: :layout_area_layout) if layout_area_layout(id: i).
+layout_fact(name: i, relation: :layout_assignment) if layout_assignment(id: i).
+layout_fact(name: i, relation: :layout_sys_com_word) if layout_sys_com_word(id: i).
+layout_fact(name: i, relation: :layout_scratch_pad) if layout_scratch_pad(id: i).
+layout_fact(name: i, relation: :layout_scratch_word) if layout_scratch_word(id: i).
+layout_fact(name: i, relation: :layout_region_bit) if layout_region_bit(id: i).
+layout_fact(name: i, relation: :layout_page_value) if layout_page_value(id: i).
+layout_fact(name: i, relation: :layout_microcode_field) if layout_microcode_field(id: i).
+layout_fact(name: i, relation: :layout_page_hash_table) if layout_page_hash_table(id: i).
+layout_fact(name: i, relation: :layout_value) if layout_value(id: i).
+layout_fact(name: i, relation: :layout_hash_byte) if layout_hash_byte(id: i).
+layout_fact(name: i, relation: :layout_hash_constant) if layout_hash_constant(id: i).
+layout_fact(name: i, relation: :layout_lookup_end) if layout_lookup_end(id: i).
+layout_fact(name: i, relation: :layout_memory_symbol) if layout_memory_symbol(id: i).
+layout_fact(name: i, relation: :layout_physical_page_data) if layout_physical_page_data(id: i).
+layout_fact(name: i, relation: :layout_field) if layout_field(id: i).
+layout_fact(name: i, relation: :layout_address_windows) if layout_address_windows(id: i).
+layout_fact(name: i, relation: :layout_window) if layout_window(id: i).
+layout_fact(name: i, relation: :layout_assign) if layout_assign(id: i).
+layout_fact(name: i, relation: :layout_a_memory_array) if layout_a_memory_array(id: i).
+fact(name:, relation:) if layout_fact(name:, relation:).
+
+# The address windows section has no citation of its own; it rests on
+# its windows' (it carries the confirm of them all).
+evidenced(fact: s) if layout_address_windows(id: s), layout_window(id: w, section: s), evidenced(fact: w).
+
+# A fact the extractor computes by its rule but marks unverified, because
+# a check of the result fails, rests on the sources it is computed from,
+# as a derived fact does.
+evidenced(fact: i) if status(fact: i, status: :unverified), rule(fact: i), derived_from(fact: i, source: s),
+                      evidenced(fact: s), layout_fact(name: i).
+
+# The rules the data holds as text: the lookup end's and the wired map's.
+text(owner: i, text: t) if layout_lookup_end(id: i, rule: t).
+text(owner: i, text: t) if layout_wired_map(wired: i, rule: t).
+
+# An extracted table guesses no value, and its derived facts are derived.
+forbid no_default if default(fact: i), layout_fact(name: i).
+forbid no_default_source if default(fact: i), source(id: i).
+
+# ---- Derived relations ----
+
+# layout_two_to(bits:, value:): value is 2 to the power bits.
+relation layout_two_to(bits: 0..32, value: 1..4294967296) lone per bits.
+layout_two_to(bits: 0, value: 1).
+layout_two_to(bits: b + 1, value: v * 2) if layout_two_to(bits: b, value: v), b < 32.
+
+# A digit's value, for the word number of a %%PHTn- field.
+relation layout_digit(digit: string, value: 1..9) lone per digit.
+layout_digit(digit: "1", value: 1).
+layout_digit(digit: "2", value: 2).
+layout_digit(digit: "3", value: 3).
+layout_digit(digit: "4", value: 4).
+layout_digit(digit: "5", value: 5).
+layout_digit(digit: "6", value: 6).
+layout_digit(digit: "7", value: 7).
+layout_digit(digit: "8", value: 8).
+layout_digit(digit: "9", value: 9).
+
+relation layout_constant_value(name: string, value: 0..4294967295) lone per name.
+layout_constant_value(name:, value:) if layout_constant(name:, value:).
+
+# The value a list entry gives its name.
+relation layout_entry_value(entry: fact, value: 0..4294967295) lone per entry.
+layout_entry_value(entry: i, value: v) if layout_region_bit(id: i, value: v).
+layout_entry_value(entry: i, value: v) if layout_page_value(id: i, value: v).
+
+# A page value's byte specifier by name.
+relation layout_page_field(name: string, position: 0..31, size: 1..32) lone per name.
+layout_page_field(name:, position:, size:) if layout_page_value(id: i, name:), layout_byte_spec(entry: i, position:, size:).
+
+# The entry word a %%PHTn- field lies in, numbered from 1.
+relation layout_pht_word(field: layout_page_value, word: 1..9) lone per field.
+layout_pht_word(field: i, word: w) if layout_page_value(id: i, name: n), layout_byte_spec(entry: i),
+                                      substr(n, 1, 5) = "%%PHT", substr(n, 7, 1) = "-", d = substr(n, 6, 1),
+                                      layout_digit(digit: d, value: w).
+
+# The release name a fact's derived_from cites as a list.
+relation layout_derived_from_list(fact: fact, name: string).
+layout_derived_from_list(fact: i, name: n) if derived_from(fact: i, source: s), source(id: s, kind: :list, name: n).
+
+# The area last_fixed names, by number.
+relation layout_last_fixed(number: 0..255) one.
+layout_last_fixed(number: k) if layout_part(owner: l, key: :last_fixed, part: s), layout_area(list: l),
+                                source(id: s, name: n), layout_area(number: k, name: n).
+
+# A fixed area's place, by area number.
+relation layout_placed(number: 0..255, origin: 0..0o200000000, words: 1..33554432) lone per number.
+layout_placed(number:, origin:, words:) if layout_area_place(area: a, origin:, words:), layout_area(id: a, number:).
+
+# A window the microcode assigns, and its address.
+relation layout_routed(window: layout_window, address: 0..0o37777777777) lone per window.
+layout_routed(window: i, address: a) if layout_window(id: i, address: a), layout_part(owner: i, key: :microcode).
+
+relation layout_routed_address(address: 0..0o37777777777).
+layout_routed_address(address:) if layout_routed(address:).
+
+# The names of the page hash table's registers; the entry words some
+# %%PHTn- field lies in.
+relation layout_pht_register_name(name: string).
+layout_pht_register_name(name:) if layout_pht_register(symbol: s), layout_memory_symbol(id: s, name:).
+relation layout_pht_word_number(word: 1..9).
+layout_pht_word_number(word:) if layout_pht_word(word:).
+
+# The keys a fact of relation owner has, each holding a fact of relation
+# part: the closed set of layout_part's joins.
+relation layout_part_kind(owner: symbol, key: symbol, part: symbol) lone per (owner, key).
+layout_part_kind(owner: :source, key: :last_fixed, part: :source).
+layout_part_kind(owner: :source, key: :sizes, part: :source).
+layout_part_kind(owner: :source, key: :region_sizes, part: :source).
+layout_part_kind(owner: :source, key: :assignment, part: :layout_assignment).
+layout_part_kind(owner: :layout_scratch_pad, key: :pointers, part: :source).
+layout_part_kind(owner: :layout_scratch_pad, key: :parameters, part: :source).
+layout_part_kind(owner: :layout_scratch_pad, key: :temps, part: :source).
+layout_part_kind(owner: :layout_page_value, key: :microcode, part: :layout_microcode_field).
+layout_part_kind(owner: :layout_page_hash_table, key: :probe_stride, part: :layout_value).
+layout_part_kind(owner: :layout_page_hash_table, key: :hash, part: :source).
+layout_part_kind(owner: :layout_page_hash_table, key: :end, part: :layout_lookup_end).
+layout_part_kind(owner: :layout_lookup_end, key: :delete, part: :source).
+layout_part_kind(owner: :layout_physical_page_data, key: :pht_index, part: :layout_field).
+layout_part_kind(owner: :layout_physical_page_data, key: :no_entry, part: :layout_value).
+layout_part_kind(owner: :layout_physical_page_data, key: :gc_data, part: :layout_field).
+layout_part_kind(owner: :source, key: :dispatch, part: :source).
+layout_part_kind(owner: :source, key: :verify, part: :source).
+layout_part_kind(owner: :source, key: :word, part: :layout_microcode_field).
+layout_part_kind(owner: :source, key: :map_bits, part: :layout_microcode_field).
+layout_part_kind(owner: :source, key: :entry_bits, part: :layout_microcode_field).
+layout_part_kind(owner: :source, key: :wired_size, part: :source).
+layout_part_kind(owner: :layout_window, key: :microcode, part: :layout_assign).
+layout_part_kind(owner: :layout_window, key: :internal, part: :layout_assign).
+
+# A fact that only something else holds: a part, a microcode-only field,
+# a register, the lowest direct symbol.
+relation layout_held(fact: fact).
+layout_held(fact: p) if layout_part(part: p).
+layout_held(fact: f) if layout_microcode_only(field: f).
+layout_held(fact: s) if layout_pht_register(symbol: s).
+layout_held(fact: s) if layout_state_register(symbol: s).
+layout_held(fact: s) if layout_lowest_direct(symbol: s).
+
+# The relations whose facts exist only as something's part.
+relation layout_held_relation(relation: symbol).
+layout_held_relation(relation: :layout_assignment).
+layout_held_relation(relation: :layout_microcode_field).
+layout_held_relation(relation: :layout_value).
+layout_held_relation(relation: :layout_lookup_end).
+layout_held_relation(relation: :layout_field).
+layout_held_relation(relation: :layout_assign).
+layout_held_relation(relation: :layout_memory_symbol).
+
+# The constants and page fields these rules compare with by name.
+relation layout_named_constant(name: string).
+layout_named_constant(name: "PAGE-SIZE").
+layout_named_constant(name: "%ADDRESS-SPACE-QUANTUM-SIZE").
+layout_named_constant(name: "SCRATCH-PAD-PARAMETER-OFFSET").
+layout_named_constant(name: "SIZE-OF-HARDWARE-A-MEMORY").
+relation layout_named_page_field(name: string).
+layout_named_page_field(name: "%%PHT1-VIRTUAL-PAGE-NUMBER").
+layout_named_page_field(name: "%%PHT2-MAP-STATUS-CODE").
+
+# A fixed area's pages, one where the cold-load sizes leave it out.
+relation layout_area_page_count(area: layout_area, pages: 1..65536) lone per area.
+layout_area_page_count(area:, pages:) if layout_area_pages(area:, pages:).
+layout_area_page_count(area: a, pages: 1) if layout_area(id: a), not layout_area_pages(area: a).
+
+# A list of the scratch pad.
+relation layout_scratch_list(list: source).
+layout_scratch_list(list: l) if layout_part(owner: p, part: l), layout_scratch_pad(id: p).
+
+# The lowest routed window address.
+relation layout_window_base(address: 0..0o37777777777).
+layout_window_base(address: m) if m = min(a) { layout_routed(address: a) }.
+
+# ---- Constraints ----
+
+# The address space: pages of 2^page_bits words, numbered by page_bits
+# up to mapped_bits, below the pointer's top bit; PAGE-SIZE agrees, and
+# so does the page hash table's virtual page number field, which starts
+# at page_bits and ends at mapped_bits (README.md).
+forbid page_size if layout_address_space(page_size: s, page_bits: b), not layout_two_to(bits: b, value: s).
+forbid page_count if layout_address_space(page_bits: b, mapped_bits: m, pages: n),
+                     d = m - b, not layout_two_to(bits: d, value: n).
+forbid mapped_bits if layout_address_space(page_bits: b, mapped_bits: m), m <= b.
+forbid mapped_below_pointer if layout_address_space(pointer_bits: p, mapped_bits: m), m >= p.
+forbid page_size_constant if layout_address_space(page_size: s),
+                             not layout_constant_value(name: "PAGE-SIZE", value: s).
+forbid virtual_page_field if layout_address_space(page_bits: b, mapped_bits: m), d = m - b,
+                             not layout_page_field(name: "%%PHT1-VIRTUAL-PAGE-NUMBER", position: b, size: d).
+forbid virtual_page_fields if layout_page_value(name: n), n != "%%PHT1-VIRTUAL-PAGE-NUMBER", length(n) = 26,
+                              substr(n, 1, 5) = "%%PHT", substr(n, 7, 20) = "-VIRTUAL-PAGE-NUMBER".
+
+# Joins: each part is of its key's relation, each held fact is held, and
+# every constant and page field these rules name exists.
+forbid part_kind if layout_part(owner: o, key: k, part: p), fact(name: o, relation: r), fact(name: p, relation: t),
+                    not layout_part_kind(owner: r, key: k, part: t).
+forbid held if layout_fact(name: i, relation: r), layout_held_relation(relation: r), not layout_held(fact: i).
+forbid named_constant if layout_named_constant(name: n), not layout_constant_value(name: n).
+forbid named_page_field if layout_named_page_field(name: n), not layout_page_field(name: n).
+
+# The areas: numbered densely from 0; the fixed ones are those up to
+# last_fixed, each placed once, from 0 in number order with no gap, the
+# first dynamic area right after the last and at a multiple of
+# %ADDRESS-SPACE-QUANTUM-SIZE, so the last area is its pages padded by
+# less than a quantum (README.md); the layout is derived from
+# AREA-LIST.
+forbid area_numbers if layout_area(number: k), k > 0, j = k - 1, not layout_area(number: j).
+forbid area_fixed if layout_area(id: a, number: k), layout_last_fixed(number: l), k <= l,
+                     not layout_fixed_area(area: a).
+forbid area_not_fixed if layout_fixed_area(area: a), layout_area(id: a, number: k), layout_last_fixed(number: l),
+                         k > l.
+forbid area_unplaced if layout_fixed_area(area: a), not layout_area_place(area: a).
+forbid area_placed if layout_area_place(area: a), not layout_fixed_area(area: a).
+forbid area_first if layout_placed(number: 0, origin: o), o != 0.
+forbid area_pages if layout_area_place(area: a, words: w), layout_area(id: a, number: k), layout_last_fixed(number: l),
+                     k < l, layout_area_page_count(area: a, pages: p),
+                     layout_constant_value(name: "PAGE-SIZE", value: s), w != p * s.
+forbid area_last_short if layout_area_place(area: a, words: w), layout_area(id: a, number: l),
+                          layout_last_fixed(number: l), layout_area_page_count(area: a, pages: p),
+                          layout_constant_value(name: "PAGE-SIZE", value: s), w < p * s.
+forbid area_last_padding if layout_area_place(area: a, words: w), layout_area(id: a, number: l),
+                            layout_last_fixed(number: l), layout_area_page_count(area: a, pages: p),
+                            layout_constant_value(name: "PAGE-SIZE", value: s),
+                            layout_constant_value(name: "%ADDRESS-SPACE-QUANTUM-SIZE", value: q), w - p * s >= q.
+forbid area_follows if layout_placed(number: k, origin: o, words: w), j = k + 1, layout_placed(number: j, origin: p),
+                       p != o + w.
+forbid area_dynamic if layout_area_layout(dynamic_origin: d), layout_last_fixed(number: l),
+                       layout_placed(number: l, origin: o, words: w), d != o + w.
+forbid area_quantum if layout_area_layout(dynamic_origin: d),
+                       layout_constant_value(name: "%ADDRESS-SPACE-QUANTUM-SIZE", value: q), d mod q != 0.
+forbid area_list if layout_area_layout(id: i), not layout_derived_from_list(fact: i, name: "AREA-LIST").
+
+# The system communication words: a word's value is its code shifted by
+# the assignment, and lies in the area's first page.
+forbid sys_com_value if layout_sys_com_word(list: l, code: c, value: v), layout_part(owner: l, key: :assignment, part: a),
+                        layout_assignment(id: a, shift: s), layout_two_to(bits: s, value: f), v != c * f.
+forbid sys_com_code if layout_sys_com_word(list: l, code: c), layout_part(owner: l, key: :assignment, part: a),
+                       layout_assignment(id: a, init: i, delta: d), (c - i) mod d != 0.
+forbid sys_com_init if layout_sys_com_word(list: l, code: c), layout_part(owner: l, key: :assignment, part: a),
+                       layout_assignment(id: a, init: i), c < i.
+forbid sys_com_page if layout_sys_com_word(value: v), layout_address_space(page_size: s), v >= s.
+
+# The scratch pad: each list indexed densely from 0; a pointer at its
+# index, a parameter at its index past SCRATCH-PAD-PARAMETER-OFFSET
+# (README.md).
+forbid scratch_list if layout_scratch_word(list: l), not layout_scratch_list(list: l).
+forbid scratch_index if layout_scratch_word(list: l, index: k), k > 0, j = k - 1,
+                        not layout_scratch_word(list: l, index: j).
+forbid scratch_pointer if layout_part(owner: p, key: :pointers, part: l), layout_scratch_pad(id: p),
+                          layout_scratch_word(id: i, list: l, index: k), not layout_scratch_offset(word: i, offset: k).
+forbid scratch_parameter if layout_part(owner: p, key: :parameters, part: l), layout_scratch_pad(id: p),
+                            layout_scratch_word(id: i, list: l, index: k),
+                            layout_constant_value(name: "SCRATCH-PAD-PARAMETER-OFFSET", value: b),
+                            j = k + b, not layout_scratch_offset(word: i, offset: j).
+
+# Byte specifiers: the value of a %% entry is its PPSS, position * 64 +
+# size, and the byte lies in a 32-bit word.
+forbid byte_value if layout_byte_spec(entry: i, position: p, size: s), layout_entry_value(entry: i, value: v),
+                     v != p * 64 + s.
+forbid byte_in_word if layout_byte_spec(position: p, size: s), p + s > 32.
+forbid field_in_word if layout_microcode_field(position: p, size: s), p + s > 32.
+forbid own_field_in_word if layout_field(position: p, size: s), p + s > 32.
+
+# The region bits: ordered densely from 0; a byte specifier is named
+# %%REGION-, a value %REGION-.
+forbid region_order if layout_region_bit(ordinal: k), k > 0, j = k - 1, not layout_region_bit(ordinal: j).
+forbid region_byte_name if layout_region_bit(id: i, name: n), layout_byte_spec(entry: i),
+                           substr(n, 1, 9) != "%%REGION-".
+forbid region_value_name if layout_region_bit(id: i, name: n), not layout_byte_spec(entry: i),
+                            substr(n, 1, 8) != "%REGION-".
+
+# The page hash table: an entry has a word per PHTn prefix, so each
+# %%PHTn- field lies in word n of entry_words and the words are numbered
+# densely; a microcode counterpart is the same byte (README.md marks a
+# field unverified when they differ, and these rules refuse either); the
+# probe steps one entry; the cold load sizes the table in pages of
+# entries; a lookup ends at the first invalid entry.
+forbid pht_word if layout_pht_word(word: w), layout_page_hash_table(entry_words: e), w > e.
+forbid pht_words if layout_page_hash_table(entry_words: e), k = count { layout_pht_word_number(word: w) }, k != e.
+forbid microcode_byte if layout_part(owner: i, key: :microcode, part: m), layout_byte_spec(entry: i, position: p),
+                         layout_microcode_field(id: m, position: q), p != q.
+forbid microcode_size if layout_part(owner: i, key: :microcode, part: m), layout_byte_spec(entry: i, size: s),
+                         layout_microcode_field(id: m, size: t), s != t.
+forbid probe_stride if layout_page_hash_table(id: t, entry_words: e), layout_part(owner: t, key: :probe_stride, part: v),
+                       layout_value(id: v, value: s), s != e.
+forbid pht_cold_load if layout_page_hash_table(entry_words: e, cold_load_pages: p, cold_load_entries: n),
+                        layout_address_space(page_size: s), n * e != p * s.
+forbid lookup_end if layout_lookup_end(ending: e), e != "first-invalid".
+
+# The page hash: the page_hash_table rule's shape (two byte fields, one
+# constant, two distinct registers of the table), each byte field inside
+# the pointer, with one size, a named width being Q-POINTER-WIDTH.
+forbid hash_bytes if layout_part(key: :hash, part: h), k = count { layout_hash_byte(page_hash: h) }, k != 2.
+forbid hash_constants if layout_part(key: :hash, part: h), k = count { layout_hash_constant(page_hash: h) }, k != 1.
+forbid hash_registers if layout_part(key: :hash, part: h), k = count { layout_hash_register(page_hash: h) }, k != 2.
+forbid hash_register if layout_hash_register(name: n), not layout_pht_register_name(name: n).
+forbid hash_size if layout_hash_byte(id: b), not layout_hash_byte_size(byte: b), not layout_hash_byte_size_less(byte: b).
+forbid hash_sizes if layout_hash_byte_size(byte: b), layout_hash_byte_size_less(byte: b).
+forbid hash_width if layout_hash_byte_size_less(name: n), n != "Q-POINTER-WIDTH".
+forbid hash_in_pointer if layout_hash_byte_bits(position: p, size: s), layout_address_space(pointer_bits: b), p + s > b.
+forbid hash_empty if layout_hash_byte_bits(size: s), s < 1.
+
+# A hash byte field's position and size in bits, its named width read as
+# the pointer's.
+relation layout_hash_byte_bits(byte: layout_hash_byte, position: 0..31, size: -31..32) lone per byte.
+layout_hash_byte_bits(byte: b, position: p, size: s) if layout_hash_byte(id: b, position: p),
+                                                       layout_hash_byte_size(byte: b, size: s).
+layout_hash_byte_bits(byte: b, position: p, size: w - m) if layout_hash_byte(id: b, position: p),
+                                                           layout_hash_byte_size_less(byte: b, minus: m),
+                                                           layout_address_space(pointer_bits: w).
+
+# The registers' ordinals are dense from 0: the header lists them in order.
+forbid pht_register_order if layout_pht_register(table: t, ordinal: k), k > 0, j = k - 1,
+                             not layout_pht_register(table: t, ordinal: j).
+forbid state_register_order if layout_state_register(ordinal: k), k > 0, j = k - 1,
+                               not layout_state_register(ordinal: j).
+
+# The A-memory registers are A-MEM symbols named A-, inside the A-memory.
+forbid register_memory if layout_memory_symbol(memory: m), m != "A-MEM".
+forbid register_name if layout_memory_symbol(name: n), substr(n, 1, 2) != "A-".
+forbid register_address if layout_memory_symbol(value: v),
+                           layout_constant_value(name: "SIZE-OF-HARDWARE-A-MEMORY", value: s), v >= s.
+
+# The physical page data: the cold load gives a word to each frame, the
+# frames cover the cold-load memory, and no_entry is pht_index all ones.
+forbid ppd_frames if layout_physical_page_data(cold_load_pages: p, cold_load_frames: f),
+                     layout_address_space(page_size: s), p * s != f.
+forbid ppd_memory if layout_physical_page_data(cold_load_frames: f, cold_load_memory_words: m),
+                     layout_address_space(page_size: s), m != f * s.
+forbid ppd_no_entry if layout_physical_page_data(id: d), layout_part(owner: d, key: :pht_index, part: i),
+                       layout_field(id: i, size: s), layout_part(owner: d, key: :no_entry, part: n),
+                       layout_value(id: n, value: v), layout_two_to(bits: s, value: t), v != t - 1.
+
+# The map reload: the map's and the entry's access, status and meta bits
+# are one byte, which the written word covers from bit 0, unless the
+# reload is unverified (README.md); its verify dispatch halts at some map
+# status, each one the entry's map status field can hold.
+forbid reload_position if layout_reload_bits(reload: r, position: p, entry_position: q), p != q,
+                          not status(fact: r, status: :unverified).
+forbid reload_size if layout_reload_bits(reload: r, size: s, entry_size: t), s != t,
+                      not status(fact: r, status: :unverified).
+forbid reload_word if layout_map_reload(reload: r), layout_part(owner: r, key: :word, part: w),
+                      layout_microcode_field(id: w, position: p), p != 0, not status(fact: r, status: :unverified).
+forbid reload_covers if layout_reload_bits(reload: r, position: p, size: s), layout_part(owner: r, key: :word, part: w),
+                        layout_microcode_field(id: w, size: t), p + s > t, not status(fact: r, status: :unverified).
+forbid halting_some if layout_map_reload(reload: r), layout_part(owner: r, key: :verify, part: v),
+                       not layout_halting_map_status(verify: v).
+forbid halting_status if layout_halting_map_status(status: s),
+                         layout_page_field(name: "%%PHT2-MAP-STATUS-CODE", size: w), layout_two_to(bits: w, value: t),
+                         s >= t.
+
+# The map's bits (position, size) and the entry's (entry_position,
+# entry_size) of the reload.
+relation layout_reload_bits(reload: layout_map_reload, position: 0..31, size: 1..32, entry_position: 0..31,
+                            entry_size: 1..32) lone per reload.
+layout_reload_bits(reload: r, position: p, size: s, entry_position: q, entry_size: t) if
+    layout_map_reload(reload: r), layout_part(owner: r, key: :map_bits, part: m),
+    layout_part(owner: r, key: :entry_bits, part: e),
+    layout_microcode_field(id: m, position: p, size: s), layout_microcode_field(id: e, position: q, size: t).
+
+# The address windows: each page aligned, above the paged space and
+# inside the pointer, at the byte of its literal. A window the microcode
+# assigns (routed) is its ASSIGN's value and its internal ASSIGN's
+# 2^mapped_bits below it; routed windows have distinct addresses and
+# there is one at least; a window the microcode does not assign has no
+# internal ASSIGN and shares a routed window's address, so leaving it
+# out drops no address.
+forbid window_aligned if layout_window(address: a), layout_address_space(page_size: s), a mod s != 0.
+forbid window_above_mapped if layout_window(address: a), layout_address_space(mapped_bits: m),
+                              layout_two_to(bits: m, value: t), a < t.
+forbid window_in_pointer if layout_window(address: a), layout_address_space(pointer_bits: p),
+                            layout_two_to(bits: p, value: t), a >= t.
+forbid window_literal if layout_window(address: a, literal: l, position: p, size: s), layout_two_to(bits: s, value: t),
+                         shr(l, p) mod t != a.
+forbid window_microcode if layout_window(id: i, address: a), layout_part(owner: i, key: :microcode, part: m),
+                           layout_assign(id: m, value: v), v != a.
+forbid window_internal if layout_window(id: i, address: a), layout_part(owner: i, key: :internal, part: n),
+                          layout_assign(id: n, value: v), layout_address_space(mapped_bits: m),
+                          layout_two_to(bits: m, value: t), v != a - t.
+forbid window_no_internal if layout_routed(window: i), not layout_part(owner: i, key: :internal).
+forbid window_internal_alone if layout_part(owner: i, key: :internal), not layout_part(owner: i, key: :microcode).
+forbid window_shared if layout_routed(window: i, address: a), layout_routed(window: j, address: a), i != j.
+forbid window_unrouted if layout_window(id: i, address: a), not layout_routed(window: i),
+                          not layout_routed_address(address: a).
+forbid windows_routed if layout_address_windows(), not layout_window_base().
+
+# A-LOWEST-DIRECT-VIRTUAL-ADDRESS starts at the paged limit, the lowest
+# routed window below mapped_bits, and its parameter form names a window
+# ASSIGN of that value (README.md).
+forbid lowest_direct if layout_lowest_direct(initial: v), layout_window_base(address: b),
+                        layout_address_space(mapped_bits: m), layout_two_to(bits: m, value: t), v != b - t.
+forbid lowest_direct_form if layout_lowest_direct(initial: v, initial_form: f), source(id: f, name: n),
+                             not layout_assign(name: n, value: v).

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require_relative "../../../vendor/strata/lib/strata"
+require_relative "datalog"
+
+module LM
+  # What the Strata loaders (docs/strata-trial.md) share: the check of a model that Strata's rules cannot state, and the
+  # columns a facts file is written with, read from the program's
+  # declarations so that no Ruby list repeats them.
+  module StrataTable
+    class Error < LM::Error; end
+
+    module_function
+
+    # Every row of a relation whose first column is named id is a fact: it
+    # has the row fact(name: id, relation:) (docs/profile-datalog.md
+    # section 2), so a cited relation a rules file leaves out of fact,
+    # which would escape every constraint over fact, fails here.
+    def check_ids_are_facts(model)
+      model.program.relations.each_value.select { _1.column_names.first == :id }.each do |relation|
+        missing = model.rows(relation.name).find { !model.find(:fact, name: _1.id, relation: relation.name) }
+        raise Error, "#{relation.name}(id: :#{missing.id}) has no row fact(name: :#{missing.id})" if missing
+      end
+    end
+
+    # Every relation of program by name, with its columns in declaration
+    # order and the type LM::Profile::Facts.write takes for each: an
+    # integer column whose interval's upper bound is written in octal is
+    # Datalog::Octal, so the facts print it as Strata's findings do.
+    def schema(program) =
+      program.relations.to_h { |name, relation| [name.to_s, relation.columns.to_h { [_1.name, type(_1)] }] }
+
+    def type(column)
+      case column.root
+      in Strata::Interval[base: :oct] then Datalog::Octal
+      in Strata::Interval | :integer then Integer
+      in :symbol then Symbol
+      in :string then String
+      end
+    end
+
+    private_class_method :type
+  end
+end

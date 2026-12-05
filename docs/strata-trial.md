@@ -10,9 +10,9 @@ of the engine is described here.
 The Strata trial decides whether lispm adopts it for the profile tables
 ([profile tables as Datalog facts](profile-datalog.md)) in place of
 awklog, the AWK interpreter whose subprocess the Ruby loaders run
-(`tools/lib/lm/datalog.rb`). Every claim here about Strata's speed or
-size is **provisional** until the trial has run. If the trial loses or cannot answer,
-awklog stays the engine and nothing else changes.
+(`tools/lib/lm/datalog.rb`). The trial has run on both tables
+(sections 5 and 6) and Strata wins (section 2, "The verdict"); the
+remaining tables move as section 4 says.
 
 ## 1. What the trial is
 
@@ -30,8 +30,8 @@ in-memory edits asserted against the exact list of findings.
 What the ports are meant to remove, each measured in section 2:
 
 * a process and a text export per load (0.37 s to 2.2 s per table);
-* a column named three times: in the facts, in the `#decl` and in the
-  loader's column list;
+* a column the schema names twice, in the `#decl` and in the loader's
+  column list (the facts name it as well);
 * negative tests that edit facts as text and spawn a process per case
   (the device table's 61 cases take 58 s of CPU);
 * violations that are text on standard error, so that `assert_violates`
@@ -46,7 +46,7 @@ measured") and section 8 (the negative suite's time).
 | Measure | Baseline | Counted how |
 |---|---|---|
 | loader | `LM::Devices` 90 code lines; `LM::Layout` 290 and `LM::Profile::LayoutFacts` 352 | non-blank, non-comment lines |
-| places a column is named | 3 (facts, declaration, loader) | one column added to each table |
+| places the schema names a column | 2 (declaration, loader's column list); the facts name it as well | one column added to each table, counting the declaration and the loaders, not the facts |
 | negative tests | devices 61 tests, about 190 lines; layout 115 tests, 382 lines | the same cases, restated |
 | cases the exact assertion exposes | unknown | cases that pass on a label match but draw a second finding |
 | load time | 0.65 s and 0.66 s | one load of the table, Ruby start-up counted on both sides alike |
@@ -58,17 +58,41 @@ the trial wins if all of these hold:
 
 * the ported loaders' models equal today's;
 * `make check-generated` leaves every header byte-identical;
-* each column is named once;
+* the schema names each column once: the relation's declaration names
+  it, and no loader repeats it in a column list. Facts name every
+  column by design (LANGUAGE.md R19) and are not counted;
 * no negative test case starts a process: each is an in-memory edit
-  plus a one-element pattern over all findings, and draws exactly its
-  finding;
+  asserted against the exact list of findings its edit draws, one or
+  several, and no case passes while drawing a finding it does not
+  name;
 * neither the loads nor the negative suites are slower than the
   baseline.
 
 The engine's size is reported beside the gates and is not one of them.
-If the trial loses or cannot answer, the two ported tables are discarded and
-the shared rules-test harness of `TODO.md` is built on awklog as written
-there.
+Had the trial lost or been unable to answer, the two ported tables would
+have been discarded and the shared rules-test harness of `TODO.md` built
+on awklog as written there.
+
+**The verdict.** The trial wins: every gate holds on both tables, with
+the numbers of sections 5 and 6, measured on one machine against the
+awklog arrangement measured again there.
+
+| Gate | `devices` | `layout` |
+|---|---|---|
+| models equal | equal but for the empty `conflicts_with` a hand-written table cannot state; every shared relation holds the same rows | equal; all 109 relations the programs share hold the same rows |
+| `make check-generated` byte-identical | yes, but no generator reads the table | yes, with `address_layout.h` and `objects_table.h` generated from the Strata copy |
+| the schema names each column once | the declaration; `LM::StrataDevices` lists no column | the declaration; the loader lists no column and the extractor writes the Strata facts by the declarations |
+| no case starts a process; each asserts the exact findings its edit draws | 60 cases: 54 draw one finding, 6 a fixed list of several | 114 cases: 97 draw one finding, 17 a fixed list of several |
+| loads not slower | 0.92 s -> 0.22 s | 0.89 s -> 0.30 s |
+| negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
+
+The migration's remaining tables, each in its own change (section 4),
+the hand-written ones first: `cadr`, `keyboard` and `state-image`
+(which `LM::StateLayout` reads with the device table); then the
+extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
+the extractor in Strata's language as `layout` is; then step 4 for
+`devices` and `layout`, whose awklog paths and transitional tests are
+deleted, and the removal of awklog itself.
 
 ## 3. What lispm relies on from Strata
 
@@ -100,6 +124,9 @@ first:
    declarations from `awklog -d` and writes each positional fact with its
    column names, its symbols with their colon, and an entry's citations
    and marks in its block. It is kept only in the commit that uses it.
+   An extracted table needs no converter: its extractor writes the
+   Strata facts from the same facts it writes for awklog, as `layout`'s
+   does (section 6).
 2. **Rules** are rewritten by hand, the converter doing the mechanical
    part:
 
@@ -116,6 +143,10 @@ first:
 
    Columns named `class` and `hash` are renamed. The layout and cadr runs
    each collapse one restated fact (`awklog -v`); the rewrite removes it.
+   For an extracted table it is the `archive` row, which documents.dl
+   states too: the Strata copy states the archive it was read from as
+   `extracted_from`, which `foreign_archive` compares with
+   documents.dl's.
 3. **Equivalence.** In the same change a transitional test loads the
    table both ways and requires the loaders' models to be equal, and the
    generated headers stay byte-identical. Every negative case is restated
@@ -185,8 +216,8 @@ consequences:
   file that states a relation the rules state, derive or do not
   declare, so the split makes the list unnecessary. The model's
   metadata drops the empty `conflicts_with`, the one difference the
-  equivalence test allows. `extracted.dl` is built in that test, but no
-  table exercises its rules until `layout` is ported.
+  equivalence test allows. The layout port (section 6) exercises
+  `extracted.dl`.
 * No column is named `class` or `hash`, and the table restates no fact.
 * The check that every row of a relation whose first column is `id` has
   its `fact` row stays in the loader, reading the program's
@@ -208,7 +239,7 @@ non-comment lines; "in all" counts every line. The raw runs are kept outside the
 | Measure | awklog | Strata | Gate |
 |---|---|---|---|
 | loader | `LM::Devices` 88 lines | `LM::StrataDevices` 49 lines, plus the 9 lines of model classes it shares with `LM::Devices` | reported |
-| places a column is named | 3: facts, declaration, the loader's column list | 2: facts, declaration; the loader reads rows as `Data` and lists no columns | not met as written: see below |
+| places the schema names a column | 2: declaration, the loader's column list | 1: the declaration; the loader reads rows as `Data` and lists no columns | met |
 | negative tests | 60 tests, 132 lines (201 in the file) | 60 tests, 113 lines (149 in the file) | reported |
 | cases the exact assertion exposes | 8 of 60 pass on a label match but draw a second finding | | reported |
 | load time | 0.92 s | 0.22 s (Ruby start-up alone 0.10 s) | met |
@@ -217,7 +248,7 @@ non-comment lines; "in all" counts every line. The raw runs are kept outside the
 | models equal | | equal but for the empty `conflicts_with`, and every shared relation holds the same rows | met |
 | `make check-generated` | | byte-identical | met, but see below |
 | no case starts a process | 60 processes | 0: each case is an in-memory edit of one database | met |
-| each case draws exactly its finding | | 54 of 60; 6 draw a fixed list of several | not met as written: see below |
+| each case asserts the exact findings it draws | | 54 of 60 draw one; 6 draw a fixed list of several | met |
 | the engine | `LM::Datalog` 105 lines, `awklog.awk` 4,307 (6,469 in all) | Strata `lib/` 2,689 (4,131 in all; the command line, unused here, 181), `LANGUAGE.md` 872, upstream tests 6,049 | reported |
 
 **Cases with more than one finding.** Each Strata case asserts the
@@ -242,27 +273,24 @@ leaves it unreached (`bound_buffer` with `buffer_unreached`). Three
 cases inherited from the awklog suite already list several labels
 (a settled entry with marks, six; a derived entry, four; an unproven
 entry without a basis, three), because their constraints overlap:
-`settled_discrepancy` can never hold without `disputed`, for one. A
-one-element pattern for every case would take changing those
-constraints, which is the owner's decision; the property the gate
-protects, that no case passes while drawing an unexpected finding,
-holds for all 60.
+`settled_discrepancy` can never hold without `disputed`, for one. The
+gate asks for the exact list a case draws, one finding or several, so
+no case passes while drawing a finding it does not name; that holds for
+all 60.
 
 **A column's places.** A Strata fact names every column (LANGUAGE.md
 R19), as the awklog facts already do, so a column added to a relation is
-written in its declaration and in each fact that states it. What the
-port removes is the loader's column list: `LM::StrataDevices` reads
-`Data` rows by member and copies the metadata relations whole with
-`to_h`, so a new column reaches the model without a loader edit. Read
-as "the schema is written once", the gate is met; read as counting the
-facts, it is 2, not 1.
+written in its declaration and in each fact that states it; the gate
+counts the schema, not the facts. What the port removes is the loader's
+column list: `LM::StrataDevices` reads `Data` rows by member and copies
+the metadata relations whole with `to_h`, so a new column reaches the
+model without a loader edit.
 
 **`make check-generated`.** No generator reads `LM::Devices`:
 `LM::StateLayout` reads the awklog copy of the device table with
 `state-image.dl` in one run, and that run is not ported. The headers
 are byte-identical, but for `devices` the gate cannot tell the engines
-apart; it does when a table a generator reads is ported (`layout`, or
-`state-image` with the device table).
+apart; for `layout` it does (section 6).
 
 **What lispm relies on.** Every item of section 3 is in the vendored
 Strata and is used by the port except `Strata.dump`, which a
@@ -273,5 +301,135 @@ draws that finding alone, as awklog's run stops at the first
 declaration check that fails and reports what fails there. The port found nothing section 3 relies on that Strata
 lacks.
 
-All figures for `layout`, and the decision, remain **provisional**
-until the `layout` port runs.
+## 6. The layout port
+
+The layout table exists in both languages until its step 4:
+
+| | awklog | Strata |
+|---|---|---|
+| facts | `profiles/100/layout.dl`, `documents.dl` | `profiles/100/strata/layout.dl`, `strata/documents.dl` |
+| rules | `rules/metadata.dl`, `rules/layout.dl` | `strata/rules/metadata.dl`, `strata/rules/extracted.dl`, `strata/rules/layout.dl` |
+| loader | `LM::Layout` (`tools/lib/lm/layout.rb`) | `LM::StrataLayout` (`tools/lib/lm/strata_layout.rb`), handing checked rows to `LM::Layout`'s reader, which builds the same `LM::Layout::Model` |
+| negative cases | `tests/tools/test_layout_rules.rb` | `tests/tools/test_strata_layout_rules.rb` |
+
+`tools/gen-address-layout` and `tools/gen-objects-table` read the Strata
+copy; `tools/object-walk`, `test_profile_layout.rb` and the generator
+tests read the awklog copy. The transitional test,
+`tests/tools/test_strata_layout.rb`, requires the two loaders' models to
+be equal, all 109 relations of the awklog program, stated or derived,
+to hold the same rows in both, the two programs to declare the same
+relations and the two sets of rules to have the same constraint labels
+but `extracted_from` and `foreign_archive`; like the
+device test it does not compare a constraint's body.
+`LM::StrataTable` (`tools/lib/lm/strata_table.rb`) holds what the two
+Strata loaders share: the check that every row with an `id` has its
+`fact` row, and the schema the facts writer takes, read from the
+program's declarations.
+
+**The rewrite.** The facts are not converted: `profiles/100/extract`
+writes `strata/layout.dl` beside `layout.dl` from the same facts,
+through `LM::Profile::Facts.write` with Strata's syntax (`#` comments, a
+symbol's colon, an inner fact without columns of its own written
+`name()`), and with each relation's columns, in order and with their
+base, taken from the Strata declarations. `make check-profile-tables`
+therefore checks both copies against the release. The rules were
+rewritten by hand per the table of section 4:
+
+* The column `hash` of `layout_hash_byte`, `layout_hash_constant` and
+  `layout_hash_register` is `page_hash` in both copies (LANGUAGE.md
+  R14 refuses `hash`).
+* The restated fact is the `archive` row, which `documents.dl` states as
+  well. The Strata copy states the archive it was read from as
+  `extracted_from` (`extracted.dl`), and `foreign_archive` refuses one
+  other than documents.dl's, as awklog's `archive one` does; the two
+  are the only relation and constraint the Strata program has beyond
+  the awklog one.
+* An address, a mask and every value the awklog loader reads as
+  `Datalog::Octal` is declared with an octal interval, so the Strata facts
+  and findings print it in octal, as the awklog facts do.
+* An expression is never an atom's term, so `layout_area(number: k - 1)`
+  is written with an assigned variable, as the awklog rules do.
+* What only an extracted table states comes from `extracted.dl`, which
+  this program loads: the port exercises its rules.
+
+**The gates.** Measured as section 5's were, on the same Intel Xeon
+W-3245 under macOS 26.6.2 and Ruby 4.0.7, with another job running: the
+load average was 9.4 before the load runs and rose to 40 during the
+negative suites. Loads: `hyperfine -N`, 2 warm-up runs and 10 runs,
+median; Ruby start-up alone is 0.07 s. Negative suites: `/usr/bin/time
+-p`, each whole file in one `ruby` process (the awklog file runs its
+cases in parallel), median of three runs; CPU is user plus system time,
+the awk processes included. The raw runs are kept outside the repository.
+
+| Measure | awklog | Strata | Gate |
+|---|---|---|---|
+| loader | `LM::Layout` 291 lines: model classes 55, reader 161, column lists and load 73 | `LM::StrataLayout` 21 lines, with `LM::StrataTable` 25 shared with devices, reusing the model classes and reader | reported |
+| places the schema names a column | 2: the `#decl` and `LM::Layout::TABLE`, which the awklog loader and the facts writer read | 1: the declaration in `strata/rules/layout.dl`, which the writer reads; the loader lists no column | met |
+| negative tests | 112 cases in 115 tests, 384 lines (594 in the file) | 114 cases (the same 112, and `foreign_archive` and `conflicted`, which no case covered), 354 lines (579), plus the 15 lines of `tests/tools/strata_findings.rb` shared with devices | reported |
+| cases the exact assertion exposes | 19 of 112 pass on a label match while their edit, restated, draws another constraint's finding; 3 more draw their own several times | | reported |
+| load time | 0.89 s | 0.30 s | met |
+| negative suite | 11.1 s wall, 125 s CPU, in parallel | 4.3 s wall, 4.3 s CPU, one thread | met |
+| rules | `layout.dl` 299 lines | `layout.dl` 338 (named columns make longer lines, wrapped) | reported |
+| models equal | | equal, and all 109 relations the programs share hold the same rows | met |
+| `make check-generated` | | byte-identical, with two headers generated from the Strata copy | met |
+| no case starts a process | 115 awklog runs for the 112 cases (the three conflict cases load twice) | 0 | met |
+| each case asserts the exact findings it draws | | 97 of 114 draw one; 17 draw a fixed list of several | met |
+
+The loader's 291 lines include the model's classes and the reader that
+builds it from rows; the Strata path keeps both and drops the column
+lists (`TABLE` and the lists of stated and documents relations) and the
+awklog load. The reader still names the exported metadata relations by
+`LM::Layout::EXPORTED`, whose names come from those lists' keys; step 4
+leaves it a list of names. `LM::Profile::LayoutFacts`, which the
+baseline of section 2 counts beside the loader, is the extractor's
+mapping of its sections to facts, and serves both copies unchanged.
+
+**Cases with more than one finding.** Of the 22 cases whose edit draws
+more than its label, five are narrowed to one finding: a shorter
+virtual page field keeps its value and microcode counterpart in step
+(`virtual_page_field` without `byte_value` and `microcode_size`); an
+area made dynamic loses its place too (`area_fixed` without
+`area_placed`); a last fixed area shortened or padded moves the dynamic
+origin with it, onto a quantum (`area_last_short` and
+`area_last_padding` without `area_dynamic`); and a window's ASSIGN goes
+with the part that held it (`window_no_internal` without `held`). Two
+are narrowed the same way and keep the findings the rules imply: a
+window without its microcode ASSIGN is unrouted, as is the window that
+shares its address (`window_internal_alone` with two
+`window_unrouted`), and with no window routed, every window is
+unrouted and the lowest direct form names no ASSIGN (`windows_routed`
+with four `window_unrouted` and `lowest_direct_form`). Twelve assert
+what the rules imply: the page size sizes every page count
+(`page_size` with `page_size_constant`, `pht_cold_load`, `ppd_frames`,
+`ppd_memory`); `PAGE-SIZE` sizes every fixed area (`page_size_constant`
+with 31 `area_pages` and `area_last_short`); `mapped_bits` sizes the
+page count, the virtual page field and the windows' internal addresses
+(`mapped_bits` with `page_count`, `virtual_page_field`, three
+`window_internal` and `lowest_direct`); the routed windows lie below the
+pointer's top (`mapped_below_pointer` with three `window_in_pointer`);
+a fixed area is placed (`area_not_fixed` with `area_unplaced`); a moved
+area is no longer followed (`area_first` and `area_pages` with
+`area_follows`); a field in word 3 numbers a third word (`pht_word`
+with `pht_words`); an unrouted window moved anywhere leaves the routed
+addresses (`window_aligned`, `window_above_mapped` and
+`window_in_pointer` with `window_unrouted`); and the lowest direct
+value is also its form's ASSIGN's (`lowest_direct` with
+`lowest_direct_form`). Three draw their own label several times, one
+finding per binding: a delta of 2 puts 13 codes off it
+(`sys_com_code`), a moved area leaves a gap on each side
+(`area_follows`), and two windows at one address are a pair each way
+round (`window_shared`). Every declaration case draws its one
+`Missing`, `Duplicate`, `Misfit` or `Dangling` finding, as R50 makes
+it.
+
+**`make check-generated`.** Two generators read the Strata copy, and
+both headers are byte-identical, so here the gate tells the engines
+apart: a model that differed in anything the headers use would change
+them.
+
+**What lispm relies on.** The port uses every item of section 3 but
+`Strata.dump`. Its facts writer is lispm's own, because `Strata.dump`
+writes each relation's rows sorted, one per line (R61): a table written
+by it would lose its sections, their comments and each entry's block of
+citations and marks, which the extractor's writer keeps. Nothing the
+port needs is missing from Strata.

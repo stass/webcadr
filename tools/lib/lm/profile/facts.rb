@@ -55,6 +55,18 @@ module LM
       STRING_BYTES = /\A[\x20-\x7e\t\n\r]*\z/
       STRING_ESCAPES = { "\\" => "\\\\", '"' => '\\"', "\n" => "\\n", "\t" => "\\t", "\r" => "\\r" }.freeze
       COMMENT = /\A[\x20-\x7e]*\z/
+      # The language a facts file is written in: awklog's, or Strata's for
+      # a table with a Strata copy (docs/strata-trial.md). The two differ in
+      # the comment mark, a symbol's leading colon, how a block's inner fact
+      # with no column but the head's is written (bare, or with empty
+      # parentheses), and the relation the table's archive is stated in:
+      # awklog states it in archive, beside documents.dl's row, and
+      # collapses the two; Strata finds a row stated twice (LANGUAGE.md
+      # R22), so its copy states extracted_from, which
+      # strata/rules/extracted.dl compares with documents.dl's archive.
+      Syntax = Data.define(:comment, :symbol_prefix, :no_arguments, :archive)
+      AWKLOG = Syntax.new(comment: "%", symbol_prefix: "", no_arguments: "", archive: "archive")
+      STRATA = Syntax.new(comment: "#", symbol_prefix: ":", no_arguments: "()", archive: "extracted_from")
 
       module_function
 
@@ -85,8 +97,7 @@ module LM
       # sections are written in order, each fact in order. about is the
       # header's lines saying what the file is, an extracted table's by
       # default.
-      def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
-        archived = fact("archive", name: archive.name, sha256: archive.sha256)
+      def write(table:, archive:, files:, schema:, sections:, about: extracted(table), syntax: AWKLOG)
         # A file that is not a String is left to format_fact to refuse.
         cited = sections.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }
                         .grep(String).uniq.sort
@@ -94,21 +105,23 @@ module LM
         raise ExtractError, "#{table}: no digest for cited #{missing.map(&:inspect).join(', ')}" unless missing.empty?
 
         head = Section.new(comment: nil,
-                           facts: [archived, *cited.map { fact("cited_file", file: _1, sha256: files.fetch(_1)) }])
-        body = [head, *sections].map { section_lines(_1) }.inject { [*_1, "", *_2] }
-        format_lines([*header(about), "", *body], schema)
+                           facts: [fact(syntax.archive, name: archive.name, sha256: archive.sha256),
+                                   *cited.map { fact("cited_file", file: _1, sha256: files.fetch(_1)) }])
+        body = [head, *sections].map { section_lines(_1, syntax:) }.inject { [*_1, "", *_2] }
+        format_lines([*header(about, syntax:), "", *body], schema, syntax:)
       end
 
       def extracted(table) = ["The #{symbol(table.to_sym)} table, written by profiles/100/extract from the",
                               "System 100 release; do not edit. rules/#{table}.dl and rules/metadata.dl",
                               "say what must hold of these facts; docs/profile-datalog.md is the design."]
 
-      def header(about) = ["% SPDX-License-Identifier: MIT",
-                           "% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>",
-                           "%",
-                           *about.map { "% #{comment_text(_1)}".rstrip }]
+      def header(about, syntax:) = ["SPDX-License-Identifier: MIT",
+                                   "Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>",
+                                   "",
+                                   *about.map { comment_text(_1) }].map { "#{syntax.comment} #{_1}".rstrip }
 
-      def section_lines(section) = [*section.comment&.then { "% #{comment_text(_1)}" }, *section.facts]
+      def section_lines(section, syntax:) =
+        [*section.comment&.then { "#{syntax.comment} #{comment_text(_1)}" }, *section.facts]
 
       def comment_text(text)
         return text if text.is_a?(String) && COMMENT.match?(text)
@@ -131,20 +144,22 @@ module LM
       # argument, which the block gives. A block only regroups adjacent
       # lines, so the facts keep their order and the file states the same
       # rows in the same order as one fact per line would.
-      def format_lines(lines, schema) = blocks(lines, schema).flat_map { format_block(_1, schema) }.join("\n") + "\n"
+      def format_lines(lines, schema, syntax: AWKLOG) =
+        blocks(lines, schema).flat_map { format_block(_1, schema, syntax:) }.join("\n") + "\n"
 
       # One fact as the lines of a facts file, every argument named.
-      def format_fact(fact, schema) = layout(fact.relation, arguments(fact, schema), close: ".").join("\n")
+      def format_fact(fact, schema, syntax: AWKLOG) =
+        layout(fact.relation, arguments(fact, schema, syntax:), close: ".").join("\n")
 
       # A value as a facts file writes it in a column of type; where names
       # the column in an error. Public, so the rule tests edit facts as the
       # writer spells them.
-      def format_value(value, type, where)
+      def format_value(value, type, where, syntax: AWKLOG)
         case value
         in Integer if type == Integer then integer(value, where).to_s
         in Integer if type == Datalog::Octal then "#{'-' if value.negative?}0o#{integer(value, where).abs.to_s(8)}"
         in String if type == String then %("#{string(value, where)}")
-        in Symbol if type == Symbol then symbol(value).to_s
+        in Symbol if type == Symbol then "#{syntax.symbol_prefix}#{symbol(value)}"
         else raise ExtractError, "#{where}: expected #{type.name}, got #{value.inspect}"
         end
       end
@@ -171,33 +186,37 @@ module LM
 
       def entity?(fact, schema) = schema.fetch(fact.relation, {}).keys.first == :id
 
-      def format_block(block, schema)
+      def format_block(block, schema, syntax:)
         case block
         in [String => text] then [text]
-        in [Fact => fact] then layout(fact.relation, arguments(fact, schema), close: ".")
+        in [Fact => fact] then layout(fact.relation, arguments(fact, schema, syntax:), close: ".")
         in [Fact => head, *inner]
-          [*layout(head.relation, arguments(head, schema), close: " {"),
-           *inner.flat_map { layout(_1.relation, arguments(_1, schema).drop(1), close: ".", indent: "  ") },
+          [*layout(head.relation, arguments(head, schema, syntax:), close: " {"),
+           *inner.flat_map do
+             layout(_1.relation, arguments(_1, schema, syntax:).drop(1), close: ".", indent: "  ",
+                                                                         no_arguments: syntax.no_arguments)
+           end,
            "}"]
         end
       end
 
       # A fact's arguments as "column: value", in the schema's column order.
-      def arguments(fact, schema)
+      def arguments(fact, schema, syntax:)
         columns = schema.fetch(fact.relation) { raise ExtractError, "no relation #{fact.relation} in the schema" }
         unless fact.values.keys.sort == columns.keys.sort
           raise ExtractError, "#{fact.relation} has columns #{columns.keys.join(', ')}, " \
                               "the fact gives #{fact.values.keys.join(', ')}"
         end
 
-        columns.map { |column, type| "#{column}: #{format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}")}" }
+        columns.map { |column, type| "#{column}: #{format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}", syntax:)}" }
       end
 
       # A fact's lines: one when it fits in WIDTH columns; else its
       # arguments filled into lines, each line after the first indented
-      # four columns more than the fact.
-      def layout(relation, arguments, close:, indent: "")
-        one = "#{indent}#{relation}#{"(#{arguments.join(', ')})" unless arguments.empty?}#{close}"
+      # four columns more than the fact. A fact without arguments is its
+      # relation followed by no_arguments.
+      def layout(relation, arguments, close:, indent: "", no_arguments: "")
+        one = "#{indent}#{relation}#{arguments.empty? ? no_arguments : "(#{arguments.join(', ')})"}#{close}"
         return [one] if one.size <= WIDTH || arguments.empty?
 
         endings = [*Array.new(arguments.size - 1, ","), ")#{close}"]

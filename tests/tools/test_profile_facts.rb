@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/profile/facts"
+require_relative "../../vendor/strata/lib/strata"
 
 # LM::Profile::Facts, the writer every extractor writes T.dl through
 # (docs/profile-datalog.md section 2, "Extracted tables"): its exact
@@ -134,6 +135,49 @@ class TestProfileFacts < Minitest::Test
     end
     assert_equal rows.map(&:values).sort_by { _1[:id] }, exported.fetch("entry").sort_by { _1[:id] }
     assert_equal masks.map(&:values).sort_by { _1[:id] }, exported.fetch("mask").sort_by { _1[:id] }
+  end
+
+  # The Strata copy of a table (docs/strata-trial.md): # comments, a
+  # symbol's colon, an inner fact with no column of its own written with
+  # empty parentheses, the archive as extracted_from; Strata reads back
+  # what it writes.
+  def test_writes_strata_syntax_that_strata_reads_back
+    schema = SCHEMA.merge("fixed" => { entry: Symbol }, "extracted_from" => { name: String, sha256: String })
+    text = Facts.write(table: "word", archive: ARCHIVE, files: FILES, schema:, syntax: Facts::STRATA,
+                       sections: [section(entry(1, name: "a\"b\\c\nd"), Facts.fact("fixed", entry: :word_x),
+                                          Facts.fact("status", fact: :word_x, status: :settled),
+                                          Facts.cite(:word_x, { "file" => QCOM, "line" => 7 }), mask(0o17),
+                                          comment: "entries")])
+    assert_equal <<~DL, text.lines.drop(7).join
+      extracted_from(name: "sys-100-0.tar.gz",
+          sha256: "#{'3' * 64}").
+      cited_file(file: "sys/cold/qcom.lisp",
+          sha256: "#{'a' * 64}").
+
+      # entries
+      entry(id: :word_x, name: "a\\"b\\\\c\\nd", value: 1) {
+        fixed().
+        status(status: :settled).
+        cite_line(file: "sys/cold/qcom.lisp", line: 7).
+      }
+      mask(id: :word_m, value: 0o17).
+    DL
+    assert_equal "# SPDX-License-Identifier: MIT\n", text.lines.first
+    program = Strata.program(text: <<~DL)
+      relation entry(id: symbol, name: string, value: integer).
+      relation fixed(entry: entry).
+      relation mask(id: symbol, value: 0..0o77).
+      relation fact(name: symbol, relation: symbol).
+      relation status(fact: fact, status: symbol).
+      relation cited_file(file: string, sha256: string).
+      relation extracted_from(name: string, sha256: string).
+      relation cite_line(fact: fact, file: cited_file, line: integer).
+      fact(name: i, relation: :entry) if entry(id: i).
+    DL
+    model = program.database(text:).check!
+    assert_equal [{ id: :word_x, name: "a\"b\\c\nd", value: 1 }], model.rows(:entry).map(&:to_h)
+    assert_equal [{ id: :word_m, value: 0o17 }], model.rows(:mask).map(&:to_h)
+    assert_equal 3, model.rows(:fixed).size + model.rows(:status).size + model.rows(:cite_line).size
   end
 
   def test_an_integer_outside_awklogs_exact_range_is_refused

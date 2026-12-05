@@ -250,21 +250,26 @@ that falls outside or between its packages.
   control bytes in strings, a comment between a column name and its
   colon); none gets past awklog. The isa round-trip test compares sorted
   lines, so it would not notice a fact moving between blocks. Both go
-  away with Strata (docs/strata-trial.md); fix them only if the trial loses.
-- [Medium] docs/strata-trial.md: the Strata trial. Strata is vendored
-  (vendor/strata) and `devices` is ported and measured (section 5 of that
-  document); `layout` remains, then the decision. Until it is made,
-  profiles/100/devices.dl, documents.dl, rules/metadata.dl and
-  rules/devices.dl have Strata copies under profiles/100/strata/ (the
-  metadata rules split into metadata.dl and extracted.dl) that every
-  edit must also make; tests/tools/test_strata_devices.rb fails when
+  away when isa and the other extracted tables move to Strata
+  (docs/strata-trial.md section 4).
+- [Medium] docs/strata-trial.md: the migration to Strata. The trial has
+  run on `devices` and `layout` and Strata wins (section 2 of that
+  document); the remaining tables move one change at a time (section 4):
+  `cadr`, `keyboard` and `state-image`, then `word`, `isa`, `fef`, `disk`
+  and `objects`, then the awklog paths of `devices` and `layout`, then
+  awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
+  documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
+  have Strata copies under profiles/100/strata/ (the metadata rules split
+  into metadata.dl and extracted.dl) that every edit must also make, and
+  profiles/100/extract writes strata/layout.dl beside layout.dl;
+  tests/tools/test_strata_devices.rb and test_strata_layout.rb fail when
   their rows, relations or constraint labels differ, not when a
-  constraint's body does. Two items wait on its outcome: the shared
-  rules-test harness (today each table's `assert_violates` only checks
-  that its label appears, so a case whose edit also breaks something else
-  still passes) and adopting awklog's named arguments, blocks, `matches`
-  and `distinct`. If the trial wins, both come with the migration (section 4 of
-  that document); if it loses, both are done on awklog.
+  constraint's body does. The tables still on awklog keep their
+  label-matching `assert_violates` until they move, when their cases are
+  restated against the exact findings, and awklog's named arguments,
+  blocks, `matches` and `distinct` are not adopted. include/lm/address_layout.h
+  and objects_table.h name profiles/100/layout.dl as their source while
+  generated from strata/layout.dl; their text follows at `layout`'s step 4.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,

@@ -1234,22 +1234,22 @@ source(id: layout_page_hash_table_hash, kind: block,
 layout_part(owner: layout_page_hash_table, key: hash,
     part: layout_page_hash_table_hash).
 layout_hash_byte(id: layout_page_hash_table_hash_byte_fields0,
-    hash: layout_page_hash_table_hash, ordinal: 0, position: 14) {
+    page_hash: layout_page_hash_table_hash, ordinal: 0, position: 14) {
   layout_hash_byte_size(size: 10).
   cite_line(file: "sys/ucadr/uc-page-fault.lisp", line: 682).
 }
 layout_hash_byte(id: layout_page_hash_table_hash_byte_fields1,
-    hash: layout_page_hash_table_hash, ordinal: 1, position: 4) {
+    page_hash: layout_page_hash_table_hash, ordinal: 1, position: 4) {
   layout_hash_byte_size_less(name: "Q-POINTER-WIDTH", minus: 4).
   cite_line(file: "sys/ucadr/uc-page-fault.lisp", line: 683).
 }
 layout_hash_constant(id: layout_page_hash_table_hash_constants0,
-    hash: layout_page_hash_table_hash, ordinal: 0, value: 0o17) {
+    page_hash: layout_page_hash_table_hash, ordinal: 0, value: 0o17) {
   cite_line(file: "sys/ucadr/uc-page-fault.lisp", line: 684).
 }
-layout_hash_register(hash: layout_page_hash_table_hash, ordinal: 0,
+layout_hash_register(page_hash: layout_page_hash_table_hash, ordinal: 0,
     name: "A-PHT-INDEX-MASK").
-layout_hash_register(hash: layout_page_hash_table_hash, ordinal: 1,
+layout_hash_register(page_hash: layout_page_hash_table_hash, ordinal: 1,
     name: "A-PHT-INDEX-LIMIT").
 layout_lookup_end(id: layout_page_hash_table_end, ending: "first-invalid",
     rule: "a lookup reads entries from the hash on and ends at the entry "

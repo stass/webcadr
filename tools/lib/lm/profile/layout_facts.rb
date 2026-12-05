@@ -332,16 +332,16 @@ module LM
                    fact("layout_hash_byte_size_less", byte:, name: less.take("name"), minus: less.take("minus"))
                      .tap { less.done }
                  end
-          [fact("layout_hash_byte", id: byte, hash: id, ordinal:, position: field.take("position")), size, cite(byte, field)]
+          [fact("layout_hash_byte", id: byte, page_hash: id, ordinal:, position: field.take("position")), size, cite(byte, field)]
             .tap { field.done }
         end
         constants = hash.take("constants").each_with_index.flat_map do |constant, ordinal|
           constant_id = Facts.id(id, "constants#{ordinal}")
           constant = Record.new(constant, constant_id)
-          [fact("layout_hash_constant", id: constant_id, hash: id, ordinal:, value: constant.take("value")),
+          [fact("layout_hash_constant", id: constant_id, page_hash: id, ordinal:, value: constant.take("value")),
            cite(constant_id, constant)].tap { constant.done }
         end
-        registers = hash.take("registers").each_with_index.map { |name, ordinal| fact("layout_hash_register", hash: id, ordinal:, name:) }
+        registers = hash.take("registers").each_with_index.map { |name, ordinal| fact("layout_hash_register", page_hash: id, ordinal:, name:) }
         [*source(id, hash), part(owner, :hash, id), *bytes, *constants, *registers].tap { hash.done }
       end
 

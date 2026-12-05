@@ -17,7 +17,9 @@ Reference data that nothing checks beyond its shape stays JSON (section
 10).
 
 Strata, a separate project, is an in-process Ruby engine with a language
-of its own; it replaces awklog if [the Strata trial](strata-trial.md) wins.
+of its own. [The Strata trial](strata-trial.md) chose it to replace
+awklog; the tables move to it one at a time (that document's section 4),
+and this document describes awklog until the last has moved.
 
 ## 1. Files and roles
 
