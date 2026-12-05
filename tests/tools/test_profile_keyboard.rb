@@ -185,6 +185,19 @@ class TestProfileKeyboard < Minitest::Test
     assert_finds [[:duplicate, :cadet_key_usim, { key: :key_rubout }]],
                  DATABASE.with(fresh(:cadet_key_usim, key: :key_rubout, name: "rubout2"))
 
+  # Every constraint of strata/rules/keyboard.dl, as the built program
+  # holds it, is the label of a case above; and every label a case names
+  # is a constraint of the program (the shared metadata rules' included).
+  def test_every_constraint_has_a_case
+    rules = File.join(PROFILE, "strata", "rules", "keyboard.dl")
+    program = PROGRAM.constraints.map { _1.statement.label.to_s }
+    labels = PROGRAM.constraints.select { _1.statement.at.file == rules }.map { _1.statement.label.to_s }
+    refute_empty labels
+    cases = File.read(__FILE__).scan(/assert_finds (?:\[:(\w+)\]|%i\[([^\]]*)\])/).flatten.compact.flat_map(&:split)
+    assert_equal [], labels - cases, "a constraint without a case"
+    assert_equal [], cases - program, "a case of no constraint"
+  end
+
   private
 
   # The recorded words whose replay line the table does not answer, each

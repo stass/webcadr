@@ -22,8 +22,8 @@ module LM
     # * the disassembler's clause grammar (conditions, name lists, cases,
     #   indexes, offsets, flags) as relations keyed by the clause.
     #
-    # register_7 and long_branch are derived but name no derived_from:
-    # each derives from its cited parts. A conflicts_with element is a
+    # register_7, long_branch and branch_displacement are derived but name no
+    # derived_from: each derives from its cited parts. A conflicts_with element is a
     # cited name, such as destination_field's M-INST-DEST; an entry the
     # extractor marks as repeated (a fields or lap_symbols name defined
     # twice) has no mapping and fails (TODO.md). Every key of the record

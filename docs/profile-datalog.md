@@ -410,7 +410,8 @@ quotes), `:block` (a microcode routine by its first label), `:dispatch`
 head); a table whose sources need another kind adds it there. An element
 that carries two of these keys (fef's `name` with the `label` it is used
 at) takes the first in that order as its kind, and the other is an
-annotation of the source (below). The name is a required text.
+annotation of the source (below); isa and layout refuse an element
+that carries two. The name is a required text.
 `extracted.dl` feeds `source` into `fact` itself, so `cited`,
 `derived_from` and `conflicts_with` cover sources unchanged, and a table
 relation that names one types that column by `source`.
@@ -436,31 +437,32 @@ silence:
 | Record | Facts |
 |---|---|
 | a `derived_from` element `{K: "NAME", citation}`, `K` in `source_kind` | `source(id: F_from<k>, kind: K, name: "NAME")`, its `cite_line`, and `derived_from(fact: F, source: F_from<k>)` |
-| further keys of such an element (fef's `role`, `syntaxes`, and `label` beside `name`; isa's `tested`, `mask` and `added`) | relations of the table keyed by the source, first column `source` typed by `source`: `fef_source_role(source:, role:)` |
-| a `derived_from` element that is a string (layout's map reload's `"dispatch"`) | `derived_from(fact: F, source: Id)`, `Id` the fact of this table the string names: a key of `F` that holds a sub-object (the reload's cited parts `dispatch`, `verify`, `word`, `map_bits`, `entry_bits`), whose fact is `F_J`; an entry's id; or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce; a string that names none fails |
-| a `derived_from` element that cites a value, not a name (disk's `{"halfword": 0, citation}`, isa's `{"opcode": 13, citation}`) | a row of a table relation with id `F_from<k>`, its `cite_line`, and `derived_from(fact: F, source: F_from<k>)` |
-| a section header `{K: "NAME", citation, ...}` | `source(id: S, kind: K, name: "NAME")` and its `cite_line`; the section's marks (`status`, `confirm`) are on `S`; its other scalar keys (`assignment`, `bits`, `default`) are table relations keyed by `S`; each entry names `S` in a column typed by `source` |
+| further keys of such an element (fef's `role`, `syntaxes`, and `label` beside `name`; isa's `tested`, `mask` and `added`, one relation) | relations of the table keyed by the source, first column `source` typed by `source`: `fef_source_role(source:, role:)`, `isa_source_test(source:, tested:, mask:, added:)` |
+| a `derived_from` element that is a string (layout's map reload's `"dispatch"`) | `derived_from(fact: F, source: F_J)`, `J` the string: a key of `F` that holds a cited sub-object (the reload's parts `dispatch`, `verify`, `word`, `map_bits`, `entry_bits`); a string that names none fails. Fef, isa and disk elements are never strings |
+| a `derived_from` element that cites a value, not a name (disk's `{"halfword": 0, citation}` and `{"value": "TEXT", citation}`, isa's `{"opcode": 13, citation}`) | a row of a table relation with id `F_from<k>`, its `cite_line`, and `derived_from(fact: F, source: F_from<k>)` |
+| a section header `{K: "NAME", citation, ...}` | `source(id: S, kind: K, name: "NAME")` and its `cite_line`; the section's marks (`status`, `confirm`) are on `S`; its other scalar keys (objects' `bits`, fef's `default`) are table relations keyed by `S`, and a cited `assignment` is a sub-object `S_assignment` (below); each entry names `S` in a column typed by `source` (layout's `list`), by a relation of the table (fef's `section`) or by `fact` (fef's `list`) |
 | a section without a header that carries marks (layout's `address_space`, `address_windows`) | a fact: a row of a table relation with id `<table>_<S>`, with its marks and its uncited values. It has no citation of its own, so its evidence is its sources': a derived section's by `derived_from`; a section whose mark covers its entries alike (`address_windows`' `confirm`, E4 for every window) by its entries', through an `evidenced` rule in the table's rules file. A mark that concerns one entry is that entry's (the map reload's `confirm`, not `map_loads`') |
 | a section without a header that carries only uncited values (layout's `constants` and its `form`) | a one-row table relation without an id: nothing cites or marks it, so it is no fact. A section that carries neither (`map_loads`, `state_registers`) has no row |
 | a sub-object `{K: "NAME", citation}` under key `J` of `F` (layout's `hash`, `dispatch`, `verify`) | `source(id: F_J, kind: K, name: "NAME")`, its `cite_line`, and a table relation that joins `F` to `F_J` |
-| a cited sub-object under key `J` of `F` that carries values (layout's `microcode`, `{name, position, size, citation}`; `internal`, `{name, value, citation}`; `probe_stride`, `{value, citation}`) | a row of a table relation with id `F_J`, its name a column, and its `cite_line`; a table relation joins `F` to it, or, when `F` is a section that is no fact (objects' `region_lists`), names `J` and the part alone (`objects_region_part(key:, part:)`). A `null` sub-object is a missing row |
+| a cited sub-object under key `J` of `F` that carries values (layout's page-value `microcode`, `{name, position, size, citation}`; a window's `internal` and `microcode`, `{name, value, citation}`; `probe_stride`, `{value, citation}`) | a row of a table relation with id `F_J`, its name a column, and its `cite_line`; a table relation joins `F` to it, or, when `F` is a section that is no fact (objects' `region_lists`), names `J` and the part alone (`objects_region_part(key:, part:)`). A `null` sub-object is a missing row |
 | a second citation of `F` (`initial_citation` with `initial_form`) | the cited key is the fact `F_J` (`J` the key without `_citation`, here `F_initial`): `source(id: F_initial, kind: :name, name: "NAME")` when it names a release name, else a table row, with the second citation; the value it supports (`initial`) stays a column of `F` |
-| a `conflicts_with` element `{name, line}` (fef: the line where the table cites that name, in `F`'s own file or another: an ADL dispatch table in the call microcode conflicts with its field in the constants file) | `source(id: F_conflict<k>, kind: :name, name: "NAME")`, `cite_line` at that line of the one file in which the table cites `NAME` at that line (more or fewer fails), and `conflicts_with(fact: F, other: F_conflict<k>)`; further keys of the element (fef's `options`, the other walker's) are relations keyed by the source |
+| a `conflicts_with` element `{name, line}` (fef: the line where the table cites that name, in `F`'s own file or another: an ADL dispatch table in the call microcode conflicts with its field in the constants file) | `source(id: F_conflict<k>, kind: :name, name: "NAME")`, `cite_line` at that line of the one file in which the table cites `NAME` at that line (more or fewer fails), and `conflicts_with(fact: F, other: F_conflict<k>)`; further keys of the element (fef's `options`) are relations keyed by the source |
 | a `conflicts_with` element `{K: "NAME", citation}` or `{K: "NAME", citation, value}`, `K` in `source_kind`: a cited name, with the value it gives when the table holds the source nowhere else (isa's `M-INST-DEST` of `destination_field`; layout's builder origin of an area) | `source(id: F_conflict<k>, kind: K, name: "NAME")`, its `cite_line` and `conflicts_with(fact: F, other: F_conflict<k>)`; the value is a relation of the table keyed by the source (`layout_source_value(source:, value:)`) |
 | a `conflicts_with` element that is a string naming a key of `F` that holds a cited sub-object (layout's page value `"microcode"`, window `"internal"`, page hash table `"probe_stride"`) | `conflicts_with(fact: F, other: F_J)`: the sub-object is already the fact `F_J`, so a conflict with it is not written twice |
 | a list under key `J` of `F` whose elements are cited sub-objects (fef's `dispatched_at`, `{label, citation}`; objects' `sites`) | each element by the two sub-object rows above, with id `F_J<k>` |
-| a derived record that names no `derived_from` (isa's `register_7` and `long_branch`, layout's map reload) | `derived_from(fact: F, source: P)` for each cited part `P` joined to `F`: the derivation compares its parts |
+| a derived record that names no `derived_from` (isa's `register_7`, `long_branch` and `branch_displacement`; fef's `fast_fef`) | `derived_from(fact: F, source: P)` for each cited part `P` joined to `F` (each element of `fast_fef`'s parts): the derivation compares its parts |
 | a list of bare citations under key `citations` of `F` (isa's `register_7.microcode.citations`, where `F` is the sub-object's fact) | one `cite_line` row on `F` per citation: each supports the whole record |
-| a list of bare citations under another key `J` of `F` (isa's `instruction_length` of `long_branch`), or one bare citation (objects' `builder` of `symbol`) | they cite the value of `J`: a fact `F_J`, a row of a table relation, with one `cite_line` per citation; `F` names it in a table relation |
-| a key that is itself a release name (isa's `M-INST-ADR`) | a table relation with the name as a string column and the key's value beside it: a release name is never a symbol or a column name |
-| an uncited sub-object under key `J` of `F` that carries marks (a record with `status` and `confirm`) | a fact `F_J`, a row of a table relation with its values, with its own marks |
+| a list of bare citations under another key `J` of `F` (isa's `instruction_length` of `long_branch`), or one bare citation (objects' `builder` of `symbol`) | they cite the value of `J`: a fact `F_J`, a row of a table relation, with one `cite_line` per citation; `F` names it in a table relation where `F` is a fact (isa's `isa_part`); objects' `symbol` is no fact, so nothing joins its `builder` row |
+| a key that is itself a release name (isa's `M-INST-ADR` and `M-INST-SUB-OPCODE`) | a table relation with the name as a string column and the key's value beside it: a release name is never a symbol or a column name |
+| an uncited sub-object under key `J` of `F` that carries marks (a `derived_from`, `status` or `confirm`: fef's `name_word`) | a fact `F_J`, a row of a table relation with its values, with its own marks |
 | an uncited, unmarked sub-object under key `J` of `F` (isa's `registers`, `{from, to}`; `index`, `{of, minus}`) | data of `F`, not a fact: its scalar keys are columns of a table relation keyed by `F` and named after `J`, or of `F`'s own relation when every record has it (isa's `registers` are the `registers_from` and `registers_to` columns of `isa_address_mode`); its nested keys map by these rows |
 | any other scalar key of a record: data, not a name the release cites (layout's `literal`, `memory`, `window`) | a column of the record's table relation, or a relation of its own when only some records carry it ("Relations mirror the records" above). A list or object key that no row above covers fails |
 
 Table relations live in the table's own rules file; only the relations
 of `metadata.dl` and `extracted.dl` are shared. A relation that
 introduces facts, its first column `id` (layout's microcode rows), feeds
-`T_fact`; an annotation of a fact that exists, its first column named
+`T_fact` and through it `fact` (disk's rules feed `fact`
+directly); an annotation of a fact that exists, its first column named
 after what it annotates (`fef_source_role(source: source, ...)`), does
 not, since its id is already a fact of `source` and a second row of
 `fact` would fail `lone per name`.
@@ -750,9 +752,8 @@ a guard:
    `test_layout_rules.rb` (with the rules of `extracted.dl`),
    `test_objects_rules.rb`, `test_word_rules.rb`, `test_state_layout.rb`
    and `test_profile_keyboard.rb`; state-image's contract-table cases
-   stay with the Ruby check of section 3. Each suite but keyboard's has
-   a test that every constraint label of its rules file is named by a
-   case. `tests/tools/strata_declarations.rb` sweeps the declarations by
+   stay with the Ruby check of section 3. Each suite has a test that
+   every constraint label of its rules file is named by a case. `tests/tools/strata_declarations.rb` sweeps the declarations by
    construction for the suites that include it: every interval column
    refuses a value just past either end, every domain column a value of
    no row, every `lone` key a second row, every `one` clause a missing
@@ -809,33 +810,18 @@ command line are not vendored.
 ## 8. Performance
 
 A load builds the program, reads the facts, checks them and builds the
-model, all inside the Ruby process. [The Strata trial](strata-trial.md)
-(sections 5 to 7) records one load of each table, Ruby start-up
-included, and one run of each negative suite, measured on an Intel Xeon
-W-3245 under Ruby 4.0.7:
-
-| Table | Load | Negative suite |
-|---|---|---|
-| `word` | 0.10 s | 1.5 s |
-| `fef` | 0.19 s | 5.8 s |
-| `devices` | 0.22 s | 2.4 s |
-| `disk` | 0.24 s | 2.7 s |
-| `objects` | 0.25 s | 3.3 s |
-| `state-image` (with `devices`) | 0.28 s | 0.90 s |
-| `layout` | 0.30 s | 4.3 s |
-| `isa` | 0.38 s | 11.2 s |
-| `cadr` | 0.40 s | 8.8 s |
-
-Ruby alone starts in 0.10 s there. A suite's wall time is its CPU time:
+model, all inside the Ruby process. A suite's wall time is its CPU time:
 it runs in one process on one thread, builds its program once and edits
 one database in memory, and an edited database shares the work its edit
-does not touch.
+does not touch. No loader caches a model on disk; every load is fast
+enough to repeat.
 
-No loader caches a model on disk; every load is fast enough to repeat
-(the table above).
-
-`keyboard` has one consumer, `tools/gen-keymap`, which runs in 0.18 s,
-load included; its suite takes 0.41 s.
+[The Strata trial](strata-trial.md) (sections 5 to 7) holds the
+measurements, taken on an Intel Xeon W-3245 under Ruby 4.0.7 as each
+section states, with Ruby start-up included in each load. In them a table
+loads in 0.10 s (`word`) to 0.40 s (`cadr`), where Ruby alone starts in
+0.07 to 0.10 s, and a negative suite runs in 0.41 s (`keyboard`) to
+11.2 s (`isa`).
 
 ## 9. Adding or changing a table
 
@@ -903,8 +889,11 @@ files and obligations before and after, stated in the commit message of
 the change that moves a table.
 
 `isa`'s consumers are the tool code the
-[engine design](microcode-engine.md) A.2 keeps: the decode tables of
-`lm disasm`, `lm census` and the divergence report, and the catalog.
+[engine design](microcode-engine.md) A.2 keeps (`lm disasm`, `lm census`
+and the divergence report): the macroinstruction decode tables
+(`tools/gen-decode-tables`, read by `lm disasm` and `lm census` through
+`src/isa`) and the operation catalog (`tools/gen-catalog`, whose rows
+`lm census` reads).
 
 [The Strata trial](strata-trial.md) holds the record of each table's
 move to this form: its measures, and the cases whose edits draw more
