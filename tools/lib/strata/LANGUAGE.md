@@ -145,13 +145,15 @@ rows, stated and derived.
 **R14. Refused column names.** A column may not be named after a method
 that every row answers to: building the program raises `ProgramError`
 for a column name that is a public instance method of `Data` defined by
-Ruby itself: its `source_location` is `nil` or names a file beginning
+Ruby itself: its owner is `Data`, `Object`, `Kernel` or `BasicObject`
+and its `source_location` is `nil` or names a file beginning
 `<internal:` (`class`, `hash`, `with`, `to_h`, `then`, `inspect` and
 others). It also refuses a name beginning with `initialize`. The test
-asks the running Ruby, not a list; a method a library file adds
-(`to_json`, `to_yaml`, `pretty_inspect`) has that file as its source
-location and does not count, so the answer does not depend on what else
-the process has required.
+asks the running Ruby, not a list; a method a library adds (`to_json`,
+`to_yaml`, `pretty_inspect`) has the library's file as its source
+location or, when written in C, a module of the library's as its owner,
+and does not count, so the answer does not depend on what else the
+process has required.
 
 **R15. Clauses.** After the columns' `)` come zero or more clauses,
 separated by commas. A clause is `lone`, `some` or `one`, optionally
@@ -584,7 +586,8 @@ answer for a failing binding.
 ## 14. Limits
 
 **R59. Parsing limits.** A body, and the inside of an aggregate's braces,
-holds at most 256 literals, and an expression has depth at most 32
+holds at most 256 literals, a declaration at most 256 columns, and an
+expression has depth at most 32
 (R33); more raises `LimitError` while the program or the query is built.
 The source size limit is R1 and the string size limit R8.
 
@@ -732,7 +735,8 @@ so the owner can check each one.
     design's section 4 covers rows and the set of findings (R46).
 17. When building meets several errors, the stage decides which is raised
     (R46): source, then parse, then program.
-18. Parse limits (body literals, expression depth, string length) raise
+18. Parse limits (body literals, declaration columns, expression depth,
+    string length) raise
     `LimitError`, not `ParseError` (R8, R59), and parentheses count
     toward an expression's depth (R33); the source size limit raises
     `SourceError`, as the design's error table says.
@@ -757,3 +761,7 @@ so the owner can check each one.
     a query has no report to put a `Failure` in.
 24. A row added by an edit is located at its Ruby call's file and line,
     column 0, and a source given as text is named `(text)` (R51).
+25. A declaration holds at most 256 columns (R59). A row class is
+    `Data.define` over the column names, which Ruby takes as arguments,
+    and on the Ruby 3.2 floor 200,000 of them overflow the VM stack; 256
+    is the body limit and far above any table's width.

@@ -50,9 +50,10 @@ machine (`awklog -v`):
 A step is one candidate row a join examines; a cell is one stored row or
 index key. The whole profile is 7,610 facts, 503 declarations, 607
 constraints (all labelled), 351 negations and about 2,500 lines of rules.
-The rules use little of awklog's language: ten functions (`substr` 29
-times, `shl` 16, `length` 13, then `cat`, `shr`, `lower`, `index`,
-`upper`, `oct`, `band`) and four aggregates (`count`, `max`, `sum`,
+The rules use little of awklog's language: twelve functions (`substr`
+29 times, `shl` 16, `length` 13, then `cat`, `shr`, `lower`, `index`,
+`upper`, `oct`, `band`, and `min` and `max` of two values) and four
+aggregates (`count`, `max`, `sum`,
 `min`); no query inside a file, no unlabelled constraint and no
 undeclared stated relation.
 
@@ -125,7 +126,11 @@ it and from nothing else. An edit returns a new database.
 
 The full reference is a document of its own beside the library (section
 12), written before the engine; this section states the shape. A program
-is a sequence of statements, each ended by `.`; `#` starts a comment. The
+is a sequence of statements, each ended by `.` (a block by `}`); `#`
+starts a comment. The reserved words are `if`, `not` and `mod`;
+`relation` and `forbid` begin a declaration or a constraint only at the
+start of a statement and followed by a name, and are ordinary names
+anywhere else, since five tables have a column called `relation`. The
 example is cut down from the device table's rules.
 
 ```
@@ -188,12 +193,13 @@ is a misspelt join variable that makes a silent cross product; in a
 `forbid` or a query it is a column of the report or the answer.
 
 **Expressions** are typed: integer arithmetic (`+ - * / mod`, division
-truncating), the bit functions `band bor bxor shl shr` on non-negative
-integers, and the text functions `length cat substr index lower upper
-matches oct hex`, which count characters. `matches` tests a whole text
-against a pattern of literals, `.`, classes and counts, with no groups,
-alternation or backreferences. A function enters the language only with
-a table that needs it.
+truncating), the bit functions `band shl shr` on non-negative integers,
+`min` and `max` of two values of one base type, and the text functions
+`length cat substr index lower upper`, which count characters; `cat`
+joins one or more strings. A function enters the language only with a
+table that needs it, so the catalogue holds exactly what the tables call;
+the two uses of awklog's `oct` report a mask in octal, which a column
+declared with an octal interval does instead (section 5.7).
 
 **Aggregates.** `v = count { body }`, `v = sum(x) { body }`, `min(x)`,
 `max(x)`. A variable that also occurs outside the braces is shared and
@@ -273,11 +279,17 @@ place the engine generates methods, and they are ordinary members
 (`respond_to?` holds, `members` lists them). Two rules keep a row a
 well-behaved Ruby object:
 
-* A column name that every `Data` instance already answers to in public
-  (`class`, `hash`, `with`, `to_h`) is refused at the declaration.
-  `Data.define(:hash)` otherwise builds a class whose rows silently break
-  `Hash` and `Set`. The test is asked of the running Ruby's method table,
-  not of a list. The profile has eight such columns (`class` in five
+* A column named after a public method that Ruby itself gives every
+  `Data` (`class`, `hash`, `with`, `to_h`), or beginning with
+  `initialize`, is refused at the declaration. `Data.define(:hash)`
+  otherwise builds a class whose rows silently break `Hash` and `Set`,
+  and `Data.define(:initialize)` one whose rows cannot be built. The
+  test asks the running Ruby, not a list: a method counts when `Data`,
+  `Object`, `Kernel` or `BasicObject` owns it and its source location is
+  none or `<internal:...>`, so one a library adds
+  (`to_json`, `pretty_inspect`) does not, and the answer does not depend
+  on what else the process has required. The profile has eight such
+  columns (`class` in five
   `cadr` relations, `hash` in three `layout` relations).
 * A row's values are checked to be Datalog values when it is built: an
   `Integer` in range, a `Symbol` the language can spell, a UTF-8
@@ -385,10 +397,13 @@ doc: :disk }]]`. No file is written and no process starts.
 
 ### 5.7 Programs and facts from Ruby values
 
-The parser produces a tree of frozen `Data` nodes (`Strata::Relation`,
-`Rule`, `Forbid`, `Atom`, `Comparison` and so on). The same nodes can be
-built in Ruby and passed as `statements:`, and every node prints back to
-the text that parses to it, so a generator that emits rules builds nodes
+The parser produces a tree of frozen `Data` nodes in `Strata::Syntax`
+(`Declaration`, `Rule`, `Forbid`, `Atom`, `Comparison` and so on; a
+location takes no part in a node's equality). The same nodes can be
+built in Ruby and passed as `statements:`. A tree the parser builds
+prints back to text that parses to an equal tree, and one built in Ruby
+to text of the same meaning,
+so a generator that emits rules builds nodes
 and pastes no strings. There is no second, Ruby-only way to write a rule.
 
 `Strata.dump(rows)` writes rows as facts, one per line, columns named, in
@@ -558,17 +573,15 @@ adopted (section 10). Nothing in the design depends on a cache on disk.
 
 Tables are untrusted. The engine's guards:
 
-* **No evaluation of table text.** Sources are read with `File.binread`,
+* **No evaluation of table text.** Sources are read as bytes, at most one
+  past the size limit,
   checked to be UTF-8 without NUL, and parsed by the engine's own parser.
-  There is no include directive, so a source cannot name a file. A
-  `matches` pattern is the engine's own small language, matched in time
-  proportional to the text times the pattern. (**Provisional**: by
-  translation to a Ruby `Regexp` that `Regexp.linear_time?` accepts; if
-  E1 cannot establish that on the Ruby floor, by the engine's own matcher
-  over sets of positions, about 40 lines.)
+  There is no include directive, so a source cannot name a file, and
+  no function takes a pattern.
 * **Bounded parsing.** A source is at most 16 MB, an expression nests at
-  most 32 levels and a body holds at most 256 literals, so neither the
-  parser nor a join can exhaust the Ruby stack.
+  most 32 levels, a body holds at most 256 literals and a declaration at
+  most 256 columns, so neither the parser, a join nor a row class can
+  exhaust the Ruby stack.
 * **Bounded evaluation.** `db.check(limits:)` takes a `Strata::Limits`
   (`cells:`, `steps:`). The defaults are 2,097,152 cells and 100,000,000
   steps (**provisional**; the largest table uses 17,760 and 68,329). A
@@ -689,8 +702,10 @@ for the unit-test registry.
 Two planned items of `TODO.md` change. The shared rules-test harness is
 section 5.6's helper and the edit methods; it is not built on awklog. The
 adoption of awklog's named arguments, fact blocks, joined strings,
-`matches` and `distinct` is not done: the rewrite gives each of them in
-Strata's form. The guards of profile-datalog.md section 7 stay, and its
+`matches` and `distinct` is not done: the rewrite gives the first three
+in Strata's form, and the others enter only with a table that needs
+them, like every function (section 4).
+The guards of profile-datalog.md section 7 stay, and its
 residual, that no guard proves a new row right, is unchanged.
 
 ## 12. Packaging and licence

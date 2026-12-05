@@ -5,9 +5,12 @@
 # The Strata spec suite (tools/lib/strata/LANGUAGE.md, "Testing"). The
 # cases in tests/tools/strata/ are written by hand from the reference;
 # this file checks that every rule of the reference has a case, that every
-# case names a rule, and that every case has the shape case.rb describes.
+# case names a rule, and that every case has the shape case.rb describes,
+# and runs the cases against the engine: a case expecting an error at the
+# program stage raises it, and every other case's rules build a program.
 
 require "minitest/autorun"
+require_relative "../../tools/lib/strata"
 
 CASE_FILES = Dir[File.join(__dir__, "strata", "cases_*.rb")].sort.freeze
 CASE_FILES.each { require _1 }
@@ -165,6 +168,27 @@ module StrataSpecShape
   def uncovered(rules, cases) = rules - cases.map(&:rule)
 end
 
+# Runs one case against the engine: each function returns nil when the
+# engine meets the expectation, otherwise what went wrong.
+module StrataSpecRun
+  module_function
+
+  def program_problem(kase)
+    expected = Strata.const_get(kase.expect[:error])
+    Strata.program(text: kase.rules)
+    "built a program, expected #{expected}"
+  rescue Strata::Error => e
+    error_problem(e, expected, kase.expect[:at])
+  end
+
+  def error_problem(error, expected, at)
+    return "raised #{error.class}: #{error.message}, expected #{expected}" unless error.instance_of?(expected)
+    return nil if at.nil? || [error.location&.line, error.location&.column] == at
+
+    "raised at #{error.location}, expected #{at.join(':')}: #{error.message}"
+  end
+end
+
 class TestStrataSpec < Minitest::Test
   REFERENCE = File.expand_path("../../tools/lib/strata/LANGUAGE.md", __dir__)
   RULES = File.read(REFERENCE).scan(/^\*\*(R\d+)\.\s/).flatten.map(&:to_sym).freeze
@@ -223,7 +247,29 @@ class TestStrataSpec < Minitest::Test
     end
   end
 
-  def test_cases_run_against_the_engine
-    skip "running the cases needs the Strata engine, which part 3 of experiment E1 adds"
+  # Building the program is the front end's whole job: a case expecting an
+  # error at the program stage raises it, with its location when the case
+  # asserts one.
+  def test_program_stage_errors_are_raised_as_the_cases_expect
+    problems = CASES.select { _1.expect[:stage] == :program }.filter_map do |kase|
+      StrataSpecRun.program_problem(kase)&.then { "#{kase.rule} #{kase.title}: #{_1}" }
+    end
+    assert_empty problems, problems.join("\n")
+  end
+
+  # Every other case's rules source is a valid program: its error, if any,
+  # comes from a later stage.
+  def test_every_other_case_builds_its_program
+    problems = CASES.reject { _1.expect[:stage] == :program }.filter_map do |kase|
+      Strata.program(text: kase.rules)
+      nil
+    rescue Strata::Error => e
+      "#{kase.rule} #{kase.title}: #{e.class}: #{e.message}"
+    end
+    assert_empty problems, problems.join("\n")
+  end
+
+  def test_cases_beyond_the_program_stage_run_against_the_engine
+    skip "running a database, check, edit or query needs the Strata evaluator (docs/ruby-datalog.md section 7)"
   end
 end

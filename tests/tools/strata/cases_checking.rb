@@ -505,6 +505,21 @@ module StrataSpec
       expect: { error: :LimitError, stage: :program }
     ),
     Case.new(
+      rule: :R59, title: "a declaration of 256 columns is accepted",
+      rules: "relation w(#{(1..256).map { "c#{_1}: integer" }.join(', ')}).\n",
+      expect: { rows: { w: [] } }
+    ),
+    Case.new(
+      rule: :R59, title: "a declaration of 257 columns is a limit error",
+      rules: "relation w(#{(1..257).map { "c#{_1}: integer" }.join(', ')}).\n",
+      expect: { error: :LimitError, stage: :program }
+    ),
+    Case.new(
+      rule: :R59, title: "a parse error after a declaration of too many columns wins",
+      rules: "relation w(#{(1..257).map { "c#{_1}: integer" }.join(', ')}).\nw(c1: 1 1).\n",
+      expect: { error: :ParseError, stage: :program }
+    ),
+    Case.new(
       rule: :R60, title: "more stored rows than the cell limit is a limit error",
       rules: "relation edge(from: integer, to: integer).\n" \
              "relation path(from: integer, to: integer).\n" \

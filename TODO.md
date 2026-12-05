@@ -228,6 +228,15 @@ that falls outside or between its packages.
   and adopting awklog's named arguments, blocks, `matches` and
   `distinct`. If E1 wins, both come with the migration (section 11); if
   it loses, both are done on awklog as section 10 says.
+- [Medium] tools/lib/strata/LANGUAGE.md R14, tools/lib/strata/declarations.rb:
+  R14 refuses only the public methods Ruby gives every `Data`, so a column
+  named after a conversion protocol Ruby calls implicitly is accepted:
+  with a `to_ary` column `puts row` and `[row].flatten` raise TypeError,
+  and `to_str`, `to_hash` and `to_proc` act alike; a `method_missing`
+  column makes an unknown method on a row raise ArgumentError. Owner
+  decision: add a closed list of such names (`to_ary`, `to_str`,
+  `to_hash`, `to_proc`, `to_io`, `to_int`, `method_missing`) to R14, or
+  accept them.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
