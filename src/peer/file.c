@@ -3,7 +3,11 @@
 
 /*
  * The FILE subset (docs/chaosnet-peer.md section 5) on the NCP's
- * connections (ncp.h) and the peer's stores (section 6.1).
+ * connections (ncp.h), the peer's stores (section 6.1) and the download
+ * sink (section 6.4). The commands are section 5.7's: LOGIN,
+ * DATA-CONNECTION and UNDATA-CONNECTION, OPEN (PROBE, READ and WRITE),
+ * CLOSE, and DELETE on an open output file. Every other command gets UKC,
+ * or ACC when it would change a store.
  *
  * Data flow. lm_peer_file_command() copies one command packet's bytes,
  * parses its transaction id, handle and command name, and dispatches it.
@@ -11,7 +15,11 @@
  * when its transaction id is malformed. A successful OPEN READ puts a file
  * on a data connection (lm_peer_file_t); lm_peer_file_pump() turns it into
  * packets as the guest's window allows, then an EOF; CLOSE stops it with a
- * reply and a synchronous mark.
+ * reply and a synchronous mark. A successful OPEN WRITE begins a file in
+ * the sink; lm_peer_file_data() hands it each data packet the guest sends
+ * on the data connection, translated back (section 5.6), until EOF; CLOSE
+ * then gives it to the host. Anything that fails a write discards the file
+ * and loses the data connection.
  *
  * Slots, by construction: a command sends at most one packet on its
  * control connection (the reply) and at most one on the data connection
@@ -22,8 +30,9 @@
  *
  * The guest's bytes are read only below the packet's byte count, and
  * every token echoed back has been checked: the transaction id, the
- * handle, the user name. A path reaches a file only through
- * lm_store_find().
+ * handle, the user name, a download's name. A path reaches a file only
+ * through lm_store_find(), and a download's name only through
+ * lm_store_path(); no guest byte reaches a host path.
  */
 
 #include "ncp.h"
@@ -40,29 +49,44 @@
 
 /*
  * The longest replies, which put() relies on: OPEN's (id, handle, 17-byte
- * date, an 8-digit length, the flags and author, the mount and a name)
- * and LOGIN's.
+ * date, an 8-digit length, the flags and author, the longest mount and a
+ * name) and LOGIN's. An output CLOSE's is shorter than OPEN's.
  */
-#define OPEN_REPLY_MAX (5u + 1u + 5u + 1u + 5u + 17u + 1u + 8u + 12u + 1u + 6u + 255u + 1u)
+#define OPEN_REPLY_MAX (5u + 1u + 5u + 1u + 5u + 17u + 1u + 8u + 13u + 1u + 10u + 255u + 1u)
 #define LOGIN_REPLY_MAX (5u + 1u + 5u + 1u + 6u + USER_MAX + 7u + 1u + USER_MAX + 2u)
 _Static_assert(OPEN_REPLY_MAX <= LM_PEER_MAX_BYTES && LOGIN_REPLY_MAX <= LM_PEER_MAX_BYTES,
                "a reply fits one packet");
-_Static_assert(LM_STORE_NAME_MAX == 255u && LM_STORE_ENTRY_SIZE_MAX < 100000000u,
+_Static_assert(LM_STORE_NAME_MAX == 255u && LM_STORE_ENTRY_SIZE_MAX < 100000000u &&
+                   LM_PEER_DOWNLOAD_FILE_MAX < 100000000u,
                "OPEN_REPLY_MAX counts a 255-byte name and an 8-digit length");
 
 /* The OPEN reply's dates are at UTC-5 without daylight saving (section 5.3). */
 #define ZONE_SECONDS (5 * 3600)
 #define DAY_SECONDS 86400
 
+/* The time of day counts seconds from 1900, a store's times from 1970. */
+#define SECONDS_1900_TO_1970 INT64_C(2208988800)
+
 static const uint8_t READ_FAILED[] = "Store read failed";
+static const uint8_t WRITE_FAILED[] = "Write failed";
 
 /* A mount's name in a guest path, without its closing '/' (section 6.1). */
-static const char *const MOUNT_NAMES[LM_PEER_MOUNTS] = {"/tree", "/user"};
-#define MOUNT_NAME_LEN 5u
+typedef struct mount_name {
+	const char *text;
+	uint32_t len;
+} mount_name_t;
 
-/* Commands that would change a store, which a read-only store refuses with ACC (section 5.6). */
+static const mount_name_t MOUNT_NAMES[LM_PEER_MOUNTS] = {{"/tree", 5u}, {"/upload", 7u}};
+static const mount_name_t DOWNLOAD_MOUNT = {"/download", 9u};
+
+/* Commands that would change a store, which the stores refuse with ACC (section 5.7). */
 static const char *const CHANGES[] = {
 	"DELETE", "RENAME", "CHANGE-PROPERTIES", "CREATE-LINK", "EXPUNGE", "CREATE-DIRECTORY",
+};
+
+/* The tokens IF-EXISTS takes on a write (section 5.6): none can replace a file, since none exists. */
+static const char *const IF_EXISTS[] = {
+	"ERROR", "NEW-VERSION", "RENAME", "RENAME-AND-DELETE", "OVERWRITE", "APPEND", "TRUNCATE", "SUPERSEDE",
 };
 
 /* Parsing. */
@@ -151,6 +175,7 @@ handle_form(span_t s)
 typedef struct command {
 	text_t text;
 	span_t tid, handle, name;
+	uint64_t vtime; /* when the guest sent it */
 } command_t;
 
 typedef enum parse {
@@ -165,6 +190,7 @@ parse(const lm_peer_header_t *packet, command_t *c)
 	text_t *t = &c->text;
 
 	t->n = packet->nbytes; /* at most 488, checked by lm_peer_receive() */
+	c->vtime = packet->vtime;
 	t->at = 0;
 	for (uint32_t i = 0; i < t->n; i++)
 		t->bytes[i] = lm_peer_data_byte(packet->data, i);
@@ -222,6 +248,14 @@ data_of(lm_peer_t *peer, const lm_peer_conn_t *control, span_t handle)
 	int32_t s = data_index(peer, control, handle);
 
 	return s < 0 ? NULL : &peer->conns[s];
+}
+
+/* Whether handle is the O<nnnn> of d, which has a file open for writing (section 5.6). */
+static bool
+names_output(const lm_peer_conn_t *d, span_t handle)
+{
+	return d != NULL && d->file.output != LM_PEER_OUTPUT_NONE &&
+	       same(d->file.out_handle, d->file.out_handle_len, handle);
 }
 
 /* Replies. */
@@ -325,7 +359,8 @@ done(lm_peer_t *peer, lm_peer_conn_t *control, const command_t *c, const char *n
 }
 
 /*
- * mm/dd/yy hh:mm:ss, 17 characters, at UTC-5 (section 5.3). The civil
+ * mm/dd/yy hh:mm:ss, 17 characters, at UTC-5 (section 5.3), for a time in
+ * seconds since 1970, before it for a time of day before 1970. The civil
  * date comes from the day count by the usual proleptic Gregorian
  * conversion: days are shifted to start on 0000-03-01 (719468 days before
  * 1970-01-01), split into 400-year eras of 146097 days, and the year of
@@ -333,10 +368,10 @@ done(lm_peer_t *peer, lm_peer_conn_t *control, const command_t *c, const char *n
  * days; months then run March to February, 153 days to each five.
  */
 static void
-put_date(out_t *o, uint64_t mtime)
+put_date(out_t *o, int64_t seconds)
 {
 	/* A store's times are below 2100 (lm/store.h); the clamp keeps the arithmetic in range. */
-	int64_t t = (int64_t)(mtime < LM_STORE_MTIME_LIMIT ? mtime : LM_STORE_MTIME_LIMIT - 1u) -
+	int64_t t = (seconds < (int64_t)LM_STORE_MTIME_LIMIT ? seconds : (int64_t)LM_STORE_MTIME_LIMIT - 1) -
 	            ZONE_SECONDS;
 	int64_t days = t >= 0 ? t / DAY_SECONDS : -((-t + DAY_SECONDS - 1) / DAY_SECONDS);
 	uint32_t secs = (uint32_t)(t - days * DAY_SECONDS);
@@ -362,6 +397,16 @@ put_date(out_t *o, uint64_t mtime)
 	put_two(o, secs / 60u % 60u);
 	put_byte(o, ':');
 	put_two(o, secs % 60u);
+}
+
+/* The peer's time of day for a command, as put_date() writes it (section 5.6). */
+static void
+put_now(const lm_peer_t *peer, out_t *o, const command_t *c, uint64_t *now)
+{
+	/* A sink needs a time of day (lm_peer_init()), and only a sink's commands come here. */
+	if (!lm_peer_time_of_day(peer, c->vtime, now))
+		*now = 0;
+	put_date(o, (int64_t)*now - SECONDS_1900_TO_1970);
 }
 
 /* Commands. */
@@ -442,12 +487,69 @@ undata_connection(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	done(peer, control, c, "UNDATA-CONNECTION");
 }
 
-/* <tid> I<nnnn> CLOSE: the file stops, the reply, then the mark on the data connection (5.4). */
+/*
+ * Ends the output file's hold on the sink and on the open total: handed
+ * to the host, at time now, when hand_over is set, else discarded. The
+ * file's name and length stay for CLOSE's reply.
+ */
+static void
+output_end(lm_peer_t *peer, lm_peer_file_t *f, bool hand_over, uint64_t now)
+{
+	const lm_sink_t *sink = peer->config.sink;
+
+	if (f->sink_file == NULL)
+		return;
+	if (hand_over)
+		sink->finish(sink, f->sink_file, now);
+	else
+		sink->discard(sink, f->sink_file);
+	f->sink_file = NULL;
+	peer->open_bytes -= f->length;
+}
+
+/*
+ * <tid> O<nnnn> CLOSE on an output file (section 5.6): the reply gives the
+ * time of day, the length in the units written and the truename; a
+ * complete file goes to the host, any other is discarded. No mark: for a
+ * write the guest sends it.
+ */
+static void
+close_output(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c, lm_peer_file_t *f)
+{
+	uint64_t now;
+	out_t o;
+
+	begin(&o, c);
+	put_text(&o, "CLOSE ");
+	put_now(peer, &o, c, &now);
+	put_byte(&o, ' ');
+	put_decimal(&o, f->out_binary ? f->length / 2u : f->length);
+	put_byte(&o, RETURN);
+	put_text(&o, DOWNLOAD_MOUNT.text);
+	put_byte(&o, '/');
+	put(&o, (const uint8_t *)f->name, f->name_len);
+	put_byte(&o, RETURN);
+	output_end(peer, f, f->output == LM_PEER_OUTPUT_COMPLETE, now);
+	f->output = LM_PEER_OUTPUT_NONE;
+	f->length = 0;
+	f->name_len = 0;
+	send_reply(peer, control, &o);
+}
+
+/*
+ * <tid> I<nnnn> CLOSE: the input file stops, the reply, then the mark on
+ * the data connection (5.4). On the O<nnnn> of an output file it closes
+ * that file instead.
+ */
 static void
 close_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 {
 	lm_peer_conn_t *d = data_of(peer, control, c->handle);
 
+	if (names_output(d, c->handle)) {
+		close_output(peer, control, c, &d->file);
+		return;
+	}
 	if (d == NULL || d->file.stream == LM_PEER_STREAM_NONE) {
 		fail(peer, control, c, "UKC", "No file open on this handle");
 		return;
@@ -459,6 +561,25 @@ close_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	(void)lm_peer_send(peer, d, LM_PEER_OP_MARK, NULL, 0);
 }
 
+/*
+ * <tid> O<nnnn> DELETE on an open output file: discarded, and the CLOSE
+ * that follows hands nothing over (section 5.6). Any other DELETE would
+ * change a store: ACC.
+ */
+static void
+delete_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
+{
+	lm_peer_conn_t *d = data_of(peer, control, c->handle);
+
+	if (!names_output(d, c->handle) || d->file.output == LM_PEER_OUTPUT_DELETED) {
+		fail(peer, control, c, "ACC", "Read-only file system");
+		return;
+	}
+	output_end(peer, &d->file, false, 0);
+	d->file.output = LM_PEER_OUTPUT_DELETED;
+	done(peer, control, c, "DELETE");
+}
+
 /* A file the path names: its store, mount and entry index; false when there is none (6.1). */
 typedef struct found {
 	const lm_store_t *store;
@@ -466,20 +587,32 @@ typedef struct found {
 	uint32_t entry;
 } found_t;
 
+/*
+ * Whether path names the mount: its name, ASCII case ignored, then '/'.
+ * *rest is the path from that '/', which lm_store_path() skips.
+ */
+static bool
+under(span_t path, mount_name_t mount, span_t *rest)
+{
+	if (path.n <= mount.len || path.p[mount.len] != '/' ||
+	    lm_store_name_compare((const char *)path.p, mount.len, mount.text, mount.len) != 0)
+		return false;
+	*rest = (span_t){path.p + mount.len, path.n - mount.len};
+	return true;
+}
+
+/* The stores' mounts only: /download/ and every path under no mount are never found (6.1). */
 static bool
 resolve(const lm_peer_t *peer, span_t path, found_t *f)
 {
 	for (uint32_t m = 0; m < LM_PEER_MOUNTS; m++) {
 		const lm_store_t *store = peer->mounts[m];
+		span_t rest;
 		int32_t index;
 
-		if (store == NULL || path.n <= MOUNT_NAME_LEN || path.p[MOUNT_NAME_LEN] != '/' ||
-		    lm_store_name_compare((const char *)path.p, MOUNT_NAME_LEN, MOUNT_NAMES[m],
-		                          MOUNT_NAME_LEN) != 0)
+		if (store == NULL || !under(path, MOUNT_NAMES[m], &rest))
 			continue;
-		/* The name keeps the '/' after the mount; lm_store_find() skips it. */
-		index = lm_store_find(store, (const char *)path.p + MOUNT_NAME_LEN,
-		                      path.n - MOUNT_NAME_LEN);
+		index = lm_store_find(store, (const char *)rest.p, rest.n);
 		if (index < 0)
 			return false;
 		*f = (found_t){store, (lm_peer_mount_t)m, (uint32_t)index};
@@ -499,10 +632,32 @@ static const refusal_t UNKNOWN_OPTION = {"UKC", "Unknown option"};
 
 typedef enum open_mode { MODE_CHARACTER, MODE_BINARY, MODE_DEFAULT } open_mode_t;
 
-/* The options after OPEN's mode (section 5.3), for a mode whose byte size is byte_size. */
-static refusal_t
-options(text_t *t, uint32_t byte_size)
+typedef enum open_direction { DIRECTION_NONE, DIRECTION_PROBE, DIRECTION_READ, DIRECTION_WRITE } open_direction_t;
+
+/* An OPEN's request line, parsed. */
+typedef struct open_request {
+	open_direction_t direction;
+	open_mode_t mode;
+	bool must_exist;    /* a write's IF-DOES-NOT-EXIST ERROR */
+	uint64_t estimated; /* a write's ESTIMATED-LENGTH, 0 when none */
+} open_request_t;
+
+static bool
+one_of(span_t s, const char *const *words, uint32_t n)
 {
+	for (uint32_t i = 0; i < n; i++)
+		if (is(s, words[i]))
+			return true;
+	return false;
+}
+
+/* The options after OPEN's mode: section 5.3's for a read or probe, 5.6's for a write. */
+static refusal_t
+options(text_t *t, open_request_t *r)
+{
+	bool write = r->direction == DIRECTION_WRITE;
+	uint32_t byte_size = r->mode == MODE_BINARY ? 16u : 8u;
+
 	while (skip(t, ' ')) {
 		span_t option = field(t);
 		span_t value = {t->bytes, 0};
@@ -521,11 +676,18 @@ options(text_t *t, uint32_t byte_size)
 			if (size != byte_size)
 				return BAD_BYTE_SIZE;
 		} else if (is(option, "IF-DOES-NOT-EXIST")) {
-			if (value.n == 0)
+			if (value.n == 0 || (write && !is(value, "CREATE") && !is(value, "ERROR")))
+				return UNKNOWN_OPTION;
+			r->must_exist = write && is(value, "ERROR");
+		} else if (write && is(option, "IF-EXISTS")) {
+			if (!one_of(value, IF_EXISTS, (uint32_t)(sizeof(IF_EXISTS) / sizeof(IF_EXISTS[0]))))
 				return UNKNOWN_OPTION;
 		} else if (is(option, "ESTIMATED-LENGTH")) {
 			if (!digits(value, 1, 10))
 				return UNKNOWN_OPTION;
+			r->estimated = 0;
+			for (uint32_t i = 0; i < value.n; i++)
+				r->estimated = r->estimated * 10u + (uint64_t)(value.p[i] - '0');
 		} else {
 			return UNKNOWN_OPTION;
 		}
@@ -533,27 +695,28 @@ options(text_t *t, uint32_t byte_size)
 	return ACCEPTED;
 }
 
-/* An OPEN's request line, parsed. */
-typedef struct open_request {
-	bool probe;
-	open_mode_t mode;
-} open_request_t;
-
 /*
  * Reads OPEN's direction, mode and options up to the path's line (section
- * 5.3). A change to the store is refused first, whatever follows.
+ * 5.3). r->direction is set before a mode or option can be refused, so a
+ * write's refusal can wait for its path (section 5.6).
  */
 static refusal_t
 open_request(text_t *t, open_request_t *r)
 {
 	span_t direction = {t->bytes, 0}, mode = {t->bytes, 0};
 
+	*r = (open_request_t){.direction = DIRECTION_NONE};
 	if (skip(t, ' '))
 		direction = field(t);
-	if (is(direction, "WRITE") || is(direction, "PROBE-DIRECTORY"))
+	if (is(direction, "PROBE-DIRECTORY"))
 		return (refusal_t){"ACC", "Read-only file system"};
-	r->probe = is(direction, "PROBE");
-	if (!r->probe && !is(direction, "READ"))
+	if (is(direction, "PROBE"))
+		r->direction = DIRECTION_PROBE;
+	else if (is(direction, "READ"))
+		r->direction = DIRECTION_READ;
+	else if (is(direction, "WRITE"))
+		r->direction = DIRECTION_WRITE;
+	else
 		return (refusal_t){"UKC", "Unknown direction"};
 	if (skip(t, ' '))
 		mode = field(t);
@@ -565,7 +728,95 @@ open_request(text_t *t, open_request_t *r)
 		r->mode = MODE_DEFAULT;
 	else
 		return (refusal_t){"UKC", "Unknown mode"};
-	return options(t, r->mode == MODE_BINARY ? 16u : 8u);
+	return options(t, r);
+}
+
+/* Whether name, a result of lm_store_path(), is one component that does not start with '.'. */
+static bool
+download_name(const char *name, size_t n)
+{
+	if (n == 0 || name[0] == '.')
+		return false;
+	for (size_t i = 0; i < n; i++)
+		if (name[i] == '/')
+			return false;
+	return true;
+}
+
+/*
+ * OPEN WRITE (section 5.6): a single name under /download/ with downloads
+ * enabled, else ACC; then the O<nnnn> handle of a data connection with no
+ * output file, the request's own refusal, IF-DOES-NOT-EXIST ERROR (FNF),
+ * the download limits and the sink's room (NMR). An accepted write
+ * begins a file in the sink and counts it.
+ */
+static void
+open_write(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c, const open_request_t *r,
+           refusal_t refusal, span_t path)
+{
+	const lm_sink_t *sink = peer->config.sink;
+	const lm_peer_download_limits_t *limits = &peer->config.limits;
+	lm_peer_conn_t *d = data_of(peer, control, c->handle);
+	char name[LM_STORE_NAME_MAX];
+	size_t n = 0;
+	span_t rest;
+	lm_peer_file_t *f;
+	void *file;
+	uint64_t now;
+	out_t o;
+
+	if (under(path, DOWNLOAD_MOUNT, &rest))
+		n = lm_store_path((const char *)rest.p, rest.n, name);
+	if (sink == NULL || !download_name(name, n)) {
+		fail(peer, control, c, "ACC", "Writes go to one name in /download/");
+		return;
+	}
+	if (d == NULL || !same(d->file.out_handle, d->file.out_handle_len, c->handle)) {
+		fail(peer, control, c, "UKC", "Writes go on an O handle");
+		return;
+	}
+	if (d->file.output != LM_PEER_OUTPUT_NONE) {
+		fail(peer, control, c, "NER", "A file is open for writing on this handle");
+		return;
+	}
+	if (refusal.code != NULL) {
+		fail(peer, control, c, refusal.code, refusal.message);
+		return;
+	}
+	if (r->must_exist) {
+		fail(peer, control, c, "FNF", "File not found");
+		return;
+	}
+	if (r->estimated > limits->file_bytes || peer->open_bytes >= limits->open_bytes ||
+	    peer->session_files >= limits->session_files || peer->session_bytes >= limits->session_bytes) {
+		fail(peer, control, c, "NMR", "No room for the download");
+		return;
+	}
+	file = sink->begin(sink, name, (uint32_t)n, r->mode == MODE_BINARY ? LM_SINK_BINARY : LM_SINK_CHARACTER);
+	if (file == NULL) {
+		fail(peer, control, c, "NMR", "The host takes no more downloads");
+		return;
+	}
+	f = &d->file;
+	f->output = LM_PEER_OUTPUT_DATA;
+	f->out_binary = r->mode == MODE_BINARY;
+	f->sink_file = file;
+	f->length = 0;
+	for (size_t i = 0; i < n; i++)
+		f->name[i] = name[i];
+	f->name_len = (uint32_t)n;
+	peer->session_files++;
+
+	begin(&o, c);
+	put_text(&o, "OPEN ");
+	put_now(peer, &o, c, &now);
+	put_text(&o, f->out_binary ? " 0 NIL NIL LISPM" : " 0 NIL T LISPM");
+	put_byte(&o, RETURN);
+	put_text(&o, DOWNLOAD_MOUNT.text);
+	put_byte(&o, '/');
+	put(&o, (const uint8_t *)f->name, f->name_len);
+	put_byte(&o, RETURN);
+	send_reply(peer, control, &o);
 }
 
 /*
@@ -573,13 +824,15 @@ open_request(text_t *t, open_request_t *r)
  * The QFASL flag is the store table's, so OPEN reads nothing. A READ
  * installs the file on the handle's data connection for the pump; one
  * that would stream an odd-length file in binary gets IBS, since the
- * guest would drop the last byte (section 5.4).
+ * guest would drop the last byte (section 5.4). A WRITE goes to
+ * open_write().
  */
 static void
 open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 {
 	open_request_t r;
 	refusal_t refusal = open_request(&c->text, &r);
+	span_t path;
 	lm_peer_conn_t *d = NULL;
 	found_t f;
 	lm_store_entry_t e;
@@ -587,11 +840,19 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	uint32_t length;
 	out_t o;
 
+	/* The path's line: options() stops at the Return, a refusal may stop mid-line. */
+	(void)line(&c->text);
+	(void)skip(&c->text, RETURN);
+	path = line(&c->text);
+	if (r.direction == DIRECTION_WRITE) {
+		open_write(peer, control, c, &r, refusal, path);
+		return;
+	}
 	if (refusal.code != NULL) {
 		fail(peer, control, c, refusal.code, refusal.message);
 		return;
 	}
-	if (!r.probe) {
+	if (r.direction == DIRECTION_READ) {
 		d = data_of(peer, control, c->handle);
 		if (d == NULL) {
 			fail(peer, control, c, "UKC", "Unknown handle");
@@ -602,8 +863,7 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 			return;
 		}
 	}
-	(void)skip(&c->text, RETURN);
-	if (!resolve(peer, line(&c->text), &f)) {
+	if (!resolve(peer, path, &f)) {
 		fail(peer, control, c, "FNF", "File not found");
 		return;
 	}
@@ -618,12 +878,12 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 
 	begin(&o, c);
 	put_text(&o, "OPEN ");
-	put_date(&o, e.mtime);
+	put_date(&o, (int64_t)e.mtime);
 	put_byte(&o, ' ');
 	put_decimal(&o, length);
 	put_text(&o, e.qfasl ? " T NIL LISPM" : " NIL T LISPM");
 	put_byte(&o, RETURN);
-	put_text(&o, MOUNT_NAMES[f.mount]);
+	put_text(&o, MOUNT_NAMES[f.mount].text);
 	put_byte(&o, '/');
 	put(&o, (const uint8_t *)e.name, e.name_len);
 	put_byte(&o, RETURN);
@@ -694,6 +954,10 @@ lm_peer_file_command(lm_peer_t *peer, lm_peer_conn_t *control, const lm_peer_hea
 		open_file(peer, control, &c);
 	else if (is(c.name, "CLOSE"))
 		close_file(peer, control, &c);
+	else if (is(c.name, "DELETE"))
+		delete_file(peer, control, &c);
+	else if (is(c.name, "CHANGE-PROPERTIES") && names_output(data_of(peer, control, c.handle), c.handle))
+		fail(peer, control, &c, "UKC", "Properties are not kept");
 	else if (changes_a_store(c.name))
 		fail(peer, control, &c, "ACC", "Read-only file system");
 	else
@@ -703,8 +967,81 @@ lm_peer_file_command(lm_peer_t *peer, lm_peer_conn_t *control, const lm_peer_hea
 void
 lm_peer_file_closed(lm_peer_t *peer, lm_peer_conn_t *conn)
 {
-	(void)peer;
+	output_end(peer, &conn->file, false, 0);
 	conn->file = (lm_peer_file_t){.stream = LM_PEER_STREAM_NONE};
+}
+
+/* A guest character as the byte written: the inverse of character()'s table (section 5.6). */
+static uint8_t
+host_byte(uint8_t c)
+{
+	switch (c) {
+	case RETURN:
+		return 012;
+	case 0211:
+		return 011;
+	case 0210:
+		return 010;
+	case 0214:
+		return 014;
+	default:
+		return c;
+	}
+}
+
+/*
+ * Hands packet's bytes to the sink for f, within the download file limit,
+ * the open total and the session's bytes; false when a limit or the sink
+ * refuses them.
+ */
+static bool
+append(lm_peer_t *peer, lm_peer_file_t *f, const lm_peer_header_t *packet)
+{
+	const lm_sink_t *sink = peer->config.sink;
+	const lm_peer_download_limits_t *limits = &peer->config.limits;
+	uint8_t bytes[LM_PEER_MAX_BYTES];
+	uint32_t n = packet->nbytes; /* at most 488, checked by lm_peer_receive() */
+
+	if (n > limits->file_bytes - f->length || n > limits->open_bytes - peer->open_bytes ||
+	    n > limits->session_bytes - peer->session_bytes)
+		return false;
+	if (n == 0)
+		return true;
+	for (uint32_t i = 0; i < n; i++) {
+		uint8_t b = lm_peer_data_byte(packet->data, i);
+
+		bytes[i] = f->out_binary ? b : host_byte(b);
+	}
+	if (!sink->append(sink, f->sink_file, bytes, n))
+		return false;
+	f->length += n;
+	peer->open_bytes += n;
+	peer->session_bytes += n;
+	return true;
+}
+
+void
+lm_peer_file_data(lm_peer_t *peer, lm_peer_conn_t *conn, const lm_peer_header_t *packet)
+{
+	lm_peer_file_t *f = &conn->file;
+	uint32_t data = f->out_binary ? LM_PEER_OP_BINARY : LM_PEER_OP_DAT;
+
+	/* A mark is never file data; with no file being written, data and EOF are ignored too. */
+	if (packet->opcode == LM_PEER_OP_MARK || f->output == LM_PEER_OUTPUT_NONE ||
+	    f->output == LM_PEER_OUTPUT_DELETED)
+		return;
+	if (packet->opcode == LM_PEER_OP_EOF) {
+		f->output = LM_PEER_OUTPUT_COMPLETE;
+		return;
+	}
+	/* Data after EOF, another opcode, half an element, or bytes a limit or the sink refuses. */
+	if (f->output != LM_PEER_OUTPUT_DATA || packet->opcode != data ||
+	    (f->out_binary && packet->nbytes % 2u != 0)) {
+		lm_peer_lose(peer, conn, WRITE_FAILED, (uint32_t)(sizeof(WRITE_FAILED) - 1u));
+		return;
+	}
+	if (!append(peer, f, packet))
+		lm_peer_lose(peer, conn, WRITE_FAILED, (uint32_t)(sizeof(WRITE_FAILED) - 1u));
 }
 
 /* A store byte as the guest's character (section 5.5). */

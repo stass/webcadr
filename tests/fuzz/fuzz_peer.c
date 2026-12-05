@@ -22,7 +22,9 @@
 #include "lm/pack.h"
 #include "lm/sha256.h"
 #include "lm/peer.h"
+#include "lm/sink.h"
 #include "lm/store.h"
+#include "lm/upload.h"
 
 #define GUEST 03050u
 #define OZ 03060u
@@ -139,6 +141,61 @@ open_pack(void)
 	check(lm_pack_open(pack_bytes, (size_t)(data_area + data - pack_bytes), &pack, &bad) == LM_PACK_OK);
 }
 
+/* The upload store, mounted at /upload/: one text file, the pack's big one. */
+static lm_upload_t uploads;
+
+/*
+ * The download sink: files begun and not yet finished or discarded, and
+ * the bytes appended to them; each must match what the peer holds. A
+ * small file limit lets the fuzzer reach it.
+ */
+static uint32_t sink_open;
+static uint64_t sink_bytes;
+static bool sink_refuses; /* set from the input, so NMR at begin and LOS at append are reached */
+
+static void *
+sink_begin(const lm_sink_t *sink, const char *name, uint32_t name_len, lm_sink_mode_t mode)
+{
+	(void)sink;
+	check(lm_store_name_valid(name, name_len) && name[0] != '.' && mode <= LM_SINK_BINARY);
+	if (sink_refuses)
+		return NULL;
+	for (uint32_t i = 0; i < name_len; i++)
+		check(name[i] != '/');
+	sink_open++;
+	return &sink_open;
+}
+
+static bool
+sink_append(const lm_sink_t *sink, void *file, const uint8_t *bytes, uint32_t count)
+{
+	(void)sink;
+	(void)bytes;
+	check(file == &sink_open && count >= 1u && count <= LM_PEER_MAX_BYTES);
+	if (sink_refuses)
+		return false;
+	sink_bytes += count;
+	return true;
+}
+
+static void
+sink_end(const lm_sink_t *sink, void *file)
+{
+	(void)sink;
+	check(file == &sink_open && sink_open > 0);
+	sink_open--;
+}
+
+static void
+sink_finish(const lm_sink_t *sink, void *file, uint64_t time)
+{
+	(void)time;
+	sink_end(sink, file);
+}
+
+static const lm_sink_t fuzz_sink = {.begin = sink_begin, .append = sink_append, .finish = sink_finish,
+                                    .discard = sink_end};
+
 /* The FILE state a connection may hold (lm_peer_file_t). */
 static void
 check_file(const lm_peer_conn_t *c)
@@ -155,8 +212,8 @@ check_file(const lm_peer_conn_t *c)
 	if (f->stream == LM_PEER_STREAM_NONE)
 		return;
 	check(f->stream == LM_PEER_STREAM_DATA || f->stream == LM_PEER_STREAM_EOF);
-	check(f->store == &pack.store && f->entry < pack.store.count);
-	check(f->offset <= f->end && f->end <= pack.store.entry(&pack.store, f->entry).length);
+	check((f->store == &pack.store || f->store == &uploads.store) && f->entry < f->store->count);
+	check(f->offset <= f->end && f->end <= f->store->entry(f->store, f->entry).length);
 	check(!f->binary || f->end % 2u == 0);
 	check(f->stream == LM_PEER_STREAM_DATA || f->offset == f->end);
 }
@@ -165,7 +222,23 @@ check_file(const lm_peer_conn_t *c)
 static void
 check_bounds(const lm_peer_t *p)
 {
+	uint32_t writing = 0;
+	uint64_t open_bytes = 0;
+
 	check(p->inbound_count <= LM_PEER_INBOUND && p->inbound_head < LM_PEER_INBOUND);
+	/* Every file the sink holds is a connection's output file, and the open total is theirs. */
+	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++) {
+		const lm_peer_file_t *f = &p->conns[s].file;
+
+		check(f->length <= p->config.limits.file_bytes || p->config.sink == NULL);
+		if (f->sink_file != NULL) {
+			check(f->output == LM_PEER_OUTPUT_DATA || f->output == LM_PEER_OUTPUT_COMPLETE);
+			writing++;
+			open_bytes += f->length;
+		}
+	}
+	check(writing == sink_open && open_bytes == p->open_bytes);
+	check(p->session_bytes == sink_bytes);
 	check(p->stateless_count <= LM_PEER_STATELESS && p->stateless_head < LM_PEER_STATELESS);
 	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++) {
 		const lm_peer_conn_t *c = &p->conns[s];
@@ -444,6 +517,9 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		.has_start_time = (mode & 3u) == 2u,
 		.start_time = UINT64_C(3973881600),
 		.time_of_day = mode & 1u ? host_clock : NULL,
+		/* A deterministic peer without a start time cannot date a download. */
+		.sink = (mode & 3u) != 0 ? &fuzz_sink : NULL,
+		.limits = {.file_bytes = 600u, .open_bytes = 1000u, .session_files = 8u, .session_bytes = 4000u},
 	};
 	uint64_t vtime = 0;
 	static uint8_t payload[LM_PEER_MAX_BYTES + 1u];
@@ -451,12 +527,18 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	check(lm_peer_init(&peer, &config));
 	open_pack();
 	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack.store));
-	check(lm_peer_mount(&peer, LM_PEER_MOUNT_USER, &pack.store) == (bool)(mode & 1u));
+	sink_open = 0;
+	sink_bytes = 0;
+	sink_refuses = false;
+	lm_upload_open(&uploads);
+	check(lm_upload_add(&uploads, "Notes.Text", 10, (const uint8_t *)big, BIG_LENGTH, 0) == LM_UPLOAD_OK);
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
 	while (in.at < in.size) {
 		uint8_t op = byte(&in);
 		lm_peer_conn_t *c = &peer.conns[(op >> 4) % LM_PEER_CONNECTIONS];
 
 		vtime += half(&in);
+		sink_refuses = (op & 0x0fu) == 0x0fu;
 		clock_value = vtime * 977u;
 		switch (op % 10u) {
 		case 0:

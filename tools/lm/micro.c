@@ -16,7 +16,10 @@
 #include "micro_machine.h"
 #include "measure.h"
 #include "micro_record.h"
+#include "peer_host.h"
 #include "tv_dump.h"
+#include "lm/peer.h"
+#include "lm/upload.h"
 
 /* The options both commands take; a count is decimal, 64 bits at most. */
 typedef struct options {
@@ -253,6 +256,10 @@ typedef struct boot_options {
 	bool has_start_time; /* the peer's start time, deterministic only */
 	uint64_t start_time;
 	bool peer_trace;     /* trace the peer's packets on stderr */
+	const char *uploads[LM_UPLOAD_FILES_MAX]; /* served at /upload/ */
+	uint32_t nuploads;
+	const char *download_dir;  /* NULL: downloads disabled */
+	uint32_t download_limit;   /* 0: section 10's */
 	const char *record;  /* NULL: the delivered inputs are not recorded */
 	const char *disk_out; /* NULL: the disk is not saved at the stop */
 	const char *prom, *disk;
@@ -343,6 +350,20 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 			o->events = argv[i];
 		} else if (strcmp(name, "--peer-pack") == 0 && o->pack == NULL) {
 			o->pack = argv[i];
+		} else if (strcmp(name, "--upload") == 0) {
+			if (o->nuploads == LM_UPLOAD_FILES_MAX) {
+				fprintf(stderr, "lm boot: %s: refused: %s\n", argv[i], lm_upload_strerror(LM_UPLOAD_TOO_MANY));
+				return false;
+			}
+			o->uploads[o->nuploads++] = argv[i];
+		} else if (strcmp(name, "--download-dir") == 0 && o->download_dir == NULL) {
+			o->download_dir = argv[i];
+		} else if (strcmp(name, "--download-limit") == 0 && o->download_limit == 0) {
+			uint64_t limit;
+
+			if (!lm_parse_count(argv[i], &limit) || limit == 0 || limit > LM_PEER_DOWNLOAD_FILE_MAX)
+				return false;
+			o->download_limit = (uint32_t)limit;
 		} else if (strcmp(name, "--start-time") == 0 && !o->has_start_time) {
 			if (!lm_parse_start_time(argv[i], &o->start_time))
 				return false;
@@ -374,7 +395,11 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 	}
 	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0) ||
 	    (o->interactive && (o->events != NULL || o->has_start_time || o->record != NULL)) ||
-	    (o->pack == NULL && (o->has_start_time || o->peer_trace)) || (o->record != NULL && o->load != NULL) ||
+	    (o->pack == NULL && (o->has_start_time || o->peer_trace || o->nuploads > 0 || o->download_dir != NULL)) ||
+	    (o->download_limit != 0 && o->download_dir == NULL) ||
+	    (!o->interactive && (o->nuploads > 0 || o->download_dir != NULL) && !o->has_start_time) ||
+	    (o->nuploads > 0 && o->has_start_time && o->start_time < LM_PEER_SECONDS_1900_TO_1970) ||
+	    (o->record != NULL && o->load != NULL) ||
 	    (o->nsaves > 0 && o->boundaries != 0 && o->saves[o->nsaves - 1].boundary >= o->boundaries))
 		return false;
 	o->prom = argv[i];
@@ -474,7 +499,8 @@ lm_boot_main(int argc, char **argv)
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
 		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT]\n"
 		      "               [--save-state-at B:OUT ...] [--measure OUT]\n"
-		      "               [--peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS'] [--peer-trace]]\n"
+		      "               [--peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS'] [--peer-trace]\n"
+		      "                [--upload FILE ...] [--download-dir DIR [--download-limit BYTES]]]\n"
 		      "               [--record LOG] [--save-disk OUT] PROM DISK\n",
 		      stderr);
 		return 2;
@@ -499,7 +525,15 @@ lm_boot_main(int argc, char **argv)
 	}
 	/* After the replay and the time, which the peer's attachment checks and follows. */
 	if (o.pack != NULL &&
-	    !lm_micro_machine_attach_peer(vm, o.pack, o.has_start_time, o.start_time, error, sizeof error)) {
+	    !lm_micro_machine_attach_peer(vm,
+	                                  &(lm_micro_peer_options_t){.pack = o.pack,
+	                                                             .has_start_time = o.has_start_time,
+	                                                             .start_time = o.start_time,
+	                                                             .uploads = o.uploads,
+	                                                             .nuploads = o.nuploads,
+	                                                             .download_dir = o.download_dir,
+	                                                             .download_limit = o.download_limit},
+	                                  error, sizeof error)) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;

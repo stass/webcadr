@@ -154,7 +154,7 @@ STRATA_WORD := profiles/100/strata/word.dl profiles/100/strata/documents.dl \
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -741,6 +741,25 @@ check-s4-peer: $(LM_BIN)
 			$(RUBY) tests/integration/test_s4_peer.rb; \
 	fi
 
+# P10: the upload and download session (tests/integration/test_s4_peer_files.rb,
+# docs/chaosnet-peer.md section 12): T0 boots with the peer, two uploads and
+# a download directory whose file limit is lowered, copies one upload to
+# /download/ with COPY-FILE and :CHARACTERS T, which must arrive with the
+# same bytes, and copies one past the limit, which must fail; a second run
+# replays the record without the peer and must leave the same machine. Not
+# part of check: it needs the release disk and the source archive, and runs
+# T0 twice for minutes. Skipped, with a message, without either.
+check-s4-peer-files: $(LM_BIN)
+	@if [ ! -f "$(RELEASE_DISK)" ]; then \
+		echo "check-s4-peer-files: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
+	elif [ ! -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		echo "check-s4-peer-files: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	else \
+		$(MAKE) pack && \
+		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" LM_PACK="$(PACK)" \
+			$(RUBY) tests/integration/test_s4_peer_files.rb; \
+	fi
+
 # S4.4 in lockstep (tests/integration/test_s4_peer_lockstep.rb): the
 # reference, with its udp backend, records the session against lm peer
 # --chudp, with E11 part 3's file written and read back; the recording
@@ -804,7 +823,8 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
-		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h
+		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h \
+		include/lm/sink.h include/lm/upload.h
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c) src/core/sha256.c
 

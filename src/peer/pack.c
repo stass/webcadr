@@ -35,9 +35,6 @@ enum {
 	ENTRY_RESERVED    = 28,
 };
 
-/* The QFASL check words' bytes, low byte first (section 5.4). */
-static const uint8_t QFASL_CHECK[4] = { 0150, 0306, 0260, 0163 };
-
 static uint32_t
 get32(const uint8_t *p)
 {
@@ -125,9 +122,7 @@ data_matches(raw_entry_t r, const uint8_t *digest, const uint8_t *data,
     uint32_t length)
 {
 	uint8_t got[LM_SHA256_BYTES];
-	bool qfasl = length >= 4 && data[0] == QFASL_CHECK[0] &&
-	    data[1] == QFASL_CHECK[1] && data[2] == QFASL_CHECK[2] &&
-	    data[3] == QFASL_CHECK[3];
+	bool qfasl = lm_store_qfasl(data, length);
 
 	lm_sha256(data, length, got);
 	return digests_equal(got, digest) &&

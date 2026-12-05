@@ -377,7 +377,7 @@ LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
 		return;
 	}
 	vm = loaded(disk, image);
-	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
 	LM_CHECK(make_text(log, sizeof log, "9 key 0101\n12 key 0102\n"));
 	LM_CHECK(vm != NULL && !lm_micro_machine_continue(vm, log, error, sizeof error));
 	LM_CHECK(strstr(error, "event 0 (from 0) is due at 9, before the state image's icount 10") != NULL);
@@ -402,14 +402,41 @@ LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
 	/* The two orders the rule has no meaning for: a peer after a replay, a load after the peer. */
 	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
 	LM_CHECK(vm != NULL && lm_micro_machine_replay(vm, log, error, sizeof error));
-	LM_CHECK(vm != NULL && !lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	LM_CHECK(vm != NULL && !lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
 	lm_micro_machine_free(vm);
 	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
-	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
 	LM_CHECK(vm != NULL && !lm_micro_machine_load_state(vm, image, error, sizeof error));
 	LM_CHECK(strstr(error, "loaded before the peer is attached") != NULL);
 	unlink(log);
 	lm_micro_machine_free(vm);
+
+	/* Uploads and downloads need a start time under deterministic time, uploads one from 1970 (6.3, 6.4). */
+	{
+		const char *const uploads[] = {pack};
+		static const struct {
+			bool has_start_time, upload, download, attaches;
+			uint64_t start_time;
+			const char *why;
+		} cases[] = {
+			{false, true, false, false, 0, "need a start time"},
+			{false, false, true, false, 0, "need a start time"},
+			{true, true, false, false, 100, "from 1970"},
+			{true, true, true, true, UINT64_C(4005244800), NULL},
+		};
+
+		for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+			lm_micro_peer_options_t o = {.pack = pack, .has_start_time = cases[i].has_start_time,
+			                             .start_time = cases[i].start_time,
+			                             .uploads = uploads, .nuploads = cases[i].upload ? 1u : 0u,
+			                             .download_dir = cases[i].download ? "/tmp" : NULL};
+
+			vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+			LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &o, error, sizeof error) == cases[i].attaches);
+			LM_CHECK(cases[i].why == NULL || strstr(error, cases[i].why) != NULL);
+			lm_micro_machine_free(vm);
+		}
+	}
 	unlink(pack);
 	unlink(image);
 	unlink(disk);
@@ -433,7 +460,7 @@ LM_TEST(micro_machine_attaches_a_fresh_peer_to_a_loaded_image)
 		lm_micro_machine_t *vm = loaded(disk, image);
 
 		LM_CHECK(vm != NULL && (!interactive || lm_micro_machine_set_interactive(vm)));
-		LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, !interactive, 0, error, sizeof error));
+		LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = !interactive}, error, sizeof error));
 		LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 3 &&
 		         lm_micro_machine_cadr(vm)->counts.events_delivered == 3);
 		lm_micro_machine_free(vm);

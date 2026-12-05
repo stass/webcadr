@@ -142,11 +142,19 @@ that falls outside or between its packages.
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
   `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
-- [Medium] docs/chaosnet-peer.md sections 5.6, 6.3, 6.4 and 6.2: uploads
-  and the download sink with the FILE write subset are designed and not
-  built, nor is `lm boot` printing the pack's index digest (6.2).
-  Package P10 of section 13 builds them natively; P7 the browser side,
-  including the lazy pack's fetch over the store P9 built.
+- [Medium] docs/chaosnet-peer.md sections 6.3-6.5: the browser's side of
+  uploads (drop and pick) and downloads (its sink and the save question),
+  and the lazy pack's fetch over the store P9 built, are package P7; the
+  native side is built.
+- [Low] src/peer/file.c, docs/chaosnet-peer.md 5.3 and 5.6: OPEN READ
+  and an input `CLOSE` find their data connection by either handle, so
+  a `CLOSE` on `O<nnnn>` with no output open stops an input streaming on
+  that connection; require the `I` handle as OPEN WRITE requires `O`.
+  `ESTIMATED-LENGTH` is compared with the byte limit in binary mode too;
+  section 5.6 does not say whether the guest counts 16-bit elements
+  there (only the failure path changes). The rule of one component not
+  starting with `.` is checked twice (`src/peer/upload.c`,
+  `download_name` in `src/peer/file.c`); section 6.1 wants one function.
 - [Medium] tests/fuzz/fuzz_pack.c, fuzz_peer.c: the lazy store's fuzzing
   reads every entry before taking any fetch, so read-ahead is never
   fuzzed, and completes fetches in order; `fuzz_peer` mounts only a whole
@@ -837,6 +845,16 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Medium] tests/fuzz/fuzz_peer.c: the command generator holds no valid
+  `OPEN WRITE` under `/download/`, and a one-byte mutation cannot make
+  one, so the sink's paths are reached only if raw packets happen on a
+  whole valid exchange. Generate write commands with sequenced data,
+  EOF, `DELETE`, `CLOSE` and connection release.
+- [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
+  at one count reached the Listener without its last 22, though every
+  key was delivered and recorded. That the guest loses them in its own
+  buffer, not through a T0 defect, is provisional: replay a `key` log of
+  that line at one count in usim and compare the Listener's line.
 - [Low] tools/lm (`lm boot --measure`), docs/lockstep.md: at boundary
   1,000,000 of the S6.1 boot workload `lm boot` reports vtime 1005602
   where the reference log says 1005603, while steps and the record digest
@@ -996,6 +1014,16 @@ that falls outside or between its packages.
 
 ## Security residuals
 
+- [Medium] tools/lm/peer_host.c (native download sink), docs/chaosnet-peer.md
+  6.4: a file is created under its final name and then written, so a run
+  killed mid-write leaves a truncated file under the guest's name, and the
+  removal after a failed write checks the name's identity before
+  unlinking it, which another writer of the directory can race. Writing
+  to a name starting with `.` (one the guest cannot choose) and
+  publishing it with `linkat` and `unlinkat`, or `renamex_np(RENAME_EXCL)`,
+  would remove both by construction. The sink also ignores `SIGXFSZ` for
+  the whole process, so every other output of the run gets `EFBIG`
+  instead of a signal; check that each of those writers reports it.
 - [Low] src/cadr/disk.c, docs/microcode-engine.md 9.3: one START can move
   the whole disk inside a single step (about 257 MiB for the release
   disk); the budget charges it afterwards but cannot split it. The

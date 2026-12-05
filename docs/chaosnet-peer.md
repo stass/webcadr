@@ -783,7 +783,9 @@ the author and the creation date, asking for no error to be signalled
 passes the name rules of section 6.1 and does not start with `.`, and
 the host must have enabled downloads (section 6.4). Any other path,
 under any mount or none, gets `ACC`, and so does every write when
-downloads are not enabled. Then:
+downloads are not enabled. (A well-formed handle that names no data
+connection is answered `UKC` before this, as for every command, section
+5.1.) Then:
 
 * The handle must be the `O<nnnn>` of a data connection of the same
   control connection; an `I<nnnn>` or unknown handle gets `UKC`, and a
@@ -847,10 +849,14 @@ that would take the file past the download file limit; a sink that
 refuses the bytes. The peer then discards the file, sends LOS on the
 data connection and releases it, as a failed read does (section 5.4).
 The guest's output fails with a connection error, and the `CLOSE` it
-sends next on the released handle gets `UKC` (section 5.1), which it
-signals. How the guest presents this is **provisional** until P10's
-tests drive a failed write through a session; the peer's side does not
-depend on it.
+sends next on the released handle gets `UKC` (section 5.1). P10's
+session (`tests/integration/test_s4_peer_files.rb`, a copy past
+`--download-limit 1000`) shows the result: the guest goes on sending on
+the released connection, which gets LOS for an unknown index, sends the
+`CLOSE`, which gets `UKC`, and enters the error handler with "Attempt to
+transmit on" the connection, "which got a LOS", from the output
+stream's synchronous mark. Nothing is saved under the name, and the
+handler's abort returns the Listener to top level.
 
 The protocol has its own way to report a full disk, an asynchronous
 mark carrying `ERROR NMR F` on the control connection
@@ -882,10 +888,11 @@ hands nothing over. `DELETE` in any other form gets `ACC`.
 **CHANGE-PROPERTIES** on an output handle gets `UKC`. `COPY-FILE` asks
 for no error (`open.lisp` 749-760), and an error with no signal asked
 for is returned to it, not signalled (`qfile.lisp` 1475-1484;
-`io/file/access.lisp` 36-50), so the copy goes on. That the copy
-completes past this reply is **provisional** until P10's session copies
-a file; if it does not, the peer replies `CHANGE-PROPERTIES` with no
-results (`doc/chfile.text` 484-486) and ignores the properties.
+`io/file/access.lisp` 36-50), so the copy goes on. P10's session shows
+it: `COPY-FILE` with `:CHARACTERS T` sends `CHANGE-PROPERTIES` with the
+source's `CREATION-DATE` and `AUTHOR` right after the `OPEN`, takes the
+`UKC`, sends the data and `CLOSE`, and returns; the saved file holds the
+uploaded bytes, tabs and form feeds included.
 
 Reading back from `/download/` is not possible: a file there is never
 found (section 6.1). A copy *from* the peer with `COPY-FILE`'s default
@@ -1166,7 +1173,9 @@ reach a saved file.
   write. An existing NAME is never overwritten: `lm` reports on standard
   error that the file was not saved and drops it. A write that fails
   removes the file it created and is reported the same way, so no
-  truncated file is left under the name.
+  truncated file is left under the name. `--download-limit BYTES`
+  lowers the download file limit (section 10) for the run, never above
+  its 16 MiB, so a test can drive a write past it with a small file.
 
 Under deterministic time the native sink's answers depend only on the
 guest's packets: the session limits are the peer's, and a file is
@@ -1712,11 +1721,9 @@ committed.
 | Value | Settled by | Until then |
 |---|---|---|
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
-| `COPY-FILE` completing past the `UKC` to `CHANGE-PROPERTIES` (5.6) | P10's session copies a file to `/download/` | `UKC`; if the copy stops there, a success reply that ignores the properties |
 | Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory | 16 MiB, four times the largest release file |
 | Read-ahead window, 256 KiB (6.5) | P7's page session counts the `LOCAL-FILE` load's requests and bytes | 256 KiB |
 | Fetch deadline, 30 s an attempt (6.5) | P7's page session records the `LOCAL-FILE` load's slowest request | 30 s |
-| How the guest presents a failed write (5.6) | P10's tests drive a write past the file limit in a session | LOS on the data connection and `UKC` to the `CLOSE` that follows |
 | How the guest packs 8-bit binary packets (5.6) | a study of the guest's binary output stream (`qfile.lisp` 1628, `chuse.lisp`) | 8-bit binary gets `IBS` |
 
 ## 13. Packages

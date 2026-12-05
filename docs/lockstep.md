@@ -145,6 +145,18 @@ its device cannot take holds back every later one (device contract 7.2),
 so a packet waits behind a key the guest has not read and a key behind
 such a packet.
 
+The keyboard is free again once the guest reads the key, which it does
+at about every boundary. A long line typed at one count can still lose
+keys: in T0, a form of 82 characters typed at one count reached the
+Listener without its last 22, every key having been delivered and
+recorded, so the loss is past the device, where the run loop cannot see
+it. That the guest loses them in its own buffer, rather than through a
+T0 defect, is **provisional** until the reference replays the same keys
+(a `key` log of the 82-character line at one count, in usim) and shows
+the same line; until then a script types a line longer than 30
+characters in pieces at separate counts
+(`tests/integration/test_s4_peer_files.rb`), which holds either way.
+
 ## 3. The boundary trace
 
 A boundary is the execution of a DISPATCH whose dispatch address is the

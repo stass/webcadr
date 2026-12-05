@@ -29,6 +29,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/sink.h"
 #include "lm/store.h"
 
 /* The limits of section 10. */
@@ -51,12 +52,40 @@ typedef enum lm_peer_time_mode {
 } lm_peer_time_mode_t;
 
 /*
+ * The download limits the peer counts (section 10): one file's bytes; the
+ * bytes of the output files open at once; and the session's files and
+ * bytes, counted at OPEN WRITE and as data arrives. Each is at least 1
+ * and at most section 10's value, which LM_PEER_DOWNLOAD_LIMITS gives.
+ * Hosts lower only file_bytes (lm boot --download-limit); the other three
+ * are lowered by the unit and fuzz tests, to reach each limit cheaply.
+ */
+typedef struct lm_peer_download_limits {
+	uint32_t file_bytes;
+	uint64_t open_bytes;
+	uint32_t session_files;
+	uint64_t session_bytes;
+} lm_peer_download_limits_t;
+
+#define LM_PEER_DOWNLOAD_FILE_MAX (UINT32_C(16) << 20)
+#define LM_PEER_DOWNLOAD_LIMITS                                                                     \
+	((lm_peer_download_limits_t){.file_bytes = LM_PEER_DOWNLOAD_FILE_MAX,                       \
+	                             .open_bytes = UINT64_C(32) << 20,                              \
+	                             .session_files = 256u,                                         \
+	                             .session_bytes = UINT64_C(256) << 20})
+
+/*
  * A peer's configuration. Addresses are Chaosnet addresses, subnet in
  * bits 15-8 and host in bits 7-0: the peer's own (3060 for MIT-OZ) and
  * the guest's (the interface's host_address). Times of day are seconds
  * since 1900-01-01 00:00 GMT; the answer keeps their low 32 bits.
  * time_of_day is called once for each TIME request an interactive peer
- * handles, never by a deterministic one.
+ * handles and once for each reply that gives the time of day (an OPEN
+ * WRITE's and an output CLOSE's), never by a deterministic one.
+ *
+ * sink receives the files the guest writes under /download/ (section
+ * 6.4); NULL disables downloads, and every write gets ACC. With a sink a
+ * deterministic peer needs a start time, since the replies' dates come
+ * from it, and limits within section 10's (LM_PEER_DOWNLOAD_LIMITS).
  */
 typedef struct lm_peer_config {
 	uint32_t address;
@@ -66,6 +95,8 @@ typedef struct lm_peer_config {
 	uint64_t start_time;   /* the time of day at virtual time 0 */
 	uint64_t (*time_of_day)(void *context); /* interactive only */
 	void *context;
+	const lm_sink_t *sink;            /* NULL: downloads disabled */
+	lm_peer_download_limits_t limits; /* with a sink */
 } lm_peer_config_t;
 
 /* A packet the peer holds to send: header and data words, 16 bits each. */
@@ -88,10 +119,14 @@ typedef enum lm_peer_conn_kind {
 	LM_PEER_CONN_DATA     /* a data connection the peer opened for a control connection */
 } lm_peer_conn_kind_t;
 
-/* Where a store is attached (section 6.1). */
+/*
+ * Where a store is attached (section 6.1). The third mount, /download/,
+ * holds no store: it is the sink's (lm_peer_config_t), and no file there
+ * is ever found.
+ */
 typedef enum lm_peer_mount {
-	LM_PEER_MOUNT_TREE, /* /tree/: the release pack */
-	LM_PEER_MOUNT_USER, /* /user/: the user's directory, interactive only */
+	LM_PEER_MOUNT_TREE,   /* /tree/: the release pack */
+	LM_PEER_MOUNT_UPLOAD, /* /upload/: the upload store (lm/upload.h) */
 	LM_PEER_MOUNTS
 } lm_peer_mount_t;
 
@@ -105,11 +140,21 @@ typedef enum lm_peer_stream {
 	LM_PEER_STREAM_EOF   /* every packet and the EOF queued; waiting for CLOSE */
 } lm_peer_stream_t;
 
+/* What a data connection's output file is (section 5.6). */
+typedef enum lm_peer_output {
+	LM_PEER_OUTPUT_NONE,     /* no file open for writing */
+	LM_PEER_OUTPUT_DATA,     /* open: data packets go to the sink */
+	LM_PEER_OUTPUT_COMPLETE, /* the guest's EOF arrived: CLOSE hands the file over */
+	LM_PEER_OUTPUT_DELETED   /* DELETE discarded it: CLOSE hands nothing over */
+} lm_peer_output_t;
+
 /*
  * A data connection's FILE state (src/peer/file.c): the pair of handles
- * that commands name it by (I<nnnn> and O<nnnn>, section 5.2), and the one
- * input file it carries. Bytes offset to end of the store's entry are
- * still to be sent. All zero on a free or control connection.
+ * that commands name it by (I<nnnn> and O<nnnn>, section 5.2), the one
+ * input file it carries and the one output file. Input bytes offset to
+ * end of the store's entry are still to be sent. The output file is the
+ * sink's sink_file, written length bytes so far, named name under
+ * /download/. All zero on a free or control connection.
  */
 typedef struct lm_peer_file {
 	uint8_t handle[LM_PEER_HANDLE_MAX];     /* I<nnnn> */
@@ -121,6 +166,12 @@ typedef struct lm_peer_file {
 	const lm_store_t *store;
 	uint32_t entry;
 	uint32_t offset, end;
+	lm_peer_output_t output;
+	bool out_binary;
+	void *sink_file;  /* DATA and COMPLETE only */
+	uint32_t length;  /* bytes received, at most the download file limit */
+	uint32_t name_len;
+	char name[LM_STORE_NAME_MAX];
 } lm_peer_file_t;
 
 /*
@@ -192,6 +243,10 @@ typedef struct lm_peer {
 	uint64_t activity; /* the clock lm_peer_conn_t.active reads */
 
 	const lm_store_t *mounts[LM_PEER_MOUNTS];
+	/* The download counts of section 10, against config.limits. */
+	uint64_t open_bytes;    /* bytes of the output files open now */
+	uint32_t session_files; /* OPEN WRITEs accepted */
+	uint64_t session_bytes; /* bytes received for every output file */
 
 	/* What lm_peer_next() composed, valid until the next call into the peer. */
 	lm_peer_source_t out_source;
@@ -203,16 +258,18 @@ typedef struct lm_peer {
 /*
  * Initialises peer from config. False, with the peer unusable, when an
  * address is 0 or wider than 16 bits, the addresses are equal, a
- * deterministic peer has a time_of_day callback, or an interactive peer
- * has none or has a start time.
+ * deterministic peer has a time_of_day callback, an interactive peer has
+ * none or has a start time, or a sink comes with a deterministic peer
+ * without a start time, a callback missing, or a limit of 0 or past
+ * LM_PEER_DOWNLOAD_LIMITS.
  */
 bool lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config);
 
 /*
  * Attaches store at mount; the store must outlive the peer. False, with
  * nothing attached, for a NULL store or an unknown mount, a second store
- * at one mount, or on a deterministic peer /user/ or a store that can
- * answer pending (section 7).
+ * at one mount, or a store that can answer pending on a deterministic
+ * peer (section 7).
  */
 bool lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store);
 

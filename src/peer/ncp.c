@@ -9,7 +9,9 @@
  * the inbound queue. lm_peer_step() hands each queued packet to handle():
  * an RFC goes to contact(), which answers TIME, opens a FILE control
  * connection or refuses; any other packet goes to the connection its
- * destination index names, or gets a LOS. Everything the peer sends waits
+ * destination index names, or gets a LOS; on a FILE data connection a
+ * data packet goes on to the FILE layer (lm_peer_file_data), which writes
+ * it to the file being downloaded. Everything the peer sends waits
  * in one of three places: the stateless ring (ANS, refusing CLS, LOS); a
  * connection's pending STS or repeated OPN, composed at delivery; or a
  * connection's outbound ring, with its retransmission range.
@@ -376,20 +378,31 @@ lose_unknown(lm_peer_t *peer, const lm_peer_header_t *h)
 
 /* Opening (section 3.5). */
 
+bool
+lm_peer_time_of_day(const lm_peer_t *peer, uint64_t vtime, uint64_t *seconds)
+{
+	const lm_peer_config_t *config = &peer->config;
+
+	if (config->time_mode == LM_PEER_TIME_INTERACTIVE)
+		*seconds = config->time_of_day(config->context);
+	else if (config->has_start_time)
+		*seconds = config->start_time + vtime / MICROSECONDS;
+	else
+		return false;
+	return true;
+}
+
 /* TIME: the ANS of section 4, or nothing without a time to give. */
 static void
 time_request(lm_peer_t *peer, const lm_peer_header_t *h, uint64_t vtime)
 {
-	const lm_peer_config_t *config = &peer->config;
+	uint64_t now;
 	uint32_t seconds;
 	uint8_t data[4];
 
-	if (config->time_mode == LM_PEER_TIME_INTERACTIVE)
-		seconds = (uint32_t)config->time_of_day(config->context);
-	else if (config->has_start_time)
-		seconds = (uint32_t)(config->start_time + vtime / MICROSECONDS);
-	else
+	if (!lm_peer_time_of_day(peer, vtime, &now))
 		return;
+	seconds = (uint32_t)now;
 	/* Low half first, each half's low byte first (section 3.3). */
 	data[0] = (uint8_t)seconds;
 	data[1] = (uint8_t)(seconds >> 8);
@@ -518,6 +531,8 @@ controlled(lm_peer_t *peer, lm_peer_conn_t *conn, const lm_peer_header_t *h)
 	sts_due(peer, conn);
 	if (command)
 		lm_peer_file_command(peer, conn, h);
+	else if (conn->kind == LM_PEER_CONN_DATA)
+		lm_peer_file_data(peer, conn, h);
 }
 
 /* The opcodes the peer takes on a connection (section 3.4); every other one is dropped. */
@@ -551,6 +566,7 @@ handle(lm_peer_t *peer, const lm_peer_inbound_t *in)
 		.number = in->words[6],
 		.ack = in->words[7],
 		.data = &in->words[LM_PEER_HEADER_WORDS],
+		.vtime = in->vtime,
 	};
 	lm_peer_conn_t *c;
 
@@ -600,6 +616,26 @@ handle(lm_peer_t *peer, const lm_peer_inbound_t *in)
 
 /* The host's interface (lm/peer.h). */
 
+/*
+ * Whether a sink's configuration is usable: every callback, a start time
+ * under deterministic time (the replies' dates come from it), and each
+ * limit from 1 to section 10's value.
+ */
+static bool
+downloads_valid(const lm_peer_config_t *config)
+{
+	const lm_sink_t *sink = config->sink;
+	lm_peer_download_limits_t max = LM_PEER_DOWNLOAD_LIMITS, l = config->limits;
+
+	return sink->begin != NULL && sink->append != NULL && sink->finish != NULL &&
+	       sink->discard != NULL &&
+	       (config->time_mode == LM_PEER_TIME_INTERACTIVE || config->has_start_time) &&
+	       l.file_bytes >= 1u && l.file_bytes <= max.file_bytes && l.open_bytes >= 1u &&
+	       l.open_bytes <= max.open_bytes && l.session_files >= 1u &&
+	       l.session_files <= max.session_files && l.session_bytes >= 1u &&
+	       l.session_bytes <= max.session_bytes;
+}
+
 bool
 lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config_in)
 {
@@ -625,6 +661,8 @@ lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config_in)
 	default:
 		return false;
 	}
+	if (config->sink != NULL && !downloads_valid(config))
+		return false;
 	/*
 	 * In place: a compound literal of the peer's size would be built on
 	 * the stack. The core has no string.h; the builtin becomes memory.fill
@@ -864,8 +902,7 @@ lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store)
 	if (store == NULL || (uint32_t)mount >= LM_PEER_MOUNTS || peer->mounts[mount] != NULL)
 		return false;
 	/* A pending answer depends on the host's timing, which a deterministic run must not see. */
-	if ((mount == LM_PEER_MOUNT_USER || store->can_pend) &&
-	    peer->config.time_mode == LM_PEER_TIME_DETERMINISTIC)
+	if (store->can_pend && peer->config.time_mode == LM_PEER_TIME_DETERMINISTIC)
 		return false;
 	peer->mounts[mount] = store;
 	return true;

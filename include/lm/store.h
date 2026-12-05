@@ -8,10 +8,13 @@
  * guest path reaches a file only by comparing equal to a table name;
  * nothing is ever concatenated into a host path.
  *
- * Entries are in strictly ascending order of lm_store_name_compare, which
- * compares bytes with ASCII letters folded to lower case. Strict order
- * means no two names are equal under the peer's comparison, and lets
- * lm_store_find search by bisection.
+ * The table is fixed when the store is made, except that the upload store
+ * (lm/upload.h) appends entries between slices. An entry, once in a table,
+ * keeps its index and never changes or leaves, so an open file that holds
+ * its index cannot be redirected. No two names are equal under
+ * lm_store_name_compare, which compares bytes with ASCII letters folded to
+ * lower case; the lookup relies on no order and compares the name with
+ * each entry in turn.
  */
 
 #ifndef LM_STORE_H
@@ -79,14 +82,27 @@ bool lm_store_name_valid(const char *name, size_t len);
 int lm_store_name_compare(const char *a, size_t alen, const char *b,
     size_t blen);
 
-/* The index of the entry that name, the guest's path below the mount,
- * resolves to, or -1 when there is none (section 6.1). Every lookup goes
- * through here, so the resolution is the same for every caller: any '/'
- * at the start of name, the rest of the separator after the mount, is
- * skipped; every other run of '/' counts as one; the result must obey the
- * name rules (so a '/' at the end, a "." or ".." component, a byte outside
- * 041-176, more than 8 components or more than 255 bytes is never found)
- * and then equal a table name under lm_store_name_compare. */
+/*
+ * The guest path name below a mount as the name rules see it (section
+ * 6.1): any '/' at its start, the rest of the separator after the mount,
+ * skipped and every other run of '/' counted as one, written to buf. Its
+ * length, or 0 when the result breaks the name rules (a '/' at the end, a
+ * "." or ".." component, a byte outside 041-176, more than 8 components or
+ * more than 255 bytes). Every lookup and every download name goes through
+ * here.
+ */
+size_t lm_store_path(const char *name, size_t len, char buf[LM_STORE_NAME_MAX]);
+
+/*
+ * The index of the entry that name, the guest's path below the mount,
+ * resolves to, or -1 when there is none (section 6.1): lm_store_path's
+ * result compared with each entry in turn under lm_store_name_compare.
+ * Every lookup goes through here, so the resolution is the same for every
+ * caller.
+ */
 int32_t lm_store_find(const lm_store_t *store, const char *name, size_t len);
+
+/* Whether the first two 16-bit elements of bytes, length long, are the QFASL check words (section 5.3). */
+bool lm_store_qfasl(const uint8_t *bytes, size_t length);
 
 #endif

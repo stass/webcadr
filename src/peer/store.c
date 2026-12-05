@@ -83,29 +83,38 @@ collapse(const char *name, size_t len, char buf[LM_STORE_NAME_MAX])
 	return n;
 }
 
+size_t
+lm_store_path(const char *name, size_t len, char buf[LM_STORE_NAME_MAX])
+{
+	size_t n = collapse(name, len, buf);
+
+	return lm_store_name_valid(buf, n) ? n : 0;
+}
+
 int32_t
 lm_store_find(const lm_store_t *store, const char *name, size_t len)
 {
 	char buf[LM_STORE_NAME_MAX];
-	size_t n = collapse(name, len, buf);
+	size_t n = lm_store_path(name, len, buf);
 
-	if (!lm_store_name_valid(buf, n))
+	if (n == 0)
 		return -1;
+	/* The table may grow between slices and has no order to rely on (section 6.1). */
+	for (uint32_t i = 0; i < store->count; i++) {
+		lm_store_entry_t e = store->entry(store, i);
 
-	/* The entries are strictly ascending: bisect [lo, hi). */
-	uint32_t lo = 0, hi = store->count;
-
-	while (lo < hi) {
-		uint32_t mid = lo + (hi - lo) / 2;
-		lm_store_entry_t e = store->entry(store, mid);
-		int order = lm_store_name_compare(buf, n, e.name, e.name_len);
-
-		if (order == 0)
-			return (int32_t)mid;
-		if (order < 0)
-			hi = mid;
-		else
-			lo = mid + 1;
+		if (lm_store_name_compare(buf, n, e.name, e.name_len) == 0)
+			return (int32_t)i;
 	}
 	return -1;
+}
+
+bool
+lm_store_qfasl(const uint8_t *bytes, size_t length)
+{
+	/* 143150 and 71660 octal, each low byte first (section 5.4). */
+	static const uint8_t check[4] = {0150, 0306, 0260, 0163};
+
+	return length >= 4 && bytes[0] == check[0] && bytes[1] == check[1] && bytes[2] == check[2] &&
+	       bytes[3] == check[3];
 }

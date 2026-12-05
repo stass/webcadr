@@ -20,7 +20,9 @@
 #include "lm/pack.h"
 #include "lm/peer.h"
 #include "lm/sha256.h"
+#include "lm/sink.h"
 #include "lm/store.h"
+#include "lm/upload.h"
 #include "lm_test.h"
 #include "peer_guest.h"
 
@@ -607,13 +609,13 @@ LM_TEST(peer_file_closing_the_control_connection_drops_the_open_file)
 	LM_CHECK(data_conn(&s)->file.store == NULL);
 }
 
-LM_TEST(peer_mount_refuses_a_second_store_and_user_on_a_deterministic_peer)
+LM_TEST(peer_mount_refuses_no_store_a_bad_mount_a_pending_store_and_a_second_one)
 {
 	lm_peer_t *peer = peer_deterministic(false, 0);
 
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, NULL));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNTS, &mem_store));
-	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_USER, &mem_store));
+	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_UPLOAD, &slow_store));
 	/* A store that can answer pending would make the run depend on the
 	 * host's timing (section 7). */
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &slow_store));
@@ -978,4 +980,533 @@ LM_TEST(peer_file_lazy_pack_mismatch_or_failed_fetch_loses)
 	lm_peer_step(s.peer);
 	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di);
 	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
+}
+
+/* --- Writing to /download/ (section 5.6) and the upload store (6.3) --- */
+
+/* 2026-12-03 00:00:00 GMT in seconds since 1900: 12/02/26 19:00:00 at UTC-5. */
+#define WRITE_START UINT64_C(4005244800)
+#define WRITE_DATE "12/02/26 19:00:00"
+
+/* The test's sink: what the peer handed it, and whether it refuses. */
+typedef struct test_sink {
+	uint32_t begins, finishes, discards;
+	char name[LM_STORE_NAME_MAX];
+	uint32_t name_len;
+	lm_sink_mode_t mode;
+	uint8_t bytes[2048];
+	uint32_t n;
+	uint64_t time;
+	bool refuse_begin, refuse_append;
+} test_sink_t;
+
+static test_sink_t sk;
+
+static void *
+sk_begin(const lm_sink_t *sink, const char *name, uint32_t name_len, lm_sink_mode_t mode)
+{
+	(void)sink;
+	if (sk.refuse_begin)
+		return NULL;
+	sk.begins++;
+	memcpy(sk.name, name, name_len);
+	sk.name_len = name_len;
+	sk.mode = mode;
+	sk.n = 0;
+	return &sk;
+}
+
+static bool
+sk_append(const lm_sink_t *sink, void *file, const uint8_t *bytes, uint32_t count)
+{
+	(void)sink;
+	LM_CHECK(file == &sk);
+	if (sk.refuse_append || count > sizeof(sk.bytes) - sk.n)
+		return false;
+	memcpy(sk.bytes + sk.n, bytes, count);
+	sk.n += count;
+	return true;
+}
+
+static void
+sk_finish(const lm_sink_t *sink, void *file, uint64_t time)
+{
+	(void)sink;
+	LM_CHECK(file == &sk);
+	sk.finishes++;
+	sk.time = time;
+}
+
+static void
+sk_discard(const lm_sink_t *sink, void *file)
+{
+	(void)sink;
+	LM_CHECK(file == &sk);
+	sk.discards++;
+}
+
+static const lm_sink_t test_sink = {.begin = sk_begin, .append = sk_append, .finish = sk_finish,
+                                    .discard = sk_discard};
+
+static lm_peer_config_t
+writing_config(lm_peer_download_limits_t limits)
+{
+	return (lm_peer_config_t){.address = OZ_ADDRESS, .guest_address = GUEST_ADDRESS,
+	                          .time_mode = LM_PEER_TIME_DETERMINISTIC, .has_start_time = true,
+	                          .start_time = WRITE_START, .sink = &test_sink, .limits = limits};
+}
+
+/* A session whose peer has the test's sink with limits, its data connection open. */
+static session_t
+session_writing(lm_peer_download_limits_t limits)
+{
+	lm_peer_config_t config = writing_config(limits);
+	session_t s;
+
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	sk = (test_sink_t){0};
+	s = session_on(&test_peer, &mem_store);
+	data_connection(&s, 5);
+	return s;
+}
+
+/* The guest's controlled packet on the data connection, then a step. */
+static void
+send_data(session_t *s, uint32_t opcode, uint16_t number, const void *bytes, uint32_t n)
+{
+	guest_packet_t p = {.opcode = opcode, .dst_index = s->di, .src_index = s->dgi,
+	                    .number = number, .data = bytes, .nbytes = n};
+
+	LM_CHECK(guest_send(s->peer, &p, 0) == LM_PEER_QUEUED);
+	lm_peer_step(s->peer);
+}
+
+/* Whether the peer lost the data connection: a LOS from it, and the slot free. */
+static bool
+lost(session_t *s)
+{
+	peer_out_t out;
+	bool los = false;
+
+	while (guest_take(s->peer, &out))
+		los = los || (out.opcode == 011 && out.src_index == s->di);
+	return los && data_conn(s)->state == LM_PEER_CONN_FREE;
+}
+
+static const char OPEN_NOTES[] = "T0003 O0001 OPEN WRITE CHARACTER\215/download/notes.text\215";
+static const char NOTES_REPLY[] = "T0003 O0001 OPEN " WRITE_DATE " 0 NIL T LISPM\215/download/notes.text\215";
+
+LM_TEST(peer_write_accepts_each_form_and_replies_with_the_time_of_day)
+{
+	static const struct {
+		const char *command, *reply;
+		lm_sink_mode_t mode;
+	} cases[] = {
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/notes.text\215", NOTES_REPLY, LM_SINK_CHARACTER},
+		{"T0003 O0001 OPEN WRITE DEFAULT BYTE-SIZE 8\215/DOWNLOAD//notes.text\215", NOTES_REPLY,
+		 LM_SINK_CHARACTER},
+		{"T0003 O0001 OPEN WRITE BINARY\215/download/b.qfasl\215",
+		 "T0003 O0001 OPEN " WRITE_DATE " 0 NIL NIL LISPM\215/download/b.qfasl\215", LM_SINK_BINARY},
+		{"T0003 O0001 OPEN WRITE BINARY BYTE-SIZE 16 IF-EXISTS SUPERSEDE\215/download/b.qfasl\215",
+		 "T0003 O0001 OPEN " WRITE_DATE " 0 NIL NIL LISPM\215/download/b.qfasl\215", LM_SINK_BINARY},
+		{"T0003 O0001 OPEN WRITE CHARACTER IF-EXISTS NEW-VERSION IF-DOES-NOT-EXIST CREATE "
+		 "ESTIMATED-LENGTH 16777216 PRESERVE-DATES INHIBIT-LINKS\215/download/notes.text\215",
+		 NOTES_REPLY, LM_SINK_CHARACTER},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+		command(&s, cases[i].command);
+		LM_CHECK(reply_is(&s, cases[i].reply));
+		LM_CHECK(sk.begins == 1 && sk.mode == cases[i].mode);
+		LM_CHECK(s.peer->session_files == 1);
+	}
+}
+
+LM_TEST(peer_write_refusals_acc_ukc_ner_ibs_fnf_and_nmr)
+{
+	static const exchange_t cases[] = {
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/a/b\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/.hidden\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/a b\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/download/..\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/tree/new\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/upload/new\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215/user/lispm.init\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER\215download/x\215", "T0003 O0001 ERROR ACC F "},
+		{"T0003 I0001 OPEN WRITE CHARACTER\215/download/x\215", "T0003 I0001 ERROR UKC F "},
+		{"T0003  OPEN WRITE CHARACTER\215/download/x\215", "T0003  ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE BINARY BYTE-SIZE 8\215/download/x\215", "T0003 O0001 ERROR IBS F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER BYTE-SIZE 16\215/download/x\215", "T0003 O0001 ERROR IBS F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER DELETED\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER TEMPORARY\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER RAW\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER SUPER\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER SUBMIT\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER IF-EXISTS FOO\215/download/x\215", "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER IF-DOES-NOT-EXIST NIL\215/download/x\215",
+		 "T0003 O0001 ERROR UKC F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER IF-DOES-NOT-EXIST ERROR\215/download/x\215",
+		 "T0003 O0001 ERROR FNF F "},
+		{"T0003 O0001 OPEN WRITE CHARACTER ESTIMATED-LENGTH 16777217\215/download/x\215",
+		 "T0003 O0001 ERROR NMR F "},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+		command(&s, cases[i].command);
+		LM_CHECK(reply_starts(&s, cases[i].reply));
+		LM_CHECK(sk.begins == 0 && s.peer->session_files == 0);
+	}
+}
+
+LM_TEST(peer_write_without_downloads_gets_acc_and_ner_for_a_second_write)
+{
+	session_t s = session_open();
+
+	data_connection(&s, 5);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_starts(&s, "T0003 O0001 ERROR ACC F "));
+
+	s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	command(&s, "T0004 O0001 OPEN WRITE CHARACTER\215/download/other\215");
+	LM_CHECK(reply_starts(&s, "T0004 O0001 ERROR NER F "));
+	sk.refuse_begin = true;
+	s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	sk.refuse_begin = true;
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_starts(&s, "T0003 O0001 ERROR NMR F "));
+}
+
+LM_TEST(peer_write_translates_characters_back_and_close_hands_the_file_over)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	static const uint8_t data[] = {'a', 0215, 0211, 'b', 0210, 0214, 015, 0177, 0212};
+	peer_out_t out;
+
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, data, sizeof(data));
+	/* The consumed packet is acknowledged by an STS though the peer sends nothing else. */
+	LM_CHECK(guest_take(s.peer, &out) && out.opcode == 07 && out.src_index == s.di && out.ack == 101);
+	send_data(&s, 0201, 102, NULL, 0); /* a mark is not data */
+	send_data(&s, 014, 103, NULL, 0);
+	LM_CHECK(sk.n == 9 && memcmp(sk.bytes, "a\n\tb\b\f\r\177\212", 9) == 0 && sk.finishes == 0);
+	command(&s, "T0004 O0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 O0001 CLOSE " WRITE_DATE " 9\215/download/notes.text\215"));
+	LM_CHECK(sk.finishes == 1 && sk.discards == 0 && sk.time == WRITE_START);
+	LM_CHECK(sk.name_len == 10 && memcmp(sk.name, "notes.text", 10) == 0);
+	LM_CHECK(s.peer->open_bytes == 0 && s.peer->session_bytes == 9);
+	/* The handle is free for the next file. */
+	command(&s, "T0005 O0001 OPEN WRITE CHARACTER\215/download/second\215");
+	LM_CHECK(reply_starts(&s, "T0005 O0001 OPEN "));
+}
+
+LM_TEST(peer_write_binary_elements_go_in_byte_order_and_close_counts_elements)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	static const uint8_t data[] = {0150, 0306, 0260, 0163};
+
+	command(&s, "T0003 O0001 OPEN WRITE BINARY\215/download/b.qfasl\215");
+	LM_CHECK(reply_starts(&s, "T0003 O0001 OPEN "));
+	send_data(&s, 0300, 101, data, sizeof(data));
+	send_data(&s, 014, 102, NULL, 0);
+	command(&s, "T0004 O0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 O0001 CLOSE " WRITE_DATE " 2\215/download/b.qfasl\215"));
+	LM_CHECK(sk.n == 4 && memcmp(sk.bytes, data, 4) == 0 && sk.finishes == 1);
+}
+
+/* Each failure discards the file and loses the data connection; CLOSE then names no handle. */
+LM_TEST(peer_write_failures_lose_the_data_connection_and_discard_the_file)
+{
+	static const uint8_t two[] = {'x', 'y'};
+	lm_peer_download_limits_t small = LM_PEER_DOWNLOAD_LIMITS;
+
+	for (int failure = 0; failure < 5; failure++) {
+		session_t s;
+
+		small.file_bytes = failure == 3 ? 3u : LM_PEER_DOWNLOAD_FILE_MAX;
+		s = session_writing(small);
+		command(&s, failure == 1 ? "T0003 O0001 OPEN WRITE BINARY\215/download/b\215" : OPEN_NOTES);
+		LM_CHECK(reply_starts(&s, "T0003 O0001 OPEN "));
+		switch (failure) {
+		case 0: /* a binary packet on a character file */
+			send_data(&s, 0300, 101, two, 2);
+			break;
+		case 1: /* half an element */
+			send_data(&s, 0300, 101, two, 1);
+			break;
+		case 2: /* data after EOF */
+			send_data(&s, 014, 101, NULL, 0);
+			send_data(&s, 0200, 102, two, 2);
+			break;
+		case 3: /* past the file limit: 2 bytes fit, the next 2 do not */
+			send_data(&s, 0200, 101, two, 2);
+			send_data(&s, 0200, 102, two, 2);
+			break;
+		default: /* the sink refuses */
+			sk.refuse_append = true;
+			send_data(&s, 0200, 101, two, 2);
+			break;
+		}
+		LM_CHECK(lost(&s));
+		LM_CHECK(sk.discards == 1 && sk.finishes == 0 && s.peer->open_bytes == 0);
+		command(&s, "T0004 O0001 CLOSE");
+		LM_CHECK(reply_starts(&s, "T0004 O0001 ERROR UKC F "));
+	}
+}
+
+LM_TEST(peer_write_delete_discards_and_close_hands_nothing_over)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, "abc", 3);
+	command(&s, "T0004 I0001 DELETE");
+	LM_CHECK(reply_starts(&s, "T0004 I0001 ERROR ACC F "));
+	command(&s, "T0005 O0001 DELETE");
+	LM_CHECK(reply_is(&s, "T0005 O0001 DELETE"));
+	LM_CHECK(sk.discards == 1 && s.peer->open_bytes == 0);
+	command(&s, "T0006 O0001 DELETE");
+	LM_CHECK(reply_starts(&s, "T0006 O0001 ERROR ACC F "));
+	send_data(&s, 0200, 102, "de", 2); /* ignored: no file is being written */
+	command(&s, "T0007 O0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0007 O0001 CLOSE " WRITE_DATE " 3\215/download/notes.text\215"));
+	LM_CHECK(sk.finishes == 0 && sk.discards == 1 && sk.n == 3);
+}
+
+LM_TEST(peer_write_close_without_eof_discards_the_file)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, "ab", 2);
+	command(&s, "T0004 O0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 O0001 CLOSE " WRITE_DATE " 2\215/download/notes.text\215"));
+	LM_CHECK(sk.finishes == 0 && sk.discards == 1);
+}
+
+LM_TEST(peer_write_change_properties_on_an_output_handle_gets_ukc)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+	command(&s, "T0003  CHANGE-PROPERTIES\215/download/x\215AUTHOR LISPM\215");
+	LM_CHECK(reply_starts(&s, "T0003  ERROR ACC F "));
+	command(&s, "T0004 O0001 CHANGE-PROPERTIES\215AUTHOR LISPM\215");
+	LM_CHECK(reply_starts(&s, "T0004 O0001 ERROR ACC F "));
+	command(&s, "T0005 O0001 OPEN WRITE CHARACTER\215/download/x\215");
+	LM_CHECK(reply_starts(&s, "T0005 O0001 OPEN "));
+	command(&s, "T0006 O0001 CHANGE-PROPERTIES\215AUTHOR LISPM\215");
+	LM_CHECK(reply_starts(&s, "T0006 O0001 ERROR UKC F "));
+	/* The write goes on. */
+	send_data(&s, 0200, 101, "ok", 2);
+	send_data(&s, 014, 102, NULL, 0);
+	command(&s, "T0007 O0001 CLOSE");
+	LM_CHECK(reply_starts(&s, "T0007 O0001 CLOSE ") && sk.finishes == 1);
+}
+
+LM_TEST(peer_write_data_on_a_connection_without_an_output_file_is_ignored)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	peer_out_t out;
+
+	send_data(&s, 0200, 101, "ab", 2);
+	send_data(&s, 0300, 102, "ab", 2);
+	send_data(&s, 014, 103, NULL, 0);
+	send_data(&s, 0201, 104, NULL, 0);
+	LM_CHECK(guest_take(s.peer, &out) && out.opcode == 07 && out.ack == 104);
+	LM_CHECK(!guest_take(s.peer, &out));
+	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_OPEN && sk.begins == 0);
+}
+
+LM_TEST(peer_download_is_never_found_by_a_read)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+
+	command(&s, "T0003  OPEN PROBE CHARACTER\215/download/notes.text\215");
+	LM_CHECK(reply_starts(&s, "T0003  ERROR FNF F "));
+	command(&s, "T0004 I0001 OPEN READ CHARACTER\215/download/notes.text\215");
+	LM_CHECK(reply_starts(&s, "T0004 I0001 ERROR FNF F "));
+}
+
+/* The open total, the session's files and the session's bytes (section 10). */
+LM_TEST(peer_write_limits_give_nmr_at_open_and_los_for_data)
+{
+	lm_peer_download_limits_t l = LM_PEER_DOWNLOAD_LIMITS;
+	session_t s;
+
+	l.open_bytes = 4;
+	s = session_writing(l);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, "abcd", 4);
+	command(&s, "T0004  DATA-CONNECTION I0002 O0002");
+	command(&s, "T0005 O0002 OPEN WRITE CHARACTER\215/download/x\215");
+	LM_CHECK(lm_peer_next(s.peer, &(uint32_t){0}) != NULL);
+	{
+		peer_out_t out;
+		bool nmr = false;
+
+		while (take(&s, &out))
+			nmr = nmr || (out.src_index == s.ci && data_is(&out, "T0005 O0002 ERROR NMR F No room for the download"));
+		LM_CHECK(nmr);
+	}
+	send_data(&s, 0200, 102, "e", 1);
+	LM_CHECK(lost(&s));
+
+	l = LM_PEER_DOWNLOAD_LIMITS;
+	l.session_files = 1;
+	s = session_writing(l);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	command(&s, "T0004 O0001 CLOSE");
+	LM_CHECK(reply_starts(&s, "T0004 O0001 CLOSE "));
+	command(&s, "T0005 O0001 OPEN WRITE CHARACTER\215/download/x\215");
+	LM_CHECK(reply_starts(&s, "T0005 O0001 ERROR NMR F "));
+
+	l = LM_PEER_DOWNLOAD_LIMITS;
+	l.session_bytes = 3;
+	s = session_writing(l);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, "abcd", 4);
+	LM_CHECK(lost(&s));
+}
+
+LM_TEST(peer_init_refuses_a_sink_it_cannot_serve)
+{
+	lm_peer_config_t c = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	lm_sink_t partial = test_sink;
+
+	LM_CHECK(lm_peer_init(&test_peer, &c));
+	c.has_start_time = false;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	c = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	c.limits.file_bytes = 0;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	c = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	c.limits.file_bytes = LM_PEER_DOWNLOAD_FILE_MAX + 1u;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	c = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	c.limits.session_files = 257;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	partial.discard = NULL;
+	c = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	c.sink = &partial;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+}
+
+/* Closing the control connection drops a file being written, through the sink. */
+LM_TEST(peer_write_released_with_its_connection_is_discarded)
+{
+	session_t s = session_writing(LM_PEER_DOWNLOAD_LIMITS);
+	guest_packet_t cls = {.opcode = 03, .dst_index = s.ci, .src_index = s.gi};
+
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, NOTES_REPLY));
+	send_data(&s, 0200, 101, "abc", 3);
+	LM_CHECK(guest_send(s.peer, &cls, 0) == LM_PEER_QUEUED);
+	lm_peer_step(s.peer);
+	LM_CHECK(sk.discards == 1 && sk.finishes == 0 && s.peer->open_bytes == 0);
+}
+
+/* The upload store. */
+
+static lm_upload_t uploads;
+static uint8_t upload_bytes[(16u << 20) + 1u];
+
+LM_TEST(upload_store_refuses_each_rule_of_section_6_3)
+{
+	static char long_name[256];
+	char name[8];
+
+	memset(long_name, 'a', sizeof(long_name));
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_upload_add(&uploads, "a/b", 3, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, ".x", 2, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, "", 0, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, "a b", 3, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, "caf\303\251", 5, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, long_name, 256, upload_bytes, 1, 0) == LM_UPLOAD_BAD_NAME);
+	LM_CHECK(lm_upload_add(&uploads, long_name, 255, upload_bytes, 1, 0) == LM_UPLOAD_OK);
+	LM_CHECK(lm_upload_add(&uploads, "Notes", 5, upload_bytes, 1, 0) == LM_UPLOAD_OK);
+	LM_CHECK(lm_upload_add(&uploads, "NOTES", 5, upload_bytes, 1, 0) == LM_UPLOAD_DUPLICATE);
+	LM_CHECK(lm_upload_add(&uploads, "big", 3, upload_bytes, (16u << 20) + 1u, 0) == LM_UPLOAD_TOO_LARGE);
+	LM_CHECK(lm_upload_add(&uploads, "late", 4, upload_bytes, 1, LM_STORE_MTIME_LIMIT) == LM_UPLOAD_BAD_TIME);
+	/* 64 MiB in all: four files of 16 MiB fill it with the two above. */
+	for (int i = 0; i < 3; i++) {
+		name[0] = 'f';
+		name[1] = (char)('0' + i);
+		LM_CHECK(lm_upload_add(&uploads, name, 2, upload_bytes, 16u << 20, 0) == LM_UPLOAD_OK);
+	}
+	LM_CHECK(lm_upload_add(&uploads, "f3", 2, upload_bytes, (16u << 20) - 1u, 0) == LM_UPLOAD_TOTAL);
+	LM_CHECK(lm_upload_add(&uploads, "f3", 2, upload_bytes, (16u << 20) - 2u, 0) == LM_UPLOAD_OK);
+	LM_CHECK(uploads.store.count == 6 && uploads.total == UINT64_C(64) << 20);
+	/* 256 files at most. */
+	lm_upload_open(&uploads);
+	for (uint32_t i = 0; i < LM_UPLOAD_FILES_MAX; i++) {
+		name[0] = (char)('a' + i / 26u / 26u);
+		name[1] = (char)('a' + i / 26u % 26u);
+		name[2] = (char)('a' + i % 26u);
+		LM_CHECK(lm_upload_add(&uploads, name, 3, upload_bytes, 0, 0) == LM_UPLOAD_OK);
+	}
+	LM_CHECK(lm_upload_add(&uploads, "zzz", 3, upload_bytes, 0, 0) == LM_UPLOAD_TOO_MANY);
+}
+
+LM_TEST(upload_store_computes_the_qfasl_flag_and_serves_by_open)
+{
+	static const uint8_t qfasl[] = {0150, 0306, 0260, 0163, 1, 2};
+	session_t s = session_open();
+
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(lm_upload_add(&uploads, "a.qfasl", 7, qfasl, sizeof(qfasl), 536457600) == LM_UPLOAD_OK);
+	LM_CHECK(lm_upload_add(&uploads, "b.text", 6, qfasl + 1, 4, 536457600) == LM_UPLOAD_OK);
+	command(&s, "T0001  OPEN PROBE BINARY\215/upload/A.QFASL\215");
+	LM_CHECK(reply_is(&s, "T0001  OPEN 12/31/86 19:00:00 3 T NIL LISPM\215/upload/a.qfasl\215"));
+	command(&s, "T0002  OPEN PROBE CHARACTER\215/upload/b.text\215");
+	LM_CHECK(reply_is(&s, "T0002  OPEN 12/31/86 19:00:00 4 NIL T LISPM\215/upload/b.text\215"));
+	/* An entry added between slices is found by the next OPEN. */
+	command(&s, "T0003  OPEN PROBE CHARACTER\215/upload/c\215");
+	LM_CHECK(reply_starts(&s, "T0003  ERROR FNF F "));
+	LM_CHECK(lm_upload_add(&uploads, "c", 1, qfasl, 1, 536457600) == LM_UPLOAD_OK);
+	command(&s, "T0004  OPEN PROBE CHARACTER\215/upload/c\215");
+	LM_CHECK(reply_starts(&s, "T0004  OPEN "));
+}
+
+/* An entry is never redirected: one that sorts first, added during a read, leaves the read's bytes. */
+LM_TEST(upload_store_entry_added_during_a_read_leaves_its_bytes)
+{
+	static uint8_t later[600];
+	static const uint8_t first[600] = {0};
+	session_t s = session_open();
+	peer_out_t out;
+	uint32_t got = 0;
+
+	for (uint32_t i = 0; i < sizeof(later); i++)
+		later[i] = (uint8_t)('a' + i % 26u);
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(lm_upload_add(&uploads, "m", 1, later, sizeof(later), 0) == LM_UPLOAD_OK);
+	data_connection(&s, 1);
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/upload/m\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
+	LM_CHECK(take(&s, &out) && out.src_index == s.di && out.nbytes == LM_PEER_MAX_BYTES);
+	LM_CHECK(memcmp(out.data, later, LM_PEER_MAX_BYTES) == 0);
+	got = out.nbytes;
+	LM_CHECK(lm_upload_add(&uploads, "a", 1, first, sizeof(first), 0) == LM_UPLOAD_OK);
+	/* The window of 1 reopens when the guest acknowledges the first packet. */
+	on_data(&s, 07, 0, out.number, 1);
+	LM_CHECK(take(&s, &out) && out.src_index == s.di && out.nbytes == sizeof(later) - got);
+	LM_CHECK(memcmp(out.data, later + got, out.nbytes) == 0);
+	/* The lookup relies on no order: the table now holds "m" before "a". */
+	command(&s, "T0004  OPEN PROBE CHARACTER\215/upload/M\215");
+	LM_CHECK(reply_starts(&s, "T0004  OPEN "));
 }

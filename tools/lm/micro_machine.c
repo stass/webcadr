@@ -28,6 +28,7 @@
 #include "lm/peer.h"
 #include "lm/state_core.h"
 #include "lm/store.h"
+#include "lm/upload.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
@@ -77,6 +78,11 @@ struct lm_micro_machine {
 	lm_peer_t *peer;
 	uint8_t *pack;
 	lm_pack_t pack_store;
+	/* The upload store and the bytes it serves, and the download sink, when attached. */
+	lm_upload_t *uploads;
+	uint8_t **upload_bytes;
+	bool downloading;
+	lm_download_dir_t downloads;
 	/* Where delivered inputs are recorded, the bytes written there, and where packets are traced, or NULL. */
 	FILE *record;
 	uint64_t recorded_bytes;
@@ -231,6 +237,25 @@ out_of_memory:
 	return NULL;
 }
 
+/* Frees the peer and everything it serves or writes to. */
+static void
+detach_peer(lm_micro_machine_t *vm)
+{
+	free(vm->peer);
+	vm->peer = NULL;
+	free(vm->pack);
+	vm->pack = NULL;
+	for (uint32_t i = 0; vm->uploads != NULL && vm->upload_bytes != NULL && i < vm->uploads->store.count; i++)
+		free(vm->upload_bytes[i]);
+	free(vm->upload_bytes);
+	vm->upload_bytes = NULL;
+	free(vm->uploads);
+	vm->uploads = NULL;
+	if (vm->downloading)
+		lm_download_dir_close(&vm->downloads);
+	vm->downloading = false;
+}
+
 void
 lm_micro_machine_free(lm_micro_machine_t *vm)
 {
@@ -248,8 +273,7 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->h18_by_address);
 		free(vm->steps_by_address);
 		free(vm->h14);
-		free(vm->peer);
-		free(vm->pack);
+		detach_peer(vm);
 	}
 	free(vm);
 }
@@ -400,20 +424,65 @@ transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
 	}
 }
 
+/*
+ * Reads each upload into a new upload store (docs/chaosnet-peer.md 6.3),
+ * dated mtime (seconds since 1970), printing its name and digest under
+ * deterministic time. False with error set on the first refusal.
+ */
+static bool
+load_uploads(lm_micro_machine_t *vm, const lm_micro_peer_options_t *o, uint64_t mtime, char *error, size_t size)
+{
+	vm->uploads = calloc(1, sizeof *vm->uploads);
+	vm->upload_bytes = calloc(o->nuploads, sizeof *vm->upload_bytes);
+	if (vm->uploads == NULL || vm->upload_bytes == NULL) {
+		snprintf(error, size, "out of memory");
+		return false;
+	}
+	lm_upload_open(vm->uploads);
+	for (uint32_t i = 0; i < o->nuploads; i++) {
+		const char *path = o->uploads[i], *slash = strrchr(path, '/');
+		const char *name = slash != NULL ? slash + 1 : path;
+		size_t length;
+		uint8_t *bytes = lm_peer_read_upload(path, LM_UPLOAD_TOTAL_MAX - vm->uploads->total, &length, error, size);
+		lm_upload_error_t refused;
+
+		if (bytes == NULL)
+			return false;
+		refused = lm_upload_add(vm->uploads, name, strlen(name), bytes, length, mtime);
+		if (refused != LM_UPLOAD_OK) {
+			snprintf(error, size, "%s: refused: %s", path, lm_upload_strerror(refused));
+			free(bytes);
+			return false;
+		}
+		vm->upload_bytes[vm->uploads->store.count - 1u] = bytes;
+		if (vm->m.deterministic)
+			lm_peer_print_digest(stderr, "upload", name, bytes, length);
+	}
+	return true;
+}
+
 bool
-lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
-                             uint64_t start_time, char *error, size_t size)
+lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options_t *o, char *error, size_t size)
 {
 	/* The interface's address, which a loaded image may have restored. */
 	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS, .guest_address = vm->chaos.state.host_address};
-	uint8_t *pack;
+	bool files = o->nuploads > 0 || o->download_dir != NULL;
+	uint64_t mtime;
 
 	if (vm->peer != NULL) {
 		snprintf(error, size, "the machine has a peer already");
 		return false;
 	}
-	if (has_start_time && !vm->m.deterministic) {
+	if (o->has_start_time && !vm->m.deterministic) {
 		snprintf(error, size, "a start time needs deterministic time");
+		return false;
+	}
+	if (files && vm->m.deterministic && !o->has_start_time) {
+		snprintf(error, size, "uploads and downloads need a start time under deterministic time");
+		return false;
+	}
+	if (o->nuploads > 0 && vm->m.deterministic && o->start_time < LM_PEER_SECONDS_1900_TO_1970) {
+		snprintf(error, size, "uploads need a start time from 1970 on");
 		return false;
 	}
 	if (vm->log != NULL) {
@@ -422,24 +491,44 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool
 	}
 	if (vm->m.deterministic) {
 		config.time_mode = LM_PEER_TIME_DETERMINISTIC;
-		config.has_start_time = has_start_time;
-		config.start_time = start_time;
+		config.has_start_time = o->has_start_time;
+		config.start_time = o->start_time;
+		mtime = o->start_time - LM_PEER_SECONDS_1900_TO_1970;
 	} else {
 		config.time_mode = LM_PEER_TIME_INTERACTIVE;
 		config.time_of_day = lm_peer_host_time_of_day;
+		mtime = (uint64_t)time(NULL);
 	}
-	if ((pack = lm_peer_load_pack(pack_path, &vm->pack_store, error, size)) == NULL)
+	if ((vm->pack = lm_peer_load_pack(o->pack, &vm->pack_store, error, size)) == NULL)
 		return false;
+	if (vm->m.deterministic)
+		lm_peer_print_digest(stderr, "pack", "index", vm->pack_store.index, vm->pack_store.index_size);
+	if (o->nuploads > 0 && !load_uploads(vm, o, mtime, error, size)) {
+		detach_peer(vm);
+		return false;
+	}
+	if (o->download_dir != NULL) {
+		if (!lm_download_dir_open(&vm->downloads, o->download_dir, stderr, error, size)) {
+			detach_peer(vm);
+			return false;
+		}
+		vm->downloading = true;
+		config.sink = &vm->downloads.sink;
+		config.limits = LM_PEER_DOWNLOAD_LIMITS;
+		if (o->download_limit != 0)
+			config.limits.file_bytes = o->download_limit;
+		/* The limit decides what the guest sees: an input of the run, like the uploads. */
+		if (vm->m.deterministic)
+			fprintf(stderr, "download limit %" PRIu32 "\n", config.limits.file_bytes);
+	}
 	vm->peer = calloc(1, sizeof *vm->peer);
 	if (vm->peer == NULL || !lm_peer_init(vm->peer, &config) ||
-	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store.store)) {
+	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store.store) ||
+	    (vm->uploads != NULL && !lm_peer_mount(vm->peer, LM_PEER_MOUNT_UPLOAD, &vm->uploads->store))) {
 		snprintf(error, size, "%s", vm->peer == NULL ? "out of memory" : "the peer refuses its configuration");
-		free(vm->peer);
-		vm->peer = NULL;
-		free(pack);
+		detach_peer(vm);
 		return false;
 	}
-	vm->pack = pack;
 	vm->chaos.host = (lm_cadr_chaos_host_t){.transmit = transmit_to_peer, .context = vm};
 	return true;
 }

@@ -5,23 +5,28 @@
  * What the lm commands that host the Chaosnet peer share (lm boot's
  * attached peer and `lm peer --chudp`; docs/chaosnet-peer.md sections 3.1
  * and 9): the addresses, the host's time of day, loading the release
- * pack and the packet trace.
+ * pack, uploads, the native download sink and the packet trace.
  */
 
 #ifndef LM_TOOL_PEER_HOST_H
 #define LM_TOOL_PEER_HOST_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #include "lm/pack.h"
+#include "lm/sink.h"
 
 /* The peer's address, MIT-OZ's (docs/chaosnet-peer.md 3.2). */
 #define LM_PEER_OZ_ADDRESS 03060u
 
 /* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
 #define LM_PEER_LISPM_ADDRESS 03050u
+
+/* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
+#define LM_PEER_SECONDS_1900_TO_1970 UINT64_C(2208988800)
 
 /* The host's time of day for an interactive peer: the system clock, in seconds since 1900. context is unused. */
 uint64_t lm_peer_host_time_of_day(void *context);
@@ -42,5 +47,52 @@ uint8_t *lm_peer_load_pack(const char *path, lm_pack_t *pack, char *error, size_
  * octal escapes.
  */
 void lm_peer_trace_packet(FILE *trace, const char *direction, const uint32_t *words, uint32_t count);
+
+/* Writes "LABEL NAME DIGEST" to out, DIGEST the SHA-256 of bytes in hex: a run's inputs (6.2, 6.3). */
+void lm_peer_print_digest(FILE *out, const char *label, const char *name, const void *bytes, size_t size);
+
+/*
+ * Reads fd to its end, but never more than limit + 1 bytes, into memory
+ * the caller frees, setting *length; a length past limit means the file
+ * was longer. The buffer starts at expected + 1 bytes (what the file
+ * held when checked) and grows only if the file does. NULL on a read
+ * error or no memory.
+ */
+uint8_t *lm_peer_read_bounded(int fd, size_t expected, size_t limit, size_t *length);
+
+/*
+ * Reads an upload whole (docs/chaosnet-peer.md 6.3): opened without
+ * blocking or following a final symbolic link, checked on the descriptor
+ * to be a regular file within the entry size, and read once, stopping at
+ * the limit plus one byte. room is what the upload store's total has
+ * left (section 10), checked before the read. NULL, with a message in
+ * error, for a link, a FIFO, a directory or other non-regular file, a
+ * file over the entry size or the room, or one that grew past them while
+ * read.
+ */
+uint8_t *lm_peer_read_upload(const char *path, uint64_t room, size_t *length, char *error, size_t size);
+
+/*
+ * The native download sink (docs/chaosnet-peer.md 6.4): each file is
+ * buffered in memory and, when the guest closes it complete, created in
+ * the directory relative to its handle, exclusively, without following a
+ * link, mode 0600. An existing name is never touched, and a write that
+ * fails removes the file it created; either is reported on report, never
+ * to the guest. open lists the files the guest is writing. Opening one
+ * makes the process ignore SIGXFSZ, so a write past the file size limit
+ * fails like any other.
+ */
+typedef struct lm_download_dir {
+	lm_sink_t sink;
+	int fd;
+	FILE *report;
+	struct download *open;
+} lm_download_dir_t;
+
+/* Opens path as the directory; false with a message in error when it cannot be opened as one. */
+bool lm_download_dir_open(lm_download_dir_t *dir, const char *path, FILE *report, char *error, size_t size);
+
+/* Drops the files still being written and closes the directory. */
+void lm_download_dir_close(lm_download_dir_t *dir);
 
 #endif

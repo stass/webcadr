@@ -51,6 +51,7 @@ typedef struct lm_peer_header {
 	uint16_t src_address, src_index;
 	uint16_t number, ack;
 	const uint16_t *data;
+	uint64_t vtime; /* when the guest sent it, in microseconds */
 } lm_peer_header_t;
 
 /* Byte i of a packet's data; i must be below its byte count. */
@@ -98,6 +99,14 @@ void lm_peer_lose(lm_peer_t *peer, lm_peer_conn_t *conn, const uint8_t *reason, 
 /* Releases conn and, for a control connection, the data connections it owns, sending nothing. */
 void lm_peer_release(lm_peer_t *peer, lm_peer_conn_t *conn);
 
+/*
+ * The peer's time of day for a packet sent at vtime, in seconds since
+ * 1900-01-01 GMT: the host's clock under interactive time, else the start
+ * time plus the virtual seconds elapsed (section 4). A deterministic peer
+ * without a start time has none: false.
+ */
+bool lm_peer_time_of_day(const lm_peer_t *peer, uint64_t vtime, uint64_t *seconds);
+
 /* The FILE layer (file.c). */
 
 /*
@@ -109,6 +118,12 @@ bool lm_peer_file_room(const lm_peer_t *peer, const lm_peer_conn_t *control,
 
 /* Consumes one command, a DAT packet in order on control (section 5.1). */
 void lm_peer_file_command(lm_peer_t *peer, lm_peer_conn_t *control, const lm_peer_header_t *packet);
+
+/*
+ * Consumes one controlled packet, the next in order on the data
+ * connection conn, for its output file (section 5.6). It may lose conn.
+ */
+void lm_peer_file_data(lm_peer_t *peer, lm_peer_conn_t *conn, const lm_peer_header_t *packet);
 
 /*
  * conn is being freed (by the guest's CLS or LOS, or with its control

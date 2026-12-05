@@ -63,25 +63,43 @@ lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *s
  */
 bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 
+/* What lm_micro_machine_attach_peer() attaches. */
+typedef struct lm_micro_peer_options {
+	const char *pack;          /* the release pack's path, served at /tree/ */
+	bool has_start_time;       /* deterministic only */
+	uint64_t start_time;       /* seconds since 1900-01-01 GMT */
+	const char *const *uploads; /* nuploads paths, served at /upload/ */
+	uint32_t nuploads;
+	const char *download_dir;  /* NULL: downloads disabled */
+	uint32_t download_limit;   /* one download's bytes; 0 for section 10's 16 MiB */
+} lm_micro_peer_options_t;
+
 /*
  * Attaches the Chaosnet peer (docs/chaosnet-peer.md 3.1) at MIT-OZ's
- * address, serving the release pack at pack_path, read whole into memory
+ * address, serving the release pack at o->pack, read whole into memory
  * and checked (lm_pack_open), at /tree/. Its TIME answer follows the
  * machine's time: under interactive time the host's clock, read at each
- * request; under deterministic time start_time (seconds since 1900-01-01
- * GMT) plus the virtual seconds since power-on when has_start_time, and
- * no answer otherwise. The interface's transmit service then copies each
- * packet the guest sends to the peer, and the run loop gives the peer
- * its turn at each boundary. Attach after lm_micro_machine_set_interactive
- * and any load, and before any log: with the peer the log is a
- * continuation script (lm_micro_machine_continue), which may hold no
- * packets, since the peer is the run's only packet source (3.1). False
- * with error set, nothing attached, when the machine has a peer or a log
- * already, a start time is given under interactive time, or the pack is
- * refused.
+ * request; under deterministic time o->start_time plus the virtual
+ * seconds since power-on when o->has_start_time, and no answer otherwise.
+ * Each upload is read whole now (lm_peer_read_upload) into the upload
+ * store at /upload/, named by its last path component and dated the start
+ * time, or the host's clock under interactive time (6.3). With
+ * o->download_dir the native download sink writes the guest's downloads
+ * there (6.4). Under deterministic time uploads and downloads need the
+ * start time, uploads one from 1970 on, and the pack's index digest and
+ * each upload's name and digest go to standard error: they are the run's
+ * inputs. The interface's transmit service then copies each packet the
+ * guest sends to the peer, and the run loop gives the peer its turn at
+ * each boundary. Attach after lm_micro_machine_set_interactive and any
+ * load, and before any log: with the peer the log is a continuation
+ * script (lm_micro_machine_continue), which may hold no packets, since
+ * the peer is the run's only packet source (3.1). False with error set,
+ * nothing attached, when the machine has a peer or a log already, a start
+ * time is given under interactive time or missing where needed, or the
+ * pack, an upload or the directory is refused.
  */
-bool lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
-                                  uint64_t start_time, char *error, size_t size);
+bool lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options_t *o, char *error,
+                                  size_t size);
 /*
  * Reads the event log at path, as lm_micro_machine_replay does, as a
  * continuation script for a machine with the peer attached
