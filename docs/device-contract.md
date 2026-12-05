@@ -5,7 +5,7 @@ microinstruction emulator models (`docs/microcode-engine.md` section 8):
 for each register, what a read returns, what a write does, its power-on
 and bus-reset values, the interrupts it raises and the fields it
 contributes to the state image's device record (DEVS). It is the prose
-over `profiles/100/devices.dl`, which holds every fact with its
+over `profiles/100/strata/devices.dl`, which holds every fact with its
 citations, its status and, for a disputed fact, its default and the
 basis of that default (`microcode-engine.md` 4.2). It is written for the
 implementer of the device models, who works from it and the profile

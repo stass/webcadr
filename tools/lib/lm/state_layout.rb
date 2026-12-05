@@ -4,7 +4,7 @@
 
 require "set"
 require_relative "error"
-require_relative "strata_devices"
+require_relative "devices"
 require_relative "strata_table"
 
 module LM
@@ -17,7 +17,7 @@ module LM
   # sample builder directly.
   #
   # Loading checks the facts in one program with the device table
-  # (LM::StrataDevices names its files): strata/rules/state-image.dl
+  # (LM::Devices names its files): strata/rules/state-image.dl
   # checks the layouts (each byte in exactly one field, alignment, masks
   # and kinds; that file lists every check) and strata/rules/devices.dl
   # the device record (every block an even number of u32, masks within
@@ -69,9 +69,9 @@ module LM
 
     module_function
 
-    def rules(profile_dir) = [*StrataDevices.rules(profile_dir), File.join(profile_dir, "strata", "rules", "state-image.dl")]
+    def rules(profile_dir) = [*Devices.rules(profile_dir), File.join(profile_dir, "strata", "rules", "state-image.dl")]
 
-    def facts(profile_dir) = [*StrataDevices.facts(profile_dir), File.join(profile_dir, "strata", "state-image.dl")]
+    def facts(profile_dir) = [*Devices.facts(profile_dir), File.join(profile_dir, "strata", "state-image.dl")]
 
     # The program of the rules files, built once per process by a caller
     # that checks several databases.

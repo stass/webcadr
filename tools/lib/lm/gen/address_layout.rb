@@ -8,7 +8,7 @@ require_relative "../error"
 module LM
   module Gen
     # Turns a profile's layout table (the LM::Layout model of
-    # profiles/*/layout.dl), the window aliases of its io table
+    # profiles/*/strata/layout.dl), the window aliases of its io table
     # (profiles/*/io.json `windows`) and the instruction-fetch rule of its
     # fef table (the LM::Fef table), both with symbolized keys,
     # into the C header include/lm/address_layout.h.
@@ -27,7 +27,7 @@ module LM
     # to it when the io table gives it an alias bit.
     #
     # Loading the model has checked the layout table (the profile's
-    # rules/layout.dl): the page geometry and PAGE-SIZE, the windows and the
+    # strata/rules/layout.dl): the page geometry and PAGE-SIZE, the windows and the
     # lowest direct address, the page hash table's fields, hash and lookup
     # end, the halting map statuses, the fixed areas, the region bits, the
     # system communication words and the A-memory registers. What is

@@ -5,11 +5,8 @@
 # emulator, and the device record DEVS (docs/device-contract.md,
 # docs/microcode-engine.md 6.2). What must hold of these facts, and
 # what each relation means, is rules/devices.dl with
-# rules/metadata.dl; docs/profile-datalog.md is the design. This file is
-# the Strata copy of profiles/100/devices.dl for the Strata trial
-# (docs/strata-trial.md): the two state the same rows, which
-# tests/tools/test_strata_devices.rb checks, and an edit to one is made to
-# both.
+# rules/metadata.dl; docs/profile-datalog.md is the design. LM::Devices
+# (tools/lib/lm/devices.rb) loads it.
 #
 # Scope: Device register semantics for the microinstruction emulator:
 # what each register reads and accepts, its power-on and bus-reset

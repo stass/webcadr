@@ -131,7 +131,7 @@ it confirms the choice along with the fact.
 | `xbus_io_devices` `prom_parity_fix_word` | H19: the only unclaimed Xbus I/O address the boot reaches | `cadr1/cxbus`, `cadr1/xa`, `cadr1/reqerr` for the value read |
 | `reset_and_boot` `reset_fault_flag` | H9b: a boot signal raised on a running oracle, with the micro record across it | `cadr/vctl2`, `cadr/init`, `cadr/flag` |
 
-### `profiles/100/devices.dl`
+### `profiles/100/strata/devices.dl`
 
 | Entry | Experiment | Sheet |
 |---|---|---|

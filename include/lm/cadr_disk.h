@@ -3,7 +3,7 @@
 
 /*
  * The disk controller (docs/device-contract.md section 6;
- * profiles/100/devices.dl disk_controller): four Xbus registers at
+ * profiles/100/strata/devices.dl disk_controller): four Xbus registers at
  * 17377774-17377777 over unit 0, the attached disk, and seven off-line
  * units.
  *

@@ -2,9 +2,8 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
 # What only an extracted table states besides its own facts, and what
-# must hold of it: the part of profiles/100/rules/metadata.dl that a
-# hand-maintained table never uses, split off for the Strata trial
-# (docs/strata-trial.md). An extracted table's program loads it with
+# must hold of it: the metadata rules a hand-maintained table never
+# uses. An extracted table's program loads it with
 # rules/metadata.dl; a hand-maintained table's program (devices) does
 # not, so its facts cannot state these relations at all.
 

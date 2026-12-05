@@ -2,12 +2,10 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
 # What must hold of the citations and marks of every profile table written
-# in Strata's language, and of the documents they cite (documents.dl):
-# the Strata rewrite of profiles/100/rules/metadata.dl for the Strata
-# trial (docs/strata-trial.md). With extracted.dl, which holds what only
-# an extracted table states, it has every constraint of that file under
-# the same label (tests/tools/test_strata_devices.rb compares the
-# labels). Every program that loads a cited table names this file, an
+# in Strata's language, and of the documents they cite (documents.dl);
+# extracted.dl holds what only an extracted table states, and
+# tests/tools/test_device_rules.rb breaks each check of this file.
+# Every program that loads a cited table names this file, an
 # extracted table's program extracted.dl too, and every database
 # documents.dl once (docs/profile-datalog.md section 2 maps each rule
 # here to the Ruby check it replaces; README.md describes the marks). A
@@ -18,7 +16,7 @@
 # fact(name:, relation:), so a fact id names one row of one relation
 # across the profile, and adds its own prose to text(owner:, text:). A citation or mark names its fact
 # in a column named fact, typed by fact, so it can only name a fact that
-# exists. The loader (tools/lib/lm/strata_devices.rb) checks that every
+# exists. Each loader (LM::StrataTable.check_ids_are_facts) checks that every
 # row of a relation whose first column is named id has its fact row, so
 # a cited relation left out of fact cannot pass unseen.
 #

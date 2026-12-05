@@ -6,15 +6,12 @@
 # the areas and where the cold load puts the fixed ones, the system
 # communication words, the scratch pad, the region bits, the page hash
 # table and its entry fields, the physical page data, the level-2 map
-# loads, the direct address windows and the A-memory registers. This is
-# the Strata rewrite of profiles/100/rules/layout.dl for the Strata trial
-# (docs/strata-trial.md), constraint for constraint and label for label
-# (tests/tools/test_strata_layout.rb compares the labels). The table is
-# extracted, so its program loads strata/rules/metadata.dl and
+# loads, the direct address windows and the A-memory registers. The
+# table is extracted, so its program loads strata/rules/metadata.dl and
 # strata/rules/extracted.dl; profiles/100/README.md says what each
 # section holds and how the extractor reads it; the design of facts and
-# rules is docs/profile-datalog.md; the loader is
-# tools/lib/lm/strata_layout.rb.
+# rules is docs/profile-datalog.md; the loader is tools/lib/lm/layout.rb,
+# and tests/tools/test_layout_rules.rb breaks each check.
 #
 # Ids. A section is layout_<section>; an entry of a list is its section's
 # id and its name; a sub-object under key k of a fact f is f_k, the k-th

@@ -3,11 +3,7 @@
 #
 # The documents the profile tables cite, each once, with the form its
 # citations take (rules/metadata.dl says what must hold of them), and
-# the release archive the release files come from. This file is the
-# Strata copy of profiles/100/documents.dl for the Strata trial
-# (docs/strata-trial.md): the two state the same rows, which
-# tests/tools/test_strata_devices.rb checks, and an edit to one is made to
-# both.
+# the release archive the release files come from.
 
 archive(name: "sys-100-0.tar.gz",
     sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").

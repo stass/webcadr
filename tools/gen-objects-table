@@ -11,20 +11,20 @@
 #   tools/gen-objects-table profiles/100 > include/lm/objects_table.h
 #
 # It reads PROFILE-DIR/strata/objects.dl (LM::ObjectsTable) and
-# PROFILE-DIR/strata/layout.dl (LM::StrataLayout), each checked with the
+# PROFILE-DIR/strata/layout.dl (LM::Layout), each checked with the
 # vendored Strata (docs/strata-trial.md).
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
 require_relative "lib/lm/gen/objects_table"
-require_relative "lib/lm/strata_layout"
+require_relative "lib/lm/layout"
 require_relative "lib/lm/objects_table"
 
 abort "usage: tools/gen-objects-table PROFILE-DIR" unless ARGV.size == 1
 profile_dir = ARGV.first
 begin
-  print LM::Gen::ObjectsTable.call(LM::ObjectsTable.load(profile_dir), LM::StrataLayout.load(profile_dir),
+  print LM::Gen::ObjectsTable.call(LM::ObjectsTable.load(profile_dir), LM::Layout.load(profile_dir),
                                    profile: File.basename(File.expand_path(profile_dir)))
 rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-objects-table: #{e.message}"

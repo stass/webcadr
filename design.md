@@ -474,7 +474,7 @@ frame interrupt: its enable bit is clear from power-on and nothing in a
 boot sets it. The TV still sets its vertical flag at every frame, which
 the microcode finds at its next Xbus interrupt entry and answers with the
 60-cycle work: the Chaosnet retry, the disk idle count, mouse tracking
-and the sequence-break clock (`profiles/100/devices.dl` `vertical_interrupt`,
+and the sequence-break clock (`profiles/100/strata/devices.dl` `vertical_interrupt`,
 E12). The reference fork sets the flag as the CADR does, so that work
 runs in deterministic mode too.
 

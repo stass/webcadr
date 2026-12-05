@@ -32,7 +32,7 @@ require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
 require_relative "../../tools/lib/lm/isa"
-require_relative "../../tools/lib/lm/strata_layout"
+require_relative "../../tools/lib/lm/layout"
 require_relative "../../tools/lib/lm/word"
 
 ROOT = File.expand_path("../..", __dir__)
@@ -43,16 +43,15 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
            "layout" => LM::Profile::Layout, "ucode" => LM::Profile::Ucode,
            "objects" => LM::Profile::Objects }.freeze
 
-# The tables written as Datalog facts by a mapping of each one's record,
-# T.dl or, for a table in STRATA, strata/T.dl (docs/profile-datalog.md section 2); an extractor with
+# The tables written as Datalog facts, strata/T.dl, by a mapping of each
+# one's record (docs/profile-datalog.md section 2); an extractor with
 # facts of its own maps its sections instead.
 FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
           "objects" => LM::Profile::ObjectsFacts, "isa" => LM::Profile::IsaFacts }.freeze
 
-# The tables read with Strata (docs/strata-trial.md section 4), each with
-# its Strata loader, whose program declares the columns of strata/T.dl. A
-# mapping's table is written in Strata's language only.
-STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
+# The tables written as facts, each with its loader, whose Strata program
+# declares the columns of strata/T.dl.
+STRATA = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
            "objects" => LM::ObjectsTable, "fef" => LM::Fef }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
@@ -89,45 +88,27 @@ def extract(name, extractor, archive)
   tables = profile_tables(extractor, archive)
   sections = extractor.extract(*files, **tables)
   # A table with facts, its extractor's own or a mapping of its record
-  # (FACTS), is written as Datalog facts, T.dl (strata/T.dl for a table
-  # read with Strata, STRATA), and as T.json only while the
-  # profile still holds that file: until its switch-over
-  # (docs/profile-datalog.md section 9) deletes it. Every text is made
-  # before any is written.
+  # (FACTS), is written in Strata's language as strata/T.dl, with the
+  # columns its loader's rules declare (STRATA), and as T.json only while
+  # the profile still holds that file: until its switch-over
+  # (docs/profile-datalog.md section 9) deletes it. A table with facts and
+  # no loader is refused with a named error. Every text is made before
+  # any is written.
   mapping = FACTS[name]
   own_facts = extractor.respond_to?(:facts)
   raise LM::Error, "#{name}: both a mapping and its extractor write facts" if mapping && own_facts
+  raise LM::Error, "#{name}: facts and no Strata loader" if (mapping || own_facts) && !STRATA.key?(name)
 
   json = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
   outputs = {}
   outputs["#{name}.json"] = json if !(mapping || own_facts) || File.exist?(File.join(PROFILE, "#{name}.json"))
   if mapping
     # A mapping reads the record as its JSON text holds it: plain values.
-    record = JSON.parse(json)
-    if (strata = STRATA[name])
-      outputs["strata/#{name}.dl"] = mapping.write(record, **strata_format(strata))
-    else
-      outputs["#{name}.dl"] = mapping.write(record)
-    end
+    outputs["strata/#{name}.dl"] = mapping.write(JSON.parse(json), **strata_format(STRATA.fetch(name)))
   elsif own_facts
-    digests = files.to_h { [_1.path, _1.sha256] }
-    facts = extractor.facts(sections)
-    # A table still read with awklog has the awklog schema its extractor
-    # declares; a table read only with Strata has none. A table with
-    # neither would write no facts, which --check could not see.
-    awklog = extractor.const_defined?(:SCHEMA, false)
-    raise LM::Error, "#{name}: no awklog schema and no Strata loader" unless awklog || STRATA.key?(name)
-
-    if awklog
-      outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests,
-                                                      schema: extractor::SCHEMA, sections: facts)
-    end
-    # A table read with Strata is written in Strata's language, with the
-    # columns its Strata rules declare.
-    if (strata = STRATA[name])
-      outputs["strata/#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests, sections: facts,
-                                                              **strata_format(strata))
-    end
+    outputs["strata/#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, sections: extractor.facts(sections),
+                                                            files: files.to_h { [_1.path, _1.sha256] },
+                                                            **strata_format(STRATA.fetch(name)))
   end
   outputs
 end

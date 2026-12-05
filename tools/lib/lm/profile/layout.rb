@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "../layout"
 require_relative "../profile"
 require_relative "layout_facts"
 require_relative "symbol_file"
@@ -59,8 +58,6 @@ module LM
       ORDER = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
                  page_hash_fields page_hash_table physical_page_data map_loads address_windows state_registers
                  a_memory_arrays].freeze
-      # The relations layout.dl states, the writer's schema.
-      SCHEMA = LM::Layout::SCHEMA
 
       # The integer constants of each file, in this order.
       CONSTANT_NAMES = {
@@ -156,7 +153,7 @@ module LM
 
       module_function
 
-      # The facts of layout.dl from the sections extract returns
+      # The facts of strata/layout.dl from the sections extract returns
       # (Hashes and Arrays of plain values), by LayoutFacts.
       def facts(sections) = LayoutFacts.call(sections, order: ORDER)
 

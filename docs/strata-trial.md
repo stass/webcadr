@@ -11,8 +11,8 @@ The Strata trial decides whether lispm adopts it for the profile tables
 ([profile tables as Datalog facts](profile-datalog.md)) in place of
 awklog, the AWK interpreter whose subprocess the Ruby loaders run
 (`tools/lib/lm/datalog.rb`). The trial has run on both tables
-(sections 5 and 6) and Strata wins (section 2, "The verdict"); the
-remaining tables move as section 4 says.
+(sections 5 and 6) and Strata wins (section 2, "The verdict"); every
+Datalog table has moved as section 4 says.
 
 ## 1. What the trial is
 
@@ -81,15 +81,13 @@ awklog arrangement measured again there.
 |---|---|---|
 | models equal | equal but for the empty `conflicts_with` a hand-written table cannot state; every shared relation holds the same rows | equal; all 109 relations the programs share hold the same rows |
 | `make check-generated` byte-identical | yes, but no generator reads the table | yes, with `address_layout.h` and `objects_table.h` generated from the Strata copy |
-| the schema names each column once | the declaration; `LM::StrataDevices` lists no column | the declaration; the loader lists no column and the extractor writes the Strata facts by the declarations |
+| the schema names each column once | the declaration; `LM::Devices` lists no column | the declaration; the loader lists no column and the extractor writes the Strata facts by the declarations |
 | no case starts a process; each asserts the exact findings its edit draws | 60 cases: 54 draw one finding, 6 a fixed list of several | 114 cases: 97 draw one finding, 17 a fixed list of several |
 | loads not slower | 0.92 s -> 0.22 s | 0.89 s -> 0.30 s |
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
-What remains of the migration (section 4; section 7 lists the tables
-that have moved) is step 4 for `devices` and `layout`, whose awklog
-paths and transitional tests are deleted, and the removal of awklog
-itself.
+Every Datalog table lives only in Strata (sections 5 to 7). What remains of
+the migration is the removal of awklog itself (section 4, after step 4).
 
 ## 3. What lispm relies on from Strata
 
@@ -122,8 +120,8 @@ first:
    column names, its symbols with their colon, and an entry's citations
    and marks in its block. It is kept only in the commit that uses it.
    An extracted table needs no converter: its extractor writes the
-   Strata facts from the same facts it writes for awklog, as `layout`'s
-   does (section 6).
+   Strata facts from the facts its mapping gives, by the Strata
+   declarations, as `layout`'s does (section 6).
 2. **Rules** are rewritten by hand, the converter doing the mechanical
    part:
 
@@ -171,26 +169,26 @@ Strata is vendored at commit `ca3bf784` in `vendor/strata` (its `lib/`,
 `LICENSE` and `LANGUAGE.md`; `vendor/strata/README` pins the commit and
 the digests, `tests/tools/test_strata.rb` checks them and that the loaded
 Strata is the vendored one; `profiles/100/sources.lock` names the
-README). The device table exists in both languages until the trial
-decides:
+README). The device table lives only in Strata (section 4, steps 1 to
+4):
 
-| | awklog | Strata |
-|---|---|---|
-| facts | `profiles/100/devices.dl`, `documents.dl` | `profiles/100/strata/devices.dl`, `strata/documents.dl` |
-| rules | `rules/metadata.dl`, `rules/devices.dl` | `strata/rules/metadata.dl`, `strata/rules/extracted.dl`, `strata/rules/devices.dl` |
-| loader | `LM::Devices` (`tools/lib/lm/devices.rb`) | `LM::StrataDevices` (`tools/lib/lm/strata_devices.rb`), building the same `LM::Devices::Model` |
-| negative cases | `tests/tools/test_device_rules.rb` | `tests/tools/test_strata_device_rules.rb` |
+| | Strata |
+|---|---|
+| facts | `profiles/100/strata/devices.dl`, `strata/documents.dl` |
+| rules | `strata/rules/metadata.dl`, `strata/rules/devices.dl` |
+| loader | `LM::Devices` (`tools/lib/lm/devices.rb`) |
+| negative cases | `tests/tools/test_device_rules.rb`, with the declaration sweeps of `tests/tools/strata_declarations.rb` |
 
-The awklog path stays the one `tests/tools/test_profile_devices.rb`
-reads; `LM::StateLayout` reads the Strata copy (section 7). The transitional test,
-`tests/tools/test_strata_devices.rb`, requires the two loaders' models
-to be equal, every relation the two programs share, stated or derived,
-to hold the same rows, so the two copies of the facts cannot drift
-apart in what the model leaves out (the device record, a register's
-prose), the two programs to declare the same relations but for those
-named below, and the two sets of rules to have the same constraint
-labels. It does not compare a constraint's body: a constraint changed
-in one copy of the rules and not the other goes unseen.
+`tests/tools/test_profile_devices.rb` reads the model `LM::Devices`
+loads, and `LM::StateLayout` the same files with `state-image`
+(section 7). The port was measured against the awklog copy
+(`profiles/100/devices.dl` with the awklog `documents.dl`,
+`rules/metadata.dl` and `rules/devices.dl`, read by an awklog loader).
+The port's equivalence test, which step 4 deletes with that copy,
+requires the two loaders' models to be equal, every relation the two
+programs share, stated or derived, to hold the same rows, the two
+programs to declare the same relations but for those named below, and
+the two sets of rules to have the same constraint labels.
 
 **The rewrite.** The facts were converted by a one-off lexical rewrite:
 the awklog files already name every argument and put an entry's
@@ -208,8 +206,8 @@ consequences:
   `source`, `cite_line`, `conflicts_with`, the rules that read them and
   the constraint `conflicted`) moves from the metadata rules into
   `strata/rules/extracted.dl`, which the device program does not load.
-  The awklog loader keeps a hand-maintained table from stating those
-  relations with its list of stated relations; Strata refuses a facts
+  An awklog loader needs a list of stated relations to keep a
+  hand-maintained table from stating those relations; Strata refuses a facts
   file that states a relation the rules state, derive or do not
   declare, so the split makes the list unnecessary. The model's
   metadata drops the empty `conflicts_with`, the one difference the
@@ -235,7 +233,7 @@ non-comment lines; "in all" counts every line. The raw runs are kept outside the
 
 | Measure | awklog | Strata | Gate |
 |---|---|---|---|
-| loader | `LM::Devices` 88 lines | `LM::StrataDevices` 49 lines, plus the 9 lines of model classes it shares with `LM::Devices` | reported |
+| loader | the awklog `LM::Devices` 88 lines | the Strata loader 49 lines, plus the 9 lines of model classes it shared with the awklog one | reported |
 | places the schema names a column | 2: declaration, the loader's column list | 1: the declaration; the loader reads rows as `Data` and lists no columns | met |
 | negative tests | 60 tests, 132 lines (201 in the file) | 60 tests, 113 lines (149 in the file) | reported |
 | cases the exact assertion exposes | 8 of 60 pass on a label match but draw a second finding | | reported |
@@ -279,7 +277,7 @@ all 60.
 R19), as the awklog facts already do, so a column added to a relation is
 written in its declaration and in each fact that states it; the gate
 counts the schema, not the facts. What the port removes is the loader's
-column list: `LM::StrataDevices` reads `Data` rows by member and copies
+column list: `LM::Devices` reads `Data` rows by member and copies
 the metadata relations whole with `to_h`, so a new column reaches the
 model without a loader edit.
 
@@ -300,40 +298,42 @@ lacks.
 
 ## 6. The layout port
 
-The layout table exists in both languages until its step 4:
+The layout table lives only in Strata (section 4, steps 1 to 4):
 
-| | awklog | Strata |
-|---|---|---|
-| facts | `profiles/100/layout.dl`, `documents.dl` | `profiles/100/strata/layout.dl`, `strata/documents.dl` |
-| rules | `rules/metadata.dl`, `rules/layout.dl` | `strata/rules/metadata.dl`, `strata/rules/extracted.dl`, `strata/rules/layout.dl` |
-| loader | `LM::Layout` (`tools/lib/lm/layout.rb`) | `LM::StrataLayout` (`tools/lib/lm/strata_layout.rb`), handing checked rows to `LM::Layout`'s reader, which builds the same `LM::Layout::Model` |
-| negative cases | `tests/tools/test_layout_rules.rb` | `tests/tools/test_strata_layout_rules.rb` |
+| | Strata |
+|---|---|
+| facts | `profiles/100/strata/layout.dl`, which `profiles/100/extract` writes, and `strata/documents.dl` |
+| rules | `strata/rules/metadata.dl`, `strata/rules/extracted.dl`, `strata/rules/layout.dl` |
+| loader | `LM::Layout` (`tools/lib/lm/layout.rb`), whose reader builds `LM::Layout::Model` from the checked rows |
+| negative cases | `tests/tools/test_layout_rules.rb`, with the declaration sweeps of `tests/tools/strata_declarations.rb`; it holds the cases of `strata/rules/extracted.dl` too |
 
-`tools/gen-address-layout` and `tools/gen-objects-table` read the Strata
-copy; `tools/object-walk`, `test_profile_layout.rb` and the generator
-tests read the awklog copy. The transitional test,
-`tests/tools/test_strata_layout.rb`, requires the two loaders' models to
-be equal, all 109 relations of the awklog program, stated or derived,
-to hold the same rows in both, the two programs to declare the same
-relations and the two sets of rules to have the same constraint labels
-but `extracted_from` and `foreign_archive`; like the
-device test it does not compare a constraint's body.
+`tools/gen-address-layout`, `tools/gen-objects-table`,
+`tools/object-walk`, `test_profile_layout.rb` and the generator tests
+read it. The port was measured against the awklog copy
+(`profiles/100/layout.dl`, written by the extractor beside the Strata
+copy from the same facts, with `rules/metadata.dl` and
+`rules/layout.dl`, read by an awklog loader). The port's equivalence
+test, which step 4 deletes with that copy, requires the two
+loaders' models to be equal, all 109 relations of the awklog program,
+stated or derived, to hold the same rows in both, the two programs to
+declare the same relations and the two sets of rules to have the same
+constraint labels but `extracted_from` and `foreign_archive`.
 `LM::StrataTable` (`tools/lib/lm/strata_table.rb`) holds what the two
 Strata loaders share: the check that every row with an `id` has its
 `fact` row, and the schema the facts writer takes, read from the
 program's declarations.
 
 **The rewrite.** The facts are not converted: `profiles/100/extract`
-writes `strata/layout.dl` beside `layout.dl` from the same facts,
-through `LM::Profile::Facts.write` with Strata's syntax (`#` comments, a
+writes `strata/layout.dl` from the facts `LM::Profile::LayoutFacts`
+maps, through `LM::Profile::Facts.write` with Strata's syntax (`#` comments, a
 symbol's colon, an inner fact without columns of its own written
 `name()`), and with each relation's columns, in order and with their
-base, taken from the Strata declarations. `make check-profile-tables`
-therefore checks both copies against the release. The rules were
+base, taken from the Strata declarations, which `make
+check-profile-tables` checks against the release. The rules were
 rewritten by hand per the table of section 4:
 
 * The column `hash` of `layout_hash_byte`, `layout_hash_constant` and
-  `layout_hash_register` is `page_hash` in both copies (LANGUAGE.md
+  `layout_hash_register` is `page_hash` (LANGUAGE.md
   R14 refuses `hash`).
 * The restated fact is the `archive` row, which `documents.dl` states as
   well. The Strata copy states the archive it was read from as
@@ -360,7 +360,7 @@ the awk processes included. The raw runs are kept outside the repository.
 
 | Measure | awklog | Strata | Gate |
 |---|---|---|---|
-| loader | `LM::Layout` 291 lines: model classes 55, reader 161, column lists and load 73 | `LM::StrataLayout` 21 lines, with `LM::StrataTable` 25 shared with devices, reusing the model classes and reader | reported |
+| loader | `LM::Layout` 291 lines: model classes 55, reader 161, column lists and load 73 | the Strata load 21 lines, with `LM::StrataTable` 25 shared with devices, reusing the model classes and reader | reported |
 | places the schema names a column | 2: the `#decl` and `LM::Layout::TABLE`, which the awklog loader and the facts writer read | 1: the declaration in `strata/rules/layout.dl`, which the writer reads; the loader lists no column | met |
 | negative tests | 112 cases in 115 tests, 384 lines (594 in the file) | 114 cases (the same 112, and `foreign_archive` and `conflicted`, which no case covered), 354 lines (579), plus the 15 lines of `tests/tools/strata_findings.rb` shared with devices | reported |
 | cases the exact assertion exposes | 19 of 112 pass on a label match while their edit, restated, draws another constraint's finding; 3 more draw their own several times | | reported |
@@ -376,10 +376,9 @@ The loader's 291 lines include the model's classes and the reader that
 builds it from rows; the Strata path keeps both and drops the column
 lists (`TABLE` and the lists of stated and documents relations) and the
 awklog load. The reader still names the exported metadata relations by
-`LM::Layout::EXPORTED`, whose names come from those lists' keys; step 4
-leaves it a list of names. `LM::Profile::LayoutFacts`, which the
-baseline of section 2 counts beside the loader, is the extractor's
-mapping of its sections to facts, and serves both copies unchanged.
+`LM::Layout::EXPORTED`, a list of names. `LM::Profile::LayoutFacts`,
+which the baseline of section 2 counts beside the loader, is the
+extractor's mapping of its sections to facts, unchanged by the port.
 
 **Cases with more than one finding.** Of the 22 cases whose edit draws
 more than its label, five are narrowed to one finding: a shorter
@@ -433,11 +432,13 @@ port needs is missing from Strata.
 
 ## 7. The migrated tables
 
-Each table that has moved (section 4, steps 1 to 4) lives only in
+Every Datalog table has moved (section 4, steps 1 to 4) and lives only in
 Strata: its facts and rules are under `profiles/100/strata/`, its
 loader reads checked rows and lists no column, its negative cases are
 in-memory edits asserting the exact findings, and its awklog files,
-column lists and transitional test are deleted. The measures are taken as
+column lists and transitional test are deleted. The trial's two tables
+are reported in sections 5 and 6, and their step 4 below the table; the
+others here. The measures are taken as
 in sections 5 and 6 on one machine, the awklog side at the change's
 base: a load is the median of three runs, a suite one run.
 
@@ -452,6 +453,30 @@ base: a load is the median of three runs, a suite one run.
 | `objects` | equal, and the same rows in every relation both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `objects_table.h` byte-identical, its text naming the old source | 62 cases: 53 drawing one finding, 6 their own label once per binding, 3 a fixed list of several; and 119 edits, one per declaration check, each drawing exactly its finding | 0.72 s -> 0.25 s | 3.2 s wall, 39 s CPU -> 3.3 s, 3.3 s |
 | `fef` | equal, and the same rows in every relation both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `fef_layout.h` and `address_layout.h` byte-identical | 112 cases: 87 drawing one finding, 5 their own label once per binding, 19 a fixed list of several, each with the rule that implies the rest, 1 the table's none; and 261 edits, one per declaration check, each drawing exactly its finding | 0.97 s -> 0.19 s | 24.6 s wall, 149 s CPU -> 5.8 s, 5.8 s |
 
+**`devices` and `layout`, step 4.** Their awklog facts, rules and
+loaders, their awklog negative suites and their equivalence tests are
+deleted, and with them the awklog `documents.dl` and
+`rules/metadata.dl`, which no table reads. `LM::Devices` and
+`LM::Layout` are the Strata loaders; the extractor writes only
+`strata/layout.dl`. The awklog suite of the metadata rules only an
+extracted table exercises (20 cases) is restated in
+`test_layout_rules.rb`: ten as edits of the layout table that each draw
+exactly their findings (a short digest both `digest_length` and
+`digest_hex`, with a long one added that draws `digest_length` alone),
+two by the `foreign_archive` and `conflicted`
+cases already there, seven by the declaration sweeps (a citation of a
+file without a digest or of line 0, a file with two digests, a source
+kind outside the vocabulary, two sources of one id, a mark naming no
+fact), and the loading case by the table's own load.
+`tests/tools/strata_declarations.rb` holds the four declaration sweeps
+these suites and `test_fef_rules.rb` include, with a check that each
+sweep's base draws no finding: 123 edits over the 39 relations the device and
+documents facts state, and 247 over the 51 relations of `layout.dl` and
+`extracted.dl` the layout facts state, each drawing exactly its
+finding. The device suite also requires every constraint of
+`metadata.dl` and `devices.dl` to be named by a case, as the layout
+suite does for its own.
+
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named
 `instruction_class`); the restated fact the awklog run collapsed is the
@@ -460,7 +485,7 @@ does not. `strata/rules/cadr.dl` is the hand rewrite, label for label;
 `diagnostic_interface` binds no variable over the spy registers, so it
 draws one finding as awklog's `_` did. `LM::Cadr` keeps its model and
 reader and reads every relation's rows by name; the metadata relations
-it and `LM::StrataDevices` hold are `LM::StrataTable::METADATA`.
+it and `LM::Devices` hold are `LM::StrataTable::METADATA`.
 
 Of the cases, 24 draw more than their label when restated:
 
@@ -514,9 +539,8 @@ wrote for awklog (section 4, step 1), with the columns of
 awklog, is declared as a C int literal in octal (INT32_MIN left out),
 which `word_table.h` holds it as and which prints a PPSS in octal as
 before. `LM::Word` keeps its
-model and reader. The extractor writes a table's awklog copy only while
-its extractor declares the awklog schema, and refuses a table with
-neither that schema nor a Strata loader.
+model and reader. The extractor refuses a table with facts and no
+Strata loader.
 
 Of the 43 cases, 19 are restated with another edit or with more than
 their label:

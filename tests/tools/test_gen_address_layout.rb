@@ -12,8 +12,8 @@ require_relative "../../tools/lib/lm/layout"
 # fef tables, and on copies edited where a check the generator keeps
 # should refuse them: the entries it picks by name, its C names and
 # comment text, and the io and fef tables. The checks of the layout table
-# itself are rules/layout.dl's, which test_layout_rules.rb breaks one by
-# one.
+# itself are strata/rules/layout.dl's, which test_layout_rules.rb breaks
+# one by one.
 class TestGenAddressLayout < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   LAYOUT = LM::Layout.load(PROFILE)

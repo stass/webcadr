@@ -4,13 +4,11 @@
 # What must hold of devices.dl, the device table: each device's registers
 # at their bus addresses, its behaviour, the interrupts and bus reset
 # devices take part in, and the device record DEVS the state image holds
-# (docs/device-contract.md, docs/microcode-engine.md 6.2). This is the
-# Strata rewrite of profiles/100/rules/devices.dl for the Strata trial
-# (docs/strata-trial.md), constraint for constraint and label for label
-# (tests/tools/test_strata_devices.rb compares the labels). The citations
+# (docs/device-contract.md, docs/microcode-engine.md 6.2). The citations
 # and marks follow rules/metadata.dl; the table is hand-maintained, so
 # its program does not load rules/extracted.dl; the design is
-# docs/profile-datalog.md; the loader is tools/lib/lm/strata_devices.rb.
+# docs/profile-datalog.md; the loader is tools/lib/lm/devices.rb, and
+# tests/tools/test_device_rules.rb breaks each check.
 #
 # A register, behaviour, interrupt or bus-reset entry is a fact with an
 # id (reg_, beh_, irq_ and rst_ prefixes), cited and possibly marked. A

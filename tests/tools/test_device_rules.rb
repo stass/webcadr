@@ -3,288 +3,302 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
-require "tmpdir"
 require_relative "../../tools/lib/lm/devices"
-require_relative "fact_text"
+require_relative "strata_declarations"
 
-# The checks Datalog makes of the device table: each constraint of
-# rules/metadata.dl and rules/devices.dl, and each declaration that stands
-# for a check, has a hand-broken copy of devices.dl or documents.dl that
-# draws it (docs/profile-datalog.md section 7).
+# The checks Strata makes of the device table: each constraint of
+# strata/rules/metadata.dl and strata/rules/devices.dl has an edit of the
+# checked table that draws it, and each declaration check (an interval, a
+# domain, a lone, one or some key) of every relation devices.dl and
+# documents.dl state has one too (StrataDeclarations;
+# docs/profile-datalog.md section 7). An edit is made in memory to the one
+# database the facts files give, and the test names the complete list of
+# findings the edited database has (StrataFindings says what that list
+# cannot show). The constraints of strata/rules/extracted.dl have theirs
+# in test_layout_rules.rb.
 class TestDeviceRules < Minitest::Test
-  parallelize_me!
+  include StrataDeclarations
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = { devices: FactText.flatten(File.read(File.join(PROFILE, "devices.dl")), columns: FactText.profile_columns(PROFILE)).freeze,
-           documents: FactText.flatten(File.read(File.join(PROFILE, "documents.dl")), columns: FactText.profile_columns(PROFILE)).freeze }.freeze
-  USIM_CITES = ['cite_file(reg_tv_sync_address, usim, "tv.c", 282, 288).',
-                'cite_file(reg_tv_sync_address, usim, "tv.c", 327, 332).'].freeze
-  SAFETY = "safety(reg_tv_sync_address, \"usim returns an uninitialised host word; the model returns 0 so no host " \
-           "residue reaches the guest.\")."
-  BOUND = "devs_bound(tv, sync_pointer, sync_ram, 4095)."
-  SYNC_POINTER = 'devs_field(tv, 1, sync_pointer, 1, 12, 0o7777, "Any value; it indexes sync_ram, whose 4096 ' \
-                 'entries (decimal) the mask covers.").'
-  PAD = 'devs_field(tv, 5, pad, 1, 32, 0o0, "Reserved: 0. Pads the block to an even number of u32 (devs statement).").'
+  PROGRAM = LM::Devices.program(PROFILE)
+  TABLE = LM::Devices.database(PROFILE, program: PROGRAM)
+  RULES = %w[metadata.dl devices.dl].map { File.read(File.join(PROFILE, "strata", "rules", _1)) }.join.freeze
+  SYNC = :reg_tv_sync_address
 
-  # file's text with each [from, to] edit made; every from must occur.
-  def edited(file, edits) =
-    edits.reduce(TEXT.fetch(file)) do |text, (from, to)|
-      from.is_a?(Regexp) ? assert_match(from, text) : assert_includes(text, from)
-      text.sub(from, to)
-    end
-
-  # The error loading the edited facts raises.
-  def rejection(devices: [], documents: [])
-    Dir.mktmpdir do |dir|
-      files = { devices:, documents: }.to_h do |file, edits|
-        path = File.join(dir, "#{file}.dl")
-        File.write(path, edited(file, edits))
-        [file, path]
-      end
-      assert_raises(LM::Datalog::Error) { LM::Devices.load(PROFILE, **files) }.message
-    end
-  end
-
-  def assert_violates(*labels, **edits)
-    message = rejection(**edits)
-    labels.each { assert_match(/constraint #{_1} violated/, message) }
-  end
-
-  # An edit that removes line.
-  def without(line) = [line + "\n", ""]
-
-  # An edit that adds line after anchor.
-  def adding(anchor, line) = [anchor, "#{anchor}\n#{line}"]
+  def test_the_table_has_no_findings = assert_finds [], TABLE
 
   def test_the_table_loads_and_names_every_cited_entry
-    model = LM::Devices.load(PROFILE)
+    model = LM::Devices.load(PROFILE, database: TABLE)
     assert_equal 86, model.entries.size
     assert_equal %i[bus_interface chaosnet disk_controller iob tv], model.devices.map(&:name)
+  end
+
+  # The device table cannot state a relation only an extracted table
+  # states: its program does not declare one.
+  def test_the_device_facts_cannot_state_an_extracted_relation
+    error = assert_raises(Strata::ProgramError) { PROGRAM.database(text: 'cited_file(file: "sys/x", sha256: "0").') }
+    assert_match(/cited_file/, error.message)
+  end
+
+  # A cited relation the rules leave out of fact would escape cited and
+  # every rule over fact; the loader refuses its rows.
+  def test_an_id_row_without_its_fact_row_is_rejected
+    model = Strata.program(text: "relation fact(name: symbol, relation: symbol).\nrelation thing(id: symbol).\n")
+                  .database(text: "thing(id: :a).\n").check!
+    error = assert_raises(LM::StrataTable::Error) { LM::Devices.build(model) }
+    assert_equal "thing(id: :a) has no row fact(name: :a)", error.message
   end
 
   # ---- Documents ----
 
   def test_a_document_with_a_release_file_and_a_commit_is_rejected =
-    assert_violates("two_sources", documents: [adding('pin(usim, "reference/usim.pin").',
-                                                      "release_file(usim, \"sys/usim\", \"#{'0' * 64}\").")])
+    assert_finds [:two_sources], TABLE.with(fresh(:release_file, doc: :usim, file: "sys/usim", sha256: "0" * 64))
 
-  def test_a_document_with_no_source_is_rejected =
-    assert_violates("no_source", documents: [without(TEXT[:documents][/^commit\(usim, "\h{40}"\)\.$/])])
+  def test_a_document_with_no_source_is_rejected = assert_finds [:no_source], TABLE.without(stated(:commit, doc: :usim))
 
   def test_a_release_file_outside_sys_is_rejected =
-    assert_violates("release_path", documents: [['"sys/doc/disk.text"', '"doc/disk.text"']])
+    assert_finds [:release_path], changed(stated(:release_file, doc: :disk), file: "doc/disk.text")
 
-  def test_a_short_digest_is_rejected = assert_violates("digest_length", documents: [['"7e79abe9', '"7e79abe']])
+  # Longer, not shorter: a short digest also fails digest_hex, since
+  # position 64 holds no hex digit.
+  def test_a_long_digest_is_rejected = assert_finds [:digest_length], changed(disk_file, sha256: "#{disk_file.sha256}0")
+
+  def test_a_short_digest_is_rejected =
+    assert_finds %i[digest_length digest_hex], changed(disk_file, sha256: disk_file.sha256.chop)
 
   def test_a_digest_with_a_capital_digit_is_rejected =
-    assert_violates("digest_hex", documents: [['"7e79abe9', '"7E79abe9']])
+    assert_finds [:digest_hex], changed(disk_file, sha256: disk_file.sha256.sub("e", "E"))
 
   def test_a_document_without_a_citation_form_is_rejected =
-    assert_match(/no row for doc=disk/, rejection(documents: [without("cites_by(disk, lines).")]))
+    assert_finds [[:missing, :cites_by, { doc: :disk }]], TABLE.without(stated(:cites_by, doc: :disk))
 
   # ---- Citations ----
 
   def test_an_uncited_entry_is_rejected =
-    assert_violates("cited", devices: [adding(PAD, "behaviour(beh_tv_extra, tv, extra).")])
+    assert_finds [:cited], TABLE.with(fresh(:behaviour, id: :beh_tv_extra, device: :tv, name: :extra))
 
   def test_a_citation_in_another_form_than_its_documents_is_rejected =
-    assert_violates("cites_form", devices: [[USIM_CITES[0], "cite_lines(reg_tv_sync_address, usim, 282, 288)."]])
+    assert_finds [:cites_form], TABLE.replace(usim_cites.first, fresh(:cite_lines, fact: SYNC, doc: :usim, first: 282, last: 288))
 
   def test_a_citation_ending_before_it_starts_is_rejected =
-    assert_violates("range_order", devices: [['"tv.c", 282, 288', '"tv.c", 288, 282']])
+    assert_finds [:range_order], changed(usim_cites.first, first: 288, last: 282)
 
   def test_a_citation_of_line_zero_is_rejected =
-    assert_match(/outside 1\.\.10000000/, rejection(devices: [['"tv.c", 282, 288', '"tv.c", 0, 288']]))
+    assert_finds [[:misfit, :cite_file, :first]], changed(usim_cites.first, first: 0)
 
   def test_a_citation_of_an_unknown_document_is_rejected =
-    assert_match(/nodoc/, rejection(devices: [[USIM_CITES[0], "cite_lines(reg_tv_sync_address, nodoc, 282, 288)."]]))
+    assert_finds [[:dangling, :cite_lines, :doc]],
+                 TABLE.replace(usim_cites.first, fresh(:cite_lines, fact: SYNC, doc: :nodoc, first: 282, last: 288))
 
   # ---- Marks ----
 
   def test_an_unproven_entry_without_its_experiment_is_rejected =
-    assert_violates("confirm_needed", devices: [without('confirm(reg_tv_sync_address, "H11: the TV control ' \
-                                                        'schematic; H19 shows whether the guest reads it").')])
+    assert_finds [:confirm_needed], TABLE.without(stated(:confirm, fact: SYNC))
 
   def test_an_unproven_entry_without_its_default_is_rejected =
-    assert_violates("default_needed", devices: [without('default(reg_tv_sync_address, "A read gives 0 with Xbus NXM.").')])
+    assert_finds [:default_needed], TABLE.without(stated(:default, fact: SYNC))
 
   def test_a_settled_entry_with_marks_is_rejected =
-    assert_violates("settled_confirm", "settled_default", "settled_basis", "settled_discrepancy", "settled_safety",
-                    "disputed", devices: [without("status(reg_tv_sync_address, unverified).")])
+    assert_finds %i[settled_confirm settled_default settled_basis settled_discrepancy settled_safety disputed],
+                 TABLE.without(stated(:status, fact: SYNC))
 
   def test_an_unknown_status_is_rejected =
-    assert_match(/settled/, rejection(devices: [["status(reg_tv_sync_address, unverified).",
-                                                 "status(reg_tv_sync_address, settled)."]]))
+    assert_finds [[:dangling, :status, :status]], changed(stated(:status, fact: SYNC), status: :settled)
 
   def test_a_derived_entry_is_rejected_in_the_device_table =
-    assert_violates("no_derived", "derived_rule", "derived_sources", "disputed",
-                    devices: [["status(reg_tv_sync_address, unverified).", "status(reg_tv_sync_address, derived)."]])
+    assert_finds %i[no_derived derived_rule derived_sources disputed], changed(stated(:status, fact: SYNC), status: :derived)
 
   def test_an_unproven_entry_without_a_basis_is_rejected =
-    assert_violates("basis_needed", "disputed_basis", "safety_reason",
-                    devices: [without("default_basis(reg_tv_sync_address, safety).")])
+    assert_finds %i[disputed_basis safety_reason basis_needed], TABLE.without(stated(:default_basis, fact: SYNC))
 
-  def test_the_safety_basis_without_a_reason_is_rejected = assert_violates("safety_basis", devices: [without(SAFETY)])
+  def test_the_safety_basis_without_a_reason_is_rejected = assert_finds [:safety_basis], without_safety
 
   def test_the_usim_basis_without_a_usim_citation_is_rejected =
-    assert_violates("usim_basis", devices: [*cites_moved_off_usim, without(SAFETY), basis("usim")])
+    assert_finds [:usim_basis], cites_moved_off_usim(with_basis(:usim, without_safety))
 
   def test_the_unused_basis_without_a_census_is_rejected =
-    assert_violates("unused_basis", devices: [without(SAFETY), basis("unused")])
+    assert_finds [:unused_basis], with_basis(:unused, without_safety)
 
   def test_documents_agree_with_a_discrepancy_is_rejected =
-    assert_violates("agree_basis", devices: [without(SAFETY), basis("documents_agree")])
+    assert_finds [:agree_basis], with_basis(:documents_agree, without_safety)
 
   def test_a_deviation_without_usims_behaviour_is_rejected =
-    assert_violates("deviation_basis", devices: [without(SAFETY), basis("deviation"), discrepancy_removed])
+    assert_finds [:deviation_basis], with_basis(:deviation, without_safety).without(stated(:discrepancy, fact: SYNC))
 
+  # The discrepancy goes too, which is allowed only on an unverified entry.
   def test_an_oracle_only_entry_without_a_usim_citation_is_rejected =
-    assert_violates("oracle_usim", devices: [*cites_moved_off_usim, ["status(reg_tv_sync_address, unverified).",
-                                                                     "status(reg_tv_sync_address, oracle_only)."]])
+    changed(stated(:status, fact: SYNC), status: :oracle_only)
+      .without(stated(:discrepancy, fact: SYNC))
+      .then { assert_finds [:oracle_usim], cites_moved_off_usim(_1) }
 
-  def test_an_empty_text_is_rejected =
-    assert_violates("blank", devices: [['default(reg_tv_sync_address, "A read gives 0 with Xbus NXM.")',
-                                        'default(reg_tv_sync_address, "")']])
+  def test_an_empty_text_is_rejected = assert_finds [:blank], changed(stated(:default, fact: SYNC), text: "")
 
   def test_a_text_starting_with_a_blank_is_rejected =
-    assert_violates("blank_start", devices: [['default(reg_tv_sync_address, "A read', 'default(reg_tv_sync_address, " A read']])
+    assert_finds [:blank_start], changed(stated(:default, fact: SYNC), text: " A read gives 0 with Xbus NXM.")
 
   def test_a_record_rule_ending_with_a_blank_is_rejected =
-    assert_violates("blank_end", devices: [["the mask covers.\")", "the mask covers.\\t\")"]])
+    assert_finds [:blank_end], changed(sync_pointer, rule: "#{sync_pointer.rule}\t")
 
   # ---- Entries ----
 
   def test_two_entries_of_one_list_with_one_name_are_rejected =
-    assert_match(/2 rows for \(device, name\)|2 rows for device=disk_controller, name=power_on/,
-                 rejection(devices: [adding(PAD, "behaviour(beh_dup, disk_controller, power_on).")]))
+    assert_finds [[:duplicate, :behaviour, { device: :disk_controller, name: :power_on }]],
+                 TABLE.with(fresh(:behaviour, id: :beh_dup, device: :disk_controller, name: :power_on))
 
   def test_one_id_in_two_relations_is_rejected =
-    assert_match(/fact: 2 rows/, rejection(devices: [adding(PAD, "interrupt(beh_disk_controller_power_on, power_on).")]))
+    assert_finds [[:duplicate, :devices_fact, { name: :beh_disk_controller_power_on }]],
+                 TABLE.with(fresh(:interrupt, id: :beh_disk_controller_power_on, name: :power_on))
 
+  # A register that holds no buffer: shortening reg_tv_memory would also
+  # leave its buffer unreached.
   def test_a_register_ending_before_it_starts_is_rejected =
-    assert_violates("register_backwards", devices: [["register_last(reg_tv_memory, 0o17077777).",
-                                                     "register_last(reg_tv_memory, 0o16777777)."]])
+    assert_finds [:register_backwards], changed(stated(:register_last, register: :reg_tv_undecoded), last: 0o17377763)
 
   def test_two_registers_sharing_an_address_are_rejected =
-    assert_violates("register_overlap", devices: [["register(reg_tv_mode, tv, mode, 0o17377760,",
-                                                   "register(reg_tv_mode, tv, mode, 0o17377762,"]])
+    assert_finds %i[register_overlap register_overlap], changed(stated(:register, id: :reg_tv_mode), address: 0o17377762)
 
+  # A register with a last address of its own: one without ends where it
+  # starts, so its last address would be odd too.
   def test_a_unibus_register_at_an_odd_address_is_rejected =
-    assert_violates("unibus_aligned", devices: [["chaosnet, csr, 0o764140,", "chaosnet, csr, 0o764141,"]])
+    assert_finds [:unibus_aligned], changed(stated(:register, id: :reg_iob_serial), address: 0o764161)
 
   def test_a_unibus_register_ending_at_an_odd_address_is_rejected =
-    assert_violates("unibus_aligned_last", devices: [adding("register_devs(reg_chaosnet_csr, flags).",
-                                                            "register_last(reg_chaosnet_csr, 0o764141).")])
+    assert_finds [:unibus_aligned_last], TABLE.with(fresh(:register_last, register: :reg_chaosnet_csr, last: 0o764141))
 
   # ---- The device record ----
 
   def test_a_device_without_a_block_is_rejected =
-    assert_match(/no row for device=chaosnet/, rejection(devices: [without('devs_block(chaosnet, "CHAO", 4).')]))
+    assert_finds [[:missing, :devs_block, { device: :chaosnet }]], TABLE.without(chaosnet_block)
 
-  def test_a_gap_in_the_block_order_is_rejected =
-    assert_violates("block_order", devices: [['devs_block(chaosnet, "CHAO", 4).', 'devs_block(chaosnet, "CHAO", 5).']])
+  def test_a_gap_in_the_block_order_is_rejected = assert_finds [:block_order], changed(chaosnet_block, ordinal: 5)
 
-  def test_a_five_letter_tag_is_rejected = assert_violates("tag_length", devices: [['"CHAO", 4', '"CHAOS", 4']])
+  def test_a_five_letter_tag_is_rejected = assert_finds [:tag_length], changed(chaosnet_block, tag: "CHAOS")
 
-  def test_a_tag_with_a_small_letter_is_rejected = assert_violates("tag_letter", devices: [['"CHAO", 4', '"ChAO", 4']])
+  def test_a_tag_with_a_small_letter_is_rejected = assert_finds [:tag_letter], changed(chaosnet_block, tag: "ChAO")
 
-  def test_a_gap_in_the_field_order_is_rejected =
-    assert_violates("field_order", devices: [["devs_field(tv, 5, pad,", "devs_field(tv, 6, pad,"]])
+  def test_a_gap_in_the_field_order_is_rejected = assert_finds [:field_order], changed(pad, ordinal: 6)
 
   def test_an_odd_device_block_is_rejected =
-    assert_violates("devs_even", devices: [without(PAD), without("devs_reserved(tv, pad).")])
+    assert_finds [:devs_even], TABLE.without(pad, stated(:devs_reserved, device: :tv, field: :pad))
 
-  def test_a_mask_wider_than_its_field_is_rejected =
-    assert_violates("devs_mask_fits", devices: [[SYNC_POINTER, SYNC_POINTER.sub("0o7777", "0o17777")]])
+  def test_a_mask_wider_than_its_field_is_rejected = assert_finds [:devs_mask_fits], changed(sync_pointer, mask: 0o17777)
 
   def test_a_reserved_mark_without_its_field_is_rejected =
-    assert_violates("reserved_field", devices: [adding(PAD, "devs_reserved(tv, nothing).")])
+    assert_finds [:reserved_field], TABLE.with(fresh(:devs_reserved, device: :tv, field: :nothing))
 
-  def test_a_reserved_field_that_may_be_set_is_rejected = assert_violates("reserved_zero", devices: [[PAD, PAD.sub("0o0", "0o1")]])
+  def test_a_reserved_field_that_may_be_set_is_rejected = assert_finds [:reserved_zero], changed(pad, mask: 1)
 
-  def test_a_reserved_buffer_is_rejected =
-    assert_violates("reserved_single", devices: [[PAD, PAD.sub("pad, 1, 32", "pad, 2, 32")]])
+  # Three words keep the block even (two would also fail devs_even); a
+  # field of several words is a buffer, which nothing indexes.
+  def test_a_reserved_buffer_is_rejected = assert_finds %i[reserved_single buffer_unreached], changed(pad, count: 3)
 
   def test_a_flag_bit_without_its_field_is_rejected =
-    assert_violates("bit_field", devices: [adding(PAD, "devs_bit(tv, nothing, 0, flag).")])
+    assert_finds [:bit_field], TABLE.with(fresh(:devs_bit, device: :tv, field: :nothing, bit: 0, name: :flag))
 
-  def test_a_flag_bit_past_the_width_is_rejected =
-    assert_violates("bit_width", devices: [["devs_bit(disk_controller, flags, 1, interrupt_request).",
-                                            "devs_bit(disk_controller, flags, 9, interrupt_request)."]])
+  def test_a_flag_bit_past_the_width_is_rejected = assert_finds [:bit_width], changed(interrupt_request, bit: 9)
 
   def test_two_flag_bits_at_one_position_are_rejected =
-    assert_match(/2 rows/, rejection(devices: [["devs_bit(disk_controller, flags, 1, interrupt_request).",
-                                                "devs_bit(disk_controller, flags, 0, interrupt_request)."]]))
+    assert_finds [[:duplicate, :devs_bit, { device: :disk_controller, field: :flags, bit: 0 }]],
+                 changed(interrupt_request, bit: 0)
 
+  # The reserved pad becomes an ordinary field, so the block stays even.
   def test_a_field_no_register_holds_is_rejected =
-    assert_violates("field_unused", devices: [adding(PAD, 'devs_field(tv, 6, spare, 1, 32, 0o0, "Unused.").')])
+    assert_finds [:field_unused], changed(pad, name: :spare, rule: "Unused.")
+                                    .without(stated(:devs_reserved, device: :tv, field: :pad))
 
   def test_a_register_naming_a_field_its_device_lacks_is_rejected =
-    assert_violates("register_field", devices: [adding("register_devs(reg_tv_sync_address, sync_pointer).",
-                                                       "register_devs(reg_tv_sync_address, nothing).")])
+    assert_finds [:register_field], TABLE.with(fresh(:register_devs, register: SYNC, field: :nothing))
 
   def test_a_register_naming_a_reserved_field_is_rejected =
-    assert_violates("register_reserved", devices: [adding("register_devs(reg_tv_sync_address, sync_pointer).",
-                                                          "register_devs(reg_tv_sync_address, pad).")])
+    assert_finds [:register_reserved], TABLE.with(fresh(:register_devs, register: SYNC, field: :pad))
 
   def test_a_bound_without_its_field_is_rejected =
-    assert_violates("bound_field", devices: [adding(PAD, "devs_bound(tv, nothing, sync_ram, 1).")])
+    assert_finds [:bound_field], TABLE.with(fresh(:devs_bound, device: :tv, field: :nothing, buffer: :sync_ram, max: 1))
 
   def test_a_bound_on_a_field_that_is_no_buffer_is_rejected =
-    assert_violates("bound_buffer", devices: [[BOUND, "devs_bound(tv, sync_pointer, mode, 1)."]])
+    assert_finds %i[bound_buffer buffer_unreached], changed(sync_bound, buffer: :mode, max: 1)
 
   def test_a_bound_past_the_buffer_is_rejected =
-    assert_violates("bound_length", devices: [["devs_bound(chaosnet, receive_size, receive_buffer, 4096).",
-                                               "devs_bound(chaosnet, receive_size, receive_buffer, 4097)."]])
+    assert_finds [:bound_length], changed(stated(:devs_bound, device: :chaosnet, field: :receive_size), max: 4097)
 
-  def test_a_bound_the_mask_cannot_reach_is_rejected =
-    assert_violates("bound_mask", devices: [[SYNC_POINTER, SYNC_POINTER.sub("0o7777", "0o3777")]])
+  def test_a_bound_the_mask_cannot_reach_is_rejected = assert_finds [:bound_mask], changed(sync_pointer, mask: 0o3777)
 
   def test_a_bound_its_rule_does_not_state_is_rejected =
-    assert_violates("bound_rule", devices: [[SYNC_POINTER, SYNC_POINTER.sub(/"Any value; .*"/, '"Any value."')]])
+    assert_finds [:bound_rule], changed(sync_pointer, rule: "Any value.")
 
-  def test_a_buffer_without_a_checked_index_is_rejected = assert_violates("buffer_unreached", devices: [without(BOUND)])
+  def test_a_buffer_without_a_checked_index_is_rejected = assert_finds [:buffer_unreached], TABLE.without(sync_bound)
 
   def test_two_blocks_with_one_tag_are_rejected =
-    assert_match(/2 rows for tag=/, rejection(devices: [['"CHAO", 4', '"TVDS", 4']]))
+    assert_finds [[:duplicate, :devs_block, { tag: "TVDS" }]], changed(chaosnet_block, tag: "TVDS")
 
   def test_a_record_version_other_than_one_is_rejected =
-    assert_match(/outside 1\.\.1/, rejection(devices: [["devs_record(1, 1,", "devs_record(2, 1,"]]))
+    assert_finds [[:misfit, :devs_record, :version]], changed(TABLE.fetch(:devs_record), version: 2)
 
   def test_a_second_reserved_word_is_rejected =
-    assert_match(/outside 1\.\.1/, rejection(devices: [["devs_record(1, 1,", "devs_record(1, 2,"]]))
+    assert_finds [[:misfit, :devs_record, :reserved_words]], changed(TABLE.fetch(:devs_record), reserved_words: 2)
 
-  def test_a_field_wider_than_a_word_is_rejected =
-    assert_match(/outside 1\.\.32/, rejection(devices: [[PAD, PAD.sub("pad, 1, 32", "pad, 1, 33")]]))
+  def test_a_field_wider_than_a_word_is_rejected = assert_finds [[:misfit, :devs_field, :width]], changed(pad, width: 33)
 
-  def test_a_field_of_no_words_is_rejected =
-    assert_match(/outside 1\.\.65536/, rejection(devices: [[PAD, PAD.sub("pad, 1, 32", "pad, 0, 32")]]))
+  def test_a_field_of_no_words_is_rejected = assert_finds [[:misfit, :devs_field, :count]], changed(pad, count: 0)
 
   def test_two_flag_bits_with_one_name_are_rejected =
-    assert_match(/2 rows/, rejection(devices: [["devs_bit(disk_controller, flags, 1, interrupt_request).",
-                                                "devs_bit(disk_controller, flags, 1, reset_condition)."]]))
+    assert_finds [[:duplicate, :devs_bit, { device: :disk_controller, field: :flags, name: :reset_condition }]],
+                 changed(interrupt_request, name: :reset_condition)
 
-  # ---- The loader ----
+  # ---- Coverage ----
 
-  # A cited relation the rules leave out of fact would escape cited and
-  # every rule over fact; the loader refuses its rows.
-  def test_an_id_row_without_its_fact_row_is_rejected
-    Dir.mktmpdir do |dir|
-      facts, rules = %w[facts rules].map { File.join(dir, "#{_1}.dl") }
-      File.write(facts, "thing(a).\n")
-      File.write(rules, "#decl fact(name: symbol, relation: symbol).\n#decl thing(id: symbol).\n")
-      error = assert_raises(LM::Datalog::Error) do
-        LM::Datalog.load(facts: [facts], rules: [rules], stated: %w[thing], columns: {})
-      end
-      assert_match(/thing\(a, \.\.\.\) has no row fact\(a, thing\)/, error.message)
-    end
+  # Every constraint is named in the expected findings of some case: the
+  # first argument of an assert_finds, which is written on its line.
+  def test_every_constraint_has_a_case
+    code = File.read(__FILE__)
+    named = [*code.scan(/%i\[([^\]]*)\]/).flatten.flat_map(&:split), *code.scan(/assert_finds \[:(\w+)\]/).flatten]
+    labels = RULES.scan(/^forbid (\w+)/).flatten
+    refute_empty labels
+    assert_equal [], labels - named, "a constraint without a case"
   end
 
   private
 
-  def basis(name) = ["default_basis(reg_tv_sync_address, safety).", "default_basis(reg_tv_sync_address, #{name})."]
+  # The one stated row of relation with the key's values.
+  def stated(relation, **key) = TABLE.fetch(relation, **key)
 
-  def discrepancy_removed = [/^discrepancy\(reg_tv_sync_address, .*\n/, ""]
+  # A database holding a row of relation, and that row: a stated row, or,
+  # for a relation the table leaves empty, one added with what it needs
+  # to draw no finding (a citation by bytes needs a document cited so).
+  def base_row(relation)
+    row = TABLE.rows(relation.name).first
+    return [TABLE, row] if row
 
-  def cites_moved_off_usim = USIM_CITES.map { [_1, "cite_lines(reg_tv_sync_address, disk, 1, 2)."] }
+    added, *needed = {
+      cite_bytes: [fresh(:cite_bytes, fact: SYNC, doc: :bytes_doc, first: 0, last: 1),
+                   fresh(:document, doc: :bytes_doc, title: "A document cited by bytes"),
+                   fresh(:commit, doc: :bytes_doc, commit: "0" * 40), fresh(:cites_by, doc: :bytes_doc, form: :bytes)],
+      census: [fresh(:census, fact: SYNC, text: "No program reads it.")],
+      rule: [fresh(:rule, fact: SYNC, text: "It follows from the register map.")],
+      derived_from: [fresh(:derived_from, fact: SYNC, source: :reg_tv_sync_data)],
+      note: [fresh(:note, fact: SYNC, text: "A note.")]
+    }.fetch(relation.name)
+    [TABLE.with(added, *needed), added]
+  end
+
+  # The table with row's columns changed.
+  def changed(row, **columns) = TABLE.replace(row, row.with(**columns))
+
+  def disk_file = stated(:release_file, doc: :disk)
+  def usim_cites = TABLE.rows(:cite_file, fact: SYNC, doc: :usim).to_a
+  def without_safety = TABLE.without(stated(:safety, fact: SYNC))
+  def sync_pointer = stated(:devs_field, device: :tv, name: :sync_pointer)
+  def sync_bound = stated(:devs_bound, device: :tv, field: :sync_pointer)
+  def pad = stated(:devs_field, device: :tv, name: :pad)
+  def chaosnet_block = stated(:devs_block, device: :chaosnet)
+  def interrupt_request = stated(:devs_bit, device: :disk_controller, field: :flags, name: :interrupt_request)
+
+  # database with the entry's default basis replaced by basis.
+  def with_basis(basis, database) =
+    database.fetch(:default_basis, fact: SYNC).then { database.replace(_1, _1.with(basis:)) }
+
+  # database with the entry's usim citations replaced by one of the disk
+  # document.
+  def cites_moved_off_usim(database) =
+    database.without(*usim_cites).with(fresh(:cite_lines, fact: SYNC, doc: :disk, first: 1, last: 2))
 end

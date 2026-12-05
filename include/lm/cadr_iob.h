@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The I/O board (docs/device-contract.md section 7; profiles/100/devices.dl
+ * The I/O board (docs/device-contract.md section 7; profiles/100/strata/devices.dl
  * iob): the keyboard, the mouse, the beeper, the microsecond clock, the
  * 60 Hz line clock and the interval timer, at Unibus 764000-764176 apart
  * from the Chaosnet interface's registers 764140-764156, which the bus

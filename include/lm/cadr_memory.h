@@ -121,7 +121,7 @@ lm_cadr_physical_result_t lm_cadr_physical_page(const lm_cadr_physical_t *memory
 void lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bool present);
 
 /*
- * The devices of profiles/100/devices.dl a host attaches, by the
+ * The devices of profiles/100/strata/devices.dl a host attaches, by the
  * cadr.dl address ranges each one names (8.7). The Chaosnet interface's
  * registers lie inside the Unibus range iob (device contract 1); its slot
  * answers them and the I/O board's the rest of the range. The bus

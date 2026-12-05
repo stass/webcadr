@@ -3,7 +3,7 @@
 
 /*
  * The Chaosnet interface (docs/device-contract.md section 9;
- * profiles/100/devices.dl chaosnet) at Unibus 764140-764156, a slot of
+ * profiles/100/strata/devices.dl chaosnet) at Unibus 764140-764156, a slot of
  * its own inside the I/O board's range.
  *
  * Data flow. The guest reads and writes the registers through the bus

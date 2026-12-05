@@ -2,8 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
 # The layout table, written by profiles/100/extract from the System 100
-# release; do not edit. It is the Strata copy of layout.dl for the Strata
-# trial (docs/strata-trial.md). strata/rules/layout.dl, extracted.dl and
+# release; do not edit. strata/rules/layout.dl, extracted.dl and
 # metadata.dl say what must hold of these facts; docs/profile-datalog.md
 # is the design.
 

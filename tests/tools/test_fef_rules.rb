@@ -6,7 +6,7 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/fef"
 require_relative "../../tools/lib/lm/profile/fef_facts"
-require_relative "strata_findings"
+require_relative "strata_declarations"
 
 # The checks Strata makes of the fef table: each constraint of
 # strata/rules/fef.dl has an edit of the checked table that draws it, and
@@ -15,10 +15,10 @@ require_relative "strata_findings"
 # section 7). An edit is made in memory to the one database the facts
 # files give, and the test names the complete list of findings the edited
 # database has (StrataFindings says what that list cannot show). The
-# shared metadata constraints have theirs in test_strata_device_rules.rb
-# and test_strata_layout_rules.rb.
+# shared metadata constraints have theirs in test_device_rules.rb
+# and test_layout_rules.rb.
 class TestFefRules < Minitest::Test
-  include StrataFindings
+  include StrataDeclarations
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   PROGRAM = LM::Fef.program(PROFILE)
@@ -92,65 +92,7 @@ class TestFefRules < Minitest::Test
 
   # ---- Declarations: every check of every relation the facts state ----
 
-  # A value just past either end of an interval column is a misfit.
-  def test_every_interval_column_refuses_a_value_outside_it
-    assert_each(stated_relations.flat_map do |relation|
-      base, row = base_row(relation)
-      relation.columns.select { _1.type.is_a?(Strata::Interval) }.flat_map do |column|
-        [column.type.low - 1, column.type.high + 1].map do |value|
-          [[[:misfit, relation.name, column.name]], base.replace(row, row.with(column.name => value)),
-           "#{relation.name}.#{column.name} = #{value}"]
-        end
-      end
-    end)
-  end
-
-  # A value of no entry in a column typed by a relation dangles; where the
-  # column is one per itself and the row was the value's only one, the
-  # value has none left.
-  def test_every_domain_column_refuses_a_value_of_no_entry
-    assert_each(stated_relations.flat_map do |relation|
-      base, row = base_row(relation)
-      relation.columns.select { _1.type.is_a?(Strata::Domain) }.map do |column|
-        value = { symbol: :fef_nowhere, string: "NOWHERE" }.fetch(column.base)
-        old = row.public_send(column.name)
-        alone = base.rows(relation.name).one? { _1.public_send(column.name) == old }
-        missing = relation.clauses.select { _1.word == :one && _1.key == [column.name] && alone }
-                          .map { [:missing, relation.name, { column.name => old }] }
-        [[*missing, [:dangling, relation.name, column.name]], base.replace(row, row.with(column.name => value)),
-         "#{relation.name}.#{column.name}"]
-      end
-    end)
-  end
-
-  # A second row that agrees with a stated one on a lone or one key, and
-  # differs elsewhere, duplicates that key and every other key some row
-  # shares with it.
-  def test_every_lone_key_refuses_a_second_row
-    assert_each(stated_relations.flat_map do |relation|
-      base, row = base_row(relation)
-      keys = relation.clauses.select { [:lone, :one].include?(_1.word) }.map(&:key)
-      keys.map do |key|
-        second = second_row(base, relation, row, key)
-        expected = keys.select { |other| base.rows(relation.name).any? { _1.to_h.slice(*other) == second.to_h.slice(*other) } }
-                       .map { [:duplicate, relation.name, second.to_h.slice(*_1)] }
-        [expected, base.with(second), "#{relation.name} per #{key.join(", ")}"]
-      end
-    end)
-  end
-
-  # Without its rows a relation declared one has none, and one declared
-  # one per a column none for the value its rows held.
-  def test_every_one_clause_refuses_a_missing_row
-    assert_each(stated_relations.flat_map do |relation|
-      relation.clauses.select { [:one, :some].include?(_1.word) }.map do |clause|
-        row = TABLE.rows(relation.name).first
-        key = row.to_h.slice(*clause.key)
-        gone = TABLE.rows(relation.name).select { _1.to_h.slice(*clause.key) == key }
-        [[[:missing, relation.name, key]], TABLE.without(*gone), "#{relation.name} #{clause.word} #{key}"]
-      end
-    end)
-  end
+  # The four sweeps of every declaration check are StrataDeclarations'.
 
   # Ids are program-wide: an id stated in two relations is two facts of
   # one name, a duplicate of fact and of fef_fact, each lone per name.
@@ -750,17 +692,6 @@ class TestFefRules < Minitest::Test
 
   private
 
-  # Asserts each [expected, database, what] case, reporting every case
-  # whose findings differ.
-  def assert_each(cases)
-    refute_empty cases
-    wrong = cases.filter_map do |expected, database, what|
-      found = database.check.findings.map { summary(_1) }
-      "#{what}: expected #{expected.inspect}, found #{found.inspect}" unless found == expected
-    end
-    assert_empty wrong, wrong.join("\n")
-  end
-
   def write(table) = LM::Profile::FefFacts.write(table, **FORMAT)
 
   # The relations of the table that strata/fef.dl states.
@@ -775,30 +706,11 @@ class TestFefRules < Minitest::Test
     added = { fef_compiler_mention: { id: :fef_mention_extra, name_word: TABLE.fetch(:fef_name_word).id, ordinal: 0 },
               fef_conflict_option: { source: :fef_adl_arg_syntax, ordinal: 0, option: "FEF-INI-PNTR" } }
             .fetch(relation.name).then { fresh(relation.name, **_1) }
-    [TABLE.with(added), added]
+    # A compiler mention is a fact, so it carries a citation.
+    cite = fresh(:cite_line, fact: :fef_mention_extra, file: "sys/sys2/sgdefs.lisp", line: 190)
+    [TABLE.with(added, *(cite if relation.name == :fef_compiler_mention)), added]
   end
 
-  # A row agreeing with row on key and differing in every other column: a
-  # string or symbol made new; the highest interval value and the first
-  # domain value no row of the relation holds there, or, where every one
-  # is held, the first other than row's.
-  def second_row(database, relation, row, key)
-    rows = database.rows(relation.name)
-    relation.columns.reject { key.include?(_1.name) }.each_with_object(row.to_h) do |column, values|
-      old = values[column.name]
-      held = rows.map { _1.public_send(column.name) }
-      choose = ->(candidates) { candidates.find { !held.include?(_1) } || candidates.find { _1 != old } || old }
-      values[column.name] = case column.type
-                            in Strata::Interval[low:, high:] then choose.(high.downto(low))
-                            in Strata::Domain[relation: domain] then choose.(MODEL.rows(domain).map { _1.deconstruct.first })
-                            in :string then "#{old} again"
-                            in :symbol then :"#{old}_again"
-                            end
-    end.then { fresh(relation.name, **_1) }
-  end
-
-  # A row of relation, built from Ruby values.
-  def fresh(relation, **values) = PROGRAM[relation].row.new(**values)
 
   def matching(database, relation, key) = database.rows(relation).select { |row| key.all? { row.public_send(_1) == _2 } }
 

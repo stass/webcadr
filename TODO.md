@@ -189,7 +189,7 @@ that falls outside or between its packages.
 - [Low] usim fork, triage: which Chaosnet CSR bits a write leaves as
   written rests on `CHAOS_CSR_LOST_COUNT`, which `uch11-backend.h` gives as
   bit 11 while usim also includes headers under `chaos/` that the licence
-  rule keeps unread (`profiles/100/devices.dl` chaos `csr`). Write 017000
+  rule keeps unread (`profiles/100/strata/devices.dl` chaos `csr`). Write 017000
   to the CSR in an oracle run with no packet moving and read it back; the
   bits of 9-12 that do not stick are the mask.
 - [Low] usim fork (`adapter-export.c` `adapter_export_after_step`):
@@ -248,30 +248,25 @@ that falls outside or between its packages.
   fact by reading back the text it has already laid out; build each
   fact's lines from its structured arguments instead (the output stays
   byte-identical, which regenerating the tables confirms).
-- [Low] tools/lib/lm/datalog/facts_text.rb: the guard's reader of the
-  facts syntax accepts a few inputs awklog then refuses (`x:-4`, a block
-  headed by an aggregate word, mixed named and positional arguments, raw
-  control bytes in strings, a comment between a column name and its
-  colon); none gets past awklog. It goes away when the extracted tables
-  still read with awklog move to Strata (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk`, `isa`,
-  `objects` and `fef` live only in Strata; what remains (section 4) is
-  step 4 for `devices` and `layout`, which deletes their awklog paths,
-  then awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
-  documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
-  have Strata copies under profiles/100/strata/ (the metadata rules split
-  into metadata.dl and extracted.dl) that every edit must also make, and
-  profiles/100/extract writes strata/layout.dl beside layout.dl;
-  tests/tools/test_strata_devices.rb and test_strata_layout.rb fail when
-  their rows, relations or constraint labels differ, not when a
-  constraint's body does. The tables still on awklog keep their
-  label-matching `assert_violates` until they move, when their cases are
-  restated against the exact findings, and awklog's named arguments,
-  blocks, `matches` and `distinct` are not adopted. include/lm/address_layout.h
-  and objects_table.h name profiles/100/layout.dl as their source while
-  generated from strata/layout.dl; their text follows at `layout`'s step 4.
+  document), and every Datalog profile table lives only in Strata (the
+  JSON tables, `misc`, `io` and `ucode`, are not Datalog). What remains
+  (section 4) is the removal of awklog: vendor/awklog, the runner in
+  tools/lib/lm/datalog.rb with tools/lib/lm/datalog/facts_text.rb,
+  tests/tools/test_awklog.rb, test_datalog.rb, test_facts_text.rb and
+  fact_text.rb, the Makefile's `AWKLOG`, the awklog syntax of
+  LM::Profile::Facts.write (its default) with test_profile_facts.rb's
+  awklog cases, and Datalog::Octal and Datalog::MARKS, which the Strata
+  path still takes from tools/lib/lm/datalog.rb (Datalog::MARKS through
+  LM::Profile::Facts::METADATA, whose names LM::Layout::EXPORTED and the
+  extracted tables' loaders read as their metadata); docs/profile-datalog.md
+  is edited to describe Strata. awklog's named arguments, blocks,
+  `matches` and `distinct` are not adopted.
+  include/lm/address_layout.h and objects_table.h name
+  profiles/100/layout.dl as their source, and include/lm/state_layout.h
+  profiles/100/devices.dl, which are profiles/100/strata/layout.dl and
+  strata/devices.dl.
   include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
   and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
   include/lm/state_layout.h names profiles/100/state-image.dl and
@@ -281,8 +276,8 @@ that falls outside or between its packages.
   strata/fef.dl:
   change the source text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census,
   tools/lib/lm/gen/state_layout.rb, tools/gen-disk-layout,
-  tools/lib/lm/gen/fef_layout.rb and tools/lib/lm/gen/address_layout.rb
-  write, and regenerate, in one change.
+  tools/lib/lm/gen/fef_layout.rb, tools/lib/lm/gen/address_layout.rb and
+  tools/lib/lm/gen/objects_table.rb write, and regenerate, in one change.
   include/lm/word_table.h names profiles/100/word.dl, which is
   profiles/100/strata/word.dl: change the text
   tools/lib/lm/gen/word_table.rb writes with them.
@@ -292,6 +287,12 @@ that falls outside or between its packages.
   profiles/100/catalog/catalog.json names its isa input strata/isa.dl,
   with that file's digest: an input record, not a comment, so it follows
   the file.
+- [Low] tests/tools/test_isa_rules.rb, test_objects_rules.rb: their
+  declaration sweeps are a variant of tests/tools/strata_declarations.rb's
+  (`declared_columns`, `second_row(relation, key)`, a sweep of `one`
+  relations), which the device, layout and fef suites include. Include the
+  shared module instead, keeping any check it lacks, so a change to the
+  sweeps is made once.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
@@ -371,7 +372,7 @@ that falls outside or between its packages.
   catalog decoder (`misc_clause?`) then reads that opcode as MISC. Require
   every cited opcode word to be `misc` or `misc1 + extension`, or have the
   decoder take its misc opcodes from those two words.
-- [Medium] profiles/100/rules/layout.dl: the wired map word (`map_bits`)
+- [Medium] profiles/100/strata/rules/layout.dl: the wired map word (`map_bits`)
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
   `shr` (awklog has no sum reducer).
@@ -705,7 +706,7 @@ that falls outside or between its packages.
   user, so output that embeds the checkout path or host details passes.
   Build the second copy from a `git worktree` at another path, with a
   different `TZ` and umask.
-- [Low] profiles/100/rules, profiles/100/strata/rules: constraint labels
+- [Low] profiles/100/strata/rules: constraint labels
   are unique per file only; `field_in_word` is in both
   strata/rules/layout.dl and strata/rules/word.dl, so a program naming
   both fails with "label ... is
@@ -766,7 +767,7 @@ that falls outside or between its packages.
   load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
   image code replaced (spec role).
 
-- [Medium] profiles/100/devices.dl `devs_fields`, src/image/state_image.c
+- [Medium] profiles/100/strata/devices.dl `devs_fields`, src/image/state_image.c
   `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and
   `chaosnet`: the device record's cross-field rules (V4: the disk
   controller's reset condition and CCW cycle, the Chaosnet receive
@@ -952,7 +953,7 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Low] profiles/100/devices.dl and cadr.dl `confirm` marks that
+- [Low] profiles/100/strata/devices.dl and cadr.dl `confirm` marks that
   name H11 (the `bus_reset` entries, `interrupt_control` `bus_reset` and
   the disk controller's register entries) still name "lockstep over the
   boot" as what confirms them. That lockstep has run

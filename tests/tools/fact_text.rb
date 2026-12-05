@@ -12,14 +12,6 @@ require_relative "../../tools/lib/lm/datalog/facts_text"
 # test's text edit then names a fact by one line whatever the file's
 # layout, and the edited text loads as it is.
 module FactText
-  # The columns of every relation the files at paths declare, in order.
-  def self.columns(paths) =
-    paths.flat_map { File.read(_1).gsub(/%.*$/, "").scan(/^#decl\s+(\w+)\(([^)]*)\)/) }
-         .to_h { |name, list| [name, list.split(",").map { _1.split(":").first.strip }] }
-
-  # The declared columns of the profile's rules files.
-  def self.profile_columns(profile) = columns(Dir[File.join(profile, "rules", "*.dl")].sort)
-
   # text with every fact positional on a line of its own; columns gives
   # the column order of every relation a fact names its arguments for.
   def self.flatten(text, columns:)

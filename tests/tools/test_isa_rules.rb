@@ -15,8 +15,8 @@ require_relative "strata_findings"
 # made in memory to the one database the facts files give, by relation and
 # column, and the test names the complete list of findings the edited
 # database has (StrataFindings says what that list cannot show). The
-# shared metadata constraints have theirs in test_strata_device_rules.rb
-# and test_strata_layout_rules.rb.
+# shared metadata constraints have theirs in test_device_rules.rb
+# and test_layout_rules.rb.
 class TestIsaRules < Minitest::Test
   include StrataFindings
 

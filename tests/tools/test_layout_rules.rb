@@ -3,539 +3,524 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
-require "tmpdir"
 require_relative "../../tools/lib/lm/layout"
-require_relative "fact_text"
+require_relative "strata_declarations"
 
-# The checks Datalog makes of the layout table: each constraint of
-# rules/layout.dl, and each declaration that stands for a check, has a
-# hand-broken copy of layout.dl that draws it (docs/profile-datalog.md
-# section 7). The shared metadata constraints have theirs in
-# test_device_rules.rb and test_metadata_rules.rb.
+# The checks Strata makes of the layout table: each constraint of
+# strata/rules/layout.dl and strata/rules/extracted.dl has an edit of the
+# checked table that draws it, and each declaration check (an interval, a
+# domain, a lone, one or some key) of every relation those files declare
+# and layout.dl states has one too (StrataDeclarations;
+# docs/profile-datalog.md section 7). An edit is made in memory to the
+# one database the facts files give, and the test names the complete list
+# of findings the edited database has (StrataFindings says what that list
+# cannot show). The constraints and declarations of
+# strata/rules/metadata.dl have theirs in test_device_rules.rb.
 class TestLayoutRules < Minitest::Test
-  parallelize_me!
+  include StrataDeclarations
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = FactText.flatten(File.read(File.join(PROFILE, "layout.dl")), columns: FactText.profile_columns(PROFILE)).freeze
-  RULES = File.read(File.join(PROFILE, "rules/layout.dl")).freeze
+  PROGRAM = LM::Layout.program(PROFILE)
+  TABLE = LM::Layout.database(PROFILE, program: PROGRAM)
+  # The table's rules and the extracted-table rules only this table's
+  # cases exercise.
+  RULES = %w[layout.dl extracted.dl].map { File.read(File.join(PROFILE, "strata", "rules", _1)) }.join.freeze
+  UNIBUS_WINDOW = :layout_address_windows_unibus_virtual_address
+  # The source an area layout the builder places elsewhere conflicts with.
+  AREA_CONFLICT = :layout_area_layout_conflict0
+  # A path in no release, so no document of documents.dl names it.
+  UNCITED = "sys/test/not-a-release-file.lisp"
 
-  # The line of layout.dl for relation whose columns name key (an id, or a
-  # quoted name); exactly one line must. Cases built from it do not depend on
-  # how layout.dl spells its integers.
-  def self.fact(relation, key)
-    lines = TEXT.lines(chomp: true).grep(/\A#{relation}\(.*#{Regexp.escape(key)}[,)]/)
-    raise "#{relation} #{key}: #{lines.size} lines" unless lines.size == 1
-    lines.first
-  end
-
-  # The columns of a fact line, the id first.
-  def self.columns(line) = line[/\((.*)\)\.\z/, 1].scan(/"[^"]*"|[^,\s]+/)
-
-  # The line with its columns replaced: a hash of column index to new value.
-  def self.with_columns(line, replacements)
-    cols = columns(line).each_with_index.map { replacements.fetch(_2, _1) }
-    "#{line[/\A\w+/]}(#{cols.join(", ")})."
-  end
-
-  ADDRESS_SPACE = "layout_address_space(layout_address_space, 256, 8, 25, 24, 65536)."
-  AREA_LAYOUT = fact("layout_area_layout", "layout_area_layout")
-  PHT2_STATUS_VALUE = fact("layout_page_value", '"%%PHT2-MAP-STATUS-CODE"')
-  PHT2_STATUS_FIELD = fact("layout_microcode_field", '"PHT2-MAP-STATUS-CODE"')
-  UNIBUS = fact("layout_window", '"UNIBUS-VIRTUAL-ADDRESS"')
-  UNIBUS_MICROCODE = fact("layout_assign", '"LOWEST-UNIBUS-VIRTUAL-ADDRESS"')
-  UNIBUS_INTERNAL = fact("layout_assign", '"INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS"')
-  IO_SPACE = fact("layout_window", '"IO-SPACE-VIRTUAL-ADDRESS"')
-  IO_SPACE_MICROCODE = fact("layout_assign", '"LOWEST-IO-SPACE-VIRTUAL-ADDRESS"')
-  IO_SPACE_INTERNAL = fact("layout_assign", '"INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS"')
-  LOWEST_DIRECT = fact("layout_lowest_direct", "layout_address_windows_lowest_direct")
-  RESIDENT_PLACE = fact("layout_area_place", "layout_areas_resident_symbol_area")
-  SYS_COM_PLACE = fact("layout_area_place", "layout_areas_system_communication_area")
-  INIT_LIST_PLACE = fact("layout_area_place", "layout_areas_init_list_area")
-  WORKING_STORAGE_PAGES = "layout_area_pages(layout_areas_working_storage_area, 256)."
-  ASSIGNMENT = "layout_assignment(layout_system_communication_assignment, 0, 0, 1)."
-  POINTER_WIDTH = '"%SYS-COM-POINTER-WIDTH", 26, 26)'
-  LAST_TEMP = 'layout_scratch_pad_temps, "SPECIALS-IN-LAST-BLOCK-SLOW-ENTERED", 5)'
-  SWAPIN_QUANTUM = '"%%REGION-SWAPIN-QUANTUM", 5)'
-  SWAPIN_QUANTUM_BIT = 'layout_region_bits, 21, "%%REGION-SWAPIN-QUANTUM"'
-  PHT = "layout_page_hash_table(layout_page_hash_table, 2, 128, 16384)."
-  PROBE_STRIDE = "layout_value(layout_page_hash_table_probe_stride, 2)."
-  AGE_MICROCODE = '"PHT1-AGE", 3, 2)'
-  HASH_BYTE0 = "layout_hash_byte(layout_page_hash_table_hash_byte_fields0, layout_page_hash_table_hash, 0, 14)."
-  INDEX_LIMIT = 'layout_hash_register(layout_page_hash_table_hash, 1, "A-PHT-INDEX-LIMIT").'
-  SIZE_LESS = 'layout_hash_byte_size_less(layout_page_hash_table_hash_byte_fields1, "Q-POINTER-WIDTH", 4).'
-  THIRD_PHT_REGISTER = "layout_pht_register(layout_page_hash_table, 2,"
-  INDEX_LIMIT_SYMBOL = fact("layout_memory_symbol", '"A-PHT-INDEX-LIMIT"')
-  LOCALP = fact("layout_memory_symbol", '"A-LOCALP"')
-  PPD = "layout_physical_page_data(layout_physical_page_data, 32, 8192, 2097152)."
-  MAP_BITS = '"MAP-ACCESS-STATUS-AND-META-BITS", 14, 10)'
-  RELOAD_WORD = '"MAP-WRITE-SECOND-LEVEL-MAP", 0, 24)'
-  MULTIBUS = fact("layout_window", '"MULTIBUS-VIRTUAL-ADDRESS"')
-
-  # layout.dl's text with each [from, to] edit made; every from must occur.
-  def edited(edits) =
-    edits.reduce(TEXT) do |text, (from, to)|
-      from.is_a?(Regexp) ? assert_match(from, text) : assert_includes(text, from)
-      from.is_a?(Regexp) ? text.gsub(from, to) : text.sub(from, to)
-    end
-
-  # The model the edited facts load to.
-  def loaded(*edits)
-    Dir.mktmpdir do |dir|
-      path = File.join(dir, "layout.dl")
-      File.write(path, edited(edits))
-      LM::Layout.load(PROFILE, layout: path)
-    end
-  end
-
-  # The error loading the edited facts raises.
-  def rejection(*edits) = assert_raises(LM::Datalog::Error) { loaded(*edits) }.message
-
-  def assert_violates(label, *edits) = assert_match(/constraint #{label} violated/, rejection(*edits))
-
-  # An edit that removes every line naming the fact id.
-  def dropping(id) = [/^.*\(#{id}, .*\n/, ""]
-
-  # An edit that removes the line.
-  def deleting(line) = ["#{line}\n", ""]
-
-  # An edit that adds the line after the line after.
-  def adding(line, after:) = ["#{after}\n", "#{after}\n#{line}\n"]
-
-  # An edit that appends the lines to layout.dl.
-  def appending(*lines) = [/\z/, lines.map { "#{_1}\n" }.join]
-
-  # The rows that mark a fact that has no status as unverified and in
-  # conflict with other, the part of it that holds the disagreeing value,
-  # with a confirm, as the extractor writes them.
-  def disputed(id, other) =
-    appending("status(#{id}, unverified).", %(confirm(#{id}, "E15").), "conflicts_with(#{id}, #{other}).")
-
-  def fact(relation, key) = self.class.fact(relation, key)
-
-  # The integer in a column of a fact line.
-  def number(line, column) = Integer(self.class.columns(line)[column])
-
-  # An edit that replaces columns of the line (column index to new value).
-  def setting(line, columns) = [line, self.class.with_columns(line, columns)]
-
-  # An edit of the text: its from becomes to.
-  def changing(text, from, to)
-    assert_includes text, from
-    [text, text.sub(from, to)]
-  end
+  def test_the_table_has_no_findings = assert_finds [], TABLE
 
   def test_the_table_loads
-    model = LM::Layout.load(PROFILE)
+    model = LM::Layout.load(PROFILE, database: TABLE)
     assert_equal 256, model.address_space.page_size
     assert_equal 42, model.areas.entries.size
     assert_equal 294_912, model.area_layout.dynamic_origin
   end
 
+  # The table states the archive it was read from as extracted_from, and
+  # documents.dl states the archive.
+  def test_the_facts_state_their_archive_as_extracted_from
+    assert_equal [], PROGRAM.database(files: [File.join(PROFILE, "strata", "layout.dl")]).rows(:archive).to_a
+    assert_equal TABLE.rows(:archive).map(&:to_h), TABLE.rows(:extracted_from).map(&:to_h)
+  end
+
+  # A cited relation the rules leave out of fact would escape cited and
+  # every rule over fact; the loader refuses its rows.
+  def test_an_id_row_without_its_fact_row_is_rejected
+    model = Strata.program(text: "relation fact(name: symbol, relation: symbol).\nrelation thing(id: symbol).\n")
+                  .database(text: "thing(id: :a).\n").check!
+    error = assert_raises(LM::StrataTable::Error) { LM::Layout.build(model) }
+    assert_equal "thing(id: :a) has no row fact(name: :a)", error.message
+  end
+
   # ---- Declarations ----
 
   def test_a_table_without_its_address_space_is_rejected =
-    assert_match(/layout_address_space: no row \(one\)/, rejection(deleting(ADDRESS_SPACE)))
+    assert_finds [[:missing, :layout_address_space, {}]], TABLE.without(address_space)
 
   def test_a_table_without_its_page_hash_table_is_rejected =
-    assert_match(/layout_page_hash_table: no row \(one\)/, rejection(deleting(PHT)))
+    assert_finds [[:missing, :layout_page_hash_table, {}]], TABLE.without(pht)
 
   def test_an_area_list_without_last_fixed_is_rejected =
-    assert_match(/layout_last_fixed: no row \(one\)/,
-                 rejection(deleting("layout_part(layout_areas, last_fixed, layout_areas_last_fixed).")))
+    assert_finds [[:missing, :layout_last_fixed, {}]],
+                 TABLE.without(stated(:layout_part, owner: :layout_areas, key: :last_fixed))
 
   def test_a_page_bits_outside_its_range_is_rejected =
-    assert_match(/17 is outside 1\.\.16 \(column page_bits\)/,
-                 rejection(changing(ADDRESS_SPACE, "256, 8,", "256, 17,")))
+    assert_finds [[:misfit, :layout_address_space, :page_bits]], changed(address_space, page_bits: 17)
 
   def test_pages_of_an_area_the_list_lacks_are_rejected =
-    assert_match(/layout_areas_bogus is not a value of layout_area/,
-                 rejection(changing(WORKING_STORAGE_PAGES, "working_storage_area", "bogus")))
+    assert_finds [[:dangling, :layout_area_pages, :area]], changed(working_storage_pages, area: :layout_areas_bogus)
 
   def test_two_constants_of_one_name_are_rejected =
-    assert_match(/layout_constant: 2 rows for name="PAGE-SIZE"/,
-                 rejection(['"SIZE-OF-AREA-ARRAYS", 255)', '"PAGE-SIZE", 255)']))
+    assert_finds [[:duplicate, :layout_constant, { name: "PAGE-SIZE" }]],
+                 changed(constant("SIZE-OF-AREA-ARRAYS"), name: "PAGE-SIZE")
 
   def test_two_areas_of_one_number_are_rejected =
-    assert_match(/layout_area: 2 rows for number=5 /,
-                 rejection(['layout_areas, 6, "REGION-BITS")', 'layout_areas, 5, "REGION-BITS")']))
+    assert_finds [[:duplicate, :layout_area, { number: 5 }]], changed(area("REGION-BITS"), number: 5)
 
   def test_two_areas_of_one_name_are_rejected =
-    assert_match(/layout_area: 2 rows for name="REGION-LENGTH"/,
-                 rejection(['layout_areas, 6, "REGION-BITS")', 'layout_areas, 6, "REGION-LENGTH")']))
+    assert_finds [[:duplicate, :layout_area, { name: "REGION-LENGTH" }]], changed(area("REGION-BITS"), name: "REGION-LENGTH")
 
   def test_two_system_communication_words_of_one_code_are_rejected =
-    assert_match(/layout_sys_com_word: 2 rows for code=25 /, rejection(changing(POINTER_WIDTH, "26, 26", "25, 25")))
+    assert_finds [[:duplicate, :layout_sys_com_word, { code: 25 }]], changed(pointer_width, code: 25, value: 25)
 
   def test_two_scratch_words_at_one_index_are_rejected =
-    assert_match(/layout_scratch_word: 2 rows for .*index=4/, rejection(changing(LAST_TEMP, "5)", "4)")))
+    assert_finds [[:duplicate, :layout_scratch_word, { list: :layout_scratch_pad_temps, index: 4 }]],
+                 changed(last_temp, index: 4)
 
   def test_two_region_bits_at_one_ordinal_are_rejected =
-    assert_match(/layout_region_bit: 2 rows for ordinal=20 /, rejection(changing(SWAPIN_QUANTUM_BIT, "21,", "20,")))
+    assert_finds [[:duplicate, :layout_region_bit, { ordinal: 20 }]], changed(swapin_quantum, ordinal: 20)
 
   def test_two_page_values_of_one_name_are_rejected =
-    assert_match(/layout_page_value: 2 rows for name="%PHT-SWAP-STATUS-NORMAL"/,
-                 rejection(setting(fact("layout_page_value", '"%PHT-SWAP-STATUS-FLUSHABLE"'),
-                                  2 => '"%PHT-SWAP-STATUS-NORMAL"')))
+    assert_finds [[:duplicate, :layout_page_value, { name: "%PHT-SWAP-STATUS-NORMAL" }]],
+                 changed(page_value("%PHT-SWAP-STATUS-FLUSHABLE"), name: "%PHT-SWAP-STATUS-NORMAL")
 
   def test_two_hash_byte_fields_at_one_ordinal_are_rejected =
-    assert_match(/layout_hash_byte: 2 rows for .*ordinal=1/, rejection(changing(HASH_BYTE0, "0, 14)", "1, 14)")))
+    assert_finds [[:duplicate, :layout_hash_byte, { page_hash: :layout_page_hash_table_hash, ordinal: 1 }]],
+                 changed(hash_byte0, ordinal: 1)
 
-  def test_two_registers_at_one_address_are_rejected
-    taken = number(INDEX_LIMIT_SYMBOL, 3)
-    assert_match(/layout_memory_symbol: 2 rows for value=#{taken} /, rejection(setting(LOCALP, 3 => taken)))
-  end
+  def test_two_registers_at_one_address_are_rejected =
+    assert_finds [[:duplicate, :layout_memory_symbol, { value: index_limit_symbol.value }]],
+                 changed(localp, value: index_limit_symbol.value)
 
   def test_two_page_hash_table_registers_at_one_ordinal_are_rejected =
-    assert_match(/layout_pht_register: 2 rows for .*ordinal=1/, rejection(changing(THIRD_PHT_REGISTER, "2,", "1,")))
+    assert_finds [[:duplicate, :layout_pht_register, { table: :layout_page_hash_table, ordinal: 1 }]],
+                 changed(third_pht_register, ordinal: 1)
 
   def test_two_state_registers_at_one_ordinal_are_rejected =
-    assert_match(/layout_state_register: 2 rows for ordinal=6 /,
-                 rejection(["layout_state_register(7,", "layout_state_register(6,"]))
+    assert_finds [[:duplicate, :layout_state_register, { ordinal: 6 }]],
+                 changed(stated(:layout_state_register, ordinal: 7), ordinal: 6)
 
   def test_two_windows_of_one_name_are_rejected =
-    assert_match(/layout_window: 2 rows for window=unibus /,
-                 rejection(["layout_address_windows, multibus,", "layout_address_windows, unibus,"]))
+    assert_finds [[:duplicate, :layout_window, { window: :unibus }]], changed(multibus, window: :unibus)
 
   def test_two_parts_under_one_key_are_rejected =
-    assert_match(/layout_part: 2 rows for .*key=sizes/,
-                 rejection(["layout_part(layout_areas, region_sizes,", "layout_part(layout_areas, sizes,"]))
+    assert_finds [[:duplicate, :layout_part, { owner: :layout_areas, key: :sizes }]], changed(region_sizes, key: :sizes)
 
   def test_one_fact_the_part_of_two_owners_is_rejected =
-    assert_match(/layout_part: 2 rows for part=layout_areas_sizes /,
-                 rejection(["layout_part(layout_areas, region_sizes, layout_areas_region_sizes).",
-                            "layout_part(layout_areas, region_sizes, layout_areas_sizes)."]))
+    assert_finds [[:duplicate, :layout_part, { part: :layout_areas_sizes }]],
+                 changed(region_sizes, part: :layout_areas_sizes)
 
   def test_a_pointer_wider_than_31_bits_is_rejected =
-    assert_match(/32 is outside 1\.\.31 \(column pointer_bits\)/,
-                 rejection(changing(ADDRESS_SPACE, "8, 25, 24,", "8, 32, 24,")))
+    assert_finds [[:misfit, :layout_address_space, :pointer_bits]], changed(address_space, pointer_bits: 32)
 
   def test_a_page_hash_table_entry_of_more_than_16_words_is_rejected =
-    assert_match(/17 is outside 1\.\.16 \(column entry_words\)/,
-                 rejection(changing(PHT, "(layout_page_hash_table, 2,", "(layout_page_hash_table, 17,")))
+    assert_finds [[:misfit, :layout_page_hash_table, :entry_words]], changed(pht, entry_words: 17)
 
   def test_a_negative_halting_map_status_is_rejected =
-    assert_match(/-1 is outside 0\.\.7 \(column status\)/,
-                 rejection(["layout_halting_map_status(layout_map_loads_reload_verify, 7).",
-                            "layout_halting_map_status(layout_map_loads_reload_verify, -1)."]))
+    assert_finds [[:misfit, :layout_halting_map_status, :status]],
+                 changed(stated(:layout_halting_map_status, status: 7), status: -1)
 
   def test_two_system_communication_words_of_one_name_are_rejected =
-    assert_match(/layout_sys_com_word: 2 rows for name="%SYS-COM-AREA-ORIGIN-PNTR"/,
-                 rejection(['"%SYS-COM-VALID-SIZE", 1, 1)', '"%SYS-COM-AREA-ORIGIN-PNTR", 1, 1)']))
+    assert_finds [[:duplicate, :layout_sys_com_word, { name: "%SYS-COM-AREA-ORIGIN-PNTR" }]],
+                 changed(stated(:layout_sys_com_word, name: "%SYS-COM-VALID-SIZE"), name: "%SYS-COM-AREA-ORIGIN-PNTR")
 
   def test_two_memory_symbols_of_one_name_are_rejected =
-    assert_match(/layout_memory_symbol: 2 rows for name="A-V-PAGE-TABLE-AREA"/,
-                 rejection(setting(fact("layout_memory_symbol", '"A-PHT-INDEX-MASK"'), 1 => '"A-V-PAGE-TABLE-AREA"')))
+    assert_finds [[:duplicate, :layout_memory_symbol, { name: "A-V-PAGE-TABLE-AREA" }]],
+                 changed(memory_symbol("A-PHT-INDEX-MASK"), name: "A-V-PAGE-TABLE-AREA")
 
   def test_one_hash_register_named_twice_is_rejected =
-    assert_match(/layout_hash_register: 2 rows for .*name="A-PHT-INDEX-MASK"/,
-                 rejection(changing(INDEX_LIMIT, "A-PHT-INDEX-LIMIT", "A-PHT-INDEX-MASK")))
+    assert_finds [[:duplicate, :layout_hash_register, { page_hash: :layout_page_hash_table_hash, name: "A-PHT-INDEX-MASK" }]],
+                 changed(index_limit, name: "A-PHT-INDEX-MASK")
 
   # ---- Extracted facts ----
 
+  def test_a_table_from_another_archive_is_rejected =
+    assert_finds [:foreign_archive], changed(TABLE.fetch(:extracted_from), sha256: "0" * 64)
+
+  # A conflict on a fact that is not unverified: the table's derived.
+  def test_a_conflict_of_a_fact_not_unverified_is_rejected =
+    assert_finds [:conflicted],
+                 TABLE.with(fresh(:conflicts_with, fact: :layout_page_hash_table, other: :layout_page_hash_table_probe_stride))
+
+  # Only a derived fact rests on the facts it derives from; any other
+  # fact cites its own source.
+  def test_a_source_without_a_citation_is_rejected = assert_finds [:cited], TABLE.without(source_cite)
+
+  def test_an_uncited_fact_that_is_not_derived_is_rejected =
+    assert_finds [:cited], TABLE.without(source_cite)
+                                .with(fresh(:derived_from, fact: source_cite.fact, source: :layout_page_hash_table_from0))
+
+  # A derived fact whose only source is itself rests on no citation.
+  def test_a_derivation_that_only_loops_is_rejected =
+    assert_finds [:cited], TABLE.without(*TABLE.rows(:derived_from, fact: :layout_page_hash_table))
+                                .with(fresh(:derived_from, fact: :layout_page_hash_table, source: :layout_page_hash_table))
+
+  # The map reload cites a line of its own, so without its sources it is
+  # still cited.
+  def test_a_derived_fact_without_its_sources_is_rejected =
+    assert_finds [:derived_sources], TABLE.without(*TABLE.rows(:derived_from, fact: :layout_map_loads_reload))
+
+  # A cited file no line cites, so only its own checks apply.
+  def test_a_cited_file_outside_sys_is_rejected =
+    assert_finds [:release_path], TABLE.with(fresh(:cited_file, file: "src/cold/qcom.lisp", sha256: "b" * 64))
+
+  # Longer, not shorter: a short digest also fails digest_hex, since
+  # position 64 holds no hex digit.
+  def test_a_long_digest_is_rejected =
+    assert_finds [:digest_length], TABLE.with(fresh(:cited_file, file: UNCITED, sha256: "b" * 65))
+
+  # A short digest draws both checks: position 64 holds no hex digit.
+  def test_a_short_digest_is_rejected =
+    assert_finds %i[digest_length digest_hex], TABLE.with(fresh(:cited_file, file: UNCITED, sha256: "b" * 63))
+
+  def test_a_digest_with_a_byte_that_is_not_lowercase_hex_is_rejected =
+    assert_finds [:digest_hex], TABLE.with(fresh(:cited_file, file: UNCITED, sha256: "B#{"b" * 63}"))
+
+  # A file has one digest, whichever of documents.dl and the table names it.
+  def test_a_cited_file_whose_digest_differs_from_its_documents_is_rejected =
+    assert_finds [[:duplicate, :digested, { file: "sys/doc/cadr.text" }]],
+                 TABLE.with(fresh(:cited_file, file: "sys/doc/cadr.text", sha256: "c" * 64))
+
+  def test_a_blank_source_name_is_rejected = assert_finds [:blank], changed(first_source, name: "")
+
+  def test_a_source_name_with_a_leading_blank_is_rejected =
+    assert_finds [:blank_start], changed(first_source, name: " #{first_source.name}")
+
   def test_a_default_of_a_layout_fact_is_rejected =
-    assert_violates("no_default", adding('default(layout_scratch_pad, "a guess").',
-                                         after: "status(layout_scratch_pad, derived)."))
+    assert_finds [:no_default], TABLE.with(fresh(:default, fact: :layout_scratch_pad, text: "a guess"))
 
   def test_a_default_of_a_source_is_rejected =
-    assert_violates("no_default_source", adding('default(layout_scratch_pad_temps, "a guess").',
-                                                after: 'source(layout_scratch_pad_temps, list, "SCRATCH-PAD-TEMPS").'))
+    assert_finds [:no_default_source], TABLE.with(fresh(:default, fact: :layout_scratch_pad_temps, text: "a guess"))
 
   # ---- Address space ----
 
+  # Every size counted in pages follows the page size.
   def test_a_page_size_other_than_two_to_page_bits_is_rejected =
-    assert_violates("page_size", changing(ADDRESS_SPACE, "256, 8,", "512, 8,"))
+    assert_finds %i[page_size page_size_constant pht_cold_load ppd_frames ppd_memory], changed(address_space, page_size: 512)
 
   def test_a_page_count_other_than_the_mapped_pages_is_rejected =
-    assert_violates("page_count", changing(ADDRESS_SPACE, "65536)", "32768)"))
+    assert_finds [:page_count], changed(address_space, pages: 32_768)
 
+  # mapped_bits sizes the page count, the virtual page field and the
+  # space below the direct windows.
   def test_mapped_bits_at_page_bits_are_rejected =
-    assert_violates("mapped_bits", changing(ADDRESS_SPACE, "25, 24,", "25, 8,"))
+    assert_finds [:page_count, :mapped_bits, :virtual_page_field, *[:window_internal] * 3, :lowest_direct],
+                 changed(address_space, mapped_bits: 8)
 
+  # The routed windows lie between the mapped space and the pointer's top.
   def test_mapped_bits_reaching_the_pointer_are_rejected =
-    assert_violates("mapped_below_pointer", changing(ADDRESS_SPACE, "25, 24,", "24, 24,"))
+    assert_finds [:mapped_below_pointer, *[:window_in_pointer] * 3], changed(address_space, pointer_bits: 24)
 
+  # Every fixed area's words are its pages of PAGE-SIZE.
   def test_a_page_size_other_than_page_size_constant_is_rejected =
-    assert_violates("page_size_constant", ['"PAGE-SIZE", 256)', '"PAGE-SIZE", 512)'])
+    assert_finds [:page_size_constant, *[:area_pages] * 31, :area_last_short], changed(constant("PAGE-SIZE"), value: 512)
 
-  def test_a_virtual_page_field_short_of_mapped_bits_is_rejected =
-    assert_violates("virtual_page_field",
-                    changing("layout_byte_spec(layout_page_hash_fields_pht1_virtual_page_number, 8, 16).",
-                             "16)", "15)"))
+  # The field's PPSS value and its microcode counterpart narrowed with it.
+  def test_a_virtual_page_field_short_of_mapped_bits_is_rejected
+    field = page_value("%%PHT1-VIRTUAL-PAGE-NUMBER")
+    assert_finds [:virtual_page_field],
+                 edited([stated(:layout_byte_spec, entry: field.id), { size: 15 }], [field, { value: field.value - 1 }],
+                        [microcode_field("PHT1-VIRTUAL-PAGE-NUMBER"), { size: 15 }])
+  end
 
   def test_a_second_virtual_page_field_is_rejected =
-    assert_violates("virtual_page_fields", ['"%PHT-DUMMY-VIRTUAL-ADDRESS"', '"%%PHT2-VIRTUAL-PAGE-NUMBER"'])
+    assert_finds [:virtual_page_fields], changed(page_value("%PHT-DUMMY-VIRTUAL-ADDRESS"), name: "%%PHT2-VIRTUAL-PAGE-NUMBER")
 
   # ---- Joins ----
 
   def test_a_part_under_a_key_its_owner_lacks_is_rejected =
-    assert_violates("part_kind", ["layout_part(layout_areas, sizes,", "layout_part(layout_areas, temps,"])
+    assert_finds [:part_kind], changed(stated(:layout_part, owner: :layout_areas, key: :sizes), key: :temps)
 
   def test_a_value_nothing_holds_is_rejected =
-    assert_violates("held",
-                    deleting("layout_part(layout_page_hash_table, probe_stride, layout_page_hash_table_probe_stride)."))
+    assert_finds [:held], TABLE.without(stated(:layout_part, owner: :layout_page_hash_table, key: :probe_stride))
 
   def test_a_missing_named_constant_is_rejected =
-    assert_violates("named_constant", ['"SCRATCH-PAD-PARAMETER-OFFSET", 16)', '"SCRATCH-PAD-PARAMETER-BASE", 16)'])
+    assert_finds [:named_constant], changed(constant("SCRATCH-PAD-PARAMETER-OFFSET"), name: "SCRATCH-PAD-PARAMETER-BASE")
 
   def test_a_missing_named_page_field_is_rejected =
-    assert_violates("named_page_field",
-                    setting(fact("layout_page_value", '"%%PHT2-MAP-STATUS-CODE"'), 2 => '"%%PHT2-MAP-STATUS-CODES"'))
+    assert_finds [:named_page_field], changed(page_value("%%PHT2-MAP-STATUS-CODE"), name: "%%PHT2-MAP-STATUS-CODES")
 
   # ---- Areas ----
 
-  def test_a_gap_in_the_area_numbers_is_rejected =
-    assert_violates("area_numbers", ['layout_areas, 41, "FASL-TEMP-AREA")', 'layout_areas, 42, "FASL-TEMP-AREA")'])
+  def test_a_gap_in_the_area_numbers_is_rejected = assert_finds [:area_numbers], changed(area("FASL-TEMP-AREA"), number: 42)
 
+  # The area's place goes with it, as a dynamic area has none.
   def test_an_area_up_to_last_fixed_not_fixed_is_rejected =
-    assert_violates("area_fixed", deleting("layout_fixed_area(layout_areas_resident_symbol_area)."))
+    assert_finds [:area_fixed],
+                 TABLE.without(stated(:layout_fixed_area, area: :layout_areas_resident_symbol_area), resident_place)
 
+  # A fixed area is placed, and this one has no place.
   def test_a_fixed_area_past_last_fixed_is_rejected =
-    assert_violates("area_not_fixed",
-                    adding("layout_fixed_area(layout_areas_working_storage_area).", after: WORKING_STORAGE_PAGES))
+    assert_finds %i[area_not_fixed area_unplaced], TABLE.with(fresh(:layout_fixed_area, area: :layout_areas_working_storage_area))
 
-  def test_a_fixed_area_without_a_place_is_rejected = assert_violates("area_unplaced", deleting(RESIDENT_PLACE))
+  def test_a_fixed_area_without_a_place_is_rejected = assert_finds [:area_unplaced], TABLE.without(resident_place)
 
   def test_a_place_of_a_dynamic_area_is_rejected =
-    assert_violates("area_placed", adding("layout_area_place(layout_areas_working_storage_area, 294912, 65536).",
-                                          after: INIT_LIST_PLACE))
+    assert_finds [:area_placed],
+                 TABLE.with(fresh(:layout_area_place, area: :layout_areas_working_storage_area, origin: 294_912,
+                                                      words: 65_536))
 
+  # The next area no longer follows it.
   def test_a_first_area_away_from_zero_is_rejected =
-    assert_violates("area_first", setting(RESIDENT_PLACE, 1 => 256))
+    assert_finds %i[area_first area_follows], changed(resident_place, origin: 256)
 
+  # The next area no longer follows it.
   def test_a_fixed_area_other_than_its_pages_is_rejected =
-    assert_violates("area_pages", setting(SYS_COM_PLACE, 2 => 512))
+    assert_finds %i[area_pages area_follows], changed(sys_com_place, words: 512)
 
+  # The dynamic origin moved with the area's end, onto another quantum.
   def test_a_last_fixed_area_short_of_its_pages_is_rejected =
-    assert_violates("area_last_short", setting(INIT_LIST_PLACE, 2 => 32_768))
+    assert_finds [:area_last_short], edited([init_list_place, { words: 49_152 }], [area_layout, { dynamic_origin: 278_528 }])
 
   def test_a_last_fixed_area_padded_by_a_quantum_is_rejected =
-    assert_violates("area_last_padding", setting(INIT_LIST_PLACE, 2 => 73_728))
+    assert_finds [:area_last_padding],
+                 edited([init_list_place, { words: 81_920 }], [area_layout, { dynamic_origin: 311_296 }])
 
+  # Once after the area before it and once before the area after it.
   def test_a_gap_between_fixed_areas_is_rejected =
-    assert_violates("area_follows", setting(SYS_COM_PLACE, 1 => 512))
+    assert_finds %i[area_follows area_follows], changed(sys_com_place, origin: 512)
 
   def test_a_dynamic_origin_away_from_the_last_fixed_area_is_rejected =
-    assert_violates("area_dynamic", setting(AREA_LAYOUT, 1 => number(AREA_LAYOUT, 1) + 16_384))
+    assert_finds [:area_dynamic], changed(area_layout, dynamic_origin: area_layout.dynamic_origin + 16_384)
 
   def test_a_dynamic_origin_off_the_quantum_is_rejected =
-    assert_violates("area_quantum", ['"%ADDRESS-SPACE-QUANTUM-SIZE", 16384)', '"%ADDRESS-SPACE-QUANTUM-SIZE", 16385)'])
+    assert_finds [:area_quantum], changed(constant("%ADDRESS-SPACE-QUANTUM-SIZE"), value: 16_385)
 
   def test_an_area_layout_not_derived_from_the_area_list_is_rejected =
-    assert_violates("area_list", deleting("derived_from(layout_area_layout, layout_area_layout_from2)."))
+    assert_finds [:area_list],
+                 TABLE.without(stated(:derived_from, fact: :layout_area_layout, source: :layout_area_layout_from2))
 
   # ---- System communication words ----
 
-  def test_a_value_other_than_the_shifted_code_is_rejected =
-    assert_violates("sys_com_value", changing(POINTER_WIDTH, "26, 26", "26, 27"))
+  def test_a_value_other_than_the_shifted_code_is_rejected = assert_finds [:sys_com_value], changed(pointer_width, value: 27)
 
+  # Once for each word of an odd code.
   def test_a_code_off_the_assignment_delta_is_rejected =
-    assert_violates("sys_com_code", changing(ASSIGNMENT, "0, 0, 1)", "0, 0, 2)"))
+    assert_finds [:sys_com_code] * 13, changed(assignment, delta: 2)
 
-  def test_a_code_below_the_assignment_init_is_rejected =
-    assert_violates("sys_com_init", changing(ASSIGNMENT, "0, 0, 1)", "0, 1, 1)"))
+  def test_a_code_below_the_assignment_init_is_rejected = assert_finds [:sys_com_init], changed(assignment, init: 1)
 
   def test_a_word_past_the_first_page_is_rejected =
-    assert_violates("sys_com_page", changing(POINTER_WIDTH, "26, 26", "256, 256"))
+    assert_finds [:sys_com_page], changed(pointer_width, code: 256, value: 256)
 
   # ---- Scratch pad ----
 
   def test_a_scratch_word_of_a_list_outside_the_scratch_pad_is_rejected =
-    assert_violates("scratch_list", [LAST_TEMP, 'layout_a_memory_arrays, "SPECIALS-IN-LAST-BLOCK-SLOW-ENTERED", 0)'])
+    assert_finds [:scratch_list], changed(last_temp, list: :layout_a_memory_arrays, index: 0)
 
-  def test_a_gap_in_a_scratch_list_is_rejected = assert_violates("scratch_index", changing(LAST_TEMP, "5)", "6)"))
+  def test_a_gap_in_a_scratch_list_is_rejected = assert_finds [:scratch_index], changed(last_temp, index: 6)
 
   def test_a_pointer_away_from_its_index_is_rejected =
-    assert_violates("scratch_pointer",
-                    changing("layout_scratch_offset(layout_scratch_pad_pointers_last_array_element_accessed, 4).",
-                             "4)", "5)"))
+    assert_finds [:scratch_pointer],
+                 changed(scratch_offset(:layout_scratch_pad_pointers_last_array_element_accessed), offset: 5)
 
   def test_a_parameter_away_from_its_offset_is_rejected =
-    assert_violates("scratch_parameter",
-                    changing("layout_scratch_offset(layout_scratch_pad_parameters_active_micro_code_entries, 25).",
-                             "25)", "26)"))
+    assert_finds [:scratch_parameter],
+                 changed(scratch_offset(:layout_scratch_pad_parameters_active_micro_code_entries), offset: 26)
 
   # ---- Byte specifiers ----
 
   def test_a_byte_value_other_than_its_ppss_is_rejected =
-    assert_violates("byte_value", ['"%%REGION-MAP-BITS", 906)', '"%%REGION-MAP-BITS", 907)'])
+    assert_finds [:byte_value], changed(region_bit("%%REGION-MAP-BITS"), value: 907)
 
   def test_a_byte_specifier_past_the_word_is_rejected =
-    assert_violates("byte_in_word",
-                    changing("layout_byte_spec(layout_region_bits_region_swapin_quantum, 0, 5).", "0, 5)", "30, 5)"),
-                    changing(SWAPIN_QUANTUM, "5)", "1925)"))
+    assert_finds [:byte_in_word],
+                 edited([stated(:layout_byte_spec, entry: :layout_region_bits_region_swapin_quantum), { position: 30 }],
+                        [swapin_quantum, { value: 1925 }])
 
   def test_a_microcode_field_past_the_word_is_rejected =
-    assert_violates("field_in_word", changing('"PHT1-ALL-BUT-SWAP-STATUS-CODE", 3, 29)', "29)", "30)"))
+    assert_finds [:field_in_word], changed(microcode_field("PHT1-ALL-BUT-SWAP-STATUS-CODE"), size: 30)
 
   def test_a_cited_field_past_the_word_is_rejected =
-    assert_violates("own_field_in_word",
-                    changing("layout_field(layout_physical_page_data_gc_data, 16, 16).", "16, 16)", "16, 17)"))
+    assert_finds [:own_field_in_word], changed(stated(:layout_field, id: :layout_physical_page_data_gc_data), size: 17)
 
   # ---- Region bits ----
 
-  def test_a_gap_in_the_region_bit_order_is_rejected =
-    assert_violates("region_order", changing(SWAPIN_QUANTUM_BIT, "21,", "22,"))
+  def test_a_gap_in_the_region_bit_order_is_rejected = assert_finds [:region_order], changed(swapin_quantum, ordinal: 22)
 
   def test_a_region_byte_specifier_not_named_region_is_rejected =
-    assert_violates("region_byte_name", changing(SWAPIN_QUANTUM, "%%REGION-", "%%"))
+    assert_finds [:region_byte_name], changed(swapin_quantum, name: "%%SWAPIN-QUANTUM")
 
   def test_a_region_value_not_named_region_is_rejected =
-    assert_violates("region_value_name", ['"%REGION-SPACE-COPY"', '"%SPACE-COPY"'])
+    assert_finds [:region_value_name], changed(region_bit("%REGION-SPACE-COPY"), name: "%SPACE-COPY")
 
   # ---- Page hash table ----
 
+  # Word 3 is a word some field lies in, so there are three.
   def test_a_field_past_the_entry_words_is_rejected =
-    assert_violates("pht_word", ['"%%PHT2-PHYSICAL-PAGE-NUMBER"', '"%%PHT3-PHYSICAL-PAGE-NUMBER"'])
+    assert_finds %i[pht_word pht_words], changed(page_value("%%PHT2-PHYSICAL-PAGE-NUMBER"), name: "%%PHT3-PHYSICAL-PAGE-NUMBER")
 
   # Three entry words, the cold load and probe stride kept consistent.
   def test_an_entry_word_no_field_lies_in_is_rejected =
-    assert_violates("pht_words", changing(PHT, "2, 128,", "3, 192,"), changing(PROBE_STRIDE, "2)", "3)"))
+    assert_finds [:pht_words], edited([pht, { entry_words: 3, cold_load_pages: 192 }], [probe_stride, { value: 3 }])
 
   def test_a_microcode_field_at_another_position_is_rejected =
-    assert_violates("microcode_byte", changing(AGE_MICROCODE, "3, 2)", "4, 2)"))
+    assert_finds [:microcode_byte], changed(age_microcode, position: 4)
 
-  def test_a_microcode_field_of_another_size_is_rejected =
-    assert_violates("microcode_size", changing(AGE_MICROCODE, "3, 2)", "3, 3)"))
+  def test_a_microcode_field_of_another_size_is_rejected = assert_finds [:microcode_size], changed(age_microcode, size: 3)
 
-  def test_a_probe_stride_other_than_an_entry_is_rejected =
-    assert_violates("probe_stride", changing(PROBE_STRIDE, "2)", "4)"))
+  def test_a_probe_stride_other_than_an_entry_is_rejected = assert_finds [:probe_stride], changed(probe_stride, value: 4)
 
   def test_cold_load_entries_other_than_its_pages_are_rejected =
-    assert_violates("pht_cold_load", changing(PHT, "16384)", "8192)"))
+    assert_finds [:pht_cold_load], changed(pht, cold_load_entries: 8192)
 
-  def test_a_lookup_ending_elsewhere_is_rejected = assert_violates("lookup_end", ['"first-invalid"', '"first-match"'])
+  def test_a_lookup_ending_elsewhere_is_rejected =
+    assert_finds [:lookup_end], changed(TABLE.fetch(:layout_lookup_end), ending: "first-match")
 
   # ---- Page hash ----
 
   def test_a_hash_of_one_byte_field_is_rejected =
-    assert_violates("hash_bytes", dropping("layout_page_hash_table_hash_byte_fields1"))
+    assert_finds [:hash_bytes], dropping(:layout_page_hash_table_hash_byte_fields1)
 
   def test_a_hash_without_its_constant_is_rejected =
-    assert_violates("hash_constants", dropping("layout_page_hash_table_hash_constants0"))
+    assert_finds [:hash_constants], dropping(:layout_page_hash_table_hash_constants0)
 
-  def test_a_hash_of_one_register_is_rejected = assert_violates("hash_registers", deleting(INDEX_LIMIT))
+  def test_a_hash_of_one_register_is_rejected = assert_finds [:hash_registers], TABLE.without(index_limit)
 
   def test_a_hash_register_the_table_lacks_is_rejected =
-    assert_violates("hash_register", changing(INDEX_LIMIT, "LIMIT", "BOUND"))
+    assert_finds [:hash_register], changed(index_limit, name: "A-PHT-INDEX-BOUND")
 
   def test_a_hash_byte_field_without_size_is_rejected =
-    assert_violates("hash_size", deleting("layout_hash_byte_size(layout_page_hash_table_hash_byte_fields0, 10)."))
+    assert_finds [:hash_size], TABLE.without(stated(:layout_hash_byte_size, byte: :layout_page_hash_table_hash_byte_fields0))
 
   def test_a_hash_byte_field_of_two_sizes_is_rejected =
-    assert_violates("hash_sizes", adding("layout_hash_byte_size(layout_page_hash_table_hash_byte_fields1, 21).",
-                                         after: SIZE_LESS))
+    assert_finds [:hash_sizes],
+                 TABLE.with(fresh(:layout_hash_byte_size, byte: :layout_page_hash_table_hash_byte_fields1, size: 21))
 
   def test_a_hash_width_other_than_the_pointer_is_rejected =
-    assert_violates("hash_width", changing(SIZE_LESS, "Q-POINTER-WIDTH", "Q-DATA-TYPE-WIDTH"))
+    assert_finds [:hash_width], changed(size_less, name: "Q-DATA-TYPE-WIDTH")
 
   def test_a_hash_byte_field_past_the_pointer_is_rejected =
-    assert_violates("hash_in_pointer", changing(HASH_BYTE0, "0, 14)", "0, 16)"))
+    assert_finds [:hash_in_pointer], changed(hash_byte0, position: 16)
 
-  def test_an_empty_hash_byte_field_is_rejected = assert_violates("hash_empty", changing(SIZE_LESS, "4)", "25)"))
+  def test_an_empty_hash_byte_field_is_rejected = assert_finds [:hash_empty], changed(size_less, minus: 25)
 
   # ---- A-memory registers ----
 
   def test_a_gap_in_the_page_hash_table_registers_is_rejected =
-    assert_violates("pht_register_order", changing(THIRD_PHT_REGISTER, "2,", "3,"))
+    assert_finds [:pht_register_order], changed(third_pht_register, ordinal: 3)
 
   def test_a_gap_in_the_state_registers_is_rejected =
-    assert_violates("state_register_order", ["layout_state_register(7,", "layout_state_register(8,"])
+    assert_finds [:state_register_order], changed(stated(:layout_state_register, ordinal: 7), ordinal: 8)
 
-  def test_a_register_outside_a_memory_is_rejected =
-    assert_violates("register_memory", changing(LOCALP, '"A-MEM"', '"M-MEM"'))
+  def test_a_register_outside_a_memory_is_rejected = assert_finds [:register_memory], changed(localp, memory: "M-MEM")
 
-  def test_a_register_not_named_a_is_rejected =
-    assert_violates("register_name", changing(LOCALP, '"A-LOCALP"', '"LOCALP"'))
+  def test_a_register_not_named_a_is_rejected = assert_finds [:register_name], changed(localp, name: "LOCALP")
 
-  def test_a_register_past_the_a_memory_is_rejected =
-    assert_violates("register_address", setting(LOCALP, 3 => 1024))
+  def test_a_register_past_the_a_memory_is_rejected = assert_finds [:register_address], changed(localp, value: 1024)
 
   # ---- Physical page data ----
 
   def test_frames_other_than_the_cold_load_pages_are_rejected =
-    assert_violates("ppd_frames", changing(PPD, "8192, 2097152)", "4096, 1048576)"))
+    assert_finds [:ppd_frames], changed(ppd, cold_load_frames: 4096, cold_load_memory_words: 1_048_576)
 
   def test_memory_other_than_the_frames_is_rejected =
-    assert_violates("ppd_memory", changing(PPD, "8192, 2097152)", "8192, 1048576)"))
+    assert_finds [:ppd_memory], changed(ppd, cold_load_memory_words: 1_048_576)
 
   def test_a_no_entry_other_than_pht_index_all_ones_is_rejected =
-    assert_violates("ppd_no_entry",
-                    changing("layout_value(layout_physical_page_data_no_entry, 65535).", "65535", "65534"))
+    assert_finds [:ppd_no_entry], changed(stated(:layout_value, id: :layout_physical_page_data_no_entry), value: 65_534)
 
   # ---- Map reload ----
 
   def test_map_bits_at_another_position_than_the_entry_bits_are_rejected =
-    assert_violates("reload_position", changing(MAP_BITS, "14, 10", "13, 10"))
+    assert_finds [:reload_position], changed(map_bits, position: 13)
 
   def test_map_bits_of_another_size_than_the_entry_bits_are_rejected =
-    assert_violates("reload_size", changing(MAP_BITS, "14, 10", "14, 9"))
+    assert_finds [:reload_size], changed(map_bits, size: 9)
 
-  def test_a_map_word_off_bit_zero_is_rejected = assert_violates("reload_word", changing(RELOAD_WORD, "0, 24", "1, 24"))
+  def test_a_map_word_off_bit_zero_is_rejected = assert_finds [:reload_word], changed(reload_word, position: 1)
 
-  def test_a_map_word_short_of_the_map_bits_is_rejected =
-    assert_violates("reload_covers", changing(RELOAD_WORD, "0, 24", "0, 23"))
+  def test_a_map_word_short_of_the_map_bits_is_rejected = assert_finds [:reload_covers], changed(reload_word, size: 23)
 
   def test_a_verify_dispatch_halting_at_no_status_is_rejected =
-    assert_violates("halting_some", [/^layout_halting_map_status\(.*\n/, ""])
+    assert_finds [:halting_some], TABLE.without(*TABLE.rows(:layout_halting_map_status))
 
   # Narrows the map status field to two bits, past which status 7 lies.
-  def test_a_halting_status_the_map_status_field_cannot_hold_is_rejected =
-    assert_violates("halting_status",
-                    setting(fact("layout_byte_spec", "layout_page_hash_fields_pht2_map_status_code"), 2 => 2),
-                    setting(PHT2_STATUS_VALUE, 3 => number(PHT2_STATUS_VALUE, 3) - 1),
-                    setting(PHT2_STATUS_FIELD, 3 => 2))
+  def test_a_halting_status_the_map_status_field_cannot_hold_is_rejected
+    status = page_value("%%PHT2-MAP-STATUS-CODE")
+    assert_finds [:halting_status],
+                 edited([stated(:layout_byte_spec, entry: status.id), { size: 2 }], [status, { value: status.value - 1 }],
+                        [microcode_field("PHT2-MAP-STATUS-CODE"), { size: 2 }])
+  end
 
   # ---- Address windows ----
 
+  # An unrouted window moved anywhere leaves the routed addresses.
   def test_a_window_off_a_page_is_rejected =
-    assert_violates("window_aligned", setting(MULTIBUS, 4 => number(MULTIBUS, 4) + 128, 5 => number(MULTIBUS, 4) + 128))
+    assert_finds %i[window_aligned window_unrouted], changed(multibus, address: multibus.address + 128, literal: multibus.address + 128)
 
   def test_a_window_in_the_paged_space_is_rejected =
-    assert_violates("window_above_mapped", setting(MULTIBUS, 4 => 16_776_960, 5 => 16_776_960))
+    assert_finds %i[window_above_mapped window_unrouted], changed(multibus, address: 16_776_960, literal: 16_776_960)
 
   def test_a_window_past_the_pointer_is_rejected =
-    assert_violates("window_in_pointer", setting(MULTIBUS, 4 => 33_554_432, 5 => 33_554_432, 7 => 26))
+    assert_finds %i[window_in_pointer window_unrouted], changed(multibus, address: 33_554_432, literal: 33_554_432, size: 26)
 
   def test_a_window_other_than_its_literal_is_rejected =
-    assert_violates("window_literal", setting(MULTIBUS, 5 => number(MULTIBUS, 4) + 1))
+    assert_finds [:window_literal], changed(multibus, literal: multibus.address + 1)
 
   def test_a_microcode_assign_other_than_its_window_is_rejected =
-    assert_violates("window_microcode", setting(UNIBUS_MICROCODE, 2 => number(UNIBUS_MICROCODE, 2) + 256))
+    assert_finds [:window_microcode], changed(unibus_microcode, value: unibus_microcode.value + 256)
 
   def test_an_internal_assign_other_than_its_window_below_mapped_bits_is_rejected =
-    assert_violates("window_internal", setting(UNIBUS_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2) + 256))
+    assert_finds [:window_internal], changed(unibus_internal, value: unibus_internal.value + 256)
 
+  # The ASSIGN goes with its part, so nothing is left unheld.
   def test_a_routed_window_without_internal_assign_is_rejected =
-    assert_violates("window_no_internal",
-                    deleting("layout_part(layout_address_windows_unibus_virtual_address, internal, " \
-                             "layout_address_windows_unibus_virtual_address_internal)."))
+    assert_finds [:window_no_internal], dropping(:"#{UNIBUS_WINDOW}_internal",
+                                                 database: TABLE.without(window_part(:internal)))
 
+  # The ASSIGN goes with its part; the window, unrouted, and the window
+  # that shares its address leave the routed addresses.
   def test_an_internal_assign_of_an_unrouted_window_is_rejected =
-    assert_violates("window_internal_alone",
-                    deleting("layout_part(layout_address_windows_unibus_virtual_address, microcode, " \
-                             "layout_address_windows_unibus_virtual_address_microcode)."))
+    assert_finds %i[window_internal_alone window_unrouted window_unrouted],
+                 dropping(:"#{UNIBUS_WINDOW}_microcode", database: TABLE.without(window_part(:microcode)))
 
-  # Moves the IO space window, with its ASSIGNs, onto the Unibus window.
-  def test_two_routed_windows_at_one_address_are_rejected =
-    assert_violates("window_shared",
-                    setting(IO_SPACE, 4 => number(UNIBUS, 4), 5 => number(UNIBUS, 5)),
-                    setting(IO_SPACE_MICROCODE, 2 => number(UNIBUS_MICROCODE, 2)),
-                    setting(IO_SPACE_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2)))
+  # Moves the IO space window, with its ASSIGNs, onto the Unibus window:
+  # the pair is found once each way round.
+  def test_two_routed_windows_at_one_address_are_rejected
+    unibus = window("UNIBUS-VIRTUAL-ADDRESS")
+    assert_finds %i[window_shared window_shared],
+                 edited([window("IO-SPACE-VIRTUAL-ADDRESS"), { address: unibus.address, literal: unibus.literal }],
+                        [assign("LOWEST-IO-SPACE-VIRTUAL-ADDRESS"), { value: unibus_microcode.value }],
+                        [assign("INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS"), { value: unibus_internal.value }])
+  end
 
   def test_an_unrouted_window_at_its_own_address_is_rejected =
-    assert_violates("window_unrouted", setting(MULTIBUS, 4 => 33_292_544, 5 => 33_292_544))
+    assert_finds [:window_unrouted], changed(multibus, address: 33_292_544, literal: 33_292_544)
 
-  def test_windows_none_routed_are_rejected =
-    assert_violates("windows_routed", [/^layout_part\(layout_address_windows_\w+, microcode, .*\n/, ""])
+  # Every window's ASSIGNs go with their parts, so nothing is left unheld,
+  # each window is unrouted, and the lowest direct form names no ASSIGN.
+  def test_windows_none_routed_are_rejected
+    windows = TABLE.rows(:layout_window).map(&:id)
+    parts = TABLE.rows(:layout_part).select { windows.include?(_1.owner) && %i[microcode internal].include?(_1.key) }
+    assert_finds [*[:window_unrouted] * windows.size, :windows_routed, :lowest_direct_form],
+                 dropping(*parts.map(&:part), database: TABLE.without(*parts))
+  end
 
   # ---- Lowest direct address ----
 
+  # The initial value is also the value of the ASSIGN its form names.
   def test_a_lowest_direct_address_other_than_the_paged_limit_is_rejected =
-    assert_violates("lowest_direct", setting(LOWEST_DIRECT, 1 => number(LOWEST_DIRECT, 1) + 256))
+    assert_finds %i[lowest_direct lowest_direct_form], changed(lowest_direct, initial: lowest_direct.initial + 256)
 
   def test_a_lowest_direct_form_naming_another_value_is_rejected =
-    assert_violates("lowest_direct_form", ['name, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS")',
-                                           'name, "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS")'])
+    assert_finds [:lowest_direct_form],
+                 changed(stated(:source, kind: :name, name: "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS"),
+                         name: "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS")
 
   # ---- Conflicts ----
 
@@ -545,50 +530,143 @@ class TestLayoutRules < Minitest::Test
   # value, a window or a probe stride that disagrees with the microcode or
   # the entry size is refused by the rule it breaks, unverified or not.
   def test_an_area_layout_in_conflict_with_the_builder_loads
-    model = loaded(changing("status(layout_area_layout, derived).", "derived", "unverified"),
-                   appending('source(layout_area_layout_conflict0, name, "SYSTEM-COMMUNICATION-AREA").',
-                             'cite_line(layout_area_layout_conflict0, "sys/cold/qcom.lisp", 221).',
-                             "layout_source_value(layout_area_layout_conflict0, 17).",
-                             "conflicts_with(layout_area_layout, layout_area_layout_conflict0)."))
-    assert_equal [{ fact: :layout_area_layout, other: :layout_area_layout_conflict0 }],
-                 model.metadata.fetch("conflicts_with")
-    assert_equal [{ source: :layout_area_layout_conflict0, value: 17 }], model.metadata.fetch("layout_source_value")
+    model = LM::Layout.load(PROFILE, database: area_layout_conflict)
+    assert_equal [{ fact: :layout_area_layout, other: AREA_CONFLICT }], model.metadata.fetch("conflicts_with")
+    assert_equal [{ source: AREA_CONFLICT, value: 17 }], model.metadata.fetch("layout_source_value")
   end
 
-  # These cases call assert_refused, not assert_violates: each constraint
-  # has its one assert_violates case above (test_every_constraint_has_a_case).
   def test_a_page_value_in_conflict_with_the_microcode_is_still_refused
-    pht1 = "layout_page_hash_fields_pht1_virtual_page_number"
-    microcode = fact("layout_microcode_field", '"PHT1-VIRTUAL-PAGE-NUMBER"')
-    assert_refused("microcode_byte", conflict: [disputed(pht1, "#{pht1}_microcode")],
-                                     value: setting(microcode, 2 => number(microcode, 2) + 1))
+    pht1 = :layout_page_hash_fields_pht1_virtual_page_number
+    microcode = microcode_field("PHT1-VIRTUAL-PAGE-NUMBER")
+    assert_refused :microcode_byte, disputed(pht1, :"#{pht1}_microcode"),
+                   [microcode, { position: microcode.position + 1 }]
   end
 
-  def test_a_window_in_conflict_with_the_microcode_is_still_refused
-    window = "layout_address_windows_unibus_virtual_address"
-    assert_refused("window_internal", conflict: [disputed(window, "#{window}_internal")],
-                                      value: setting(UNIBUS_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2) + 1))
-  end
+  def test_a_window_in_conflict_with_the_microcode_is_still_refused =
+    assert_refused :window_internal, disputed(UNIBUS_WINDOW, :"#{UNIBUS_WINDOW}_internal"),
+                   [unibus_internal, { value: unibus_internal.value + 1 }]
 
   def test_a_probe_stride_in_conflict_with_the_entry_size_is_still_refused
-    conflict = [changing("status(layout_page_hash_table, derived).", "derived", "unverified"),
-                appending("conflicts_with(layout_page_hash_table, layout_page_hash_table_probe_stride).")]
-    assert_refused("probe_stride", conflict:, value: changing(PROBE_STRIDE, "2)", "3)"))
-  end
-
-  # The conflict rows load by themselves; with the value edit too, the
-  # load is refused by label's constraint alone.
-  def assert_refused(label, conflict:, value:)
-    loaded(*conflict)
-    assert_equal [label], rejection(*conflict, value).scan(/constraint (\w+) violated/).flatten.uniq
+    conflict = edited([stated(:status, fact: :layout_page_hash_table), { status: :unverified }])
+               .with(fresh(:conflicts_with, fact: :layout_page_hash_table, other: :layout_page_hash_table_probe_stride))
+    assert_refused :probe_stride, conflict, [probe_stride, { value: 3 }]
   end
 
   # ---- Coverage ----
 
+  # Every constraint is named in the expected findings of some case: the
+  # first argument of an assert_finds, which is written on its line.
   def test_every_constraint_has_a_case
-    labels = RULES.scan(/^(\w+) ::/).flatten.sort
-    cases = File.read(__FILE__).scan(/assert_violates\("(\w+)"/).flatten.sort
-    assert_equal labels, cases.uniq, "a constraint without a case, or a case of no constraint"
-    assert_equal cases.uniq, cases, "a constraint with two cases"
+    expected = File.read(__FILE__).scan(/assert_finds (\S.*)$/).flatten.map { first_argument(_1) }
+    named = expected.flat_map { [*_1.scan(/(?<![\w:]):(\w+)/).flatten, *_1.scan(/%i\[([^\]]*)\]/).flatten.flat_map(&:split)] }
+    labels = RULES.scan(/^forbid (\w+)/).flatten
+    refute_empty labels
+    assert_equal [], labels - named, "a constraint without a case"
   end
+
+  private
+
+  # The text of a call's first argument: text up to its first comma
+  # outside brackets.
+  def first_argument(text)
+    depth = 0
+    text.each_char.take_while do |char|
+      depth += { "[" => 1, "]" => -1 }.fetch(char, 0)
+      char != "," || depth.positive?
+    end.join
+  end
+
+  # The one stated row of relation with the key's values.
+  def stated(relation, **key) = TABLE.fetch(relation, **key)
+
+  # The relations layout.dl and extracted.dl declare that the facts
+  # state; test_device_rules.rb sweeps those of metadata.dl.
+  def stated_relations = super.select { %w[layout.dl extracted.dl].include?(File.basename(_1.at.file)) }
+
+  # A database holding a row of relation, and that row: a stated row, or,
+  # for a relation the table leaves empty, the area layout's conflict.
+  def base_row(relation)
+    row = TABLE.rows(relation.name).first
+    return [TABLE, row] if row
+
+    area_layout_conflict.then { [_1, _1.rows(relation.name).first || raise("no #{relation.name} row to edit")] }
+  end
+
+  # The table with the rows the extractor writes when the builder places
+  # the area layout elsewhere: the fact is unverified and conflicts with
+  # a named source, cited, that gives the other value.
+  def area_layout_conflict =
+    edited([stated(:status, fact: :layout_area_layout), { status: :unverified }])
+      .with(fresh(:source, id: AREA_CONFLICT, kind: :name, name: "SYSTEM-COMMUNICATION-AREA"),
+            fresh(:cite_line, fact: AREA_CONFLICT, file: "sys/cold/qcom.lisp", line: 221),
+            fresh(:layout_source_value, source: AREA_CONFLICT, value: 17),
+            fresh(:conflicts_with, fact: :layout_area_layout, other: AREA_CONFLICT))
+
+  # A named source and its one citation.
+  def first_source = TABLE.rows(:source).first
+  def source_cite = stated(:cite_line, fact: first_source.id)
+
+  # database with each [row, columns] edit made: row's columns changed.
+  def edited(*edits, database: TABLE) = edits.reduce(database) { |db, (row, columns)| db.replace(row, row.with(**columns)) }
+
+  def changed(row, **columns) = edited([row, columns])
+
+  # database without every stated row whose first column is one of ids.
+  def dropping(*ids, database: TABLE) =
+    database.without(*PROGRAM.relations.each_key.reject { PROGRAM.derived?(_1) }
+                             .flat_map { |name| database.rows(name).select { ids.include?(_1.deconstruct.first) } })
+
+  # The table with the rows that mark a fact that has no status as
+  # unverified and in conflict with other, the part of it that holds the
+  # disagreeing value, with a confirm, as the extractor writes them.
+  def disputed(id, other) =
+    TABLE.with(fresh(:status, fact: id, status: :unverified), fresh(:confirm, fact: id, text: "E15"),
+               fresh(:conflicts_with, fact: id, other:))
+
+  # The conflict rows have no finding by themselves; with the value edit
+  # too, label's constraint is the one finding.
+  def assert_refused(label, conflict, edit)
+    assert_finds [], conflict
+    assert_finds [label], edited(edit, database: conflict)
+  end
+
+  # The Unibus window's part under key.
+  def window_part(key) = stated(:layout_part, owner: UNIBUS_WINDOW, key:)
+
+  def address_space = TABLE.fetch(:layout_address_space)
+  def pht = TABLE.fetch(:layout_page_hash_table)
+  def ppd = TABLE.fetch(:layout_physical_page_data)
+  def area_layout = TABLE.fetch(:layout_area_layout)
+  def lowest_direct = TABLE.fetch(:layout_lowest_direct)
+  def constant(name) = stated(:layout_constant, name:)
+  def area(name) = stated(:layout_area, name:)
+  def page_value(name) = stated(:layout_page_value, name:)
+  def region_bit(name) = stated(:layout_region_bit, name:)
+  def microcode_field(name) = stated(:layout_microcode_field, name:)
+  def memory_symbol(name) = stated(:layout_memory_symbol, name:)
+  def window(name) = stated(:layout_window, name:)
+  def assign(name) = stated(:layout_assign, name:)
+  def scratch_offset(word) = stated(:layout_scratch_offset, word:)
+  def working_storage_pages = stated(:layout_area_pages, area: :layout_areas_working_storage_area)
+  def resident_place = stated(:layout_area_place, area: :layout_areas_resident_symbol_area)
+  def sys_com_place = stated(:layout_area_place, area: :layout_areas_system_communication_area)
+  def init_list_place = stated(:layout_area_place, area: :layout_areas_init_list_area)
+  def region_sizes = stated(:layout_part, owner: :layout_areas, key: :region_sizes)
+  def assignment = stated(:layout_assignment, id: :layout_system_communication_assignment)
+  def pointer_width = stated(:layout_sys_com_word, name: "%SYS-COM-POINTER-WIDTH")
+  def last_temp = stated(:layout_scratch_word, list: :layout_scratch_pad_temps, name: "SPECIALS-IN-LAST-BLOCK-SLOW-ENTERED")
+  def swapin_quantum = region_bit("%%REGION-SWAPIN-QUANTUM")
+  def probe_stride = stated(:layout_value, id: :layout_page_hash_table_probe_stride)
+  def age_microcode = microcode_field("PHT1-AGE")
+  def hash_byte0 = stated(:layout_hash_byte, id: :layout_page_hash_table_hash_byte_fields0)
+  def index_limit = stated(:layout_hash_register, name: "A-PHT-INDEX-LIMIT")
+  def size_less = stated(:layout_hash_byte_size_less, byte: :layout_page_hash_table_hash_byte_fields1)
+  def third_pht_register = stated(:layout_pht_register, ordinal: 2)
+  def index_limit_symbol = memory_symbol("A-PHT-INDEX-LIMIT")
+  def localp = memory_symbol("A-LOCALP")
+  def map_bits = microcode_field("MAP-ACCESS-STATUS-AND-META-BITS")
+  def reload_word = microcode_field("MAP-WRITE-SECOND-LEVEL-MAP")
+  def multibus = window("MULTIBUS-VIRTUAL-ADDRESS")
+  def unibus_microcode = assign("LOWEST-UNIBUS-VIRTUAL-ADDRESS")
+  def unibus_internal = assign("INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS")
 end

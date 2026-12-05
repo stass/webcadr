@@ -7,14 +7,14 @@ require_relative "facts"
 module LM
   module Profile
     # The layout table's sections (LM::Profile::Layout.extract: Hashes and
-    # Arrays of plain values) as the facts of layout.dl, by
+    # Arrays of plain values) as the facts of strata/layout.dl, by
     # docs/profile-datalog.md section 2's mapping: every record a relation
     # of the table, every citation a cite_line, every header, derived_from
     # or conflicts_with element and sub-object name a named source, every
     # mark a mark relation, and sub-objects joined to their owner by
     # layout_part. Every key is taken by name; a key no rule below takes
-    # fails, so nothing is dropped in silence. rules/layout.dl declares the
-    # relations.
+    # fails, so nothing is dropped in silence. strata/rules/layout.dl
+    # declares the relations.
     module LayoutFacts
       Facts = Profile::Facts
 

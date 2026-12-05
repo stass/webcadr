@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The TV (docs/device-contract.md section 8; profiles/100/devices.dl tv):
+ * The TV (docs/device-contract.md section 8; profiles/100/strata/devices.dl tv):
  * the TV memory at Xbus 17000000-17077777 and the control registers at
  * 17377760-17377767.
  *

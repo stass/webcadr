@@ -13,8 +13,9 @@ require_relative "../../tools/lib/lm/devices"
 # io.json's, usim's commit against reference/usim.pin, deviations
 # against TODO.md, oracle-only entries against docs/compatibility.md, and
 # register addresses against io.json's derived placement and the
-# processor table's address ranges (LM::Cadr). They read the model LM::Devices loads, after
-# rules/metadata.dl and rules/devices.dl have checked the facts;
+# processor table's address ranges (LM::Cadr). They read the model
+# LM::Devices loads, after strata/rules/metadata.dl and
+# strata/rules/devices.dl have checked the facts;
 # tests/tools/test_device_rules.rb breaks each of those rules.
 class TestProfileDevices < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
@@ -50,7 +51,7 @@ class TestProfileDevices < Minitest::Test
   def test_every_oracle_only_entry_is_listed_in_compatibility
     oracle_only = MODEL.metadata.fetch("status").select { _1[:status] == :oracle_only }
                        .map { MODEL.entry(_1[:fact]) }.map { "#{_1.section} #{_1.name}" }
-    rows = CompatibilityTable.rows("`profiles/100/devices.dl`")
+    rows = CompatibilityTable.rows("`profiles/100/strata/devices.dl`")
     refute_empty oracle_only
     assert_equal oracle_only.sort, rows.keys.sort
     rows.each { |key, cells| assert(cells.size == 2 && !cells.last.empty?, "#{key}: no sheet") }

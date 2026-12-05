@@ -2,27 +2,34 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 require_relative "profile/facts"
 
 module LM
-  # The layout table, read from the facts profiles/100/layout.dl and the
-  # documents file profiles/100/documents.dl (profiles/100/README.md says
-  # what each section holds; docs/profile-datalog.md is the design).
-  # Loading runs rules/metadata.dl and rules/layout.dl over them
-  # (LM::Datalog), whose declarations and constraints check the
-  # citations, the marks and the address layout; those files list every
-  # check.
+  # The layout table, read with the vendored Strata from the facts
+  # profiles/100/strata/layout.dl, which profiles/100/extract writes, and
+  # the documents file profiles/100/strata/documents.dl
+  # (profiles/100/README.md says what each section holds;
+  # docs/profile-datalog.md is the design). strata/rules/metadata.dl,
+  # extracted.dl and layout.dl check them: the citations, the marks and
+  # the address layout; those files list every check. A table with
+  # findings raises Strata::Rejected, which carries them. Strata reads the
+  # files with its own parser and never evaluates their text as Ruby, and
+  # refuses a facts file holding anything but facts, or a row of a
+  # relation the rules derive or do not declare. No column is listed here:
+  # the declarations of strata/rules/layout.dl are the table's one list of
+  # columns, and the extractor writes the facts by them
+  # (StrataTable.schema).
   #
   # The model holds every section as typed values, each cited thing with
   # its fact id, so a reader finds its citations and marks in the
-  # exported metadata (citation(id), and the relations of METADATA).
+  # exported metadata (citation(id), and the relations of EXPORTED).
   # A section whose header names a release list holds that header as a
   # Source; the release name a sub-object names is a Source too.
   module Layout
     class Error < LM::Error; end
 
-    # A named source (rules/metadata.dl source): the release's name of
+    # A named source (strata/rules/extracted.dl source): the release's name of
     # kind kind (list, name, block, dispatch).
     Source = Data.define(:id, :kind, :name)
     # A DEFCONST or list entry: a release name and its integer value.
@@ -95,107 +102,43 @@ module LM
       end
     end
 
-    # The relations of rules/layout.dl the facts state, by name, with
-    # their columns in order and the type of each, an integer column's
-    # giving its base (Datalog::Octal for addresses, masks, byte specifiers
-    # and other bit patterns; docs/profile-datalog.md section 2, "Values").
-    # The extractor writes layout.dl with these columns (and
-    # Facts::METADATA's), and the loader reads them back by the same lists.
-    TABLE = {
-      "layout_constants" => { form: String },
-      "layout_constant" => { id: Symbol, name: String, value: Integer },
-      "layout_address_space" => { id: Symbol, page_size: Integer, page_bits: Integer, pointer_bits: Integer,
-                                  mapped_bits: Integer, pages: Integer },
-      "layout_part" => { owner: Symbol, key: Symbol, part: Symbol },
-      "layout_area" => { id: Symbol, list: Symbol, number: Integer, name: String },
-      "layout_area_pages" => { area: Symbol, pages: Integer },
-      "layout_area_region_size" => { area: Symbol, words: Integer },
-      "layout_fixed_area" => { area: Symbol },
-      "layout_area_set" => { set: Symbol, list: Symbol },
-      "layout_area_in_set" => { area: Symbol, set: Symbol },
-      "layout_area_layout" => { id: Symbol, dynamic_origin: Datalog::Octal },
-      "layout_area_place" => { area: Symbol, origin: Datalog::Octal, words: Integer },
-      "layout_assignment" => { id: Symbol, shift: Integer, init: Integer, delta: Integer },
-      "layout_sys_com_word" => { id: Symbol, list: Symbol, name: String, code: Integer, value: Integer },
-      "layout_scratch_pad" => { id: Symbol },
-      "layout_scratch_word" => { id: Symbol, list: Symbol, name: String, index: Integer },
-      "layout_scratch_offset" => { word: Symbol, offset: Integer },
-      "layout_region_bit" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, value: Integer },
-      "layout_byte_spec" => { entry: Symbol, position: Integer, size: Integer },
-      "layout_page_value" => { id: Symbol, list: Symbol, name: String, value: Datalog::Octal },
-      "layout_microcode_field" => { id: Symbol, name: String, position: Integer, size: Integer },
-      "layout_microcode_only" => { list: Symbol, field: Symbol },
-      "layout_page_hash_table" => { id: Symbol, entry_words: Integer, cold_load_pages: Integer,
-                                    cold_load_entries: Integer },
-      "layout_value" => { id: Symbol, value: Integer },
-      "layout_hash_byte" => { id: Symbol, page_hash: Symbol, ordinal: Integer, position: Integer },
-      "layout_hash_byte_size" => { byte: Symbol, size: Integer },
-      "layout_hash_byte_size_less" => { byte: Symbol, name: String, minus: Integer },
-      "layout_hash_constant" => { id: Symbol, page_hash: Symbol, ordinal: Integer, value: Datalog::Octal },
-      "layout_hash_register" => { page_hash: Symbol, ordinal: Integer, name: String },
-      "layout_lookup_end" => { id: Symbol, ending: String, rule: String },
-      "layout_memory_symbol" => { id: Symbol, name: String, memory: String, value: Datalog::Octal },
-      "layout_pht_register" => { table: Symbol, ordinal: Integer, symbol: Symbol },
-      "layout_physical_page_data" => { id: Symbol, cold_load_pages: Integer, cold_load_frames: Integer,
-                                       cold_load_memory_words: Integer },
-      "layout_field" => { id: Symbol, position: Integer, size: Integer },
-      "layout_map_reload" => { reload: Symbol },
-      "layout_swap_status" => { reload: Symbol, status: Integer },
-      "layout_halting_map_status" => { verify: Symbol, status: Integer },
-      "layout_wired_map" => { wired: Symbol, map_bits: Datalog::Octal, access_code: Integer, status_code: Integer,
-                              meta_bits: Datalog::Octal, representation_type: Integer, extra_pdl_meta_bit: Integer,
-                              oldspace_meta_bit: Integer, rule: String },
-      "layout_wired_byte_value" => { wired: Symbol, field: String, value: Integer, position: Integer },
-      "layout_address_windows" => { id: Symbol, form: String },
-      "layout_window" => { id: Symbol, section: Symbol, window: Symbol, name: String, address: Datalog::Octal,
-                           literal: Datalog::Octal, position: Integer, size: Integer },
-      "layout_assign" => { id: Symbol, name: String, value: Datalog::Octal },
-      "layout_lowest_direct" => { symbol: Symbol, initial: Datalog::Octal, initial_form: Symbol },
-      "layout_state_register" => { ordinal: Integer, symbol: Symbol },
-      "layout_a_memory_array" => { id: Symbol, list: Symbol, name: String, value: Datalog::Octal },
-      "layout_source_value" => { source: Symbol, value: Datalog::Octal }
-    }.freeze
+    # The relations the model's metadata holds: the shared relations an
+    # extracted table states, the documents' titles and release files, and
+    # the value a named source in a conflicts_with gives.
+    EXPORTED = [*Profile::Facts::METADATA.keys, "document", "release_file", "layout_source_value"].freeze
 
-    # The schema of layout.dl: the shared relations an extracted table
-    # states and the table's own.
-    SCHEMA = Profile::Facts::METADATA.merge(TABLE).freeze
-
-    # The relations documents.dl states, as the model's metadata holds them.
-    DOCUMENTS = {
-      "document" => { doc: Symbol, title: String },
-      "release_file" => { doc: Symbol, file: String, sha256: String }
-    }.freeze
-    METADATA = Profile::Facts::METADATA.merge(DOCUMENTS).freeze
-
-    # The relations the model's metadata holds: METADATA's and the value a
-    # named source in a conflicts_with gives.
-    EXPORTED = [*METADATA.keys, "layout_source_value"].freeze
-
-    # The relations documents.dl and layout.dl state; every other relation
-    # is derived by the rules, so the facts cannot hold its rows.
-    STATED = [*SCHEMA.keys, *%w[document release_file commit pin document_note cites_by cite_lines cite_section
-                                cite_file cite_bytes default default_basis safety census discrepancy]].uniq.freeze
+    # The header of strata/layout.dl.
+    ABOUT = ["The layout table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/layout.dl, extracted.dl and",
+             "metadata.dl say what must hold of these facts; docs/profile-datalog.md",
+             "is the design."].freeze
 
     module_function
 
-    # The facts files of the table, layout.dl with the documents file, and
-    # its rules files. A test passes edited copies.
-    def facts(profile_dir, layout: File.join(profile_dir, "layout.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, layout]
+    def rules(profile_dir) = %w[metadata.dl extracted.dl layout.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl layout.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl layout.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: SCHEMA.merge(DOCUMENTS))
-      build(relations)
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a table with findings raises Strata::Rejected,
+    # which carries them.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked database; the reader takes each relation's
+    # rows by name, each row as its to_h.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      Reader.new(model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }).model
     end
 
-    def build(relations) = Reader.new(relations).model
-
-    # Builds the model from the exported relations. Each section's reader
-    # follows the relations the extractor writes for it (rules/layout.dl
-    # declares them).
+    # Builds the model from the checked relations. Each section's reader
+    # follows the relations the extractor writes for it
+    # (strata/rules/layout.dl declares them).
     class Reader
       def initialize(relations)
         @relations = relations

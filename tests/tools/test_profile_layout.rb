@@ -4,6 +4,7 @@
 
 require "digest"
 require "minitest/autorun"
+require_relative "../../tools/lib/lm/layout"
 require_relative "../../tools/lib/lm/profile/layout"
 
 # Runs the layout extractor on invented miniatures of its seven source files:
@@ -14,6 +15,9 @@ class TestProfileLayout < Minitest::Test
   P = LM::Profile
   L = LM::Profile::Layout
   Member = Data.define(:path, :bytes, :sha256)
+  # How profiles/100/extract writes strata/layout.dl.
+  FORMAT = { schema: LM::StrataTable.schema(LM::Layout.program(File.expand_path("../../profiles/100", __dir__))),
+             about: LM::Layout::ABOUT, syntax: P::Facts::STRATA }.freeze
 
   HARDWARE = %w[CONTROL-MEMORY DISPATCH-MEMORY A-MEMORY PDL-BUFFER MICRO-STACK LEVEL-1-MAP LEVEL-2-MAP UNIBUS-MAP]
              .each_with_index.map { |name, index| "(DEFCONST SIZE-OF-HARDWARE-#{name} #{(index + 1) * 10})" }.join("\n")
@@ -197,13 +201,13 @@ class TestProfileLayout < Minitest::Test
 
   def edit(path, from, to) = { path => TEXTS.fetch(path).sub(from, to).tap { refute_equal TEXTS.fetch(path), _1 } }
 
-  # The facts of layout.dl for sections, as [relation, values], once the
-  # writer has checked them against the schema.
+  # The facts of strata/layout.dl for sections, as [relation, values],
+  # once the writer has checked them against the schema.
   def facts(sections)
     found = L.facts(sections)
     files = found.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }.to_h { [_1, "0" * 64] }
     LM::Profile::Facts.write(table: "layout", archive: Data.define(:name, :sha256).new(name: "a", sha256: "0" * 64),
-                             files:, schema: L::SCHEMA, sections: found)
+                             files:, sections: found, **FORMAT)
     found.flat_map(&:facts).map { [_1.relation, _1.values] }
   end
 

@@ -7,7 +7,7 @@
 
 require "digest"
 require "minitest/autorun"
-require_relative "../../tools/lib/lm/strata_devices"
+require_relative "../../tools/lib/lm/devices"
 
 class TestStrata < Minitest::Test
   VENDOR = File.expand_path("../../vendor/strata", __dir__)
