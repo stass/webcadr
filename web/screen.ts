@@ -3,8 +3,8 @@
 
 // The page's side of the display (design.md 10.3): the screen as the
 // frames from the worker have built it, one bit a pixel, expanded to the
-// RGBA pixels a canvas paints, and the integer scale the canvas is shown
-// at. It holds no DOM, so Node tests drive it as the page does.
+// RGBA pixels a canvas paints, and the scale the canvas is shown at. It
+// holds no DOM, so Node tests drive it as the page does.
 
 import { LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
 
@@ -99,16 +99,40 @@ export class Screen {
   }
 }
 
-/* The canvas's CSS size: the most whole device pixels a screen pixel that fit the space, at least one. */
+/*
+ * The canvas's CSS size: the screen as large as the space allows. When a
+ * whole number of device pixels a screen pixel fills at least CRISP_SHARE
+ * of the fit, the screen is shown at that, every pixel the same size
+ * (crisp). Otherwise it is shown at the exact fit: enlarged, with
+ * image-rendering: pixelated, which keeps it hard-edged though some rows
+ * and columns show wider than others; or, where less than one device pixel
+ * a pixel fits, reduced with smoothing (smooth), since a pixelated
+ * reduction drops whole rows of text. scale is CSS pixels a screen pixel;
+ * web/main.ts uses the size and smooth, and crisp is there for the tests.
+ */
+export const CRISP_SHARE = 0.8;
+
 export interface Scale {
-  devicePixels: number;
+  scale: number;
+  crisp: boolean;
+  smooth: boolean;
   cssWidth: number;
   cssHeight: number;
 }
 
-export function integerScale(cssWidth: number, cssHeight: number, devicePixelRatio: number): Scale {
+export function screenScale(cssWidth: number, cssHeight: number, devicePixelRatio: number): Scale {
   const ratio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
-  const fit = Math.min((cssWidth * ratio) / SCREEN_WIDTH, (cssHeight * ratio) / SCREEN_HEIGHT);
-  const devicePixels = Math.max(1, Math.floor(Number.isFinite(fit) ? fit : 1));
-  return { devicePixels, cssWidth: (SCREEN_WIDTH * devicePixels) / ratio, cssHeight: (SCREEN_HEIGHT * devicePixels) / ratio };
+  const fit = Math.min(cssWidth / SCREEN_WIDTH, cssHeight / SCREEN_HEIGHT);
+  const sized = (scale: number, crisp: boolean, smooth: boolean): Scale =>
+    ({ scale, crisp, smooth, cssWidth: SCREEN_WIDTH * scale, cssHeight: SCREEN_HEIGHT * scale });
+  /* No usable space: one device pixel a pixel. */
+  if (!(Number.isFinite(fit) && fit > 0)) return sized(1 / ratio, true, false);
+  /*
+   * Whole device pixels a pixel, counted before dividing so 1:1 is never
+   * taken for a reduction; the tolerance absorbs a ratio such as 0.9 times
+   * its reciprocal coming out just under one.
+   */
+  const devicePixels = Math.floor(fit * ratio + 1e-9);
+  const whole = devicePixels / ratio;
+  return devicePixels >= 1 && whole >= CRISP_SHARE * fit ? sized(whole, true, false) : sized(fit, false, devicePixels < 1);
 }

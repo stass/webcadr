@@ -21,7 +21,7 @@ import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
-import { integerScale } from "./screen.ts";
+import { screenScale } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -111,17 +111,34 @@ function showAssets(list: HTMLUListElement): void {
 
 showAssets(assets);
 
-/* Shows the screen at the largest whole number of device pixels a pixel that fits below the canvas's top. */
+/*
+ * Shows the screen as large as its area of the console allows
+ * (web/screen.ts screenScale), less room for the bezel web/style.css draws
+ * around it; again whenever the area's size (the window, or the lines
+ * under the screen wrapping) or the device pixel ratio changes.
+ */
+const screenArea = byId<HTMLElement>("screen-area");
+/* Each side: web/style.css's 20px bezel ring and the screen's focus outline (2px at 22px). */
+const BEZEL_ROOM = 2 * 24;
+
 function fit(): void {
-  const margin = 16;
-  const top = canvas.getBoundingClientRect().top + scrollY;
-  const scale = integerScale(document.documentElement.clientWidth - 2 * margin, innerHeight - top - margin, devicePixelRatio);
+  const scale = screenScale(screenArea.clientWidth - BEZEL_ROOM, screenArea.clientHeight - BEZEL_ROOM, devicePixelRatio);
   canvas.style.width = `${scale.cssWidth}px`;
   canvas.style.height = `${scale.cssHeight}px`;
+  canvas.style.imageRendering = scale.smooth ? "auto" : "pixelated";
+}
+
+/* A media query on the present ratio, asked again each time it stops matching (a zoom, another display). */
+function watchRatio(): void {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+    fit();
+    watchRatio();
+  }, { once: true });
 }
 
 fit();
-addEventListener("resize", fit);
+new ResizeObserver(fit).observe(screenArea);
+watchRatio();
 
 if (context !== null) {
   page.connect(new Worker(new URL("worker.js", import.meta.url), { type: "module" }));

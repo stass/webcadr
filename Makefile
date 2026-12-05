@@ -376,7 +376,7 @@ check-wasm: $(WASM_CORE)
 # PROM and the AGPL's text (web/asset-manifest.ts names them).
 WEB_DIR    := $(BUILD)/web
 WEB_TS     := $(wildcard web/*.ts)
-WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
+WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/style.css $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
 	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt
 
 web: $(WEB_FILES)
@@ -396,6 +396,10 @@ $(WEB_DIR)/worker.js: $(WEB_TS) web/tsconfig.worker.json
 $(WEB_DIR)/index.html: web/index.html
 	@mkdir -p $(WEB_DIR)
 	cp web/index.html $@
+
+$(WEB_DIR)/style.css: web/style.css
+	@mkdir -p $(WEB_DIR)
+	cp web/style.css $@
 
 $(WEB_DIR)/lm-core.wasm: $(WASM_CORE)
 	@mkdir -p $(WEB_DIR)

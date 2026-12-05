@@ -5,12 +5,7 @@
 <head>
 <meta charset="utf-8">
 <title>webcadr (development page)</title>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 1em; }
-  #status { font-family: ui-monospace, monospace; }
-  #status.failed { color: #b00000; font-weight: bold; }
-  canvas { display: block; outline: 1px solid #888; image-rendering: pixelated; }
-</style>
+<link rel="stylesheet" href="style.css">
 <script>
   // Installed before any module loads, so a module that fails to load or
   // to run is shown. Once web/main.ts runs, web/page.ts owns the status
@@ -31,23 +26,41 @@
 <script type="module" src="main.js"></script>
 </head>
 <body>
-<p id="status" role="status">loading the page</p>
+<main id="console">
+  <div id="desk">
+    <div id="menu">
+      <h1>webcadr</h1>
+      <button id="start" disabled>Start with the release disk</button>
+      <label for="disk">or a disk image:</label>
+      <input id="disk" type="file">
+      <button id="start-file" disabled>Start with this disk</button>
+      <label class="check" title="Start from power-on rather than from a saved or shipped checkpoint"><input id="cold-boot" type="checkbox"> cold boot</label>
+      <hr>
+      <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export disk</button>
+      <button id="reset" title="Discard the disk's changes saved in this browser">Reset saved disk</button>
+    </div>
+    <div id="screen-area">
+      <canvas id="screen" width="768" height="963" tabindex="0"
+        aria-label="The machine's screen: click it, then type to the machine"></canvas>
+    </div>
+    <div id="palette" role="group" aria-label="Space Cadet keys"
+      title="Space Cadet keys: hold one with the pointer while typing"></div>
+  </div>
+  <div id="wholine">
+    <p id="status" role="status">loading the page</p>
+    <ul id="notices" tabindex="0" aria-label="Notices: the latest is shown; hover or focus for all"></ul>
+    <span id="storage">Disk: not opened yet</span>
+    <a id="about-link" href="#about">About and licences</a>
+  </div>
+</main>
 <noscript><p>This page runs the machine with JavaScript, which is off.</p></noscript>
-<p>
-  <button id="start" disabled>Start with the release disk</button>
-  or <label>a disk image <input id="disk" type="file"></label>
-  <button id="start-file" disabled>Start with this disk</button>
-  <label title="Start from power-on rather than from a saved or shipped checkpoint"><input id="cold-boot" type="checkbox"> cold boot</label>
-</p>
-<ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
-<p id="tier"></p>
-<p>
-  <span id="storage">Disk: not opened yet</span>
-  <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export disk</button>
-  <button id="reset" title="Discard the disk's changes saved in this browser">Reset saved disk</button>
-</p>
-<ul id="notices"></ul>
-<p id="palette" title="Space Cadet keys: hold one with the pointer while typing"></p>
-<canvas id="screen" width="768" height="963" tabindex="0"></canvas>
+<section id="about" aria-labelledby="about-title">
+  <h2 id="about-title">webcadr</h2>
+  <p>An MIT CADR Lisp Machine running System 100.0 in the browser, on a clean-room emulator of the CADR
+    processor that executes the original boot PROM and microcode.</p>
+  <p id="tier"></p>
+  <h3>The System 100.0 assets and their licences</h3>
+  <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
+</section>
 </body>
 </html>

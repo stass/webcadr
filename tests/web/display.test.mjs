@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScreenRows } from "../../web/display.ts";
 import { checkFrame, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS } from "../../web/protocol.ts";
-import { integerScale, Screen } from "../../web/screen.ts";
+import { CRISP_SHARE, Screen, screenScale } from "../../web/screen.ts";
 
 const TV_WORDS = 0o100000; // the core's TV memory, rows below the screen included
 const BLACK = 0xff000000;
@@ -172,11 +172,25 @@ test("the page refuses a frame that is out of turn or out of the screen", () => 
   assert.throws(() => new Screen().apply({ ...frame(), serial: 2 }), RangeError);
 });
 
-test("the integer scale is the most whole device pixels a pixel that fit, at least one", () => {
-  assert.deepEqual(integerScale(1600, 2000, 1), { devicePixels: 2, cssWidth: 1536, cssHeight: 1926 });
-  assert.deepEqual(integerScale(1600, 1000, 2), { devicePixels: 2, cssWidth: 768, cssHeight: 963 });
-  assert.deepEqual(integerScale(500, 500, 1), { devicePixels: 1, cssWidth: 768, cssHeight: 963 });
-  assert.deepEqual(integerScale(800, 1000, 1.5), { devicePixels: 1, cssWidth: 512, cssHeight: 642 });
-  assert.deepEqual(integerScale(800, 1000, NaN), { devicePixels: 1, cssWidth: 768, cssHeight: 963 });
-  assert.deepEqual(integerScale(-5, NaN, 1), { devicePixels: 1, cssWidth: 768, cssHeight: 963 });
+test("the screen scale is the most whole device pixels a pixel that fit, or the exact fit when that wastes the space", () => {
+  /* Whole device pixels: 2 at DPR 1; 1.5 CSS pixels (3 device pixels) at DPR 2; 4/3 at DPR 1.5. */
+  assert.deepEqual(screenScale(1600, 2000, 1), { scale: 2, crisp: true, smooth: false, cssWidth: 1536, cssHeight: 1926 });
+  assert.deepEqual(screenScale(1200, 1500, 2), { scale: 1.5, crisp: true, smooth: false, cssWidth: 1152, cssHeight: 1444.5 });
+  assert.deepEqual(screenScale(1600, 1000, 2), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
+  const third = screenScale(1100, 1300, 1.5);
+  assert.equal(third.crisp, true);
+  assert.ok(Math.abs(third.scale * 1.5 - 2) < 1e-9, "two device pixels a pixel");
+  /* At DPR 1, 1300 CSS pixels of height fit 1.35 a pixel: one whole pixel is under CRISP_SHARE of it, so the exact fit. */
+  assert.ok(1 < CRISP_SHARE * (1300 / 963));
+  assert.deepEqual(screenScale(2000, 1300, 1), { scale: 1300 / 963, crisp: false, smooth: false, cssWidth: 768 * (1300 / 963), cssHeight: 1300 });
+  /* Less than one device pixel a pixel fits: the exact fit, reduced with smoothing. */
+  assert.deepEqual(screenScale(1440, 800, 1), { scale: 800 / 963, crisp: false, smooth: true, cssWidth: 768 * (800 / 963), cssHeight: 800 });
+  /* No usable space or ratio: one device pixel a pixel. */
+  assert.deepEqual(screenScale(800, 1000, NaN), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
+  assert.deepEqual(screenScale(-5, NaN, 1), { scale: 1, crisp: true, smooth: false, cssWidth: 768, cssHeight: 963 });
+  /* A ratio a zoom reports, whose reciprocal does not multiply back to one exactly: still 1:1, not a reduction. */
+  const zoomed = 0.8999999761581421;
+  assert.deepEqual(screenScale(768 / zoomed, 963 / zoomed, zoomed), { scale: 1 / zoomed, crisp: true, smooth: false,
+    cssWidth: 768 / zoomed, cssHeight: 963 / zoomed });
+  assert.deepEqual(screenScale(0, 0, 2), { scale: 0.5, crisp: true, smooth: false, cssWidth: 384, cssHeight: 481.5 });
 });

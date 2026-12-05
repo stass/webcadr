@@ -488,7 +488,7 @@ test("before any module runs the early handler shows a failure, and it stands do
 });
 
 /* The globals the loads below replace, restored once the file's tests end. */
-const GLOBALS = ["document", "window", "addEventListener", "location", "requestAnimationFrame", "scrollY", "innerHeight",
+const GLOBALS = ["document", "window", "addEventListener", "location", "requestAnimationFrame", "ResizeObserver", "matchMedia",
   "devicePixelRatio", "ImageData", "Worker", "self", "reportError", "MessageChannel"];
 const saved = Object.fromEntries(GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
 after(() => {
@@ -633,7 +633,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
   const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "storage", "export",
-    "reset"];
+    "reset", "screen-area"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -649,7 +649,9 @@ async function loadMain({ search = "", context = {} } = {}) {
     addEventListener: window.addEventListener.bind(window),
     location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
     confirm: () => true,
-    requestAnimationFrame: () => 0, scrollY: 0, innerHeight: 800, devicePixelRatio: 1,
+    requestAnimationFrame: () => 0, devicePixelRatio: 1,
+    ResizeObserver: class { observe() {} },
+    matchMedia: () => new EventTarget(),
     ImageData: class { constructor(data) { this.data = data; } },
     Worker: class {
       constructor(url) { this.url = String(url); this.posted = []; workers.push(this); }
