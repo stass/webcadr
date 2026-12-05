@@ -125,7 +125,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -573,6 +573,21 @@ check-s4-peer: $(LM_BIN)
 		$(MAKE) pack && \
 		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" LM_PACK="$(PACK)" \
 			$(RUBY) tests/integration/test_s4_peer.rb; \
+	fi
+
+# S4.4 in lockstep (tests/integration/test_s4_peer_lockstep.rb): the
+# reference, with its udp backend, records the session against lm peer
+# --chudp, with E11 part 3's file written and read back; the recording
+# replayed in the reference and on T0 must give byte-identical state
+# images at each checkpoint and the same last screen. Not part of check:
+# it needs the reference build (LM_REF) and the source archive, and runs
+# both machines for minutes. Skipped, with a message, without them.
+check-s4-peer-lockstep: $(LM_BIN)
+	@if [ ! -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		echo "check-s4-peer-lockstep: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	else \
+		$(MAKE) pack && \
+		LM=$(LM_BIN) LM_PACK="$(PACK)" $(RUBY) tests/integration/test_s4_peer_lockstep.rb; \
 	fi
 
 # profiles/100/extract --check: extracts every profile table from the

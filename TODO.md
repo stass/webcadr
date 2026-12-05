@@ -135,14 +135,6 @@ that falls outside or between its packages.
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
   `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
-- [Medium] reference: E11 part 3 (create, write, read and reboot a local
-  file system in `FILE`) needs a file server the guest can reach to load
-  `LOCAL-FILE`: a confined peer serving the release tree as MIT-OZ, not
-  upstream's removed host-wide server. Packets move in the reference (the
-  fork's level Chaosnet interrupt); how far `make-system` gets without a
-  server is in E11 part 3. The peer and the fork changes it needs are
-  `docs/chaosnet-peer.md` section 9; the fork changes (package P6b) are
-  in the pinned fork, and packages P6a and P6c of its section 13 remain.
 - [Medium] docs/chaosnet-peer.md sections 5.6 and 6.2-6.5: pack
   version 2 with per-file digests and the pending store, uploads and the
   download sink with the FILE write subset are designed and not built.

@@ -6,6 +6,7 @@ require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
+require_relative "peer_session"
 
 # The session test of plan.md S4.4 (docs/chaosnet-peer.md 11), in T0: lm
 # boot from power-on with the Chaosnet peer attached under deterministic
@@ -26,9 +27,7 @@ require "tmpdir"
 # resumed run's screen and state image do. The screen's text is not read:
 # these facts say the same without a font.
 #
-# The keys come from tests/fixtures/100/cadet-keys.events: the events.log
-# of a reference run (start_time 2026-12-03 00:00:00) replaying
-# `175000000 type TYPED` and `175000000 key return`.
+# The script is PeerSession::SCRIPT (peer_session.rb).
 #
 # Needs the release disk (RELEASE_DISK) and the pack `make pack` builds
 # (LM_PACK); skipped, with a message, without either. About 30 minutes:
@@ -36,31 +35,7 @@ require "tmpdir"
 class TestS4Peer < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
-  START_TIME = "2026-12-03 00:00:00"
-  # 2026-12-03 00:00:00 GMT in seconds since 1900.
-  START_SECONDS = 4_005_244_800
-
-  # The keys of each character: the reference's recording of TYPED typed
-  # and then Return (cadet-keys.events), a press and a release each, the
-  # capital inside Shift's.
-  KEYS = File.join(ROOT, "tests/fixtures/100/cadet-keys.events")
-  TYPED = "abcdefghijklmnopqrstuvwxyz():-'Y 0123456789"
-
-  # Each line at a count by which the T0 run shows its prompt. A form is
-  # read when its parenthesis closes, so it takes no Return: a Return
-  # after make-system's form would answer the login prompt with an empty
-  # name. The guest asks for the user name, then one confirmation
-  # (S, Y, or N) before loading; LOCAL-FILE is loaded by 250000000; the
-  # format asks (Yes or No), read as a line, by 270000000.
-  SCRIPT = [
-    [170_000_000, "(time:print-current-time)\n"],
-    [175_000_000, "(make-system (quote local-file))"],
-    [185_000_000, "lispm\n"],
-    [215_000_000, "Y"],
-    [255_000_000, "(fboundp 'fs:boot-file-system)"],
-    [260_000_000, "(fs:initialize-file-system)"],
-    [270_000_000, "Yes\n"]
-  ].freeze
+  include PeerSession
   BOUNDARY = 330_000_000
   # While LOCAL-FILE's files are read from the peer.
   CHECKPOINT = 240_000_000
@@ -130,25 +105,6 @@ class TestS4Peer < Minitest::Test
 
   def lm_boot(*options) =
     Open3.capture3(ENV.fetch("LM"), "boot", "--steps", "1000", *options, PROM, @disk)
-
-  # SCRIPT as `key CODE` lines, every key of a line at its count.
-  def script_log
-    SCRIPT.flat_map { |count, text| text.each_char.flat_map { keys_of(_1) }.map { "#{count} key #{_1}" } }
-          .join("\n") + "\n"
-  end
-
-  def keys_of(char) = key_table.fetch(char) { flunk "no recorded key for #{char.inspect}" }
-
-  # Each character of TYPED and Return to its codes, in the recording's order.
-  def key_table
-    @key_table ||= begin
-      codes = File.readlines(KEYS).grep_v(/\A#/).map { _1.split.fetch(2) }
-      chars = "#{TYPED}\n".chars
-      widths = chars.map { _1.match?(/[A-Z]/) ? 4 : 2 }
-      assert_equal widths.sum, codes.size, "#{KEYS} holds the keys of TYPED and Return"
-      chars.zip(widths.each_with_object([]) { |w, a| a << codes.shift(w) }).to_h
-    end
-  end
 
   # Runs lm boot to BOUNDARY with options, saving the screen and the state
   # image under name; returns them and the record digest.

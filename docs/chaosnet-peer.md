@@ -644,8 +644,9 @@ Options:
   mount. The peer sends no version; a UNIX truename has none
   (`io/file/pathst.lisp` 1099-1101).
 
-Three parts of the reply are **provisional**, settled by P6's recorded
-session, which loads the system through the reply:
+Four parts of the reply are the peer's choice. The reference, recording
+the S4.4 session against the peer (section 11), loads `LOCAL-FILE`
+through replies made this way:
 
 * **The date's zone.** The guest decodes the date in its own zone
   (`open.lisp` 1447), which the site sets to EST (`site/site.lisp` 99).
@@ -656,7 +657,7 @@ session, which loads the system through the reply:
 * **The length.** The peer gives it in the units it streams: bytes for
   character, 16-bit elements for binary, including a QFASL file opened
   `DEFAULT`. Nothing on the load path is known to read it.
-* **The author.** That the token `LISPM` reads as an acceptable author.
+* **The author.** The peer gives `LISPM`.
 
 ### 5.4 Reading and CLOSE
 
@@ -734,12 +735,24 @@ bytes, which must reach the guest as themselves. The table maps the
 four formatting characters the way the PDP-10 table does, where the
 PDP-10 codes 010-012 and 014 stand for Lisp Machine 210-212 and 214 and
 Return is the line end (`doc/chfile.text` 530-546); that table keeps
-177 as 177, and the sources give no table for a UNIX host. The table is
-**provisional** until P6's session reads `fs.lisp` and the patch
-directories through it and loads them. P3's pack builder counts, per
-text file, the bytes 010, 011, 012, 014, 015 and 177; a release file in
-which one of them stands for a Lisp Machine graphic would read wrongly,
-and the census shows whether any exists.
+177 as 177, and the sources give no table for a UNIX host. The S4.4
+session reads `file/fs.lisp` and Local-File's patch directories
+(`file/fs.directory`, `file/fs-54.directory`) through the table and
+loads them, in T0 and in the reference.
+
+The pack builder counts, per text file, the bytes 010, 011, 012, 014,
+015 and 177. Over the release's 915 text files (385 more are binary)
+the totals are:
+
+| 010 | 011 | 012 | 014 | 015 | 177 |
+|---|---|---|---|---|---|
+| 136 | 448,123 | 665,161 | 2,413 | 6 | 396 |
+
+A file in which one of these bytes stands for a Lisp Machine graphic
+reads wrongly through the table. 010, 015 and 177 occur in 35 files,
+none on the load path; `make pack` lists them in `build/pack/census.txt`.
+Whether those bytes are graphics there is unchecked; a file read through
+the peer that needs them is the test.
 
 ### 5.6 Writing to the download directory
 
@@ -1317,8 +1330,8 @@ configuration 2 gives.
 ## 9. The reference's peer
 
 The reference needs an equivalent peer for E11 part 3 and for recording
-the S4.4 session (`TODO.md`, the reference item for a confined peer
-serving the release tree as MIT-OZ). The fork removed upstream usim's
+the S4.4 session: a confined peer serving the release tree as MIT-OZ.
+The fork removed upstream usim's
 in-process FILE and MINI servers because they resolve guest paths
 against the whole host file system (`docs/reference.md`, Host
 exposure). Rather than confine those, the reference talks to this peer.
@@ -1681,17 +1694,22 @@ without the peer must leave the same machine. The test
 the recorded TIME answer, the QFASL files the peer's trace shows served,
 the saved disk's label and first `FILE` block, and the replay's screen,
 digest and image. Each line is typed at a count by which T0's run shows
-its prompt. The same script, recorded in the reference through
-configuration 2, is the S4.4 lockstep.
+its prompt.
+
+**The session in lockstep** (`tests/integration/test_s4_peer_lockstep.rb`):
+the same keys, then E11 part 3's forms, which write a file in `FILE`,
+read it back and write the text read, reversed, to a second file. The
+test finds that text in `FILE`. The session is recorded in the reference
+through configuration 2 against `lm peer --chudp`, and the recording replayed in both machines
+(configuration 3). The packets' counts follow wall time, so each run
+records anew; the log, which holds the served QFASL files, is not
+committed.
 
 ## 12. Provisional values and open questions
 
 | Value | Settled by | Until then |
 |---|---|---|
-| Character translation (5.5) | P6 reads `fs.lisp` and the patch directories; P3's census | the table of 5.5 |
-| OPEN reply's date zone, year, length and author (5.3) | P6's session loads through them | UTC-5, the year as given, the length in the streamed units, author `LISPM` |
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
-| Whether the loaded file system works in `FILE` | E11 part 3 in the reference (P6) | design 11.1's fallback: files live only on the peer |
 | `COPY-FILE` completing past the `UKC` to `CHANGE-PROPERTIES` (5.6) | P10's session copies a file to `/download/` | `UKC`; if the copy stops there, a success reply that ignores the properties |
 | Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory | 16 MiB, four times the largest release file |
 | Read-ahead window, 256 KiB (6.5) | P7's page session counts the `LOCAL-FILE` load's requests and bytes | 256 KiB |

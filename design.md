@@ -185,7 +185,7 @@ The E items are the guest-side experiments. Each note is
 | E3 | Microcode 323 has one macroinstruction boundary | Settled: every boundary in 10^6 is the opcode dispatch | The lockstep boundary (13.1) and the `ucode` record |
 | E4, E6 to E10 | How the microcode pages, boots, traps, collects, reaches its variables and computes numbers | Notes | Background; the microcode does this work and no runtime code depends on them |
 | E5 | No guest code depends on a disk transfer completing later than the step that starts it | Settled | The synchronous disk (7.1) |
-| E11 | `LOD2` and the disk: partitions, size (257.1 MiB unpacked), no local file system in the band | Settled except a file system created in `FILE` and kept across a reboot | The file peer (11.1); the in-memory disk (10.2) |
+| E11 | `LOD2` and the disk: partitions, size (257.1 MiB unpacked), no local file system in the band | Settled: the release formats `FILE`, writes and reads a file there and reads it again after a cold boot (part 3) | The file peer (11.1); the in-memory disk (10.2) |
 | E12 | Which device registers Lisp itself touches, and which paths the interrupt microcode buffers | Observed for the IOB and Chaosnet CSRs, mouse register 1, the microsecond clock | Devices are modelled at register level in any case (7.2) |
 | E13 | A module instantiated in the worker installs over stub slots in the core's function table | Settled in Node and in Playwright's Chromium, Firefox and WebKit; the installed Safari is open | T1 linking (9.3) |
 | E14 | usim replays deterministically from a recorded event log | Settled; the fork records and replays mouse events too (`check-mouse-lockstep`) | Lockstep (13.1) |
@@ -727,9 +727,9 @@ already speaks, and its time server
 ([`chaosnet-peer.md`](docs/chaosnet-peer.md)). Through it the guest loads `LOCAL-FILE`,
 initialises the disk's `FILE` partition once and keeps its files there, so
 they persist with the overlay; a band saved with the file system loaded,
-in a free `LOD` partition, avoids loading it at each cold boot. That the
-loaded file system works in `FILE` is provisional until E11 part 3 creates
-one in the reference; if it does not, files live only on the peer.
+in a free `LOD` partition, avoids loading it at each cold boot. In the
+reference, the loaded file system formats `FILE`, writes and reads a
+file, and reads it again after a cold boot (E11 part 3).
 
 Getting files in and out uses the same peer, and so does building a
 world from sources, which reads them from the release tree on the peer
