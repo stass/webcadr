@@ -1167,13 +1167,29 @@ reach a saved file.
   DIR`; without it every write gets `ACC`. Under deterministic time it
   needs `--start-time`, since the replies' dates come from it. `lm`
   opens DIR as a directory before the run. The sink buffers a file in
-  memory and, at its `CLOSE`, creates NAME relative to the directory's
-  handle, exclusively and without following links, with mode 0600, owner-only like
-  `lm`'s other outputs (`lockstep.md`), and writes the bytes; the file's times are those of the
-  write. An existing NAME is never overwritten: `lm` reports on standard
-  error that the file was not saved and drops it. A write that fails
-  removes the file it created and is reported the same way, so no
-  truncated file is left under the name. `--download-limit BYTES`
+  memory and, at its `CLOSE`, publishes it in two steps, each relative
+  to the directory's handle. It writes the bytes to a new staging name,
+  `.lm-download-PID-SERIAL` (`lm`'s process id and the file's serial in
+  the run), created exclusively and without following links, with mode
+  0600, owner-only like `lm`'s other outputs (`lockstep.md`); then it
+  hard-links that file as NAME, which fails rather than replace
+  anything already there, and removes the staging name whatever
+  happened. The file's times are those of the write. So NAME only ever
+  holds a complete file: a run that ends before the link leaves at most
+  a staging name, and one that ends between the link and the removal
+  leaves it beside NAME; no guest can choose one (no guest name starts
+  with `.`), and it can be deleted. The staging name is removed without
+  a check of what it holds. Only another writer of DIR could have put
+  something else there, and such a writer can replace NAME after
+  publication just as well, so DIR should be writable by the user alone
+  or sticky; `lm` never removes a name but its staging names. An
+  existing NAME, one made while the guest was writing, a staging name
+  already taken, a file over the process's file size limit
+  (`RLIMIT_FSIZE`, checked before writing so no `SIGXFSZ` is raised)
+  and a write or link that fails all leave DIR as it was: `lm` reports
+  on standard error that the file was not saved and drops it. The guest
+  sees the same `CLOSE` reply either way, as it would for a file saved.
+  DIR must be on a file system with hard links. `--download-limit BYTES`
   lowers the download file limit (section 10) for the run, never above
   its 16 MiB, so a test can drive a write past it with a small file.
 
@@ -1491,13 +1507,16 @@ the user's answer or the directory the user named.
 bytes, so both are untrusted:
 
 * the name is one component under section 6.1's rules, not starting
-  with `.`; it is never joined to a host path but created relative to
+  with `.`; it is never joined to a host path but linked relative to
   the directory handle natively, and passed to the browser only as the
   suggested name of a download the user accepted;
 * the page shows the name as text and the size it computed itself;
-* nothing is ever overwritten: natively the file is created exclusively
-  and without following links, and an existing name is reported, not
-  replaced;
+* nothing is ever overwritten: natively the bytes go to a staging name
+  only `lm` uses, created exclusively and without following links, and
+  reach the guest's name by a link that fails rather than replace an
+  existing name, which is reported; the sink removes no name but its
+  own staging names, so no check-then-remove race can take another
+  writer's file;
 * the guest cannot read back what it wrote (`/download/` is never
   found), cannot learn whether the user saved a file or whether the
   native write succeeded, and cannot probe the host's directory: no
@@ -1637,12 +1656,19 @@ the image's `icount` is refused.
 
 **Native host tests.** `--upload` refuses a symbolic link, a FIFO, a
 directory, a file over the limit and a file that grows while it is read
-(the read stops at the limit plus one byte); the native sink creates a
-file exclusively, refuses to follow a link, reports an existing name
-without touching it, and removes a file whose write failed;
+(the read stops at the limit plus one byte); the native sink publishes
+a file with mode 0600, refuses to follow a link, reports an existing
+name without touching it, also one made while the guest was writing,
+leaves a file at its staging name alone, refuses a file over
+`RLIMIT_FSIZE` without a signal, and leaves the directory as it was
+after a run ended mid-download (a write the file system fails has no
+portable test);
 `--download-dir` and `--upload` need `--start-time` under deterministic
 time, and `--upload` refuses one before 1970. `fuzz_peer` runs with a
-store, an upload store and a sink attached.
+store, an upload store and an in-memory sink attached, and generates
+`OPEN WRITE`, `CLOSE` and `DELETE` on `/download/` files with data and
+`EOF` on the data connections, so downloads are written, completed and
+abandoned; the sink checks each file's length against the peer's.
 
 **Browser tests** (P7). The sink refuses the seventeenth `begin` while
 16 files are open or await an answer, however many are open at once,

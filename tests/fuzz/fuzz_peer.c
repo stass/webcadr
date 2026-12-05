@@ -7,8 +7,11 @@
  * a sequence of operations: a guest packet (well formed, or with one
  * field corrupted), a step, deliveries, a resend, and the FILE layer's
  * calls (a data connection, a packet sent on a connection), FILE commands
- * (section 5) on a control connection over a small in-memory pack, and the
- * guest's OPN, STS, SNS, EOF and CLS on a live connection. After every
+ * (section 5) on a control connection over a small in-memory pack, among
+ * them OPEN WRITE, CLOSE and DELETE on /download/ files, data on a data
+ * connection, and the guest's OPN, STS, SNS, EOF and CLS on a live
+ * connection. An in-memory sink holds what the guest writes and checks
+ * the peer's file lengths and limits against it. After every
  * operation the target checks the peer's bounds and FILE state, and it
  * checks every packet the peer offers against section 3.3. Any violation
  * traps.
@@ -17,6 +20,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "../../src/peer/ncp.h"
 #include "lm/pack.h"
@@ -145,10 +149,21 @@ open_pack(void)
 static lm_upload_t uploads;
 
 /*
- * The download sink: files begun and not yet finished or discarded, and
- * the bytes appended to them; each must match what the peer holds. A
- * small file limit lets the fuzzer reach it.
+ * The download sink, in memory: a slot for each file begun and not yet
+ * finished or discarded, holding the bytes appended to it; each must
+ * match what the peer holds. A small file limit lets the fuzzer reach it.
  */
+#define FILE_LIMIT 600u
+
+typedef struct sink_file {
+	bool used;
+	lm_sink_mode_t mode;
+	uint32_t length;
+	uint8_t bytes[FILE_LIMIT];
+} sink_file_t;
+
+/* Each output file is a data connection's, so no more can be open at once than there are connections. */
+static sink_file_t sink_files[LM_PEER_CONNECTIONS];
 static uint32_t sink_open;
 static uint64_t sink_bytes;
 static bool sink_refuses; /* set from the input, so NMR at begin and LOS at append are reached */
@@ -158,22 +173,46 @@ sink_begin(const lm_sink_t *sink, const char *name, uint32_t name_len, lm_sink_m
 {
 	(void)sink;
 	check(lm_store_name_valid(name, name_len) && name[0] != '.' && mode <= LM_SINK_BINARY);
-	if (sink_refuses)
-		return NULL;
 	for (uint32_t i = 0; i < name_len; i++)
 		check(name[i] != '/');
-	sink_open++;
-	return &sink_open;
+	if (sink_refuses)
+		return NULL;
+	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++) {
+		if (!sink_files[s].used) {
+			sink_files[s].used = true;
+			sink_files[s].mode = mode;
+			sink_files[s].length = 0;
+			sink_open++;
+			return &sink_files[s];
+		}
+	}
+	check(false);
+	return NULL;
+}
+
+/* file is one of the sink's slots, in use. */
+static sink_file_t *
+sink_slot(void *file)
+{
+	sink_file_t *f = file;
+
+	check(f >= sink_files && f < sink_files + LM_PEER_CONNECTIONS && f->used);
+	return f;
 }
 
 static bool
 sink_append(const lm_sink_t *sink, void *file, const uint8_t *bytes, uint32_t count)
 {
+	sink_file_t *f = sink_slot(file);
+
 	(void)sink;
-	(void)bytes;
-	check(file == &sink_open && count >= 1u && count <= LM_PEER_MAX_BYTES);
+	/* Binary data comes as whole 16-bit elements; the peer never appends past the file limit. */
+	check(count >= 1u && count <= LM_PEER_MAX_BYTES && count <= FILE_LIMIT - f->length);
+	check(f->mode != LM_SINK_BINARY || count % 2u == 0);
 	if (sink_refuses)
 		return false;
+	memcpy(f->bytes + f->length, bytes, count);
+	f->length += count;
 	sink_bytes += count;
 	return true;
 }
@@ -181,8 +220,10 @@ sink_append(const lm_sink_t *sink, void *file, const uint8_t *bytes, uint32_t co
 static void
 sink_end(const lm_sink_t *sink, void *file)
 {
+	sink_file_t *f = sink_slot(file);
+
 	(void)sink;
-	check(file == &sink_open && sink_open > 0);
+	f->used = false;
 	sink_open--;
 }
 
@@ -233,6 +274,7 @@ check_bounds(const lm_peer_t *p)
 		check(f->length <= p->config.limits.file_bytes || p->config.sink == NULL);
 		if (f->sink_file != NULL) {
 			check(f->output == LM_PEER_OUTPUT_DATA || f->output == LM_PEER_OUTPUT_COMPLETE);
+			check(sink_slot(f->sink_file)->length == f->length);
 			writing++;
 			open_bytes += f->length;
 		}
@@ -364,6 +406,16 @@ static const char *const commands[] = {
 	"T13  OPEN WRITE CHARACTER\215/tree/x\215",
 	"T14 I2 OPEN READ CHARACTER IF-DOES-NOT-EXIST ERROR\215/user/e\215",
 	"T15 I1 OPEN READ DEFAULT ESTIMATED-LENGTH 99\215/tree/a/../e\215",
+	/* Writes to the sink (section 5.6), on the data connections' output handles. */
+	"T16 O1 OPEN WRITE CHARACTER\215/download/notes.text\215",
+	"T17 O2 OPEN WRITE BINARY BYTE-SIZE 16\215/download/c.qfasl\215",
+	"T18 O1 OPEN WRITE DEFAULT IF-EXISTS SUPERSEDE\215/DOWNLOAD//Notes.Text\215",
+	"T19 O2 OPEN WRITE CHARACTER ESTIMATED-LENGTH 700\215/download/big\215",
+	"T20 O1 CLOSE",
+	"T21 O2 CLOSE",
+	"T22 O1 DELETE",
+	"T23 O2 DELETE",
+	"T24 O1 CHANGE-PROPERTIES\215\215",
 };
 
 /* Sends a guest packet of opcode and n data bytes on c, numbered and acknowledging as the input says. */
@@ -443,6 +495,41 @@ guest_control(lm_peer_t *p, const lm_peer_conn_t *c, input_t *in, uint64_t vtime
 	}
 }
 
+/*
+ * The guest's next packet in sequence on one of the open data
+ * connections, picked from the input among those alone so the fuzzer
+ * finds the one holding a file: character data (DAT) or binary (0300) of
+ * up to 128 bytes from the input, so both match and mismatch the open
+ * file's mode, or EOF. With the commands' OPEN WRITE, CLOSE and DELETE
+ * and the guest's CLS, this writes, completes and abandons downloads.
+ */
+static void
+guest_data(lm_peer_t *p, input_t *in, uint64_t vtime)
+{
+	static const uint32_t opcodes[] = {LM_PEER_OP_DAT, LM_PEER_OP_BINARY, LM_PEER_OP_EOF, LM_PEER_OP_DAT};
+	uint8_t pick = byte(in);
+	uint32_t n = pick % 4u == 2u ? 0 : 1u + byte(in) % 128u;
+	uint32_t open = 0, which;
+	uint8_t bytes[128];
+	const lm_peer_conn_t *c = NULL;
+
+	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++)
+		open += p->conns[s].state == LM_PEER_CONN_OPEN && p->conns[s].kind == LM_PEER_CONN_DATA;
+	if (open == 0)
+		return;
+	which = (pick >> 2) % open;
+	for (uint32_t s = 0; c == NULL; s++) {
+		const lm_peer_conn_t *d = &p->conns[s];
+
+		if (d->state == LM_PEER_CONN_OPEN && d->kind == LM_PEER_CONN_DATA && which-- == 0)
+			c = d;
+	}
+	for (uint32_t i = 0; i < n; i++)
+		bytes[i] = byte(in);
+	on_connection(p, c, opcodes[pick % 4u], bytes, n, (uint16_t)(c->received + 1u),
+	              (uint16_t)(c->next_number - 1u), c->guest_index, vtime);
+}
+
 /* A guest packet from the input; one field corrupted when the input asks. */
 static void
 guest_packet(lm_peer_t *p, input_t *in, uint64_t vtime)
@@ -519,7 +606,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		.time_of_day = mode & 1u ? host_clock : NULL,
 		/* A deterministic peer without a start time cannot date a download. */
 		.sink = (mode & 3u) != 0 ? &fuzz_sink : NULL,
-		.limits = {.file_bytes = 600u, .open_bytes = 1000u, .session_files = 8u, .session_bytes = 4000u},
+		.limits = {.file_bytes = FILE_LIMIT, .open_bytes = 1000u, .session_files = 8u, .session_bytes = 4000u},
 	};
 	uint64_t vtime = 0;
 	static uint8_t payload[LM_PEER_MAX_BYTES + 1u];
@@ -527,6 +614,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	check(lm_peer_init(&peer, &config));
 	open_pack();
 	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack.store));
+	memset(sink_files, 0, sizeof sink_files);
 	sink_open = 0;
 	sink_bytes = 0;
 	sink_refuses = false;
@@ -540,7 +628,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		vtime += half(&in);
 		sink_refuses = (op & 0x0fu) == 0x0fu;
 		clock_value = vtime * 977u;
-		switch (op % 10u) {
+		switch (op % 11u) {
 		case 0:
 		case 1:
 		case 2:
@@ -573,6 +661,9 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			break;
 		case 9:
 			guest_control(&peer, c, &in, vtime);
+			break;
+		case 10:
+			guest_data(&peer, &in, vtime);
 			break;
 		}
 		check_bounds(&peer);

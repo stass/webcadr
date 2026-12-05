@@ -73,19 +73,31 @@ uint8_t *lm_peer_read_bounded(int fd, size_t expected, size_t limit, size_t *len
 uint8_t *lm_peer_read_upload(const char *path, uint64_t room, size_t *length, char *error, size_t size);
 
 /*
+ * Where the native sink writes a file before publishing it: this prefix,
+ * the process id and the file's serial in the run, as
+ * ".lm-download-PID-SERIAL". No guest name starts with '.' (section 5.6),
+ * so the guest can never name one; a name already taken refuses the file.
+ */
+#define LM_DOWNLOAD_STAGING_PREFIX ".lm-download-"
+
+/*
  * The native download sink (docs/chaosnet-peer.md 6.4): each file is
- * buffered in memory and, when the guest closes it complete, created in
- * the directory relative to its handle, exclusively, without following a
- * link, mode 0600. An existing name is never touched, and a write that
- * fails removes the file it created; either is reported on report, never
- * to the guest. open lists the files the guest is writing. Opening one
- * makes the process ignore SIGXFSZ, so a write past the file size limit
- * fails like any other.
+ * buffered in memory and, when the guest closes it complete, written to a
+ * new staging name in the directory (relative to its handle, exclusively,
+ * without following a link, mode 0600) and linked under the guest's name,
+ * which fails rather than replace anything there; the staging name is
+ * then removed, whatever happened. So the guest's name only ever holds a
+ * complete file, and the sink removes no name but its own staging names.
+ * A file over the process's file size limit (RLIMIT_FSIZE) is refused
+ * before it is written, so no SIGXFSZ is raised. Every refusal is
+ * reported on report, never to the guest. open lists the files the guest
+ * is writing; staged counts the staging names used.
  */
 typedef struct lm_download_dir {
 	lm_sink_t sink;
 	int fd;
 	FILE *report;
+	uint64_t staged;
 	struct download *open;
 } lm_download_dir_t;
 

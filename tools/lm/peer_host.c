@@ -8,9 +8,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -234,38 +234,60 @@ write_all(int fd, const uint8_t *bytes, size_t n)
 }
 
 /*
- * Creates the file relative to the directory's handle, exclusively, never
- * through a link, mode 0600, and writes it; a write that fails removes
- * what it created. The guest learns nothing of the outcome.
+ * Publishes the file under its name in the directory: NULL when done,
+ * otherwise why not. The bytes go to a staging name this call creates
+ * (exclusively, never through a link, mode 0600), which is linked under
+ * the guest's name only once they are all written and closed. linkat
+ * fails with EEXIST rather than replace anything at the name, so an
+ * existing file, or one made there while the guest was writing, is never
+ * touched. The staging name starts with '.', which no guest name can, and
+ * O_EXCL makes it this call's: a taken one refuses the file and is left
+ * alone. It is then removed by name without checking what it holds. Only
+ * another writer of the directory could put something else there, and
+ * such a writer can replace the guest's name after publication just as
+ * well; in a sticky directory it can do neither to this user's files.
+ * A run ended before linkat leaves at most the staging name; one ended
+ * between linkat and unlinkat leaves it beside the published name.
  */
+static const char *
+publish(lm_download_dir_t *dir, const download_t *d)
+{
+	char staging[sizeof(LM_DOWNLOAD_STAGING_PREFIX) + 48u];
+	const char *failed = NULL;
+	struct rlimit fsize;
+	int fd;
+
+	/* A write past RLIMIT_FSIZE would raise SIGXFSZ and end lm; the whole file is written from offset 0. */
+	if (getrlimit(RLIMIT_FSIZE, &fsize) == 0 && fsize.rlim_cur != RLIM_INFINITY &&
+	    (uint64_t)d->length > (uint64_t)fsize.rlim_cur)
+		return "over the process's file size limit";
+	snprintf(staging, sizeof staging, LM_DOWNLOAD_STAGING_PREFIX "%ld-%" PRIu64, (long)getpid(), ++dir->staged);
+	fd = openat(dir->fd, staging, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return errno == EEXIST ? "its staging name is taken" : strerror(errno);
+	if (!write_all(fd, d->bytes, d->length))
+		failed = "the write failed";
+	if (close(fd) != 0 && failed == NULL)
+		failed = "the write failed";
+	if (failed == NULL && linkat(dir->fd, staging, dir->fd, d->name, 0) != 0)
+		failed = errno == EEXIST ? "a file of that name exists" : strerror(errno);
+	(void)unlinkat(dir->fd, staging, 0);
+	return failed;
+}
+
+/* The guest learns nothing of the outcome; lm reports it. */
 static void
 download_finish(const lm_sink_t *sink, void *file, uint64_t time)
 {
 	lm_download_dir_t *dir = sink->context;
 	download_t *d = file;
-	int fd = openat(dir->fd, d->name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-	struct stat created, now;
+	const char *failed = publish(dir, d);
 
 	(void)time;
-	if (fd < 0) {
-		fprintf(dir->report, "lm: download %s not saved: %s\n", d->name,
-		        errno == EEXIST ? "a file of that name exists" : strerror(errno));
-	} else {
-		bool known = fstat(fd, &created) == 0;
-		bool written = write_all(fd, d->bytes, d->length);
-
-		if (close(fd) != 0)
-			written = false;
-		if (written) {
-			fprintf(dir->report, "lm: download %s saved, %zu bytes\n", d->name, d->length);
-		} else {
-			/* Only the file this call created: another under the name since is left alone. */
-			if (known && fstatat(dir->fd, d->name, &now, AT_SYMLINK_NOFOLLOW) == 0 &&
-			    now.st_dev == created.st_dev && now.st_ino == created.st_ino)
-				(void)unlinkat(dir->fd, d->name, 0);
-			fprintf(dir->report, "lm: download %s not saved: the write failed\n", d->name);
-		}
-	}
+	if (failed == NULL)
+		fprintf(dir->report, "lm: download %s saved, %zu bytes\n", d->name, d->length);
+	else
+		fprintf(dir->report, "lm: download %s not saved: %s\n", d->name, failed);
 	download_free(dir, d);
 }
 
@@ -279,8 +301,6 @@ bool
 lm_download_dir_open(lm_download_dir_t *dir, const char *path, FILE *report, char *error, size_t size)
 {
 	*dir = (lm_download_dir_t){.report = report};
-	/* A write past the file size limit then fails with EFBIG instead of ending lm. */
-	(void)signal(SIGXFSZ, SIG_IGN);
 	dir->fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (dir->fd < 0) {
 		snprintf(error, size, "%s: not a directory that can be opened: %s", path, strerror(errno));

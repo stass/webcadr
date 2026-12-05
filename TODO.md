@@ -846,11 +846,6 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
-- [Medium] tests/fuzz/fuzz_peer.c: the command generator holds no valid
-  `OPEN WRITE` under `/download/`, and a one-byte mutation cannot make
-  one, so the sink's paths are reached only if raw packets happen on a
-  whole valid exchange. Generate write commands with sequenced data,
-  EOF, `DELETE`, `CLOSE` and connection release.
 - [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
   at one count reached the Listener without its last 22, though every
   key was delivered and recorded. That the guest loses them in its own
@@ -1015,16 +1010,15 @@ that falls outside or between its packages.
 
 ## Security residuals
 
-- [Medium] tools/lm/peer_host.c (native download sink), docs/chaosnet-peer.md
-  6.4: a file is created under its final name and then written, so a run
-  killed mid-write leaves a truncated file under the guest's name, and the
-  removal after a failed write checks the name's identity before
-  unlinking it, which another writer of the directory can race. Writing
-  to a name starting with `.` (one the guest cannot choose) and
-  publishing it with `linkat` and `unlinkat`, or `renamex_np(RENAME_EXCL)`,
-  would remove both by construction. The sink also ignores `SIGXFSZ` for
-  the whole process, so every other output of the run gets `EFBIG`
-  instead of a signal; check that each of those writers reports it.
+- [Medium] tools/lm/peer_host.c (native download sink): reporting a
+  refused download to standard error can itself raise `SIGXFSZ` when
+  standard error is a regular file already at `RLIMIT_FSIZE`, as can any
+  of `lm`'s diagnostics; decide whether `lm` guards its diagnostics.
+  The sink also ignores a failed `unlinkat` of its staging name (a
+  permission change mid-run leaves the dot-name unreported), and
+  `download_begin` trusts the peer to refuse a name with `/` or a
+  leading `.` instead of refusing it at its own boundary.
+
 - [Low] src/cadr/disk.c, docs/microcode-engine.md 9.3: one START can move
   the whole disk inside a single step (about 257 MiB for the release
   disk); the budget charges it afterwards but cannot split it. The
