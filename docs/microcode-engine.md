@@ -1491,7 +1491,7 @@ names its files. The design removes from it:
   exclusions (X1 to X8) and eight open decisions (D1 to D8); the loader
   words; `localp_known`; device parts that can be unknown.
 * **The `xlate` cache** and its invalidation invariant; typed accesses
-  and the transport table in the funnel.
+  and the transport of old-space and forwarded words in the funnel.
 * **The handler rules** of design 7: no guest pointer in a C local across
   an allocation, no recursion on guest data, a state every trap can
   describe; one clock-read count for each microcode operation.

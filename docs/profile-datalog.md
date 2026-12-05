@@ -285,7 +285,7 @@ metadata is dropped in silence.
 ### Extracted tables
 
 The tables `profiles/100/extract` writes (`word`, `disk`, `layout`,
-`fef`, `objects`, `transport`, `isa`) share three things beyond the
+`fef`, `objects`, `isa`) share three things beyond the
 pilots': one writer, citations by line, and named sources. Each is
 settled here once, so a table's conversion adds only its own relations,
 rules and loader.
@@ -400,7 +400,7 @@ converter or extractor that meets a key no row covers fails:
 |---|---|
 | a `derived_from` element `{K: "NAME", citation}`, `K` in `source_kind` | `source(F_from<k>, K, "NAME")`, its `cite_line`, and `derived_from(F, F_from<k>)` |
 | further keys of such an element (fef's `role`, `syntaxes`, and `label` beside `name`; isa's `tested`, `mask` and `added`) | relations of the table keyed by the source, first column `source` typed by `source`: `fef_source_role(Source, "text")` |
-| a `derived_from` element that is a string (transport's `"access_kinds"`, `"Q-DATA-TYPE"`; layout's map reload's `"dispatch"`) | `derived_from(F, Id)`, `Id` the fact of this table the string names: a key of `F` that holds a sub-object (the reload's cited parts `dispatch`, `verify`, `word`, `map_bits`, `entry_bits`), whose fact is `F_J`; an entry's id; or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce (transport's `"map_bits"` and `"dispatches"`, lists; `"handlers"`, an object with `trap_restart` and `entries`; `"access_kinds"`, whose header `form` is uncited data); a string that names none fails |
+| a `derived_from` element that is a string (layout's map reload's `"dispatch"`) | `derived_from(F, Id)`, `Id` the fact of this table the string names: a key of `F` that holds a sub-object (the reload's cited parts `dispatch`, `verify`, `word`, `map_bits`, `entry_bits`), whose fact is `F_J`; an entry's id; or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce; a string that names none fails |
 | a `derived_from` element that cites a value, not a name (disk's `{"halfword": 0, citation}`, isa's `{"opcode": 13, citation}`) | a row of a table relation with id `F_from<k>`, its `cite_line`, and `derived_from(F, F_from<k>)` |
 | a section header `{K: "NAME", citation, ...}` | `source(S, K, "NAME")` and its `cite_line`; the section's marks (`status`, `confirm`) are on `S`; its other scalar keys (`assignment`, `bits`, `default`) are table relations keyed by `S`; each entry names `S` in a column typed by `source` |
 | a section without a header that carries marks (layout's `address_space`, `address_windows`) | a fact: a row of a table relation with id `<table>_<S>`, with its marks and its uncited values. It has no citation of its own, so its evidence is its sources': a derived section's by `derived_from`; a section whose mark covers its entries alike (`address_windows`' `confirm`, E4 for every window) by its entries', through an `evidenced` rule in the table's rules file. A mark that concerns one entry is that entry's (the map reload's `confirm`, not `map_loads`') |
@@ -415,9 +415,8 @@ converter or extractor that meets a key no row covers fails:
 | a derived record that names no `derived_from` (isa's `register_7` and `long_branch`, layout's map reload) | `derived_from(F, P)` for each cited part `P` joined to `F`: the derivation compares its parts |
 | a list of bare citations under key `citations` of `F` (isa's `register_7.microcode.citations`, where `F` is the sub-object's fact) | one `cite_line` row on `F` per citation: each supports the whole record |
 | a list of bare citations under another key `J` of `F` (isa's `instruction_length` of `long_branch`), or one bare citation (objects' `builder` of `symbol`) | they cite the value of `J`: a fact `F_J`, a row of a table relation, with one `cite_line` per citation; `F` names it in a table relation |
-| a list of uncited strings or integers under key `J` (transport's `tested_by`) | a relation of the table, `T_J(F, Value)`, with an ordinal column when the order carries meaning (section 2) |
-| a JSON key that is itself a release name (transport's `D-TRANSPORT`, isa's `M-INST-ADR`) | a table relation with the name as a string column and the key's value beside it: a release name is never a symbol or a column name |
-| an uncited sub-object under key `J` of `F` that carries marks (transport's handler `otherwise` and action `map_bit_set`, each with `status` and `confirm`) | a fact `F_J`, a row of a table relation with its values, with its own marks |
+| a JSON key that is itself a release name (isa's `M-INST-ADR`) | a table relation with the name as a string column and the key's value beside it: a release name is never a symbol or a column name |
+| an uncited sub-object under key `J` of `F` that carries marks (a record with `status` and `confirm`) | a fact `F_J`, a row of a table relation with its values, with its own marks |
 | an uncited, unmarked sub-object under key `J` of `F` (isa's `registers`, `{from, to}`; `index`, `{of, minus}`) | data of `F`, not a fact: its scalar keys are columns of a table relation keyed by `F` and named after `J`, or of `F`'s own relation when every record has it (isa's `registers` are the `registers_from` and `registers_to` columns of `isa_address_mode`); its nested keys map by these rows |
 | any other scalar key of a record: data, not a name the release cites (layout's `literal`, `memory`, `window`) | a column of the record's table relation, or a relation of its own when only some records carry it ("Relations mirror the JSON sections" above). A list or object key that no row above covers fails |
 
@@ -433,9 +432,9 @@ The extracted tables keep README.md's marks: a derived fact has a rule,
 its `derived_from` and a `confirm`, and no citation of its own, so
 `cited` accepts a derived fact whose sources are evidenced; an
 unverified fact names its experiment and has no default, since no value
-is guessed, and may cite nothing, being a value no source settles (28
-in transport, one in isa), so such a table's rules add
-`evidenced(I) :- status(I, unverified), transport_fact(I, _).`; a settled fact may carry a `confirm` (objects' `strings`).
+is guessed, and may cite nothing, being a value no source settles (one in
+isa), so such a table's rules add
+`evidenced(I) :- status(I, unverified), isa_fact(I, _).`; a settled fact may carry a `confirm` (objects' `strings`).
 So `default_needed` and `settled_confirm` hold of the hand-written
 tables' facts only, `hand_fact`, which their rules files feed.
 
@@ -813,10 +812,9 @@ The order:
    `alu_table.h`, the ALU vectors).
 
 The extracted tables follow, in the order `word`, `disk`, `layout`,
-`fef`, `objects`, `transport`, `isa`: the small tables first, so the
+`fef`, `objects`, `isa`: the small tables first, so the
 writer and the named-source mapping (section 2, "Extracted tables") meet
-real data before `layout`, the first large one; `transport` once its kept
-consumer is settled (section 10). `cadr` is
+real data before `layout`, the first large one. `cadr` is
 hand-maintained and takes the pilots' steps above, after `isa` or
 wherever its turn comes; nothing in the extracted tables waits for it.
 Its many readers split it like a large table: stage A writes `cadr.dl`
@@ -851,7 +849,7 @@ An extracted table `T` converts by these steps:
    every other reader moves to the loader.
 
 A small table (`word`, `disk`) is one change of the four steps. A large
-one (`layout`, and likewise `fef`, `transport`, `isa`) splits so each
+one (`layout`, and likewise `fef`, `isa`) splits so each
 part is one reviewed commit that leaves the tree working:
 
 * **A1**: `T.dl` from the converter, `rules/T.dl`, the loader and the
@@ -881,7 +879,7 @@ is deleted, not converted.
 | Class | Tables |
 |---|---|
 | Datalog: the pilots | `state-image`, `devices`, `cadr` |
-| Datalog after the pilots, in section 9's order | `word`, `disk`, `layout`, `fef`, `objects`, `transport`, `isa` |
+| Datalog after the pilots, in section 9's order | `word`, `disk`, `layout`, `fef`, `objects`, `isa` |
 | JSON: reference data | `io`, `misc`, `ucode` |
 
 A conversion is weighed by the whole mechanism it adds against the whole
@@ -900,8 +898,7 @@ stated in the conversion's commit message.
 The decision point is the `devices` conversion: `state-image` tests the
 wiring and settles nothing, and `devices` carries the metadata that
 makes most of the cost. Each later table is weighed the same way in its
-commit message; `transport` first needs the question whether its kept
-consumer outlives the macro-level code (`TODO.md`). `isa`'s consumers
+commit message. `isa`'s consumers
 are the tool code the [engine design](microcode-engine.md) A.2 keeps:
 the decode tables of `lm disasm`, `lm census` and the divergence report,
 and the catalog.

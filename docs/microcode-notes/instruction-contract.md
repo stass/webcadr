@@ -26,8 +26,7 @@ Citations name files of the System 100 release by path and line:
 `sys/ucadr/uc-parameters.lisp`, `uc-call-return`
 `sys/ucadr/uc-call-return.lisp`, `disass` `sys/sys2/disass.lisp`,
 `defmic` `sys/cold/defmic.lisp`. Microcode labels are given with them
-so the reader can find the routine; the labels are the names the `isa`
-and `transport` tables already use. Numbers are octal unless marked
+so the reader can find the routine; the labels are the microcode's own names. Numbers are octal unless marked
 decimal. State fields are those of `docs/state-contract.md` section 2.1
 (`fef`, `pc`, `ap`, `ipmark`, `sp`, `t`); word fields are those of
 `profiles/100/word.dl`.
@@ -59,8 +58,7 @@ checks the displacement against the size of the object it indexes; the
 CADR makes no such check either, and the funnel keeps a wild address
 inside guest memory or stops with its own status. The sum is taken in
 the 25-bit pointer field; a sum that does not fit in 25 bits has no
-defined meaning (the CADR's map ignores the carry, `transport.json`
-`direct_addresses`), and the runtime stops with a report on it. No
+defined meaning (the CADR's map ignores the carry; `GET-MAP-BITS`, uc-page-fault 206-222, and the map-miss fills, 379 and 397-413), and the runtime stops with a report on it. No
 compiled code forms one.
 
 **The regular PDL bounds every PDL address.** A LOCAL, ARG or PDL-POP
@@ -80,7 +78,7 @@ Two kinds of read appear below:
 * **Typed read** (`TRANSPORT`): `lm_mem_read_typed(va,
   LM_KIND_TRANSPORT, ...)`. The microcode's `DISPATCH TRANSPORT
   READ-MEMORY-DATA` (`QADR4`, uc-macrocode 216-218). The outcome of each
-  data type is `transport.json` `actions` for access `TRANSPORT`: it
+  data type is, from the sources listed after these bullets: it
   returns the word, follows external-value-cell, one-Q, header and body
   forwards, traps `TRANS-TRAP` on `DTP-TRAP` and `DTP-FREE` (and on
   `DTP-NULL` outside old space), halts on `DTP-GC-FORWARD`, and stops
@@ -89,6 +87,18 @@ Two kinds of read appear below:
   `LM_MEM_NEEDS_TRANSPORT`).
 * **Raw read**: `lm_mem_read(va, ...)`. The word is used as stored: the
   microcode reads the PDL buffer or memory without a transport dispatch.
+
+The outcomes of a typed access are read from the transporter's own
+tables and code: the data-type dispatches `D-TRANSPORT` and
+`D-TRANSPORT-NO-EVCP` (uc-parameters 1869 and 1936) and
+`D-GC-WRITE-TEST` (2073); the `ASSIGN`s that give each access kind its
+I-ARG (uc-parameters 320-353; `GC-WRITE-TEST`, 369) and the legend of
+the I-ARG bits (355-360); and the handlers the dispatch entries name
+(`sys/ucadr/uc-transporter.lisp` 23-268, `EXTRA-PDL-TRAP` at 447, and
+`STACK-CLOSURE-TRAP`, `sys/ucadr/uc-stack-closure.lisp` 22). They are
+derived by reading, not observed; the lockstep differential against
+the reference microcode (design 13.1) is the experiment that confirms
+them.
 
 ## 2. Inputs
 
@@ -564,7 +574,7 @@ address the first 400 words of the function.
 * Traps: the `TRANSPORT` outcomes of section 1, with the funnel's
   stops for the outcomes it does not run (`illegal` halts, old space and
   `DTP-SELF-REF-POINTER` stop `UNIMPLEMENTED`; the latter's outcome is
-  unverified, `transport.json` `self_reference`, and the compiler stores
+  unverified, `TRANS-SRP`, uc-transporter 155, and the compiler stores
   such pointers for SELF-REF quote entries, `sys/sys/qclap.lisp` 98).
   A `TRANS-TRAP` (for example an unbound special, `DTP-NULL` in the
   value cell) runs the **transport trap protocol**
@@ -583,8 +593,7 @@ address the first 400 words of the function.
      Pop it, then pop and discard the two words of step 1. The
      replacement is the word read, used as it is: it is not dispatched
      through the transport again (`TRANS-TRAP` returns through the
-     drop-through entry, uc-transporter 132-136; `transport.json`
-     `trap_restart`), so a forward, `DTP-NULL` or `DTP-TRAP` replacement
+     drop-through entry, uc-transporter 132-136; `TRANS-REALLY-TRAP`, 143-151), so a forward, `DTP-NULL` or `DTP-TRAP` replacement
      is not followed or trapped on. `t` becomes its typed pointer and
      the instruction continues with its operate phase.
   The trap entry and restart themselves are the trap package's (design
@@ -734,17 +743,15 @@ and decreases `sp` by 1 (`QIPOP`, 302). Then:
 
 | `reg` | Store | `t` after |
 |---|---|---|
-| 0-3 (FEF) | Typed write: `lm_write_typed(vm, va, LM_KIND_TRANSPORT_WRITE, t)` at `pointer(word at ap) + index`. It follows forwards by the `TRANSPORT-WRITE` outcomes (`transport.json`), stores the typed pointer of `t` with the CDR code of the word it replaces, and runs the GC write test on the stored word (`QSTFE`, `XSET2`, uc-macrocode 312-324) | typed pointer of `t` |
+| 0-3 (FEF) | Typed write: `lm_write_typed(vm, va, LM_KIND_TRANSPORT_WRITE, t)` at `pointer(word at ap) + index`. It follows forwards by the `TRANSPORT-WRITE` outcomes (section 1's sources), stores the typed pointer of `t` with the CDR code of the word it replaces, and runs the GC write test on the stored word (`QSTFE`, `XSET2`, uc-macrocode 312-324) | typed pointer of `t` |
 | 5 (LOCAL) | Raw write of the whole word `t`, CDR code included, at the LOCAL address of 4.3 (`QSTLOC`, 327-329) | unchanged |
 | 6 (ARG) | Raw write of the whole word `t` at the ARG address of 4.4 (`QSTARG`, 332-334) | unchanged |
 | 4, 7 | The dispatch traps (`P-BIT TRAP`, uc-macrocode 172, 175). The error table has no entry at the trapping dispatch (the table, `ucode.json` `error_table`, has no entry between I-memory 301 and 535 octal), so what the guest's error handler does with it is not known. The runtime stops `UNIMPLEMENTED` with a report naming the store; `POP` has already popped | unchanged |
 
 The GC write test of a FEF store has outcomes the funnel does not run:
 storing a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or `DTP-ARRAY-POINTER`
-that points into the extra-PDL area (`extra_pdl_check`), or a
-`DTP-STACK-CLOSURE` (`stack_closure_check`), makes the CADR copy the
-object out first, which allocates (`transport.json` `actions` for
-`GC-WRITE-TEST`). The extra-PDL outcome is
+that points into the extra-PDL area (`EXTRA-PDL-TRAP`, uc-transporter 447), or a `DTP-STACK-CLOSURE` (`STACK-CLOSURE-TRAP`, uc-stack-closure 22), makes the CADR copy the
+object out first, which allocates (`D-GC-WRITE-TEST` and `GC-WRITE-TEST`, uc-parameters 2073 and 369). The extra-PDL outcome is
 `lm_alloc_write_test` (`docs/microcode-notes/allocator-contract.md` section 7); the
 stack-closure outcome stops `LM_MEM_UNIMPLEMENTED`, and so does the
 store.
@@ -982,8 +989,7 @@ code, the value's typed pointer); `t` = `FIX 7`.
   register 4 in the reference shows what the error handler makes of it.
   Default: stop `UNIMPLEMENTED`.
 * **U5. Self-reference pointers in a FEF.** A FEF operand that is a
-  `DTP-SELF-REF-POINTER` stops `UNIMPLEMENTED` until the transport
-  table's `self_reference` outcome is settled by the lockstep (S2.4).
+  `DTP-SELF-REF-POINTER` stops `UNIMPLEMENTED` until the outcome of `TRANS-SRP` (uc-transporter 155) is settled by the lockstep (S2.4).
 * **Q1. Operands above `sp`.** Section 4.4 stops on a LOCAL or ARG
   address above `sp`. If a fixture or the lockstep shows compiled code
   that reads such a slot, the contract must define its value.
@@ -1316,7 +1322,7 @@ in `VMA`, whose pointer each forward replaces while its data type is
 kept (`TRANS-INVZ` and `TRANS-BFWD`, `sys/ucadr/uc-transporter.lisp`
 238-245 and 258-268). The funnel's typed read (`include/lm/mem.h`)
 reports the location with the word: the address of the word returned,
-after the last forward it followed by the `forward_addresses` rule. No
+after the last forward it followed by the address rule of `TRANS-INVZ` and `TRANS-BFWD` (above). No
 operation below follows a forward itself.
 
 **Argument-type trap.** A step that meets an object it cannot take traps
@@ -1376,7 +1382,7 @@ output are `t`. On the data type of `t`:
 | `DTP-INSTANCE` | Out of scope (12.13): the CADR sends the instance a message (`QCARCDR-INSTANCE`, uc-fctns 47-51). The runtime stops `UNIMPLEMENTED` |
 | every other data type, and the unused codes | The argument-type trap |
 
-The read's outcomes are the `TRANSPORT` column of `transport.json`: a
+The read's outcomes are section 1's outcomes for `TRANSPORT`: a
 list cell holding an external-value-cell pointer or a one-Q, header or
 body forward is followed to the word it names; `DTP-TRAP`, `DTP-FREE`
 and new-space `DTP-NULL` take the transport trap; `DTP-GC-FORWARD`
@@ -1396,8 +1402,7 @@ halts; old space and `DTP-SELF-REF-POINTER` stop `UNIMPLEMENTED`
    code, not the car: in new space it follows only header and body
    forwards, and returns every other word as it is without trapping,
    `DTP-NULL`, `DTP-TRAP`, `DTP-FREE`, external-value-cell pointers and
-   one-Q forwards included (`transport.json` `actions` for
-   `TRANSPORT-CDR`; `TRANS-OQF`, uc-transporter 252-256). In old space
+   one-Q forwards included (section 1's sources, for `TRANSPORT-CDR`; `TRANS-OQF`, uc-transporter 252-256). In old space
    a one-Q or header forward stops `LM_MEM_NEEDS_TRANSPORT`.
    `DTP-GC-FORWARD` halts and `DTP-SELF-REF-POINTER` stops, as in
    section 1.
@@ -1522,7 +1527,7 @@ field:
 
 * 0-3 (FEF): typed read by `TRANSPORT-WRITE` at `pointer(word at ap) +
   index` (section 4.1's address). It follows every forward and does not
-  trap on `DTP-NULL`, `DTP-TRAP` or `DTP-FREE` (`transport.json`). Push
+  trap on `DTP-NULL`, `DTP-TRAP` or `DTP-FREE` (section 1's sources, for `TRANSPORT-WRITE`). Push
   a word with CDR code `CDR-NEXT`, data type `DTP-LOCATIVE` and as
   pointer the read's location (12.2). For a special variable's FEF slot
   this is a locative to its value cell, bound or not.
@@ -1686,15 +1691,14 @@ pointer `p`, as whole words with no type check.
 1. Typed read by `TRANSPORT-HEADER` at `pointer(p)`. It follows header
    and body forwards, takes the transport trap of 4.1 on `DTP-TRAP`,
    `DTP-FREE` and new-space `DTP-NULL`, and halts on a new-space
-   external-value-cell pointer or one-Q forward (`transport.json`
-   `actions`). Keep its location `L`.
+   external-value-cell pointer or one-Q forward (section 1's sources, for `TRANSPORT-HEADER`: `TRANS-EVCP-1` and `TRANS-OQF`, uc-transporter 247-255, test I-ARG bit 2). Keep its location `L`.
 2. Typed read (`TRANSPORT`) at `(L + pointer(o)) mod 2^25`; `t` := the
    typed pointer of the word returned. The sum wraps, unlike section 1's
    rule: the CADR adds the two whole words (uc-fctns 1705), and System
    100 passes negative offsets, which reach the word before `L`
    (`(%P-CONTENTS-OFFSET x -1)`, `sys/sys/eval.lisp` 1417 and 2262).
    The 25-bit result goes to the funnel, which maps it as it maps any
-   pointer (`transport.json` `direct_addresses`; 12.15, U9).
+   pointer (`GET-MAP-BITS`, uc-page-fault 206-222, and the map-miss fills, 379 and 397-413; 12.15, U9).
 
 Deliver. Pops 2.
 
@@ -3136,8 +3140,7 @@ PDL can.
 words above. The CADR runs the GC write test after each (`GC-WRITE-TEST`,
 uc-macrocode 717, 722); its outcomes that copy an object out first (a
 `DTP-STACK-CLOSURE`, or a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or
-`DTP-ARRAY-POINTER` into the extra-PDL area, `transport.json` `actions`
-for `GC-WRITE-TEST`) allocate. The runtime runs it as section 5 does
+`DTP-ARRAY-POINTER` into the extra-PDL area, `D-GC-WRITE-TEST` and `GC-WRITE-TEST`, uc-parameters 2073 and 369) allocate. The runtime runs it as section 5 does
 for a FEF store: `lm_alloc_write_test` copies an extra-PDL object out
 (allocator contract 7), and a stack closure stops `UNIMPLEMENTED`. The
 test applies to both
@@ -3174,7 +3177,7 @@ address** `c` and a **new value** `v` (absent for `BIND-OBSOLETE?`):
 **Step A, read the cell.** Typed read with location (12.2) of `c` by
 `TRANSPORT-NO-EVCP-READ-WRITE` (`LM_KIND_TRANSPORT_NO_EVCP_READ_WRITE`;
 `QBND2` and `QBND4`, uc-macrocode 690-700): the old word `w` and its
-location `L`. By `transport.json` `actions` for that access, it follows
+location `L`. By section 1's sources (here `D-TRANSPORT-NO-EVCP`, uc-parameters 1936) for that access, it follows
 one-Q, header and body forwards (so a symbol whose value cell is
 forwarded into the A-memory window binds the A-memory word), returns an
 external-value-cell pointer without following it, returns `DTP-NULL`,
@@ -3623,7 +3626,7 @@ trap.
 
 **Typed reads.** A read named `TRANSPORT`, `TRANSPORT-HEADER` or
 `TRANSPORT-WRITE` is the funnel's typed read (or, for
-`TRANSPORT-WRITE`, typed write) of that access kind (`transport.json`);
+`TRANSPORT-WRITE`, typed write) of that access kind (section 1's sources);
 its forwards, halts and stops are section 1's. A `TRANS-TRAP` outcome of
 a `TRANSPORT` read of a value (a Q-array element, a leader slot, an
 instance slot, a list cell) runs the protocol of section 4.1 with the
@@ -4035,8 +4038,7 @@ continuation and a stop report carry the same value:
   jump), so throughout the read and the store `M-T` is the value and
   `M-S` the locative. The read's dispatch is `TRANSPORT-WRITE` (uc-fctns
   706-708), which never traps `TRANS-TRAP`: `TRANS-TRAP` drops through
-  for a write dispatch (uc-transporter 128-136; `transport.json`
-  `actions` for `TRANSPORT-WRITE` holds no `trap` action), so a
+  for a write dispatch (uc-transporter 128-136; section 1's sources give `TRANSPORT-WRITE` no trapping outcome), so a
   `DTP-NULL`, `DTP-TRAP` or `DTP-FREE` slot is overwritten as section 5
   says. The read's other outcomes (a halt on `DTP-GC-FORWARD`, a stop on
   `DTP-SELF-REF-POINTER` or old space) report `t` as the value.
@@ -5725,7 +5727,7 @@ damaged indirect array; 18.B9 BQ5). The halts of step 2 are halts.
 The `TRANSPORT-HEADER` read of an array or instance header (16.7 decode
 step 2, `GAHDR` step 2, 16.11 locative step 1) traps `TRANS-TRAP` on
 `DTP-TRAP` and `DTP-FREE`, and on `DTP-NULL` with the map bit set
-(`transport.json`, access `TRANSPORT-HEADER`); the descriptor reads of
+(section 1's sources, for access `TRANSPORT-HEADER`); the descriptor reads of
 the displaced setup (16.7, at `E + 1` and `E`) are `TRANSPORT` reads
 with section 1's outcomes. Each runs the protocol of section 4.1
 (`TRANS-REALLY-TRAP`, uc-transporter 143-151): push the two words, trap,
@@ -6093,8 +6095,7 @@ followed. Pops 1. The same entry serves `FUNCTION-CELL-LOCATION` (`k` =
 2) and `PROPERTY-CELL-LOCATION` (`k` = 3), rows outside this group.
 
 **The cell read without a trap.** %EXTERNAL-VALUE-CELL, BOUNDP and
-FBOUNDP read a symbol cell by `TRANSPORT-IVC`, whose outcomes are
-`transport.json`'s for that kind: an external-value-cell pointer and
+FBOUNDP read a symbol cell by `TRANSPORT-IVC`, whose outcomes are those of section 1's sources for that kind: an external-value-cell pointer and
 the one-Q, header and body forwards are followed to the word they name,
 so a special variable's value is found in its external cell;
 `DTP-NULL`, `DTP-TRAP`, `DTP-FREE` and the unused codes are returned
@@ -6479,8 +6480,7 @@ going to the word at `(L + pointer(o)) mod 2^25`. Pops 2.
    trap 120 `ARGTYP LOCATIVE PP 0`, no restart, new and old popped.
    Pop it.
 3. `TRANSPORT-READ-WRITE` read at its pointer, with location (12.2):
-   the word `w` at `L`. The kind's outcomes are `transport.json`
-   `actions` for `TRANSPORT-READ-WRITE`; on a page that is not old
+   the word `w` at `L`. The kind's outcomes are those of section 1's sources for `TRANSPORT-READ-WRITE`; on a page that is not old
    space (map bit 19 set) they equal `TRANSPORT`'s for every data type.
 4. If old differs from `w`'s typed pointer, `t` := `NIL`; nothing is
    written.

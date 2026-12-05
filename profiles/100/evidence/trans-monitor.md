@@ -63,9 +63,3 @@ restarted trap therefore continues in the handler after its test:
 `TRANS-TRAP` drops through with the replacement word, and
 `TRANS-MONITOR` starts a read of the word after the monitor pointer
 (line 218), discarding the replacement.
-
-`profiles/100/transport.json` records the bit-0 reading on the rule
-(`evidence`) and the restart in `handlers.trap_restart`; the extractor
-(`tools/lib/lm/profile/transport.rb`) reads any I-ARG test naming an
-A-constant as a test of bit 0 and refuses a handler that jumps to the
-trap instead of calling it.

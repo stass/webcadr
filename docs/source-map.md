@@ -16,7 +16,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 
 | Path | SHA-256 (prefix) | Role |
 |---|---|---|
-| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE, LENGTH-OF-ATOM-HEAD, instance-descriptor offsets, ARRAY-ELEMENTS-PER-Q (word, layout, disk, transport, objects) |
+| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE, LENGTH-OF-ATOM-HEAD, instance-descriptor offsets, ARRAY-ELEMENTS-PER-Q (word, layout, disk, objects) |
 | `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs; wired, read-only, PDL-buffer, list-structured and static area lists, region sizes, scratch-pad words (layout) |
 | `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
@@ -26,7 +26,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields; END-OF-MICRO-CODE-SYMBOL-AREA; transporter access kinds (I-ARG) and dispatch tables on data type and map bit (ucode, layout, isa, fef, disk, transport, objects) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields; END-OF-MICRO-CODE-SYMBOL-AREA; transporter access kinds (I-ARG) and dispatch tables on data type and map bit (ucode, layout, isa, fef, disk, objects) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches; call-block open, special binding (isa, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding, the frame-leave routine that saves the micro-stack (fef) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC; symbol cell locations and GET-PNAME (objects) |
@@ -36,17 +36,17 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-array-cache.lisp` | `65fbeb1dad8b8408` | Array cache |
 | `sys/ucadr/uc-string.lisp` | `322e463019a7b513` | String primitives |
 | `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk); the header-type dispatches D-FSHSH and D-SINFSH (fef); region-list walks (LCONS0, RCONS0) and STRUCTURE-INFO's size dispatches (objects) |
-| `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks: handler rules by I-ARG bit, old-space dispatches, extra-PDL write check (transport, E8) |
-| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields; map meta bits (old space, extra PDL) (layout, disk, transport, E4, E15) |
+| `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks: handler rules by I-ARG bit, old-space dispatches, extra-PDL write check (E8) |
+| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields; map meta bits (old space, extra PDL) (layout, disk, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
 | `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (the wired map bits); %DISK-SAVE and %DISK-RESTORE: band formats, regionwise and incremental layouts, expanding a band into PAGE, COLD-SWAP-IN (layout, disk, E6, E11) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (E7) |
-| `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures; the write check for a stored stack closure (transport) |
+| `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures; the write check for a stored stack closure |
 | `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus and Xbus interrupt handler: interrupt-status fields, vector dispatch, the Unibus channel list, the TV frame-clock interrupt and the disk request bit; sequence breaks; the trap entry that records the trap micro-PC (io, E12, E7) |
 | `sys/ucadr/uc-tv.lisp` | `134594b037c04641` | TV/bit-block-transfer primitives (io) |
 | `sys/ucadr/uc-chaos.lisp` | `6f74c15b8998c08d` | Chaosnet interface microcode (io) |
 | `sys/ucadr/uc-track-mouse.lisp` | `38ca491fe7e8b0fc` | Microcode mouse tracking |
-| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address; Xbus I/O and Unibus window bases and device register addresses; the ILLOP halt (io, layout, transport, E6, E15) |
+| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address; Xbus I/O and Unibus window bases and device register addresses; the ILLOP halt (io, layout, E6, E15) |
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |

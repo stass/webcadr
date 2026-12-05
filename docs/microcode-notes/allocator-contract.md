@@ -102,8 +102,7 @@ when the cache misses (section 3), by `CONS-GET-AREA` (uc-sa 179-193):
 
 1. A `DTP-SYMBOL`: replace the spec by the typed pointer of its value
    cell, the word at the symbol's address plus 1, read typed with
-   `TRANSPORT` (`CONS-GET-AREA-1`; the access's outcomes are the
-   funnel's, `transport.json`).
+   `TRANSPORT` (`CONS-GET-AREA-1`; the access's outcomes are the funnel's, `D-TRANSPORT`, uc-parameters 1869, and the handlers it names, uc-tr 23-268).
 2. Not a fixnum: trap `ARGTYP AREA M-S NIL CONS-GET-AREA` (error table
    4303; restart at `CONS-GET-AREA` 4301, which decodes the replacement
    from step 1).
@@ -354,12 +353,10 @@ passes over a stack closure (section 12).
 **The test** (`EXTRA-PDL-TRAP`, uc-tr 447-514):
 
 1. `w`'s data type is not `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or
-   `DTP-ARRAY-POINTER`: nothing (`transport.json` `actions`,
-   `extra_pdl_check`).
+   `DTP-ARRAY-POINTER`: nothing (`D-GC-WRITE-TEST` and `GC-WRITE-TEST`, uc-parameters 2073 and 369; the handler `EXTRA-PDL-TRAP`, uc-tr 447).
 2. The page `w` points to is not extra PDL, or `va`'s page is: nothing.
    "Extra PDL" is the page's extra-PDL flag as the funnel holds it, the
-   map's meta bit 18 after `D-GET-MAP-BITS` (`transport.json`
-   `map_bits`; the pager fills it from the page's entry or the region's
+   map's meta bit 18 after `D-GET-MAP-BITS` (`MAP-EXTRA-PDL-META-BIT`, uc-pf 42, tested at `EXTRA-PDL-TRAP-1`, uc-tr 455; the pager fills it from the page's entry or the region's
    bits).
 3. `va` (bits 0-24) lies in the regular PDL from the PDL-buffer base to
    `sp` inclusive: nothing (uc-tr 466-474: the buffer's virtual base

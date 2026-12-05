@@ -142,7 +142,7 @@ facts](docs/profile-datalog.md)).
 | `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
 | `disk` | label format, partition table, band header, block geometry | disk attach, `lm label`, band reader |
 | `word`, `isa`, `misc`, `layout` | word fields and datatypes; macroinstruction fields and operations; fixed areas and wired table formats | tools: disassembler, band reader, census, the divergence report, page-hash-table walks |
-| `fef`, `transport`, `catalog/` | microcode 323's behaviour at macroinstruction level | notes and tool input; they specify no runtime code |
+| `fef`, `catalog/` | microcode 323's behaviour at macroinstruction level | notes and tool input; they specify no runtime code |
 
 The eight contracts that describe microcode 323 at macroinstruction level
 (instruction, numbers, callee, nonlocal exit, stack group, allocator,

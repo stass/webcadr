@@ -255,11 +255,6 @@ that falls outside or between its packages.
   a_memory_variables and meters (about 14,000 lines) are read by nothing
   kept. Decide whether tools still need them, else drop them from the
   extractor.
-- [Low] profiles/100/transport.json, tools/lib/lm/profile/transport.rb:
-  nothing in the build reads the transport table (the microcode does
-  transport; docs/microcode-engine.md A.1, A.2). Decide whether tools need
-  the table (design.md section "Profiles"), else delete it with its
-  extractor, tests/tools/test_profile_transport.rb and its README section.
 - [Low] include/lm/address_layout.h, tools/lib/lm/gen/address_layout.rb:
   the windows (`LM_WINDOW_BASE`, `LM_WINDOWS`, `LM_WINDOW_ALIASES`), the
   M-memory size and the page hash table entry fields: no C code reads
@@ -690,25 +685,6 @@ that falls outside or between its packages.
   row for every defined type except an explicitly named one, or emit a
   separate "has entry" table.
 
-### Guest memory
-
-- [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
-  of a transport or write-test dispatch; a site that adds its own I-ARG
-  (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such
-  a site's effective I-ARG is not in the table. Scan every instruction
-  naming an access kind or one of the tables, across the microcode files,
-  and list or refuse each effective I-ARG.
-- [Low] tools/lib/lm/profile/transport.rb: the checks behind
-  `direct_addresses` and `forward_addresses` are by name. `check_direct`
-  trusts that a `transport` or `extra_pdl_check` outcome validates the
-  map (derive the labels from `map_bits` and check each block dispatches
-  through `D-GET-MAP-BITS` before its test); steps match symbols as a set,
-  so operand order (the body-forward's SUB) and the final deposit that
-  makes it modulo 2^25 are not checked; `check_fault_bits` does not tie
-  the constant's register to the map write or bound it by the field;
-  nothing checks that every `forward` kind has an address rule; only a
-  `(LISP-BYTE f) MD` test counts as testing the word.
-
 ### Boot
 
 - [Medium] src/host/: the browser host does not attach a loaded image's
@@ -1065,11 +1041,6 @@ the cursor, move it,
   count, the u-entry index (`M-D`) and `M-T`, whose pointer plus 200
   octal is the misc number for a microcoded entry. Then count them into
   the catalog's `MISC n` rows as a third phase-independent column.
-- [Low] profiles/100/transport.json `trap_restart`, README transport
-  section: the table does not record that `TRANS-REALLY-TRAP` pushes the
-  trapping word's pointer and data type as two fixnums before the trap
-  and pops them on restart (sys/ucadr/uc-transporter.lisp 143-151;
-  docs/microcode-notes/instruction-contract.md 4.1 states it). Extract and check it.
 - [Medium] profiles/100/catalog: design 7 at 52fa4de also lists trap entries and the
   boot entry as catalog rows; the catalog has rows only for
   macroinstruction forms and misc numbers. Add rows for the trap entries
