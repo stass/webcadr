@@ -15,8 +15,6 @@
 
 #include "lm/events.h"
 #include "../../tools/lm/lockstep.h"
-#include "lm/address_layout.h"
-#include "lm/pht.h"
 #include "lm_test.h"
 
 LM_TEST(lockstep_trace_lines_parse_within_their_widths)

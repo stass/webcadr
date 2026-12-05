@@ -12,41 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "lm/mem.h"
-#include "lm/word.h"
 #include "lockstep.h"
-
-#define PC_MASK ((UINT32_C(1) << 26) - 1u)
-
-bool
-lm_record_take(const lm_t *vm, lm_record_t *r, lm_vaddr_t *va,
-    lm_mem_status_t *status)
-{
-	const lm_state_t *s = &vm->state;
-	uint32_t fef = lm_q_pointer(s->fef);
-	/* fef is 25 bits and pc >> 1 below 2^31: the sum fits 32 bits. */
-	lm_vaddr_t at = fef + (s->pc >> 1);
-	lm_q_t tos, word;
-
-	*r = (lm_record_t){
-		.count = s->icount + 1u,
-		.pc = (uint32_t)((4u * (uint64_t)fef + 2u * (uint64_t)s->pc) &
-		    PC_MASK),
-		.sp = s->sp,
-		.fp = s->ap,
-	};
-	if ((*status = lm_mem_peek(s->sp, &tos)) != LM_MEM_OK) {
-		*va = s->sp;
-		return false;
-	}
-	if ((*status = lm_mem_peek(at, &word)) != LM_MEM_OK) {
-		*va = at;
-		return false;
-	}
-	r->tos = tos;
-	r->inst = (s->pc & 1u) != 0 ? word >> 16 : word & 0xffffu;
-	return true;
-}
 
 /* --- Trace text ---------------------------------------------------------- */
 

@@ -7,7 +7,7 @@
 /*
  * A replayed event log (docs/reference.md, Deterministic mode;
  * docs/lockstep.md 2), checked whole before a run and offered to
- * the interpreter as its event source (lm_events_t).
+ * the run as its event source (lm_events_t).
  *
  * The source yields each event in turn: `key CODE` as a key event with
  * its code, which the keyboard delivers (docs/device-contract.md 3.2);
@@ -23,7 +23,49 @@
 #include <stdint.h>
 
 #include "lm/cadr.h"
-#include "lm/interp.h"
+
+/*
+ * A replayed event (docs/lockstep.md 2): the boundary count it is due at
+ * and what it is. A key event carries its key code for the keyboard
+ * (docs/device-contract.md 3.2); a chaos event the receive buffer's 16-bit
+ * words, 1 to LM_EVENT_CHAOS_MAX_WORDS of them, for the Chaosnet
+ * interface (13.6), held by the source; a mouse event its counts and
+ * switches for the I/O board (7.3); any other event, which no device
+ * takes, carries in `what` a static sentence saying so.
+ */
+#define LM_EVENT_CHAOS_MAX_WORDS 255u  /* decimal */
+
+typedef enum lm_event_kind {
+	LM_EVENT_KEY,
+	LM_EVENT_CHAOS,
+	LM_EVENT_MOUSE,
+	LM_EVENT_OTHER
+} lm_event_kind_t;
+
+typedef struct lm_event {
+	uint64_t count;
+	lm_event_kind_t kind;
+	uint32_t code;          /* LM_EVENT_KEY: the key code */
+	const uint16_t *words;  /* LM_EVENT_CHAOS: the words, valid until the
+	                           source's next call */
+	uint32_t nwords;        /* LM_EVENT_CHAOS: how many */
+	int32_t dx, dy;         /* LM_EVENT_MOUSE: the counts, -2048 to 2047
+	                           (decimal) */
+	uint32_t switches;      /* LM_EVENT_MOUSE: the switches, 0 to 7 */
+	const char *what;       /* LM_EVENT_OTHER: why it cannot be delivered */
+} lm_event_t;
+
+/*
+ * An event source: a reader of a replayed event log. next fills *event
+ * with the log's event number `index` (from 0) and returns true, or
+ * returns false when the log has no such event. The run asks for event
+ * events_delivered, the first not yet delivered, at each boundary; next
+ * changes nothing the machine can see.
+ */
+typedef struct lm_events {
+	bool (*next)(void *ctx, uint64_t index, lm_event_t *event);
+	void *ctx;
+} lm_events_t;
 
 /* The bounds of section 9. */
 #define LM_EVENTS_MAX_BYTES (64u * 1024u * 1024u)

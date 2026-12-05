@@ -8,34 +8,23 @@
  * The engine side of the lockstep differential (docs/lockstep.md): the
  * boundary record (section 3) and the trace text the
  * reference's adapter and `lm trace` write (sections 3 and 9). Pure but
- * for lm_record_take, which peeks guest memory and changes nothing, and
- * the trace reader, which reads a stream.
+ * for the trace reader, which reads a stream.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
-#include "lm/interp.h"
-
 /* The record of one boundary, in the adapter's fields. */
 typedef struct lm_record {
 	uint64_t count;   /* the boundary: icount + 1 */
-	uint32_t upc;     /* the dispatch's microinstruction address; 0 here */
+	uint32_t upc;     /* the dispatch's microinstruction address */
 	uint32_t pc;      /* byte address, 26 bits */
 	uint32_t inst;    /* the instruction halfword */
 	uint32_t sp;
 	uint32_t tos;     /* the word at sp */
 	uint32_t fp;      /* ap */
 } lm_record_t;
-
-/*
- * Takes the record of the boundary vm stands at: count, pc, sp and fp from
- * the state; tos and inst by lm_mem_peek. When a peek returns no word it
- * returns false with the address in *va and the peek's status in *status.
- */
-bool lm_record_take(const lm_t *vm, lm_record_t *r, lm_vaddr_t *va,
-    lm_mem_status_t *status);
 
 /*
  * The trace's first line, for each producer and version (section 9;

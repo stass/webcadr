@@ -1037,20 +1037,10 @@ that falls outside or between its packages.
 - [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
-- [Medium] tools/lm/lockstep.c: the comparison library has no caller
-  until S2.7c returns `lm compare`.
 - [Low] src/core/mem.c, include/lm/mem.h: the pager hooks
   (`lm_mem_set_pager`, `lm_mem_stop_pager`, `pager_takes`, `LM_MEM_PAGER`,
   `lm_xlate_get`) are unreached; S2.6a's rewrite of mem.c removes them,
   and with them src/core/pht.c.
-- [Low] include/lm/interp.h, include/lm/state.h,
-  src/dev/disk.c, src/dev/chaos.c, src/dev/devices.c,
-  tests/unit/test_lockstep.c: dead declarations and leftovers:
-  `LM_MICRO_STACK_DEPTH`, the tokens and the activation in interp.h; the
-  enum named `lm_run` and the unused `lm_stop_t` fields in state.h;
-  includes that nothing uses in save.c, disk.c, chaos.c, devices.c and
-  test_lockstep.c; comments that describe behaviour the code no longer has in
-  devices.h, events.h, lockstep.h, pht.h and load.c. Remove them.
 
 ## Security residuals
 
