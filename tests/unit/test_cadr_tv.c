@@ -185,16 +185,15 @@ LM_TEST(cadr_tv_tick_with_enable_sets_the_flag_and_reaches_the_request)
 	LM_CHECK(!interrupt_requested());
 	lm_cadr_tv_tick(&tv);
 	LM_CHECK(tv.state.mode == (LM_CADR_TV_MODE_INTERRUPT_ENABLE | LM_CADR_TV_MODE_VERTICAL));
-	LM_CHECK(memory.busi.interrupt_status & LM_CADR_INTERRUPT_XBUS);
 	LM_CHECK(interrupt_requested());
-	/* The handler writes the mode back with the flag clear; the latch stays. */
+	/* The handler writes the mode back with the flag clear, ending the request. */
 	reg_write(MODE, LM_CADR_TV_MODE_INTERRUPT_ENABLE);
 	LM_CHECK(tv.state.mode == LM_CADR_TV_MODE_INTERRUPT_ENABLE);
-	LM_CHECK(interrupt_requested());
-	/* With the latch taken, the next tick raises again. */
-	memory.busi.interrupt_status = 0;
+	LM_CHECK(!interrupt_requested());
+	/* The next tick requests again. */
 	lm_cadr_tv_tick(&tv);
-	LM_CHECK(memory.busi.interrupt_status & LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(interrupt_requested());
+	LM_CHECK(memory.busi.interrupt_status == 0); /* the level is the TV's, not stored */
 }
 
 LM_TEST(cadr_tv_tick_without_enable_sets_the_flag_and_raises_nothing)
@@ -219,16 +218,16 @@ LM_TEST(cadr_tv_flag_stays_set_until_the_guest_writes_it_clear)
 	LM_CHECK(memory.busi.interrupt_status == 0);
 }
 
-LM_TEST(cadr_tv_guest_write_of_the_flag_raises_nothing)
+LM_TEST(cadr_tv_guest_write_of_both_bits_requests_as_a_level)
 {
 	setup();
 	reg_write(MODE, LM_CADR_TV_MODE_VERTICAL);
 	LM_CHECK(tv.state.mode == LM_CADR_TV_MODE_VERTICAL);
-	LM_CHECK(memory.busi.interrupt_status == 0);
 	LM_CHECK(!interrupt_requested());
-	/* The request is the tick's, not the level of bits 3 and 4 (8.2). */
+	/* The request is the level of bits 3 and 4, however they were set (8.2). */
 	reg_write(MODE, LM_CADR_TV_MODE_INTERRUPT_ENABLE | LM_CADR_TV_MODE_VERTICAL);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(interrupt_requested());
+	reg_write(MODE, LM_CADR_TV_MODE_INTERRUPT_ENABLE);
 	LM_CHECK(!interrupt_requested());
 }
 

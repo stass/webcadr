@@ -416,7 +416,7 @@ static const lm_state_devs_block_t lm_state_devs_blocks[LM_STATE_DEVS_BLOCKS] = 
 	{ { 'C', 'H', 'A', 'O' }, 8198u, 20u, 8u },
 };
 static const lm_state_devs_field_t lm_state_devs_fields[] = {
-	{ "BUSI.interrupt_status", 0u, 1u, 0xfffdu, false, false, 0u },
+	{ "BUSI.interrupt_status", 0u, 1u, 0xbffdu, false, false, 0u },
 	{ "BUSI.error_status", 1u, 1u, 0x9u, false, false, 0u },
 	{ "DSKC.command", 0u, 1u, 0xffffffffu, false, false, 0u },
 	{ "DSKC.clp", 1u, 1u, 0xffffffffu, false, false, 0u },

@@ -54,7 +54,7 @@ device_io(device: :bus_interface, io_device: "unibus_interface").
 
 # Device record fields of bus_interface, in block order.
 devs_field(device: :bus_interface, ordinal: 0, name: :interrupt_status, count: 1,
-    width: 16, mask: 0o177775,
+    width: 16, mask: 0o137775,
     rule: "Bit 1 is clear: the register reads it as 1 by construction and "
       "does not store it.").
 devs_field(device: :bus_interface, ordinal: 1, name: :error_status, count: 1,
@@ -64,8 +64,9 @@ devs_field(device: :bus_interface, ordinal: 1, name: :error_status, count: 1,
 
 register(id: :reg_bus_interface_interrupt_status, device: :bus_interface,
     name: :interrupt_status, address: 0o766040, width: 16,
-    read: "The stored register with bit 1 (local enable) set: the bus "
-      "interface arbitrates the Unibus.",
+    read: "The stored register with bit 1 (local enable) set, since the "
+      "bus interface arbitrates the Unibus, and bit 14 the Xbus line "
+      "(interrupts xbus_line).",
     write: "Bits 0 and 10-13 (mask 36001) take the written bits; the others "
       "keep theirs. A Unibus device holding an interrupt request then "
       "presents it again (interrupts unibus_acceptance).",
@@ -501,12 +502,12 @@ behaviour(id: :beh_disk_controller_status_word, device: :disk_controller,
 
 behaviour(id: :beh_disk_controller_command_write, device: :disk_controller,
     name: :command_write) {
-  statement(text: "A write of register 0. A value of 0 stores command 0, "
-        "leaves the reset condition and drops the Xbus interrupt line "
-        "(interrupts xbus_line). A value of exactly 16 resets the controller "
-        "(reset_condition). Any other value is dropped in the reset "
-        "condition; otherwise it is stored as the command, and when its bits "
-        "11 and 10 are both clear the Xbus interrupt line drops. Only bits "
+  statement(text: "A write of register 0. A value of 0 stores command 0 and "
+        "leaves the reset condition. A value of exactly 16 resets the "
+        "controller (reset_condition). Any other value is dropped in the "
+        "reset condition; otherwise it is stored as the command. Each write "
+        "so sets or ends the controller's Xbus request by the bit 11 it "
+        "leaves (done_interrupt, interrupts xbus_line). Only bits "
         "3-0 (the command code), 8 (fault clear), 9 (recalibrate), 10 "
         "(attention interrupt enable) and 11 (done interrupt enable) have an "
         "effect; the enables are bits of the stored command. A command write "
@@ -538,7 +539,8 @@ behaviour(id: :beh_disk_controller_reset_condition, device: :disk_controller,
         "reset condition: every register reads 0 and every write other than "
         "0 or 16 to register 0 is dropped, START included, until a write of "
         "0 leaves it. The reset leaves unit 0's seek error, fault, attention "
-        "and memory address and the Xbus interrupt line as they were.").
+        "and memory address as they were; with the command 0 the "
+        "controller's Xbus request ends (done_interrupt).").
   cite_section(doc: :memo, section: "The Disk Controller", first: 2464,
       last: 2471).
   cite_lines(doc: :disk, first: 246, last: 252).
@@ -788,12 +790,15 @@ behaviour(id: :beh_disk_controller_done_interrupt, device: :disk_controller,
     name: :done_interrupt) {
   statement(text: "Every command START runs (not one on an off-line unit) "
         "completes inside the START write. At completion, when command bit "
-        "11 is set, the controller sets its interrupt request (status bit 3) "
-        "and raises the Xbus interrupt line (interrupts xbus_line). Status "
-        "bit 3 then stays set until a controller reset (reset_condition); "
-        "the line drops at a command write with bits 11 and 10 clear "
-        "(command_write). Setting bit 11 while the controller is idle raises "
-        "nothing.").
+        "11 is set, the controller sets its interrupt request (status bit 3), "
+        "which then stays set until a controller reset (reset_condition). "
+        "The controller's Xbus request is a level (interrupts xbus_line): it "
+        "is never active between steps, so it requests exactly while command "
+        "bit 11 is set outside the reset condition, from a command write "
+        "that sets bit 11, which requests at once while it is idle, until a "
+        "command write that clears it or the write of 16 (command_write). "
+        "The microcode sets bit 11 only just before START and writes 0 once "
+        "an operation has completed (uc-disk 110-125, 156-161).").
   cite_section(doc: :memo, section: "The Disk Controller", first: 2280,
       last: 2282).
   cite_section(doc: :memo, section: "The Disk Controller", first: 2372,
@@ -807,20 +812,21 @@ behaviour(id: :beh_disk_controller_done_interrupt, device: :disk_controller,
   discrepancy(text: "The documents: the done interrupt is an idle interrupt, "
         "requested for as long as the controller is not active and bit 11 is "
         "set, and status bit 3 shows whether the controller is requesting "
-        "now. usim raises it once at each completion, keeps status bit 3 set "
-        "until a controller reset, and drops the line only at a command "
-        "write.").
+        "now. usim keeps status bit 3 set from a completion until a "
+        "controller reset. The Xbus request follows the documents' level "
+        "of bit 11 (xbus_line).").
   confirm(text: "H11: lockstep over the boot's disk transfers comparing the "
         "interrupt status and the disk status at each read").
-  default(text: "usim's, as stated.").
+  default(text: "The Xbus request the level of command bit 11; status bit 3 "
+        "usim's, set at completion and sticky.").
   default_basis(basis: :usim).
 }
 
 behaviour(id: :beh_disk_controller_attention_interrupt, device: :disk_controller,
     name: :attention_interrupt) {
   statement(text: "The controller never raises an attention interrupt: "
-        "command bit 10 only keeps the Xbus line up at a command write "
-        "(command_write).").
+        "command bit 10 is stored and has no effect on the Xbus line "
+        "(done_interrupt, interrupts xbus_line).").
   cite_section(doc: :memo, section: "The Disk Controller", first: 2377,
       last: 2384).
   cite_lines(doc: :disk, first: 181, last: 187).
@@ -1548,20 +1554,23 @@ behaviour(id: :beh_tv_power_on, device: :tv, name: :power_on) {
 
 behaviour(id: :beh_tv_vertical_interrupt, device: :tv, name: :vertical_interrupt) {
   statement(text: "At each 60 Hz tick (microcode-engine.md 9) the TV sets "
-        "mode bit 4, the vertical flag, whatever bit 3 holds; if mode bit 3 "
-        "is set it also raises the Xbus interrupt (interrupts xbus_line: "
-        "interrupt-status bit 14 latches). The microcode's Xbus entry "
-        "INTRX0, reached for every Xbus interrupt (the disk controller's "
-        "included) and, while the PDP-11 arbitrates the Unibus, when no "
-        "Unibus channel is ready (uc-interrupt 68, 289), finds bit 4, writes "
-        "the mode back with bit 4 clear, and runs its 60-cycle work "
-        "(uc-interrupt 307-327), so with bit 3 clear that work runs at the "
-        "next such entry after a tick. On the CADR the flag is set by the "
-        "sync program's clear-TVMA function once per frame (schematic "
-        "cadrtv/nsyreg C04 TVMA CLR L into cadrtv/nxbctl E14 -SET) and the "
-        "request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to "
-        "XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model "
-        "raises the request at the tick and latches it (xbus_line).").
+        "mode bit 4, the vertical flag, whatever bit 3 holds. The TV "
+        "requests an Xbus interrupt exactly while mode bits 3 and 4 are both "
+        "set, as a level (interrupts xbus_line): a tick with bit 3 set "
+        "requests; a mode write that makes both bits set requests at once; "
+        "a mode write that clears either bit, or a bus reset (which clears "
+        "bit 4), ends the request; and no disk command write affects it. On "
+        "the CADR the flag is set by the sync program's clear-TVMA function "
+        "once per frame (schematic cadrtv/nsyreg C04 TVMA CLR L into "
+        "cadrtv/nxbctl E14 -SET) and the request is bit 3 AND the flag "
+        "(nxbctl D10 74S08, SEND INTR to XBUS.INTR L on cadrtv/xbdata F14). "
+        "The microcode's Xbus entry INTRX0, reached for every Xbus interrupt "
+        "(the disk controller's included) and, while the PDP-11 arbitrates "
+        "the Unibus, when no Unibus channel is ready (uc-interrupt 68, 289), "
+        "finds bit 4, writes the mode back with bit 4 clear, which ends the "
+        "TV's request, and runs its 60-cycle work (uc-interrupt 307-327); "
+        "with bit 3 clear that work runs at the next such entry after a "
+        "tick.").
   cite_file(doc: :usim, file: "tv.c", first: 158, last: 175).
   cite_file(doc: :usim, file: "usim.c", first: 125, last: 141).
   cite_file(doc: :usim, file: "ucode.c", first: 125, last: 143).
@@ -1987,41 +1996,22 @@ interrupt(id: :irq_unibus_acceptance, name: :unibus_acceptance) {
 }
 
 interrupt(id: :irq_xbus_line, name: :xbus_line) {
-  statement(text: "Interrupt-status bit 14 is a latch: it is set when an "
-        "Xbus device raises its interrupt (the disk controller at a "
-        "completion, done_interrupt; the TV by its own contract) and cleared "
-        "only by a write of 0 to the disk controller's command register, or "
-        "by a command write accepted outside the reset condition with bits "
-        "11 and 10 clear (a write of 16 leaves it). A device clearing its "
-        "own request flag does not clear it.").
+  statement(text: "Interrupt-status bit 14 is the Xbus interrupt-request "
+        "line itself: read-only, it reads 1 exactly while some Xbus device "
+        "requests, and the bus interface stores nothing for it, so neither "
+        "766040 nor 766042 writes it. The line is the OR of the devices' "
+        "requests, each a level its device holds: the disk controller's, "
+        "command bit 11 set outside the reset condition (done_interrupt), "
+        "and the TV's, mode bits 3 and 4 both set (vertical_interrupt). The "
+        "models derive the bit where it is read, at a read of 766040 and at "
+        "the processor's interrupt check (processor_request), from the "
+        "disk's stored command and reset condition and the TV's mode.").
   cite_section(doc: :memo, section: "The Bus Interface", first: 1483,
       last: 1490).
+  cite_lines(doc: :disk, first: 177, last: 180).
   cite_file(doc: :usim, file: "ucode.c", first: 125, last: 158).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 115, last: 133).
-  cite_file(doc: :usim, file: "tv.c", first: 158, last: 175).
-  cite_file(doc: :usim, file: "tv.c", first: 291, last: 314).
-  status(status: :unverified).
-  discrepancy(text: "The memo: bit 14 is the Xbus interrupt-request line "
-        "itself, read-only, so it reads 1 exactly while some Xbus device "
-        "requests. The model latches it (the usim fork at the pin derives it as "
-        "the memo says), sets it at each device's assertion and "
-        "clears it only at a disk command write with both enables clear, so "
-        "it can stay set after the TV's request is serviced. For the TV "
-        "(vertical_interrupt) the CADR requests exactly while mode bits 3 "
-        "and 4 are both set, however they were set and whatever clears them, "
-        "while the model latches a request only at a tick with bit 3 set and "
-        "drops it only at a disk command write. For example, a mode write "
-        "that sets bit 3 while bit 4 is set, or bit 4 while bit 3 is set, "
-        "requests at once on the CADR and nothing in the model until the "
-        "next tick; a mode write or bus reset that clears bit 3 or bit 4 "
-        "after a request ends the CADR's request but leaves bit 14 set; and "
-        "a disk command write that clears bit 14 while bits 3 and 4 are "
-        "still set leaves the CADR requesting. Every difference needs bit 3, "
-        "which nothing in a boot sets (E12).").
-  confirm(text: "H11: lockstep over the boot and a session, comparing the "
-        "interrupt status at each read and the microcode's interrupt entries").
-  default(text: "The model's latch, which the usim fork no longer has.").
-  default_basis(basis: :usim).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 122, last: 133).
+  cite_file(doc: :usim, file: "tv.c", first: 166, last: 175).
 }
 
 # ---- bus_reset ----
@@ -2043,7 +2033,9 @@ bus_reset(id: :rst_trigger, name: :trigger) {
 
 bus_reset(id: :rst_bus_interface, name: :bus_interface) {
   statement(text: "A bus reset clears the error status and leaves the "
-        "interrupt status as it was.").
+        "stored interrupt status as it was; bit 14 as read loses the TV's "
+        "part, since the reset clears TV mode bit 4 (interrupts xbus_line, "
+        "bus_reset tv).").
   cite_section(doc: :memo, section: "The Bus Interface", first: 1419,
       last: 1422).
   cite_section(doc: :memo, section: "Interrupts and Sequence Breaks",

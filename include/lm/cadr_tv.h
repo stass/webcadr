@@ -11,8 +11,9 @@
  * a map entry naming physical page 36000 reaches the memory through the
  * same bus access (tv_page_rule). The host tells the TV of each 60 Hz tick
  * (lm_cadr_tv_tick()), at which the TV sets mode bit 4, the vertical
- * flag, and, with mode bit 3 set, raises the Xbus interrupt through the
- * funnel of lm/cadr_memory.h. The host's display reads state.memory and
+ * flag. The TV requests on the Xbus while mode bits 3 and 4 are both
+ * set, a level its slot's xbus entry gives the bus interface
+ * (lm/cadr_memory.h). The host's display reads state.memory and
  * state.mode bit 2 and changes nothing (display).
  *
  * Bounds. The memory is a fixed array exactly as long as its address
@@ -59,10 +60,9 @@ typedef struct lm_cadr_tvds {
 	uint32_t memory[LM_CADR_TV_MEMORY_WORDS];           /* word i at 17000000 + i */
 } lm_cadr_tvds_t;
 
-/* The TV: its device-record state and the memory side it raises the Xbus interrupt on. */
+/* The TV: its device-record state. */
 typedef struct lm_cadr_tv {
 	lm_cadr_tvds_t state;
-	lm_cadr_memory_t *memory;
 } lm_cadr_tv_t;
 
 /*
@@ -75,7 +75,7 @@ bool lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory);
 /*
  * One 60 Hz tick (vertical_interrupt): mode bit 4 sets whatever bit 3
  * holds, and stays set until the guest writes it clear or a bus reset
- * clears it; with mode bit 3 set the Xbus interrupt is also raised.
+ * clears it; with mode bit 3 set the TV then requests on the Xbus.
  */
 void lm_cadr_tv_tick(lm_cadr_tv_t *tv);
 

@@ -138,6 +138,13 @@ setup(void)
 	return &machine;
 }
 
+/* Interrupt-status bit 14 as read: the Xbus line, here the disk's request. */
+static bool
+xbus(void)
+{
+	return (lm_cadr_interrupt_status(&memory) & LM_CADR_INTERRUPT_XBUS) != 0;
+}
+
 static uint32_t
 reg_read(uint32_t address)
 {
@@ -240,15 +247,15 @@ LM_TEST(cadr_disk_reset_condition_reads_zero_and_drops_writes_until_command_0)
 	disk.state.flags = LM_CADR_DSKC_SEEK_ERROR | LM_CADR_DSKC_INTERRUPT_REQUEST |
 	                   LM_CADR_DSKC_NONEXISTENT_MEMORY | LM_CADR_DSKC_CCW_CYCLE;
 	disk.state.memory_address = 0x3ff;
-	lm_cadr_interrupt_raise_xbus(&memory);
 	reg_write(REG_STATUS, CMD_DONE_ENABLE | CMD_READ);
+	LM_CHECK(xbus());
 	reg_write(REG_ADDRESS, 0777);
 	reg_write(REG_DISK, DISK_ADDRESS(0, 1, 1, 1));
 	reg_write(REG_STATUS, CMD_RESET);
 	LM_CHECK(disk.state.command == 0 && disk.state.clp == 0 && disk.state.disk_address == 0);
 	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_RESET_CONDITION | LM_CADR_DSKC_SEEK_ERROR));
 	LM_CHECK(disk.state.memory_address == 0x3ff);
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(!xbus());
 	LM_CHECK(reg_read(REG_STATUS) == 0 && reg_read(REG_ADDRESS) == 0 && reg_read(REG_DISK) == 0);
 	reg_write(REG_STATUS, CMD_AT_EASE);
 	reg_write(REG_ADDRESS, 5);
@@ -256,25 +263,34 @@ LM_TEST(cadr_disk_reset_condition_reads_zero_and_drops_writes_until_command_0)
 	reg_write(REG_STATUS, 0xffff); /* an unsupported code: START dropped, not a stop */
 	reg_write(REG_START, 0);
 	LM_CHECK(disk.state.command == 0 && disk.state.clp == 0 && disk.state.disk_address == 0);
-	LM_CHECK(reads == 0 && memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(reads == 0 && !xbus());
 	reg_write(REG_STATUS, 0);
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_SEEK_ERROR);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!xbus());
 	LM_CHECK(reg_read(REG_STATUS) == (ST_NOT_ACTIVE | ST_SEEK_ERROR));
 	LM_CHECK(reg_read(REG_ADDRESS) == 0x3ff);
 }
 
-LM_TEST(cadr_disk_command_write_drops_the_xbus_latch_only_without_enables)
+LM_TEST(cadr_disk_reset_condition_masks_the_xbus_request)
 {
 	(void)setup();
-	lm_cadr_interrupt_raise_xbus(&memory);
+	/* Not reachable through the registers (16 clears the command), so set directly. */
+	disk.state.command = CMD_DONE_ENABLE;
+	LM_CHECK(xbus());
+	disk.state.flags |= LM_CADR_DSKC_RESET_CONDITION;
+	LM_CHECK(!xbus());
+}
+
+LM_TEST(cadr_disk_command_write_sets_the_xbus_request_by_bit_11_alone)
+{
+	(void)setup();
 	reg_write(REG_STATUS, CMD_DONE_ENABLE | CMD_SEEK);
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(xbus());
 	reg_write(REG_STATUS, CMD_ATTENTION_ENABLE | CMD_SEEK);
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(!xbus());
 	disk.state.flags |= LM_CADR_DSKC_INTERRUPT_REQUEST | LM_CADR_DSKC_NONEXISTENT_MEMORY;
 	reg_write(REG_STATUS, CMD_SEEK);
-	LM_CHECK(memory.busi.interrupt_status == 0 && disk.state.command == CMD_SEEK);
+	LM_CHECK(!xbus() && disk.state.command == CMD_SEEK);
 	/* A command write changes no error flag and not status bit 3. */
 	LM_CHECK(disk.state.flags ==
 	         (LM_CADR_DSKC_INTERRUPT_REQUEST | LM_CADR_DSKC_NONEXISTENT_MEMORY));
@@ -290,15 +306,15 @@ LM_TEST(cadr_disk_read_moves_a_block_into_a_page_and_interrupts_at_completion)
 	LM_CHECK(reg_read(REG_DISK) == DISK_ADDRESS(0, 1, 1, 2)); /* bit 31 cleared */
 	LM_CHECK(reg_read(REG_ADDRESS) == PAGE(3) + 0377);
 	LM_CHECK(reg_read(REG_STATUS) == (ST_NOT_ACTIVE | ST_INTERRUPT));
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(xbus());
 	LM_CHECK(memory.busi.error_status == 0);
 	/* Without bit 11 the command completes and raises nothing. */
-	reg_write(REG_STATUS, 0); /* drops the latch; status bit 3 stays */
+	reg_write(REG_STATUS, 0); /* ends the Xbus request; status bit 3 stays */
 	reg_write(REG_STATUS, CMD_RESET);
 	reg_write(REG_STATUS, 0);
 	run(CMD_READ, 0777, DISK_ADDRESS(0, 0, 0, 0));
 	LM_CHECK(page_holds_block(3, 0));
-	LM_CHECK(reg_read(REG_STATUS) == ST_NOT_ACTIVE && memory.busi.interrupt_status == 0);
+	LM_CHECK(reg_read(REG_STATUS) == ST_NOT_ACTIVE && !xbus());
 }
 
 LM_TEST(cadr_disk_transfer_advances_block_then_head_then_cylinder)
@@ -369,7 +385,7 @@ LM_TEST(cadr_disk_ccw_fetch_outside_memory_sets_nxm_and_ccw_cycle)
 	LM_CHECK(disk.state.memory_address == (0x80000000u | PAGE(FRAMES))); /* unreduced */
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 0, 0));
 	LM_CHECK(reads == 0 && memory.work == 0);
-	LM_CHECK(memory.busi.error_status == 0 && memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(memory.busi.error_status == 0 && xbus());
 	/* A failing CCW address is reported with all 32 bits of the CLP. */
 	run(CMD_READ, 0xffffffffu, DISK_ADDRESS(0, 0, 0, 0));
 	LM_CHECK(disk.state.memory_address == 0xffffffffu);
@@ -408,7 +424,7 @@ LM_TEST(cadr_disk_start_outside_the_geometry_sets_seek_error_and_nothing_else)
 		                              LM_CADR_DSKC_SEEK_ERROR | LM_CADR_DSKC_INTERRUPT_REQUEST));
 		LM_CHECK(disk.state.disk_address == bad[i] && disk.state.memory_address == 0x1234);
 		LM_CHECK(reads == 0 && memory_words[PAGE(3)] == 0);
-		LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+		LM_CHECK(xbus());
 	}
 }
 
@@ -442,10 +458,10 @@ LM_TEST(cadr_disk_seek_at_ease_and_recalibrate_change_unit_0_flags)
 	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_ATTENTION | LM_CADR_DSKC_INTERRUPT_REQUEST));
 	LM_CHECK(reg_read(REG_STATUS) ==
 	         (ST_NOT_ACTIVE | ST_ANY_ATTENTION | ST_ATTENTION | ST_INTERRUPT));
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(xbus());
 	run(CMD_AT_EASE, 0, DISK_ADDRESS(0, 2, 1, 3));
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_INTERRUPT_REQUEST);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!xbus());
 	run(CMD_SEEK, 0, DISK_ADDRESS(0, CYLINDERS, 0, 0));
 	LM_CHECK(disk.state.flags ==
 	         (LM_CADR_DSKC_INTERRUPT_REQUEST | LM_CADR_DSKC_SEEK_ERROR | LM_CADR_DSKC_ATTENTION));
@@ -708,9 +724,10 @@ LM_TEST(cadr_disk_store_and_page_checks_come_in_the_contract_order)
 	reg_write(REG_DISK, 0);
 	LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_FAULT);
 	LM_CHECK(access.detail == 0);
-	/* A FAULT is no completion: no interrupt request, no latch. */
+	/* A FAULT is no completion: no interrupt request (status bit 3). The
+	 * Xbus request is command bit 11's level, whatever START did. */
 	LM_CHECK((disk.state.flags & LM_CADR_DSKC_INTERRUPT_REQUEST) == 0);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(xbus());
 	/* Write checks the page first: nonexistent memory, the store never asked. */
 	(void)setup();
 	memory_words[0] = PAGE(FRAMES);
@@ -718,7 +735,7 @@ LM_TEST(cadr_disk_store_and_page_checks_come_in_the_contract_order)
 	run(CMD_DONE_ENABLE | CMD_WRITE, 0, 0);
 	LM_CHECK(disk.state.flags ==
 	         (LM_CADR_DSKC_NONEXISTENT_MEMORY | LM_CADR_DSKC_INTERRUPT_REQUEST));
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(xbus());
 }
 
 LM_TEST(cadr_disk_never_raises_an_attention_interrupt)
@@ -726,10 +743,10 @@ LM_TEST(cadr_disk_never_raises_an_attention_interrupt)
 	(void)setup();
 	run(CMD_ATTENTION_ENABLE | CMD_SEEK, 0, DISK_ADDRESS(0, 1, 0, 0));
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_ATTENTION);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!xbus());
 	run(CMD_ATTENTION_ENABLE | CMD_AT_EASE | CMD_RECALIBRATE, 0, 0);
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_ATTENTION);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!xbus());
 }
 
 /* The run loop's charge for a transfer (6.10; engine 9.3). */

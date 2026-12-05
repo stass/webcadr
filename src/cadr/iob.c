@@ -189,7 +189,8 @@ lm_cadr_iob_init(lm_cadr_iob_t *iob, lm_cadr_t *m, lm_cadr_memory_t *memory,
 		return false;
 	*iob = (lm_cadr_iob_t){.m = m, .memory = memory, .host = *host};
 	iob_reset(iob, LM_CADR_RESET_POWER_ON);
-	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_IOB, iob_access, iob_reset, NULL, iob);
+	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_IOB, iob_access, iob_reset, NULL, NULL,
+	                             iob);
 }
 
 /* Taking a keyboard word (keyboard_input); the boot signal, if any, has been raised. */

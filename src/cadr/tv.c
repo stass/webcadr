@@ -115,22 +115,33 @@ tv_reset(void *context, lm_cadr_reset_t kind)
 		s->memory[i] = 0;
 }
 
+/*
+ * The TV's Xbus request (device contract 8.2, vertical_interrupt): mode
+ * bits 3 and 4 both set, the CADR's AND of MODE INTR ENB and VERT FLAG.
+ */
+static bool
+tv_xbus(const void *context)
+{
+	const lm_cadr_tv_t *tv = context;
+	const uint32_t both = LM_CADR_TV_MODE_INTERRUPT_ENABLE | LM_CADR_TV_MODE_VERTICAL;
+
+	return (tv->state.mode & both) == both;
+}
+
 bool
 lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory)
 {
 	if (tv == NULL || memory == NULL)
 		return false;
-	tv->memory = memory;
 	tv_reset(tv, LM_CADR_RESET_POWER_ON);
-	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_TV, tv_access, tv_reset, NULL, tv);
+	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_TV, tv_access, tv_reset, NULL, tv_xbus,
+	                             tv);
 }
 
 void
 lm_cadr_tv_tick(lm_cadr_tv_t *tv)
 {
 	tv->state.mode |= LM_CADR_TV_MODE_VERTICAL;
-	if (tv->state.mode & LM_CADR_TV_MODE_INTERRUPT_ENABLE)
-		lm_cadr_interrupt_raise_xbus(tv->memory);
 }
 
 /* --- The screen as a PBM (display) ---------------------------------------- */

@@ -192,19 +192,28 @@ typedef void (*lm_cadr_device_reset_fn_t)(void *context, lm_cadr_reset_t kind);
  */
 typedef bool (*lm_cadr_device_request_fn_t)(const void *context, uint32_t *vector);
 
+/*
+ * A device's Xbus request (device contract 4): true while the device
+ * requests on the Xbus, a level it derives from its own registers. The
+ * bus interface ORs every slot's level into interrupt-status bit 14 where
+ * the bit is read, so no copy of the line exists to go stale.
+ */
+typedef bool (*lm_cadr_device_xbus_fn_t)(const void *context);
+
 typedef struct lm_cadr_device_slot {
 	lm_cadr_device_fn_t access;
 	lm_cadr_device_reset_fn_t reset;
 	lm_cadr_device_request_fn_t request; /* NULL: the device holds no request */
+	lm_cadr_device_xbus_fn_t xbus;       /* NULL: the device never requests on the Xbus */
 	void *context;
 } lm_cadr_device_slot_t;
 
 /*
  * The bus interface's registers, the BUSI block of the device record
- * (device contract 2, 3). Bit 1 of the interrupt status is not stored: a
- * read sets it. Who changes what:
+ * (device contract 2, 3). Bits 1 and 14 of the interrupt status are not
+ * stored: a read sets bit 1 and derives bit 14, the Xbus line, from the
+ * devices (lm_cadr_interrupt_status). Who changes what:
  *
- * - bit 14: the interrupt funnel below (the disk controller), power-on;
  * - bit 15 and the vector in bits 9-2: the funnel sets them, the guest's
  *   write of 766042 sets or clears them, power-on clears them;
  * - bits 0 and 10-13: the guest's write of 766040, power-on;
@@ -212,7 +221,7 @@ typedef struct lm_cadr_device_slot {
  *   of 766044, the bus reset and power-on clear it.
  */
 typedef struct lm_cadr_busi {
-	uint32_t interrupt_status; /* mask 177775 */
+	uint32_t interrupt_status; /* mask 137775 */
 	uint32_t error_status;     /* mask 11 */
 } lm_cadr_busi_t;
 
@@ -267,13 +276,16 @@ bool lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count
 
 /*
  * Attaches a device model to its ranges, with the reset entry the resets
- * call and, for a device that holds its Unibus request, the request entry
+ * call; for a device that holds its Unibus request, the request entry
  * the funnel asks (NULL for one that raises its interrupts at the event
- * only); false for an unknown device or a null access or reset entry.
+ * only); and for an Xbus device that can request, its level entry (NULL
+ * for every other). False for an unknown device or a null access or
+ * reset entry.
  */
 bool lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
                            lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
-                           lm_cadr_device_request_fn_t request, void *context);
+                           lm_cadr_device_request_fn_t request, lm_cadr_device_xbus_fn_t xbus,
+                           void *context);
 
 /*
  * Resets the bus interface and then calls every slot's reset entry with
@@ -284,11 +296,17 @@ bool lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
 void lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind);
 
 /*
- * The interrupt funnel (device contract 4; 10.4): the one way a device
- * changes interrupt-status bits 14 and 15.
- *
- * raise_xbus sets the Xbus latch, bit 14; clear_xbus clears it, which
- * only the disk controller's command writes do. raise_unibus offers a
+ * The interrupt status as 766040 reads it (device contract 3, 4): the
+ * stored register with bit 1 set and bit 14 the Xbus line, the OR of
+ * every attached slot's xbus entry. The processor's interrupt request
+ * (10.4) is bits 14 and 15 of this value.
+ */
+uint32_t lm_cadr_interrupt_status(const lm_cadr_memory_t *memory);
+
+/*
+ * The Unibus interrupt funnel (device contract 4; 10.4): the one way a
+ * device changes interrupt-status bit 15. Bit 14 is never stored: each
+ * Xbus device's level entry gives its part. raise_unibus offers a
  * Unibus interrupt with vector: with interrupt-status bit 10 set it is
  * accepted, bits 9-2 take the vector's bits 9-2 and bit 15 is set,
  * replacing any vector pending, and the result is true; with bit 10 clear
@@ -303,8 +321,6 @@ void lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind);
  * request refused earlier is presented again without the device
  * remembering the refusal.
  */
-void lm_cadr_interrupt_raise_xbus(lm_cadr_memory_t *memory);
-void lm_cadr_interrupt_clear_xbus(lm_cadr_memory_t *memory);
 bool lm_cadr_interrupt_raise_unibus(lm_cadr_memory_t *memory, uint32_t vector);
 void lm_cadr_interrupt_present(lm_cadr_memory_t *memory, lm_cadr_device_t device);
 

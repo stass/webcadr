@@ -44,7 +44,14 @@ typedef struct recorder {
 	uint32_t detail;
 	unsigned resets;
 	lm_cadr_reset_t reset_kind;
+	bool xbus; /* the Xbus level the device reports */
 } recorder_t;
+
+static bool
+record_xbus(const void *context)
+{
+	return ((const recorder_t *)context)->xbus;
+}
 
 static void
 record_reset(void *context, lm_cadr_reset_t kind)
@@ -81,7 +88,7 @@ static void
 attach_everywhere(recorder_t *r)
 {
 	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)
-		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, record_reset, NULL, r));
+		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, record_reset, NULL, NULL, r));
 }
 
 static lm_cadr_t *
@@ -300,7 +307,7 @@ LM_TEST(cadr_memory_tv_page_reaches_tv_memory_by_vma_bits_14_0)
 	recorder_t tv = {.answer = 0x5a5a5a5a};
 	uint32_t word = 0;
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL, &tv));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL, NULL, &tv));
 	map_page(m, 0x3007a00, 1, ACCESS | WRITE | 036000u);
 	map_page(m, 0x3000000, 2, ACCESS | WRITE | 036000u);
 	LM_CHECK(cycle(m, 0x3007abc, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
@@ -353,8 +360,8 @@ LM_TEST(cadr_memory_an_undecoded_device_address_answers_as_unclaimed)
 	recorder_t iob = {.result = LM_CADR_DEVICE_UNDECODED, .answer = 7};
 	recorder_t tv = {.result = LM_CADR_DEVICE_UNDECODED};
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, NULL, &iob));
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL, &tv));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, NULL, NULL, &iob));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL, NULL, &tv));
 	LM_CHECK(read_physical(m, UNIBUS(0764130u)) == 0);
 	LM_CHECK(iob.calls == 1 && memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
 	memory.busi.error_status = 0;
@@ -369,7 +376,7 @@ LM_TEST(cadr_memory_device_fault_and_detail_reach_the_step)
 	uint32_t value = 0;
 	lm_cadr_access_t access;
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_DISK, record, record_reset, NULL, &disk));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_DISK, record, record_reset, NULL, NULL, &disk));
 	LM_CHECK(lm_cadr_memory_write(m, &memory, 017377777u, 9, &access) == LM_CADR_BUS_FAULT);
 	LM_CHECK(access.address == 017377777u && access.write && access.detail == 01234);
 	disk.result = LM_CADR_DEVICE_UNIMPLEMENTED;
@@ -385,7 +392,7 @@ LM_TEST(cadr_memory_unibus_devices_see_byte_addresses_and_16_bit_registers)
 	lm_cadr_t *m = fresh_machine();
 	recorder_t iob = {.answer = 0xffff1234};
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, NULL, &iob));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, NULL, NULL, &iob));
 	LM_CHECK(read_physical(m, UNIBUS(0764102u)) == 0x1234);
 	LM_CHECK(iob.address == 0764102u);
 	write_physical(m, UNIBUS(0764176u), 0xabcd5678);
@@ -408,6 +415,7 @@ LM_TEST(cadr_memory_diagnostic_interface_answers_four_accesses)
 LM_TEST(cadr_memory_interrupt_request_is_status_bit_14_or_15)
 {
 	lm_cadr_t *m = fresh_machine();
+	recorder_t tv = {0};
 	uint32_t value;
 	lm_cadr_access_t access;
 
@@ -416,9 +424,15 @@ LM_TEST(cadr_memory_interrupt_request_is_status_bit_14_or_15)
 	memory.busi.interrupt_status = 0x3fff; /* every bit but 14 and 15 */
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 0);
-	memory.busi.interrupt_status = LM_CADR_INTERRUPT_XBUS;
+	memory.busi.interrupt_status = 0;
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL,
+	                               record_xbus, &tv));
+	tv.xbus = true; /* bit 14, derived from the device's level */
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 1);
+	tv.xbus = false;
+	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
+	LM_CHECK(value == 0);
 	memory.busi.interrupt_status = LM_CADR_INTERRUPT_UNIBUS;
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 1);
@@ -570,9 +584,9 @@ LM_TEST(cadr_memory_init_and_attach_refuse_bad_arguments)
 	LM_CHECK(!lm_cadr_memory_init(&mem, NULL, LM_CADR_PAGE_WORDS, 1));
 	LM_CHECK(lm_cadr_memory_init(&mem, one_frame, LM_CADR_PAGE_WORDS, 1));
 	LM_CHECK(LM_CADR_FRAMES_MAX == 15360u);
-	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_COUNT, record, record_reset, NULL, &r));
-	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, NULL, record_reset, NULL, &r));
-	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, record, NULL, NULL, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_COUNT, record, record_reset, NULL, NULL, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, NULL, record_reset, NULL, NULL, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, record, NULL, NULL, NULL, &r));
 }
 
 /* The bus interface model (device contract 3), attached by lm_cadr_memory_init. */
@@ -595,13 +609,11 @@ LM_TEST(cadr_busi_clear_register_write_takes_bits_2_to_9_and_15_and_reads_as_unc
 {
 	lm_cadr_t *m = fresh_machine();
 
-	memory.busi.interrupt_status =
-	    LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u;
+	memory.busi.interrupt_status = LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u;
 	write_physical(m, UNIBUS(0766042u), 0);
-	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_XBUS | 036001u));
+	LM_CHECK(memory.busi.interrupt_status == 036001u);
 	write_physical(m, UNIBUS(0766042u), 0177777u);
-	LM_CHECK(memory.busi.interrupt_status ==
-	         (LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u));
+	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u));
 	LM_CHECK(memory.busi.error_status == 0);
 	LM_CHECK(read_physical(m, UNIBUS(0766042u)) == 0);
 	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
@@ -663,20 +675,35 @@ LM_TEST(cadr_busi_unibus_interrupt_is_accepted_only_with_bit_10)
 	LM_CHECK(memory.busi.interrupt_status == (02000u | 0260u | LM_CADR_INTERRUPT_UNIBUS));
 }
 
-LM_TEST(cadr_busi_xbus_latch_is_raised_and_cleared_by_the_funnel)
+LM_TEST(cadr_busi_bit_14_reads_the_or_of_the_device_levels_and_is_never_stored)
 {
 	lm_cadr_t *m = fresh_machine();
+	recorder_t disk = {0}, tv = {0};
 	uint32_t value;
 	lm_cadr_access_t access;
 
-	lm_cadr_interrupt_raise_xbus(&memory);
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_DISK, record, record_reset, NULL,
+	                               record_xbus, &disk));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, NULL,
+	                               record_xbus, &tv));
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == 02u);
+	tv.xbus = true;
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == (LM_CADR_INTERRUPT_XBUS | 02u));
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 1);
-	write_physical(m, UNIBUS(0766042u), 0); /* bit 14 is not the guest's to clear */
-	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
-	lm_cadr_interrupt_clear_xbus(&memory);
-	LM_CHECK(memory.busi.interrupt_status == 0);
+	/* Neither register write reaches bit 14, set or clear. */
+	write_physical(m, UNIBUS(0766042u), 0);
+	write_physical(m, UNIBUS(0766040u), 0);
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == (LM_CADR_INTERRUPT_XBUS | 02u));
+	write_physical(m, UNIBUS(0766040u), 0177777u);
+	LM_CHECK(memory.busi.interrupt_status == 036001u);
+	tv.xbus = false;
+	disk.xbus = true;
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == (LM_CADR_INTERRUPT_XBUS | 036003u));
+	disk.xbus = false;
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == 036003u);
+	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
+	LM_CHECK(value == 0);
 }
 
 LM_TEST(cadr_memory_resets_reach_every_device_with_their_kind)
@@ -688,7 +715,7 @@ LM_TEST(cadr_memory_resets_reach_every_device_with_their_kind)
 
 	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)
 		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, record_reset,
-		                               NULL, &devices[d]));
+		                               NULL, NULL, &devices[d]));
 	memory.busi = (lm_cadr_busi_t){.interrupt_status = 0x44, .error_status = 011u};
 	LM_CHECK(request(m, LM_CADR_REQUEST_BUS_RESET, &value, &access) == LM_CADR_BUS_OK);
 	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)

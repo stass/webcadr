@@ -286,7 +286,7 @@ lm_cadr_chaos_init(lm_cadr_chaos_t *chaos, lm_cadr_memory_t *memory, uint32_t ho
 	chaos->state.host_address = host_address;
 	chaos_reset(chaos, LM_CADR_RESET_POWER_ON);
 	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_CHAOS, chaos_access, chaos_reset,
-	                             chaos_request, chaos);
+	                             chaos_request, NULL, chaos);
 }
 
 lm_cadr_chaos_offer_t

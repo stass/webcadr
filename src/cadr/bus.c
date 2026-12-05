@@ -199,7 +199,7 @@ bus_interface_access(lm_cadr_memory_t *memory, uint32_t address, lm_cadr_cycle_t
 	switch (address) {
 	case BUSI_INTERRUPT_STATUS:
 		if (kind == LM_CADR_CYCLE_READ) {
-			*value = busi->interrupt_status | STATUS_READS_ONE;
+			*value = lm_cadr_interrupt_status(memory);
 			return LM_CADR_DEVICE_OK;
 		}
 		busi->interrupt_status = (busi->interrupt_status & ~STATUS_WRITE_MASK) |
@@ -256,12 +256,13 @@ lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count, uin
 bool
 lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
                       lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
-                      lm_cadr_device_request_fn_t request, void *context)
+                      lm_cadr_device_request_fn_t request, lm_cadr_device_xbus_fn_t xbus,
+                      void *context)
 {
 	if ((unsigned)device >= LM_CADR_DEVICE_COUNT || access == NULL || reset == NULL)
 		return false;
 	memory->devices[device] = (lm_cadr_device_slot_t){
-	    .access = access, .reset = reset, .request = request, .context = context};
+	    .access = access, .reset = reset, .request = request, .xbus = xbus, .context = context};
 	return true;
 }
 
@@ -273,16 +274,24 @@ lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind)
 		memory->devices[i].reset(memory->devices[i].context, kind);
 }
 
-void
-lm_cadr_interrupt_raise_xbus(lm_cadr_memory_t *memory)
+/* The Xbus line (device contract 4, xbus_line): any device's level. */
+static bool
+xbus_line(const lm_cadr_memory_t *memory)
 {
-	memory->busi.interrupt_status |= LM_CADR_INTERRUPT_XBUS;
+	for (size_t i = 0; i < LM_CADR_DEVICE_COUNT; i++) {
+		const lm_cadr_device_slot_t *slot = &memory->devices[i];
+
+		if (slot->xbus != NULL && slot->xbus(slot->context))
+			return true;
+	}
+	return false;
 }
 
-void
-lm_cadr_interrupt_clear_xbus(lm_cadr_memory_t *memory)
+uint32_t
+lm_cadr_interrupt_status(const lm_cadr_memory_t *memory)
 {
-	memory->busi.interrupt_status &= ~LM_CADR_INTERRUPT_XBUS;
+	return memory->busi.interrupt_status | STATUS_READS_ONE |
+	       (xbus_line(memory) ? LM_CADR_INTERRUPT_XBUS : 0u);
 }
 
 bool

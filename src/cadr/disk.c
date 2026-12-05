@@ -149,9 +149,20 @@ write_command(lm_cadr_disk_t *disk, uint32_t value)
 	else if (in_reset_condition(disk))
 		return;
 	s->command = value;
-	/* 0 has both enables clear, so it too drops the latch. */
-	if ((value & (COMMAND_DONE_ENABLE | COMMAND_ATTENTION_ENABLE)) == 0)
-		lm_cadr_interrupt_clear_xbus(disk->memory);
+}
+
+/*
+ * The controller's Xbus request (device contract 4, done_interrupt): it is
+ * never active between steps, so it requests while command bit 11 is set
+ * outside the reset condition. A command write sets or ends it by the bit
+ * 11 it leaves, the write of 16 ends it.
+ */
+static bool
+disk_xbus(const void *context)
+{
+	const lm_cadr_disk_t *disk = context;
+
+	return (disk->state.command & COMMAND_DONE_ENABLE) != 0 && !in_reset_condition(disk);
 }
 
 static position_t
@@ -420,10 +431,8 @@ start(lm_cadr_disk_t *disk, lm_cadr_access_t *access)
 	default: /* offset clear */
 		break;
 	}
-	if (s->command & COMMAND_DONE_ENABLE) {
+	if (s->command & COMMAND_DONE_ENABLE)
 		s->flags |= LM_CADR_DSKC_INTERRUPT_REQUEST;
-		lm_cadr_interrupt_raise_xbus(disk->memory);
-	}
 	return LM_CADR_DEVICE_OK;
 }
 
@@ -481,5 +490,6 @@ lm_cadr_disk_init(lm_cadr_disk_t *disk, lm_cadr_memory_t *memory,
 		return false;
 	*disk = (lm_cadr_disk_t){.memory = memory, .store = *store};
 	disk_reset(disk, LM_CADR_RESET_POWER_ON);
-	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_DISK, disk_access, disk_reset, NULL, disk);
+	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_DISK, disk_access, disk_reset, NULL,
+	                             disk_xbus, disk);
 }

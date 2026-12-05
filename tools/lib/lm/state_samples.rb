@@ -344,13 +344,15 @@ module LM
        *device_masks(model, v, ok), *device_rules(v, ok)]
     end
 
+    # One sample per narrowed field, plus interrupt-status bit 14, the
+    # derived Xbus line, whose lowest outside bit (1) would not show it.
     def device_masks(model, v, ok)
       model.devs.blocks.flat_map do |b|
         b.fields.reject(&:reserved).filter_map do |f|
           bit = outside(f.mask, 4) or next
           ok.("devs-mask-#{b.tag}-#{f.name}", "V3", v.set_devs(b.tag, f.name, bit, element: f.count - 1))
         end
-      end
+      end + [ok.("devs-mask-BUSI-xbus-line", "V3", v.set_devs("BUSI", "interrupt_status", 1 << 14))]
     end
 
     # One sample per rule of devs_fields (device contract 2 and 2.1).

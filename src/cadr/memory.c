@@ -169,7 +169,7 @@ memory_call(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *va
 		*value = lm_cadr_map_lookup(m, m->md).l2;
 		return LM_CADR_BUS_OK;
 	case LM_CADR_REQUEST_INTERRUPT:
-		*value = (memory->busi.interrupt_status &
+		*value = (lm_cadr_interrupt_status(memory) &
 		          (LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS)) != 0;
 		return LM_CADR_BUS_OK;
 	case LM_CADR_REQUEST_BUS_RESET:

@@ -475,6 +475,19 @@ buffer's length against its capacity and each index against its
 buffer's length (device contract 2.1). A bound that is not a
 mask, such as the Chaosnet buffer pointers, is checked, never masked.
 
+Interrupt-status bit 14 is not stored: it is the Xbus line, derived
+from the disk controller's command and reset condition and the TV's
+mode where it is read (device contract 4), so `BUSI` `interrupt_status`
+has mask 137775 in record version 1. An image written by a model that
+stored a latch in bit 14 is read under the current rule: one with the
+bit set is rejected (V3), and one with it clear is loaded with the line
+its devices' fields give, which differs from the latch it was saved
+with wherever the latch and the level disagreed (for example TV mode
+bits 3 and 4 both set after a mode write, or disk command bit 11 set
+while idle). The record version is unchanged because such an image is
+still a state the current model can reach; it is not the state the old
+model would have continued from.
+
 The record's length is a multiple of 8 (rule F8) by construction: the
 version and its reserved word make 8 bytes, and every block is an even
 number of u32 (device contract section 2).
@@ -611,7 +624,7 @@ so a field missing from a reader's table fails its sample.
 | K6 | A nonzero identifier with any recorded block, or in a partial image | `overlay-with-blocks`: V with identifier byte 0 set to 1. `overlay-partial`: Vp with identifier byte 0 set to 1 and no recorded blocks |
 | V1 | A record version other than the one the device contract defines, or a nonzero reserved word after it | `devs-version`: V with the version plus 1. `devs-reserved`: V with the reserved word 1 |
 | V2 | A block missing, extra or out of order; a tag or byte length other than `devs`'s; any byte after the last block | `devs-block-order`: V with the first two blocks exchanged. `devs-block-length`: the first block's byte length plus 4. `devs-trailing`: 8 zero bytes after the last block, the lengths updated |
-| V3 | A device field with a bit set outside its mask | `devs-mask-<tag>-<field>`, one per block and field whose mask is narrower than 32 bits: V with the lowest bit outside the mask set |
+| V3 | A device field with a bit set outside its mask | `devs-mask-<tag>-<field>`, one per block and field whose mask is narrower than 32 bits: V with the lowest bit outside the mask set. `devs-mask-BUSI-xbus-line`: V with interrupt-status bit 14 set (3.8) |
 | V4 | A device field that breaks its `devs_fields` rule, buffer lengths and indexes included | `devs-rule-<tag>-<field>`, one per block and rule: V with the field set as the rule's entry gives |
 
 A reader does not reject a level-2 entry naming a page outside the

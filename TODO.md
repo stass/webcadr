@@ -85,40 +85,9 @@ that falls outside or between its packages.
   at an idle Listener only after `(si:setup-cpt)` sets the TV's interrupt
   enable (E12, Idle mouse tracking); a watched run (method in E12) of
   such a session would observe them and settle the clock row.
-- [High] usim fork (`tv.c`, `ucode.c`, `disk-controller.c`) and T0
-  (bus interface, disk and TV devices; `devices.dl` `interrupts`
-  `xbus_line`, `tv` `vertical_interrupt`, `disk_controller`
-  `done_interrupt`): make interrupt-status bit 14 the Xbus line of
-  device contract 4, derived where it is read (the 766040 read, the
-  processor's interrupt check) as (disk command bit 11 AND not the
-  reset condition) OR (TV mode bit 3 AND bit 4), with no stored copy.
-  In the fork, `set_interrupt_status_reg` caches the request in
-  `interrupt_pending_flag` (`ucode.c` 126-131), which must follow
-  every change of either source (the tick, a mode write, a bus reset,
-  a command write, the write of 16). `BUSI` `interrupt_status` loses
-  bit 14 (mask 177775 to 137775), with a docs/state-contract.md format
-  note under its versioning rule; the shipped checkpoint is pinned
-  again. Until this lands, device contract 4, 6.4, 6.7, 8.2 and 11 and
-  machine contract 10.4 state the rule while `devices.dl` still
-  describes the latch: update `xbus_line` (the memo's live line,
-  settled by the schematics and the memo), `vertical_interrupt` and
-  `done_interrupt` in the same change. Tests: a mode write clearing
-  bit 4 drops bit 14 with no disk request; a mode write setting bit 3
-  while bit 4 is set raises it at once; a command write with bit 11
-  clear leaves it set while the TV level holds; a command write with
-  bit 11 set while idle raises it, the write of 16 drops the disk's
-  part; a bus reset drops the TV's part; the regression run of E12
-  (The latch after `(si:setup-cpt)`: the `(si:setup-cpt)` run within
-  the provisional 2% of the baseline's 36.84 steps per
-  macroinstruction, the bound replaced by the first measurement); and
-  `check-s4-pointer` in lockstep with the fixed fork. E12's
-  `ref-level` run (`/Volumes/Optaine/lispm/s44-level/level.patch`, a
-  TV level with the disk's latch) took `b1`, `b2` and `b3` to the same
-  macroinstruction results as the latch (E12, The `b1` halt and the
-  `b2` cursor).
 - [Medium] Listener checkpoint (`tools/build-listener-checkpoint`,
   `web/listener-checkpoint.json`, `Makefile` `LISTENER_INPUTS`; design.md
-  11.2): after the bit 14 item, the build's session types
+  11.2): the build's session types
   `(si:setup-cpt)` and Return after the date. A new fixture,
   `tests/fixtures/100/listener-checkpoint.events`, holds the lines of
   `tests/fixtures/100/pointer-session.events` below count 170,000,000

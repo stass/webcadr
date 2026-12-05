@@ -13,8 +13,10 @@
  * memory and moves whole pages between physical memory and the block
  * store, through lm_cadr_physical_read() and lm_cadr_physical_write(),
  * never the bus access (machine contract 8.6). At completion, with
- * command bit 11 set, the controller latches its interrupt request and
- * raises the Xbus interrupt through the funnel of lm/cadr_memory.h.
+ * command bit 11 set, the controller sets its interrupt request (status
+ * bit 3). Its Xbus request is a level, command bit 11 outside the reset
+ * condition, which its slot's xbus entry gives the bus interface
+ * (lm/cadr_memory.h).
  *
  * Bounds. Everything the guest supplies is checked before use: the disk
  * address against the geometry before the first block and at each
