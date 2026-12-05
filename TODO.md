@@ -172,14 +172,13 @@ that falls outside or between its packages.
   pack, so the FILE layer's pending path is not fuzzed. Interleave
   input-chosen reads, fetches, supplies, failures and peer steps, and
   mount a lazy pack in `fuzz_peer` (unit tests cover each path once).
-- [Low] docs/chaosnet-peer.md section 5.6: `COPY-FILE` from the peer with
-  its default `:CHARACTERS :DEFAULT` first asks for the source's
-  properties, which over the FILE protocol is a one-file `DIRECTORY`
-  with the `DELETED` option (`io/file/open.lisp` 702-707,
-  `network/chaos/qfile.lisp` 1162-1182); the peer answers `UKC`, so
-  copying from `/upload/` or `/tree/` needs `:CHARACTERS T`. Implement
-  that `DIRECTORY` form from the store's table if users copy binary
-  files from the peer (plan S7.2).
+- [Medium] docs/chaosnet-peer.md section 5.8, `src/peer/file.c`: the
+  FILE commands `DIRECTORY` and `COMPLETE` are specified and not built;
+  the peer answers `UKC`. `listf`, `fs:directory-list` and Dired
+  therefore fail against it, and `COPY-FILE` from `/upload/` or
+  `/tree/` needs `:CHARACTERS T`, because its default asks for the
+  source's properties with a one-file `DIRECTORY`. Build packages P11
+  and P12 of that document's section 13 (plan S7.2).
 - [Low] usim fork, `adapter-events.c`: the exported `events_delivered`
   counts only the replayed log's events and is 0 while recording, so an
   image the reference exports while polling the peer does not resume

@@ -10,7 +10,7 @@ the protocol needs. It also serves the files the user uploads,
 read-only, and takes the files the guest writes into one download
 directory, which reach the host only through the user (sections 5.6,
 6.3, 6.4). [design.md](../design.md) section 11.1 sketches it; plan
-S4.4 builds the time and release-tree service, and S4.5 and S5 the rest
+S4.4 builds the time and release-tree service, and S4.5, S5 and S7.2 the rest
 (section 13). The Chaosnet interface itself, the registers and how
 a packet enters and leaves the machine, is
 [the device contract](device-contract.md) section 9.
@@ -530,10 +530,12 @@ The codes the peer uses, from the guest's table (`io/file/open.lisp`
 | Code | When | The guest's condition |
 |---|---|---|
 | `FNF` | no file of that name; an `OPEN WRITE` with `IF-DOES-NOT-EXIST ERROR` (section 5.6) | file not found (`open.lisp` 180-182): the only code probes and `lispm.init` treat as absence (`open.lisp` 546-548, 955-964) |
+| `DNF` | a `DIRECTORY` whose pattern names no directory (section 5.8) | directory not found (`open.lisp` 203-204) |
+| `IPS` | a `DIRECTORY` pattern or a `COMPLETE` line outside the limits of section 5.8 | invalid pathname syntax (`open.lisp` 240-241) |
 | `UKC` | a command the peer does not implement | unknown operation (`open.lisp` 63) |
 | `ACC` | a write anywhere but a single name in an enabled `/download/` (section 5.6); a delete, rename or other change to a store | access error (`open.lisp` 219) |
 | `IBS` | an OPEN with a byte size other than 8 for character or 16 for binary; a binary read of an odd-length file (section 5.4) | invalid byte size (`open.lisp` 136) |
-| `NER` | a `DATA-CONNECTION` with no slot free or to evict (section 3.7); an `OPEN READ` or `OPEN WRITE` on a data connection that already carries a file in that direction | not enough resources (`open.lisp` 55) |
+| `NER` | a `DATA-CONNECTION` with no slot free or to evict (section 3.7); an `OPEN READ` or `OPEN WRITE` on a data connection that already carries a file in that direction; a `DIRECTORY` on one whose read direction carries a file or a listing, and an `OPEN READ` on one that carries a listing (section 5.8) | not enough resources (`open.lisp` 55) |
 | `NMR` | an `OPEN WRITE` the download sink has no room for, or whose `ESTIMATED-LENGTH` exceeds the file limit (section 5.6) | no more room (`open.lisp` 157-160) |
 
 A transaction id is `T` and 1-4 digits. A handle is `I` or `O` and 1-4
@@ -899,11 +901,13 @@ found (section 6.1). A copy *from* the peer with `COPY-FILE`'s default
 `:CHARACTERS :DEFAULT` first asks for the source's properties
 (`open.lisp` 702-707). Over the FILE protocol that is a `DIRECTORY`
 command for the one file with the `DELETED` option (`open.lisp`
-1630-1641; `io/file/pathnm.lisp` 2108-2120; `qfile.lisp` 1162-1182; the
-`PROPERTIES` method is commented out, `qfile.lisp` 1205-1208), which the
-peer answers `UKC`. A copy from `/upload/` or `/tree/` therefore passes
-`:CHARACTERS T` (`TODO.md`). Reading an uploaded file with `LOAD`,
-`READFILE` or the editor needs only `OPEN READ`.
+1630-1641; `io/file/access.lisp` 316-330; `io/file/pathnm.lisp`
+2108-2120; `qfile.lisp` 1162-1182; the `PROPERTIES` method is commented
+out, `qfile.lisp` 1205-1208), which the peer answers from the store's
+table (section 5.8). The copy takes the file's `BYTE-SIZE` from the
+answer: 7 or 8 copies characters and 16 copies binary (`open.lisp`
+708-711). Reading an uploaded file with `LOAD`, `READFILE` or the editor
+needs only `OPEN READ`.
 
 ### 5.7 Commands implemented
 
@@ -914,15 +918,17 @@ peer answers `UKC`. A copy from `/upload/` or `/tree/` therefore passes
 | `OPEN` (`PROBE`, `READ`, `WRITE`) | the load path (section 5.3) and downloads (section 5.6) |
 | `CLOSE` | every read and write |
 | `DELETE` on an open output file | an abandoned write (section 5.6) |
+| `DIRECTORY` | `listf`, `fs:directory-list`, Dired and a file's properties (section 5.8) |
+| `COMPLETE` | completion in the editor's pathname minibuffer (section 5.8) |
 
 Every other command gets `UKC`, or `ACC` if it would change a store. The
-uncovered commands are `DELETE` in other forms, `RENAME`, `COMPLETE`,
+uncovered commands are `DELETE` in other forms, `RENAME`,
 `CHANGE-PROPERTIES`, `CREATE-LINK`, `EXPUNGE`, `CREATE-DIRECTORY`, the
-capability commands, `CWD`, `ACCESS`, `DIRECTORY`, `PROPERTIES`,
-`FILEPOS`, `SET-BYTE-SIZE` and `CONTINUE` (`qfile.lisp` 569-814,
-1162-1199, 1487-1539). The make-system load path uses none of them; it
-lists a directory only if the user asks for one (`maksys.lisp`
-1372-1390).
+capability commands, `CWD`, `ACCESS`, `PROPERTIES`, `FILEPOS`,
+`SET-BYTE-SIZE` and `CONTINUE` (`qfile.lisp` 569-814, 1187-1199,
+1487-1539). The make-system load path uses none of them, nor
+`DIRECTORY`: it lists a directory only if the user asks for one
+(`maksys.lisp` 1372-1390).
 
 The make-system sequence, for the session test (`sys2/maksys.lisp`,
 `sys2/patch.lisp`):
@@ -938,6 +944,447 @@ The make-system sequence, for the session test (`sys2/maksys.lisp`,
   version 54, then `fs-54.directory`, which lists only patch 0
   (`maksys.lisp` 1637-1672; `patch.lisp` 65-145, 220-275). No patch file
   is loaded.
+
+### 5.8 Directory listing and completion
+
+`listf`, `fs:directory-list`, the editor's directory commands, Dired and
+a request for one file's properties all read a directory through one
+command, `DIRECTORY`. The pathname minibuffer completes a name with
+`COMPLETE`. The peer answers both from its stores' tables alone (section
+6.1): a listing reads no file bytes, so it never waits for the pack
+(section 6.5) and gives the same bytes in every run with the same
+tables.
+
+**One construction.** An open listing is a pattern and a position in the
+tables. The peer keeps no list of results: at each step it moves the
+position forward and writes the records of the entries it passes, as the
+data connection's window allows, exactly as it streams a file (section
+5.4). Every property below follows from that: a listing needs no buffer
+and no cap of its own, its size is bounded by the tables', and a wild
+directory component costs nothing more than a wild name.
+
+**The command** (`qfile.lisp` 1122-1135, 1162-1182; `doc/chfile.text`
+432-456):
+
+    <tid> I<nnnn> DIRECTORY[ <option>]...<Return><pattern><Return>
+
+* The handle is the read handle of a data connection, as for `OPEN
+  READ`. The guest takes a data connection for input before it sends the
+  command (`qfile.lisp` 1127-1128), with a `DATA-CONNECTION` if it has
+  none free.
+* Each option is one token after one space. The guest forms five, in
+  this order when several are present: `DELETED`, `FAST`,
+  `DIRECTORIES-ONLY`, `NO-EXTRA-INFO`, `SORTED` (`qfile.lisp`
+  1162-1181).
+* The pattern is the pathname as the guest prints it for the host. It
+  carries no host name (`qfile.lisp` 466-470, 1178).
+
+What each caller sends:
+
+| Caller | Options | Source |
+|---|---|---|
+| `listf`; the editor's directory listing and View Directory | none | `open.lisp` 1023-1035, 1317-1322; `zwei/files.lisp` 612-626, 861-884 |
+| `fs:directory-list` | the caller's, except `SORTED`, which the guest applies itself after reading | `open.lisp` 1306-1315; `access.lisp` 441-454 |
+| Dired, and a subdirectory opened in it | `DELETED` | `zwei/dired.lisp` 289, 380-387 |
+| A file's properties: `fs:file-properties` and `COPY-FILE` (section 5.6) | `DELETED`; the pattern is the one file's name | `open.lisp` 1630-1641; `access.lisp` 316-330 |
+| `fs:all-directories`, as the editor calls it | none. The caller's options go to `fs:directory-list` unchanged, and the editor passes only `:NOERROR`, which is no command option. The pattern is `/*`, and the guest keeps the records that carry `DIRECTORY` | `open.lisp` 1521-1531, 1539-1548; `io/file/pathst.lisp` 1009-1010, 1363; `zwei/files.lisp` 936 |
+
+The peer accepts the five tokens in any order. `DELETED`, `FAST`,
+`NO-EXTRA-INFO` and `SORTED` change nothing: no store holds a deleted
+file, a record costs the same with or without its properties, and the
+order is the tables' (below). `DIRECTORIES-ONLY` leaves out the file
+records. Any other token gets `UKC`.
+
+No caller in the release sends `DIRECTORIES-ONLY` to this host. The one
+method that adds it belongs to the host pathname flavor
+(`io/file/pathnm.lisp` 538-545), and a UNIX pathname takes the root
+mixin's method of the table's last row instead, because its flavor
+lists that mixin first (`pathst.lisp` 1009-1010, 1363). The peer honours
+the token for a program that passes `:directories-only` to
+`fs:directory-list` itself.
+
+**The pattern on a UNIX host.** The guest prints a UNIX pathname as its
+directory, each component followed by `/`, and then the name and type
+(`io/file/pathst.lisp` 1031-1048, 1058-1097). A name is a string, wild
+or NIL. A type is a string, wild, unspecific (the last component has no
+`.` to split at) or NIL (not given):
+
+| Name and type | Printed |
+|---|---|
+| a wild name; a wild or unspecific type | `*` |
+| a wild name, type `lisp` | `*.lisp` |
+| a wild name, type NIL | `*.'` |
+| name `fs`, a wild type | `fs.*` |
+| name `fs`, an unspecific type | `fs` |
+| name `fs`, type `lisp` | `fs.lisp` |
+| name `fs`, type NIL | `fs.'` |
+| name NIL, type `lisp` | `'.lisp` |
+| name NIL; type NIL or unspecific | nothing after the directory |
+| a wild directory component | `*` |
+
+The `'` is the guest's mark for a name or a type that is NIL beside one
+that is not, and its parser reads a `'` back as NIL (`pathst.lisp` 1031,
+1039, 1154, 1157). A pathname has no version on this host (`pathst.lisp`
+1099-1101, 1160).
+
+The guest's parser splits the last component at its final `.` into a
+name and a type. A `.` that begins the component belongs to the name,
+and a component with no other `.` has an unspecific type (`pathst.lisp`
+1149-1156). The parser makes the name or the type wild only when it is
+exactly `*` (`pathst.lisp` 1155, 1158); any other string holding a `*`,
+such as `fs*`, is an ordinary name to the guest and is printed back
+unchanged. It never makes a directory component wild: each stays the
+string between two `/`, and `..` alone becomes a marker, for the
+directory above (`pathst.lisp` 1121-1148). A `*` typed as a directory
+therefore reaches the peer as the `*` that was typed, and the table's
+last row arises only for a pathname a program builds.
+
+`listf` makes a missing name wild and then merges in a wild type and
+version (`open.lisp` 1027-1030), so it sends no `'`. By these rules
+`(listf "OZ: //tree//*")` sends the pattern `/tree/*`, and Dired opening
+the directory `/tree/file` sends `/tree/file/*` (`dired.lisp` 380-387).
+Both follow from the printing rules and are not yet observed; the
+listing session (section 11) shows the first form's bytes in the peer's
+trace.
+
+**Matching.** The peer collapses runs of `/` in the pattern, drops the
+`/` it starts with and splits the rest into components at each `/`. So
+`/` alone is one empty component, `/tree/*` is `tree` and `*`, and
+`/tree/` is `tree` and an empty component. Section 6.1 defines the paths
+and directories of the peer's name space. With n the pattern's number of
+components:
+
+* a path of exactly n components is listed as a file when each of its
+  components matches the pattern's;
+* a directory of exactly n components is listed as a directory when each
+  of its components matches the pattern's;
+* a component matches when it equals the pattern's component with ASCII
+  case ignored, a `*` in the pattern standing for any run of
+  characters, including none. A pattern component may hold any number
+  of `*`. No other character is special;
+* the pattern's last component is first split as the guest splits it,
+  at its final `.` unless that `.` begins it (`pathst.lisp` 1149-1153).
+  With a `.` to split at, it matches only a component that splits too,
+  name against name and type against type, each by the rule above.
+  Without one, it is compared whole.
+
+The split makes the peer answer what the guest asked. To the guest
+`fs.*` is the name `fs` with any type, and it reads each record's
+pathname back by the same split (`open.lisp` 1380-1386). So `fs.*` lists
+`fs.lisp` and `fs.qfasl`; it lists neither `fs`, which has no type, nor
+`fs.tar.gz`, whose name is `fs.tar`. `*`, which the guest prints for a
+wild name with a wild or unspecific type, has no `.` and lists every
+name. `fs*` lists every name that begins with `fs`, with a type or
+without: the guest sends that `*` only when a user typed it, as a
+character of the name. The peer gives `'` no meaning, so `*.'` asks for
+the type `'`, which no name has, and the listing is empty.
+
+So `/*` lists the mounts, `/tree/*` the release's top level,
+`/tree/*/*.lisp` every Lisp file one level down, and `/tree/file/fs.lisp`
+one file. A pattern component that is empty (after a trailing `/`), `.`
+or `..` matches nothing, because no path has such a component (section
+6.1); no rule of its own is needed.
+
+**Refusals**, each an error reply on the control connection (section
+5.1), after which the peer sends nothing on the data connection and the
+guest marks the connection free again (`qfile.lisp` 1136-1140). The
+peer checks them in the table's order and gives the first that applies:
+
+| Code | When |
+|---|---|
+| `UKC` | a handle that is not the read handle `I<nnnn>` of a data connection of this control connection; an option token outside the five; no pattern line ended by Return |
+| `NER` | the data connection's read direction already carries a file or a listing |
+| `IPS` | a pattern that, after collapsing, does not start with `/`, holds a byte outside 041-176, has more than 9 components (a mount's name and a name's 8) or more than 265 bytes; the guest's condition is invalid pathname syntax (`open.lisp` 240-241) |
+| `DNF` | a pattern of two or more components whose first n-1 components match no directory of n-1 components; the guest's condition is directory not found (`open.lisp` 203-204) |
+
+A pattern of one component always has its directory, the root. A
+pattern whose directory exists and that matches nothing is no error: the
+listing holds the header alone. The guest's request for one file's
+properties turns such a listing into file not found itself
+(`access.lisp` 320-329). `listf` and View Directory offer the user
+another pathname on any file error (`open.lisp` 1032-1034;
+`zwei/files.lisp` 861-870).
+
+The peer decides `DNF` when the command arrives, with one pass over the
+tables. Examples: `/user/*` and `/nosuch/x` get `DNF`, since `user` and
+`nosuch` are no mount; `/tree/nosuch/*` and `/tree/../*` get `DNF`;
+`/tree/nosuch` and `/tree/` are empty listings; `/download/*` is an
+empty listing when downloads are enabled and `DNF` when they are not.
+
+The guest cuts every command at 488 bytes, the most one packet holds
+(`network/chaos/chsncp.lisp` 81, 874, 882). A pattern too long to fit
+therefore arrives without its Return and gets `UKC`, not `IPS`.
+
+**The reply** is the command name alone:
+
+    <tid> I<nnnn> DIRECTORY
+
+The guest checks only the name (`qfile.lisp` 304-317, 1142), and the
+release's own file server sends this form (`file/server.lisp` 877-878,
+893-898). The listing takes the data connection's read direction as an
+open file does, until its `CLOSE`.
+
+**The stream.** The listing goes out on the data connection as DAT (200)
+packets of Lisp Machine characters, at most 488 bytes a packet, as the
+window allows, and EOF follows the last one. A record may cross a packet
+boundary. The format is the protocol document's (`doc/chfile.text`
+443-453), read by the guest one line at a time (`open.lisp` 1372-1400):
+
+    <Return>                          the header's empty pathname
+    <Return>                          the header has no properties
+    <pathname><Return>                one record per file or directory
+    <property> <value><Return>        its properties, in the order below
+    <Return>                          the record's end
+
+The stream is the two header Returns, then each record, then EOF. An
+empty listing is the two Returns. The release's own server writes the
+same bytes for a header without properties (`file/server.lisp` 899-907,
+915-928).
+
+* **The pathname** is `/`, the mount's name, `/` and the table's own
+  spelling of the entry's name, as an `OPEN`'s truename is (section
+  5.3). A directory's pathname is the first n components of the first
+  entry under it, with no `/` after it. The guest parses the line as a
+  UNIX pathname and takes any directory it carries (`open.lisp`
+  1380-1386), so the full path makes every record stand alone, whatever
+  the pattern's wild components matched.
+* **A file's properties**, in this order:
+
+  | Line | Value | The guest's use |
+  |---|---|---|
+  | `BYTE-SIZE <n>` | 16 when the entry's QFASL flag is set (section 6.1), 8 otherwise | printed in parentheses after the length, and read whenever the length is present (`zwei/files.lisp` 681-692, 743-747); decides how `COPY-FILE` copies (`open.lisp` 708-711) |
+  | `CREATION-DATE <mm/dd/yy> <hh:mm:ss>` | the entry's modification time in section 5.3's 17-character layout, zone and year | printed; the guest parses exactly this layout (`open.lisp` 1425-1447) |
+  | `LENGTH-IN-BYTES <n>` | decimal; the entry's length in bytes when `BYTE-SIZE` is 8, and half of it, rounded down, when 16: the units an `OPEN` gives (section 5.3) | printed (`zwei/files.lisp` 681-692, 743-747) |
+
+* **A directory's properties** are four lines, in this order: `BYTE-SIZE
+  8`, `CREATION-DATE` with a date in the file record's layout,
+  `DIRECTORY T` and `LENGTH-IN-BYTES 0`. The date is the modification
+  time of the entry at which the walk writes the record, the first
+  entry under the directory in table order (below). A mount's record,
+  which no entry writes, carries time zero of the stores' clock,
+  1970-01-01 00:00:00 GMT, written `12/31/69 19:00:00` in section 5.3's
+  zone. Both are functions of the tables alone.
+
+  `DIRECTORY` is what the guest acts on. The lister tests it before it
+  looks at the length, and prints the word in place of the length and
+  byte size (`zwei/files.lisp` 682-683, 744-745); Dired makes the
+  record's pathname a directory to open (`dired.lisp` 433-444). The
+  other three lines are there for Dired's sorts, which read them from
+  every line without a test: the sort by date compares two lines'
+  creation dates as numbers (`zwei/dired.lisp` 1275-1287), and the sort
+  by size multiplies each line's byte size by its length in bytes
+  (`dired.lisp` 1289-1307). A directory record without them would be
+  displayed, since the lister prints blanks for a missing date
+  (`zwei/files.lisp` 762), and would then stop either sort on a value
+  that is no number. With them a directory sorts as an empty file of
+  its first entry's date.
+* **Every property has a value.** The protocol lets a yes/no property
+  stand without one (`doc/chfile.text` 449-451), and the guest's reader
+  takes a line without a space as true (`open.lisp` 1391, 1398). The
+  peer writes `DIRECTORY T` all the same, because those are the bytes
+  the release's own server writes: it prints each property's name, a
+  space and the value, a yes/no value with the printer the guest's
+  property table names (`file/server.lisp` 918-928; `open.lisp` 1327).
+  The guest reads the `T` with the reader the same table names
+  (`open.lisp` 1327, 1464-1466).
+* **No author and no block count.** A record carries neither `AUTHOR`
+  nor `LENGTH-IN-BLOCKS`. No table holds an author, so the line could
+  only say `LISPM` on every file, and a block count needs a block size
+  the stores do not have. The guest needs neither: the lister prints
+  nothing for a missing author and blanks for a missing block count
+  (`zwei/files.lisp` 664-680, 709-713, 730-742), and Dired's sort by
+  size turns to blocks only for a line without a byte size (`dired.lisp`
+  1303-1307), which every record has.
+* **Also left out**, because no table holds them: `REFERENCE-DATE`,
+  `LINK-TO`, the `DELETED` and protection flags, and every header
+  property (free space, settable properties). The lister prints an
+  empty line for a header that holds no disk-space description or
+  free-block count (`zwei/files.lisp` 632-641). The peer has no links,
+  so no record is a link.
+* **No translation.** A record holds only the characters of names,
+  041-176, digits, spaces and Return (215), so section 5.5's table has
+  nothing to map.
+
+For example, with the pack holding `file/fsacc.qfasl` of 10,244 bytes,
+a QFASL file, the pattern `/tree/file` matches one directory and
+`/tree/file/fsacc.qfasl` one file. The whole stream of each, one line of
+the stream per line here and the dates examples, the directory's being
+that of the first entry under `file/`:
+
+    <Return>
+    <Return>
+    /tree/file<Return>
+    BYTE-SIZE 8<Return>
+    CREATION-DATE 03/24/23 09:30:00<Return>
+    DIRECTORY T<Return>
+    LENGTH-IN-BYTES 0<Return>
+    <Return>
+
+    <Return>
+    <Return>
+    /tree/file/fsacc.qfasl<Return>
+    BYTE-SIZE 16<Return>
+    CREATION-DATE 03/24/23 09:30:00<Return>
+    LENGTH-IN-BYTES 5122<Return>
+    <Return>
+
+**Order, and each directory once.** The peer walks the mounts in the
+order `tree`, `upload`, `download`, and each store's table in index
+order (section 6.1):
+
+1. For a pattern of one component, a mount whose name matches gives one
+   directory record; no table is walked, since every path has at least
+   two components.
+2. Otherwise a mount whose name matches the pattern's first component
+   has its table walked. An entry whose path has exactly n components,
+   all matching, gives a file record. An entry whose path has more than
+   n components, the first n matching, gives a directory record, unless
+   the entry just before it in the table also has more than n
+   components and the same first n under the peer's comparison: the
+   directory was written at an earlier entry.
+
+One entry back is enough because the entries under one directory are
+adjacent in every table that has directories (section 6.1). So a
+directory is written once, at its first entry, whose time it carries.
+
+The position is the mount, the entry's index and how much of the current
+record has been sent; one record, under 512 bytes, is the most the peer
+formats ahead. Since an entry never changes or leaves its table and
+takes its index when it enters (section 6.1), an upload added while a
+listing is open cannot move the position: it is listed if the walk has
+not yet finished, and it writes no directory record, its name being one
+component (section 6.3). The pack's records come in its sorted order
+(section 6.2) and the uploads in the order they were added; the guest
+sorts when its caller asked for that (`access.lisp` 449-453).
+
+**Cost.** A `DIRECTORY` command passes twice over the table of each
+mount its first component matches, at most 4,096 entries a store
+(section 10): once when it arrives, to decide `DNF`, and once to list.
+Each pass compares an entry's components with the pattern's once, and
+the listing pass compares them once more with those of the entry
+before. The matcher keeps one place to resume from, the last `*` it
+met, so comparing two components costs at most the product of their
+lengths, each under 266 bytes, and only for a pattern of many `*`; a
+component without a `*` costs its length. The listing pass is spent as
+the guest reads, except that a run of entries that match nothing is
+passed in one step.
+
+**Closing.** The guest's directory stream is a character input stream
+(`qfile.lisp` 1673), closed like one: `CLOSE` on the handle, before or
+after EOF, gets section 5.4's reply and synchronous mark, with the same
+reserved slot. A guest that abandons a listing sends the same `CLOSE`
+(`qfile.lisp` 1150-1160). `UNDATA-CONNECTION`, an evicted control
+connection or a LOS drops a listing with its connection as it drops a
+file (sections 3.7, 5.2). A listing cannot fail part-way: it reads no
+store bytes, so it has no pending and no failed read.
+
+**COMPLETE** (`qfile.lisp` 625-665; `doc/chfile.text` 460-481):
+
+    <tid>  COMPLETE[ DELETED][ WRITE][ NEW-OK]<Return><default><Return><string><Return>
+
+The handle is empty. `<default>` is the default pathname, printed as a
+pattern is, and `<string>` is what the user typed, without a host name
+it began with (`open.lisp` 1550-1567). The editor's pathname minibuffer
+is the caller (`zwei/files.lisp` 132-134, 155-162). The reply:
+
+    <tid>  COMPLETE <status><Return><new-string><Return>
+
+The guest reads `<status>` as a symbol, `OLD`, `NEW` or `NIL`, and puts
+`<new-string>` in place of the typed text after writing the host's name
+and `: ` before it (`qfile.lisp` 654-665, 1699-1704). The peer therefore
+sends no host name, as the release's own server strips it
+(`file/server.lisp` 1087-1088). The status means: the new string names
+an existing file; it names none but something was completed; nothing
+could be completed (`open.lisp` 1556-1559).
+
+The peer completes with the listing's matcher:
+
+1. The path is `<string>` when that starts with `/`, and otherwise
+   `<default>` up to and including its last `/`, followed by `<string>`.
+2. The candidates are the files and directories that the pattern made of
+   the path and a final `*` lists. There are none when the path holds a
+   `*` in any component, or when that pattern would get `IPS` or `DNF`.
+3. With no candidate the reply is `NIL` and `<string>` as received.
+4. Otherwise the new string is the path with its last component replaced
+   by the longest string that begins every candidate's last component,
+   ASCII case ignored, in the first candidate's spelling. When there is
+   one candidate and it is a directory, a `/` follows.
+5. The status is `OLD` when the new string, compared as section 6.1
+   compares, is a file's path; otherwise `NEW` when the new string is
+   longer than the path; otherwise `NIL`.
+
+A `*` anywhere in the path ends the completion because a completion
+names one thing in one directory. A `*` in a directory component would
+spread the candidates over several directories, none of which the new
+string could name, and a `*` in the last component is a pattern, which
+has nothing left to complete. So the candidates always lie in one
+directory, and step 4's new string is a path.
+
+With the default `/tree/file/fs.lisp` and the string `fsac`, when the
+pack holds `file/fsacc.lisp` and `file/fsacc.qfasl` and no other name
+under `file/` starting with `fsac`, the reply is `NEW` and
+`/tree/file/fsacc.`.
+
+The options `DELETED`, `WRITE` and `NEW-OK` are accepted and change
+nothing: no store holds a deleted file, and the peer completes only to
+names that exist, for a read or a write. Any other token, or a nonempty
+handle, gets `UKC`, as do missing lines. A `<default>` or `<string>`
+line of more than 265 bytes, or with a byte outside 040-176, gets `IPS`;
+a line within those limits is the only thing the reply echoes (section
+10). A space is allowed there because a user can type one; a path
+holding one has no candidates.
+
+The 488-byte cut applies here too (`chsncp.lisp` 81, 874, 882), and two
+lines within the 265-byte limit can together pass it. Such a command
+arrives with its last line cut short or missing and without the final
+Return. The peer cannot tell it from a malformed command and answers
+`UKC`, as for any missing line.
+
+**Provisional: the `<string>` line.** The guest function that sends
+`COMPLETE` names its string twice in its variable list, once as an
+argument and once as a local variable (`qfile.lisp` 625-628), and every
+piece of a command is made a string before it is sent, so an empty
+variable would go out as `NIL` (`network/chaos/chsncp.lisp` 865-881).
+Whether the third line carries the typed text is therefore unverified.
+P11's session (section 11) reads the command's bytes from the peer's
+trace. If the line is the typed text, this section stands.
+
+If the line is the three characters `NIL`, the peer cannot tell them
+from a user's typing and completes the relative name `NIL` as it would
+any other. The candidates are the names in the default's directory that
+begin with `nil`, in practice none, and the reply is then the status
+`NIL` and the string `NIL`. The editor puts the host's name and that
+string in place of the typed text and beeps (`zwei/files.lisp` 132-134,
+160-161). The completion is wrong and harms nothing: it reads the
+tables and opens no file. No server can complete for a guest that does
+not send the text, the peer's reply stays well formed, and section 12
+records the guest's limit.
+
+**The guest's reading of a record.** Two parts of it are established
+from the guest's source and need no session:
+
+* **The numbers are decimal.** The guest's property table gives
+  `BYTE-SIZE` and `LENGTH-IN-BYTES` its number parser (`open.lisp`
+  1335-1337), whose radix is decimal unless a caller passes another
+  (`sys2/string.lisp` 1086), and the reader passes it only the line and
+  the place the value starts (`open.lisp` 1398). The release's server
+  prints them in decimal too (`file/server.lisp` 915).
+* **A header without properties is accepted.** An empty first line
+  makes an entry without a pathname, the empty second line ends its
+  properties, and the reader then gives that entry the listing's own
+  pathname (`open.lisp` 1377-1379, 1388-1390, 1399-1400).
+
+**Provisional: the reading as a whole.** No session has shown this
+guest parse a listing. Three things rest on that: that the guest
+matches `BYTE-SIZE`, `CREATION-DATE`, `DIRECTORY` and `LENGTH-IN-BYTES`
+to its known properties through the lookup table it builds when it
+loads (`open.lisp` 1326-1348, 1393-1395); that a date reads back as the
+time the peer wrote (`open.lisp` 1425-1447), the year 69 of a mount's
+record included; and that a directory record's four lines parse into a
+line Dired can sort. P11's session has the guest write what it parsed
+to `/download/` and compares that with the pack's index (section 11);
+Dired's sorts are tried on the page in P12. Until then the format
+stands as written.
 
 ## 6. Stores: what the peer serves
 
@@ -996,6 +1443,33 @@ A path under no mount, including the LOGIN home directory `/user/`
 (section 5.2), is never found and never written: reads get `FNF` and
 writes `ACC`. The download directory has no table; its name rules for a
 write are section 5.6's, checked by the same function as a lookup's.
+
+**Paths and directories.** No store holds a directory; directories
+follow from the names. An entry's *path* is `/`, its mount's name, `/`
+and its name, so every path has at least two components. A *directory*
+is:
+
+* the root, of no components;
+* each attached mount's name, one component: `tree` always, `upload`
+  when the host supplies an upload store and `download` when the host
+  enables downloads;
+* the first k components of any path that has more than k.
+
+Components are compared as names are, ASCII case ignored. A mount is
+thus a directory even with an empty table, which `/download` always is
+to a listing, and no other directory is empty. Listing and completion
+(section 5.8) are the only users of directories; `OPEN` never finds one
+(a directory is no entry, so its name gets `FNF`).
+
+**Table order.** A table that holds a name of more than one component
+is in the order of the peer's comparison. The entries under one
+directory are then adjacent: their names share everything up to the `/`
+that ends the directory, and names with a common beginning stand
+together in sorted order. The pack's table is sorted so and refused
+otherwise (section 6.2), and an upload's name is one component (section
+6.3). The listing writes each directory once by this rule (section
+5.8); were a table to break it, a directory would be listed more than
+once and nothing else would change. Lookup relies on no order.
 
 ### 6.2 The release pack
 
@@ -1549,6 +2023,30 @@ after checking on its descriptor that it is a regular file, so a FIFO
 or device cannot block the machine and a file that changes later is not
 seen.
 
+**Listings.** A listing and a completion (section 5.8) read only the
+tables. They give the guest names, and for each file the length, time
+and QFASL flag that an `OPEN` of that name already gives. What a
+listing adds is the names themselves:
+
+* the release's names are public;
+* an upload's name is one the user chose to hand to the guest, which
+  can find it without guessing;
+* `/download` lists as empty whatever it has taken, so a listing tells
+  nothing of what was saved;
+* `/*` shows which mounts are attached, which a write to `/download/`
+  already showed for downloads.
+
+The pattern is compared with table names only and never becomes a host
+path, and `COMPLETE` echoes only a line it has checked. A listing holds
+one pattern and one position, so its memory does not grow with its
+length. Its work is bounded by the store limit: a command passes twice
+over the table of each mount it names, once to decide `DNF` and once to
+list, and compares each entry with the pattern and, when listing, with
+the entry before it (section 5.8). Comparing two components costs at
+most the product of their lengths, each under 266 bytes. That product,
+for every entry of the stores, twice, is the most work a guest can ask
+of the peer with one command, and it takes a pattern of many `*`.
+
 **The lazy pack.** Every byte the browser fetches is verified against
 the index's digest, and the index against the manifest's, before the
 peer uses it. A response's size and validator checks guard against a
@@ -1562,6 +2060,8 @@ catch.
 | STS | at most one pending per connection; a newer one replaces it | not reached |
 | Connections | 16 (the guest opens at most 20 data connections per host unit, `access.lisp` 71; the load path uses one control and one or two data connections) | the least recently active control connection is evicted with its data connections (section 3.7); a `DATA-CONNECTION` gets `NER` only when its own control connection holds every slot |
 | Open files | one per direction of a data connection, so at most 15 reads and 15 writes | an `OPEN READ` or `OPEN WRITE` on a data connection with a file open in that direction gets `NER` |
+| Listing | one per data connection, in place of its open read; at most one record per table entry and one per mount, each under 512 bytes; two passes over the table of each mount the pattern names, each entry compared once with the pattern and once with the entry before it; nothing held but the pattern and the position (section 5.8) | `NER` when the read direction is in use; the size is not reached, so a listing has no entry cap of its own |
+| Pattern | 265 bytes after collapsing runs of `/`, 9 components, characters 041-176; a `COMPLETE` line 265 bytes, characters 040-176 | `IPS` |
 | Outbound ring | 128 packets per connection (section 3.6) | not reached: a command whose reply has no slot is dropped unacknowledged, data is generated only within the guest's window, and the last slot of a data connection is kept for `CLOSE`'s mark (section 5.4) |
 | Name | 255 bytes after collapsing runs of `/`, 8 components, characters 041-176 | `FNF` |
 | Store entries | 4,096 | the store is refused at attach |
@@ -1634,6 +2134,68 @@ with hand-built packets:
 * `UKC`, `ACC` and `IBS`;
 * every name rule;
 * every limit of section 10 reached.
+* `DIRECTORY` (section 5.8). Each case comes with a changed store or
+  command that must change the result, so a case cannot pass without
+  the listing code having run:
+  * `/tree/*` over a store with names at three depths gives the two
+    header Returns, a record for each top-level file and one for each
+    directory, in table order, then EOF; with a directory's only entry
+    removed its record is gone, and with a second entry added under it
+    the stream is unchanged;
+  * a file record's three lines for an 8-bit entry and a QFASL entry,
+    with the length in each one's units and the 17-character date;
+    the same entry with its QFASL flag cleared gives `BYTE-SIZE 8` and
+    the length in bytes;
+  * a directory record's four lines, with the date of the first entry
+    under it: that entry's time changed changes the date, and a later
+    entry's under the same directory does not; a mount's record
+    carries time zero; a directory whose subdirectory's entries sort
+    among its files (section 6.2) is listed once, and still once when
+    a file is added to the subdirectory;
+  * each pattern form of section 5.8 (`*`, `*.lisp`, `fs.*`, `fs*`, a
+    wild directory component, a literal name, mixed case) lists its
+    names and leaves out a near miss placed beside each: `fs` and
+    `fs.tar.gz` for `fs.*`, `.lisp` for `*.lisp`, `afs.lisp` for `fs*`,
+    a name one level deeper; `*.'` gives the header alone beside `*.*`,
+    which lists the names that have a type;
+  * one file's name with `DELETED` gives one record, and a name absent
+    from the table gives the header alone; the four ignored options
+    give the same bytes as none, and a sixth token gives `UKC`;
+  * `DIRECTORIES-ONLY` leaves out the file records that the same
+    pattern without it lists;
+  * `/*` lists `tree` alone, and `upload` and `download` once each is
+    attached; `/download/*` is the header alone with downloads enabled
+    and `DNF` without;
+  * each refusal of section 5.8, beside the nearest accepted form: an
+    `O<nnnn>` handle and the `I<nnnn>` one, 266 bytes and 265, 10
+    components and 9, a space in the pattern and none, a relative
+    pattern and an absolute one, `/tree/nosuch/*` and `/tree/nosuch`,
+    a read direction in use and free;
+  * a listing longer than the window stops at the window, resumes
+    after an STS and ends with EOF, with a record split across two
+    packets; `CLOSE` before and after EOF gets the reply and the mark
+    and no data follows it; an `OPEN READ` on a connection with an
+    open listing gets `NER`, and succeeds after the `CLOSE`;
+  * an upload added while a listing of `/upload/*` is open is listed
+    when the walk has not finished, and the records already sent are
+    those of a listing without it;
+  * over a lazy pack with every entry absent, a listing calls the
+    store's read function and the host's fetch zero times, where an
+    `OPEN READ` of one listed name asks for a fetch;
+* `COMPLETE` (section 5.8): one candidate that is a file (`OLD`), two
+  candidates with a common beginning (`NEW`), one candidate that is a
+  directory (`NEW`, with the `/`), none (`NIL`, the string echoed), a
+  relative string joined to the default's directory and an absolute
+  one that ignores it, mixed case; each beside the store change that
+  moves it to another status. A `*` in the string's last component, in
+  one of its directories and in the default's directory each give `NIL`
+  and the string echoed, beside the same command without the `*`,
+  which completes. The string `NIL` completes as any name does: `NIL`
+  when no name begins with `nil`, and that name once the store holds
+  one. A line of 266 bytes or with a byte below 040 gets `IPS`, a
+  nonempty handle `UKC`, and a command cut at 488 bytes, in its second
+  line and in its third, `UKC`, beside the same lines shortened to
+  fit, which are answered.
 
 **Pack tests.** The builder's output is reproducible and the reader
 refuses each malformed form: truncation, an offset past its area, an
@@ -1748,6 +2310,66 @@ through configuration 2 against `lm peer --chudp`, and the recording replayed in
 records anew; the log, which holds the served QFASL files, is not
 committed.
 
+**The listing session** (`tests/integration/test_s4_peer_dir.rb`,
+package P11): `lm` with T0, deterministic time, a start time, the
+release pack and a download directory, as the upload and download
+session runs (`tests/integration/test_s4_peer_files.rb`), logging in at
+the prompt the first FILE access raises. It needs the release disk and
+the pack and is skipped, with a message, without either. At the
+Listener the script:
+
+1. evaluates `(listf "OZ: //tree//file//*")`;
+2. evaluates Dired's own call, `fs:directory-list` of
+   `OZ: /tree/file/fs*.*` with `:deleted :sorted` (`zwei/dired.lisp`
+   289), and writes one line per element to a file under `/download/`:
+   the pathname's string for the host, `:length-in-bytes`,
+   `:byte-size`, `:directory`, and `:creation-date` printed back as
+   month, day, year, hours, minutes and seconds; then writes the same
+   lines for `OZ: /tree/*` and for `OZ: /*`, whose elements include
+   directories, to two more files;
+3. copies `OZ: /tree/file/fsacc.qfasl` to `/download/` with
+   `COPY-FILE` and no `:CHARACTERS` argument;
+4. evaluates
+   `(fs:complete-pathname (fs:parse-pathname "OZ: //tree//file//fs.lisp") "fsac" nil nil :read)`.
+   The arguments are the function's `DEFAULTS`, `STRING`, `TYPE` and
+   `VERSION` and then its options (`open.lisp` 1550). `DEFAULTS` is a
+   pathname object: `fs:default-pathname` takes an atom there as the
+   default pathname itself, where a list would be a defaults list
+   (`io/file/pathnm.lisp` 1254-1259). `TYPE` and `VERSION` are NIL,
+   which leaves that default as given (`pathnm.lisp` 1279-1281), and
+   `:read` is an option the command's sender accepts and sends no token
+   for (`qfile.lisp` 629-636). The `//` is the Lisp reader's way of
+   writing one `/` in a string.
+
+The test reads no screen text. It reads the pack's index itself and
+checks that:
+
+* the peer's trace shows step 1's `DIRECTORY` with no option and the
+  pattern `/tree/file/*`, the bare reply, a stream equal to the one the
+  test builds from the index for `file/`, EOF and the `CLOSE`;
+* step 2's command carries `DELETED` and the pattern `/tree/file/fs*.*`,
+  and the downloaded lines equal the index's names, lengths, byte
+  sizes and dates; the lines for `/tree/*` hold each top-level
+  directory with `:directory` true, byte size 8, length 0 and the date
+  of its first entry in the index, and those for `/*` the attached
+  mounts with the date the peer wrote; together they settle the
+  guest's reading of a record (section 12);
+* step 3's trace shows a `DIRECTORY DELETED` for the one file and then
+  an `OPEN READ BINARY`, and the downloaded file's bytes equal the
+  pack's;
+* step 4's trace holds a `COMPLETE` command, whose three lines the test
+  reports: they settle section 12's row, and the test asserts the
+  reply the peer gives to the line it was sent;
+* the run's record replays without the peer to the same screen and
+  state image (section 3.1).
+
+The test's comparison is itself checked: run against an index copy
+with one length and one name changed, each of the first three checks
+must fail.
+
+Dired on the page is checked by hand in P12 (section 12): the session
+runs the call Dired makes, not its display.
+
 ## 12. Provisional values and open questions
 
 | Value | Settled by | Until then |
@@ -1757,11 +2379,15 @@ committed.
 | Read-ahead window, 256 KiB (6.5) | P7's page session (`tests/browser/peer.test.mjs`, Chromium) loads `file/fsacc.qfasl`, 10,244 bytes, in 1 request of 252,730 bytes, entries 261-267; by the index, the S4.4 load's four files take 2 requests | 256 KiB |
 | Fetch deadline, 30 s an attempt (6.5) | The same session's slowest request takes 48 ms from 127.0.0.1, which bounds nothing on a slow link | 30 s |
 | How the guest packs 8-bit binary packets (5.6) | a study of the guest's binary output stream (`qfile.lisp` 1628, `chuse.lisp`) | 8-bit binary gets `IBS` |
+| Whether `COMPLETE`'s third line carries the typed text (5.8) | P11's session reads the command's bytes from the peer's trace | the peer completes the line it is sent; a line that reads `NIL` completes the name `NIL` |
+| The guest's reading of a listing as a whole: the four property names matched, a date read back as written, a directory record's four lines (5.8) | P11's session: the guest writes what it parsed from `fs:directory-list` to `/download/`, and the test compares it with the pack's index | the format of section 5.8 |
+| The date a mount's record carries (5.8) | the owner. Recommended: time zero, written `12/31/69 19:00:00`. A mount has no entry to take a time from, and a constant keeps a listing a function of the tables. P11's session shows whether the guest reads the year 69 back as a number | time zero |
+| Dired on the peer (5.8) | P12: Dired opened on `/tree/` in the page, a subdirectory opened in it, a file visited from it, and the listing sorted by date and by size, recorded in `docs/compatibility.md` | the call Dired makes is what P11's session runs |
 
 ## 13. Packages
 
 The design is built in these packages: P1-P6 in plan S4.4, P8-P10 in
-S4.5, and P7 in S5. Each is sized for one agent, ends in one reviewed commit
+S4.5, P7 in S5, and P11-P12 in S7.2. Each is sized for one agent, ends in one reviewed commit
 and names its tests. Implementation packages work from this document and the
 device contract. Development runs only the package's tests; the full
 suite runs once, before the commit.
@@ -1780,6 +2406,9 @@ suite runs once, before the commit.
 | P8 | Replay counting (section 3.1): the peer's packets count in `events_delivered`; the log's position kept in the machine beside its image state, set to 0 by power-on and to the image's count by `lm_load_state`, advanced only by logged delivery; the soundness check and the continuation script; `lm boot`, `lm cut` and the Wasm core's checkpoint load on that one rule; the comments of `include/lm/cadr.h` and the assertions of `tests/integration/test_s4_peer.rb` stating this rule | Impl | P5 | Section 11's counting tests pass: the session's run and its record's replay give identical images, and a mid-session checkpoint resumes from the record to the same image |
 | P9 | Pack version 2 and the pending store, native part: the builder's digests and QFASL flags, the reader (version 2 only), per-entry verification, the three read answers, the lazy store and its host calls (section 7) driven by unit tests, the peer deferring a pending read, taking the QFASL flag from the table and refusing a binary read of an odd-length file; `fuzz_pack` over both forms; `include/lm/pack.h` and its tests for version 2. The browser's fetch is P7 | Impl | P4 | Section 11's pack tests and pending-read tests pass; the session test passes with a version 2 pack |
 | P10 | Uploads and downloads: the upload store, appending each entry, and `lm_store_find` comparing with each entry in turn instead of bisecting (section 6.1), the sink interface, the FILE write subset of section 5.6, the three mounts of section 6.1 and no other, with `src/peer/file.c` citing section 5.7, `lm boot --upload FILE` and `--download-dir DIR` with the native sink and the native host tests of section 11; a session test that uploads an ASCII text file holding tabs and form feeds, copies it with `COPY-FILE` from `/upload/NAME` to `/download/NAME` on the peer's host, passing `:CHARACTERS T`, and finds the same bytes in the download directory | Impl | P9 | Section 11's write and upload tests pass; the session test passes and settles section 12's `CHANGE-PROPERTIES` row |
+| P11 | Directory listing and completion (section 5.8): `DIRECTORY` and `COMPLETE` in `src/peer/file.c`, the paths and directories of section 6.1, the one matcher both commands use, the walk with its position kept on the data connection where an open read's state is, the refusals `IPS` and `DNF`, sections 5.1 and 5.7 cited; section 11's listing and completion unit tests, each with its counter-case; `fuzz_peer`'s store given names at three depths so its inputs reach the walk; the listing session `tests/integration/test_s4_peer_dir.rb` | Impl | P10 | The listing and completion unit tests pass; the session lists `/tree/file/*`, the guest's parsed entries equal the pack's index, `COPY-FILE` without `:CHARACTERS` copies a QFASL file from `/tree/` unchanged, and the trace holds the `COMPLETE` command's bytes |
+| P12 | Section 12's listing rows settled from P11's trace and section 5.8 edited to match; Dired checked on the page and recorded in `docs/compatibility.md`; the `TODO.md` item for section 5.8 deleted | Spec | P11 | Section 12 holds no unsettled listing row, or names what stays open and why |
 
 S4.4's done-when needs only the pack. P8-P10 follow it in S4.5 natively;
-P7 takes their browser side to S5.
+P7 takes their browser side to S5. P11 and P12 add listing and
+completion in S7.2; the browser gets them with the same core.
