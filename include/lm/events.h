@@ -7,12 +7,12 @@
 /*
  * A replayed event log (docs/reference.md, Deterministic mode;
  * docs/lockstep.md 2), checked whole before a run and turned into the
- * run loop's logged events (lm_event_log_keys).
+ * run loop's logged events (lm_event_log_run_events).
  *
  * The source yields each event in turn: `key CODE` as a key event with
- * its code, which the keyboard delivers (docs/device-contract.md 3.2);
+ * its code, which the keyboard delivers (docs/device-contract.md 7.2);
  * `chaos W...` as a chaos event with its 1 to 255 (decimal) words, which
- * the Chaosnet interface takes (13.6); `mouse DX DY B` as a mouse event
+ * the Chaosnet interface takes (9.2); `mouse DX DY B` as a mouse event
  * with its counts and switches, which the I/O board takes (7.3); `key
  * NAME` and `type TEXT` as events no device takes, so the first of them
  * that becomes due stops the run.
@@ -27,9 +27,9 @@
 /*
  * A replayed event (docs/lockstep.md 2): the boundary count it is due at
  * and what it is. A key event carries its key code for the keyboard
- * (docs/device-contract.md 3.2); a chaos event the receive buffer's 16-bit
+ * (docs/device-contract.md 7.2); a chaos event the receive buffer's 16-bit
  * words, 1 to LM_EVENT_CHAOS_MAX_WORDS of them, for the Chaosnet
- * interface (13.6), held by the source; a mouse event its counts and
+ * interface (9.2), held by the source; a mouse event its counts and
  * switches for the I/O board (7.3); any other event, which no device
  * takes, carries in `what` a static sentence saying so.
  */
@@ -85,6 +85,7 @@ typedef struct lm_event_log {
 	const uint8_t *bytes;
 	size_t size;
 	uint64_t events;     /* events in the log */
+	uint64_t chaos_words; /* the words of its chaos events, together */
 	uint64_t at;
 	size_t offset;
 	bool has_current;
@@ -102,23 +103,28 @@ const char *lm_event_log_parse(const uint8_t *bytes, size_t size,
     lm_event_log_t *log, uint64_t *lineno);
 
 /*
- * The checked log's events as the run loop's logged keyboard words and
- * mouse events (lm_cadr_run_t log), in order, into events, which holds
- * log->events entries (none for an empty log); the caller owns it.
+ * The checked log's events as the run loop's logged keyboard words, mouse
+ * events and packets (lm_cadr_run_t log), in order, into events, which
+ * holds log->events entries (none for an empty log), with the packets'
+ * words copied in order into words, which holds log->chaos_words (none
+ * when that is 0). The caller owns both and keeps words while the events
+ * are in use: each packet event points into it.
  *
  * Returns NULL, or the rule an event breaks; then *index holds that
  * event's number, from 0, and the entries before it are filled.
  *
- * Refused: a chaos packet, a key given by name and type text, since the
- * run loop delivers keyboard codes and mouse events only (a recording of
- * the reference holds each typed key as `key CODE`); and the boot words
- * (device contract 7.2), which would raise the boot signal inside a
- * boundary's work, where the reference's rule is not stated.
+ * Refused: a key given by name and type text, since the run loop delivers
+ * keyboard codes only (a recording of the reference holds each typed key
+ * as `key CODE`); and the boot words (device contract 7.2), which would
+ * raise the boot signal inside a boundary's work, where the reference's
+ * rule is not stated.
  *
  * The shortest event line is 8 bytes, so a 64 MB log makes at most about
- * 8.4 million events, 201 MB of array.
+ * 8.4 million events, 268 MB of events; a chaos line holds at most 255
+ * words in 2 bytes each beyond its first, so at most about 33 million
+ * words, 132 MB of words.
  */
-const char *lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
-    uint64_t *index);
+const char *lm_event_log_run_events(lm_event_log_t *log,
+    lm_cadr_event_t *events, uint32_t *words, uint64_t *index);
 
 #endif

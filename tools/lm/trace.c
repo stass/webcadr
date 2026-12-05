@@ -15,7 +15,7 @@
  * (default 1000000) and one at the end, as the adapter does, and ends at
  * boundary `count` or at the first stop. It writes no X lines: the run's
  * events are not compared. With --events the run replays the event
- * log's keyboard words and mouse events (micro_machine.h). The exit status is 0 when boundary `count`
+ * log's keyboard words, mouse events and packets (micro_machine.h). The exit status is 0 when boundary `count`
  * was reached, 1 when the run stopped before it, 2 on a refused argument.
  *
  * lm trace-compare exits 0 when the traces' I and D lines are equal, 1

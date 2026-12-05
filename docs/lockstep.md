@@ -61,7 +61,8 @@ Notes on `lm boot`:
   repeat (at most 16) with B increasing and below `--boundaries`, and no
   two output files share a path. After `--load-state` the event log resumes
   at the image's event count. A boundary the run never reached is reported.
-* `--events LOG` replays the keyboard words and mouse events of an event log
+* `--events LOG` replays the keyboard words, mouse events and received
+  Chaosnet packets of an event log
   ([`reference.md`](reference.md), Deterministic mode) under deterministic
   time. `--interactive` uses the host's clock and is not a lockstep.
   `lm trace` and `lm micro-record` take `--events` too.
@@ -115,12 +116,21 @@ split at an image can miss such a read, which one file over the whole run
 counts. A file after `--load-state` therefore gives a lower bound for
 H18, and S4.8 closes H18 from files that start at power-on.
 
-An event log the run loop cannot deliver (a chaos packet, a key given by
-name, `type` text, a boot word) is refused before the run: the reference
+An event log the run loop cannot deliver (a key given by name, `type`
+text, a boot word) is refused before the run: the reference
 replays a script and records each key it delivers as `key CODE`, and that
 recording is what T0 replays. The log is read whole, at most 64 MB with
 lines of at most 4096 printable ASCII bytes, with non-decreasing counts and,
-when it has a header, exactly the version 2 header.
+when it has a header, exactly the version 2 header. A `chaos` line holds
+1 to 255 (decimal) words of 16 bits, the most the microcode reads of one
+packet (device contract 9.2). The run loop offers each event at the first
+boundary at or after its count at which its device can take it: a key
+while the keyboard is free, a packet while the Chaosnet interface's
+`receive_empty` is set, a mouse event at once. Events whose devices are
+free are taken together at one boundary; an event at the log's head that
+its device cannot take holds back every later one (device contract 7.2),
+so a packet waits behind a key the guest has not read and a key behind
+such a packet.
 
 ## 3. The boundary trace
 
@@ -300,7 +310,7 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | Subject | Test |
 |---|---|
 | Boundary digest, trace line parse, reader checks, version 3 lines, one swapped field found by `trace-compare`'s library | `tests/unit/test_lockstep.c` (`lockstep_digest_is_fnv1a_over_pc_sp_tos_fp_little_endian`, `lockstep_trace_lines_parse_within_their_widths`, `lockstep_trace_reader_checks_header_length_and_order`, `lockstep_trace_version_3_lines_end_in_the_step`, `lockstep_trace_compare_finds_one_swapped_field`) |
-| Event log checks, keys, refusals | `tests/unit/test_lockstep.c` (`lockstep_event_log_*`); `tests/integration/test_lm_micro.rb` (`test_a_recorded_keyboard_log_is_taken_by_each_command`, `test_an_event_log_the_run_loop_cannot_deliver_is_refused_before_the_run`) |
+| Event log checks, keys, packets, refusals | `tests/unit/test_lockstep.c` (`lockstep_event_log_*`); `tests/unit/test_cadr_boundary.c` (`cadr_boundary_*packet*`); `tests/integration/test_time_replay.rb`, `make check-time-replay` (reference); `tests/integration/test_lm_micro.rb` (`test_a_recorded_log_of_keys_and_a_packet_is_taken_by_each_command`, `test_an_event_log_the_run_loop_cannot_deliver_is_refused_before_the_run`) |
 | Micro record writer, digest, reader refusals, compare outcomes, the second pass | `tests/unit/test_micro_record.c` (`micro_writer_*`, `micro_digest_equals_the_ruby_readers`, `micro_reader_refuses_malformed_records`, `micro_compare_*`) |
 | `lm micro-record`, `lm micro-compare` on the PROM | `tests/integration/test_lm_micro.rb` (`test_record_of_the_first_steps_is_complete_and_owner_only`, `test_digest_record_compares_same_with_itself`, `test_a_t0_record_cut_short_compares_incomplete`, `test_an_existing_file_or_link_is_never_overwritten`, `test_another_prom_image_and_bad_usage_are_refused`) |
 | `lm boot`: budget, screen, interactive time, saves, loads, refusals | `tests/integration/test_lm_micro.rb` (`test_boot_*`; the saves at boundaries need the release disk) |

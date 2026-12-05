@@ -18,6 +18,7 @@
  */
 
 #include "lm/cadr.h"
+#include "lm/cadr_chaos.h"
 #include "lm/cadr_iob.h"
 #include "lm/cadr_tv.h"
 
@@ -167,33 +168,42 @@ lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r)
 /* --- The boundary's work (engine 7.1, 9.1) -------------------------------- */
 
 /*
- * Offers one logged event to the board: false when the board is busy with
- * a keyboard word, so the event stays at the log's head. The counters take
- * every mouse event; an event the board refuses, or of no known kind, is
- * skipped and counted delivered (lm_cadr_run_t).
+ * Offers one logged event to its device: false when the device cannot
+ * take it now, so the event stays at the log's head: the device is not
+ * attached, the board is busy with a keyboard word, or the Chaosnet
+ * interface's receive_empty is clear. The counters take every mouse event;
+ * an event its device refuses, or of no known kind, is skipped and counted
+ * delivered (lm_cadr_run_t).
  */
 static bool
-offer_event(lm_cadr_iob_t *iob, const lm_cadr_event_t *e)
+offer_event(const lm_cadr_run_t *run, const lm_cadr_event_t *e)
 {
 	switch (e->kind) {
 	case LM_CADR_EVENT_KEY:
-		return lm_cadr_iob_offer_key(iob, e->word) != LM_CADR_IOB_KEY_BUSY;
+		return run->iob != NULL && lm_cadr_iob_offer_key(run->iob, e->word) != LM_CADR_IOB_KEY_BUSY;
 	case LM_CADR_EVENT_MOUSE:
-		(void)lm_cadr_iob_take_mouse(iob, e->dx, e->dy, e->switches);
+		if (run->iob == NULL)
+			return false;
+		(void)lm_cadr_iob_take_mouse(run->iob, e->dx, e->dy, e->switches);
 		return true;
+	case LM_CADR_EVENT_CHAOS:
+		return run->chaos != NULL &&
+		       lm_cadr_chaos_offer(run->chaos, e->words, e->nwords) != LM_CADR_CHAOS_BUSY;
 	}
 	return true;
 }
 
-/* The logged events that are due, in order, until the board is busy. */
+/*
+ * The logged events that are due, in order, until one's device cannot
+ * take it, which holds back every later event (device contract 7.2).
+ */
 static void
 deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
 {
 	lm_cadr_counts_t *c = &m->counts;
 
-	while (run->iob != NULL && c->events_delivered < run->log_count &&
-	       run->log[c->events_delivered].count <= c->icount) {
-		if (!offer_event(run->iob, &run->log[c->events_delivered]))
+	while (c->events_delivered < run->log_count && run->log[c->events_delivered].count <= c->icount) {
+		if (!offer_event(run, &run->log[c->events_delivered]))
 			return;
 		c->events_delivered++;
 	}

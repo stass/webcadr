@@ -14,10 +14,11 @@
  * write overlay. The I/O board (lm/cadr_iob.h), under deterministic time
  * with no audio, the TV (lm/cadr_tv.h) and the Chaosnet interface
  * (lm/cadr_chaos.h), with the reference's host address and no network, so
- * it receives only its own loopback and self-addressed packets, are
+ * it receives only its own loopback and self-addressed packets and a
+ * replayed log's packets, are
  * attached after it. The run loop delivers deterministic time and ticks
  * to them; under interactive time lm_micro_machine_advance_time() does.
- * The only input is a replayed event log's keyboard words and mouse events
+ * The only input is a replayed event log's keyboard words, mouse events and packets
  * (lm_micro_machine_replay), which the run loop delivers at their
  * boundaries under deterministic time.
  * The disk layer is one per process, so one machine runs at a time.
@@ -47,8 +48,8 @@ lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *s
 
 /*
  * Reads the event log at path (lm/events.h: at most 64 MB, checked whole)
- * and makes its keyboard words and mouse events the machine's logged input
- * (lm_event_log_keys), which the run loop delivers from the machine's
+ * and makes its keyboard words, mouse events and packets the machine's logged input
+ * (lm_event_log_run_events), which the run loop delivers from the machine's
  * first boundary on. False with error set, nothing changed, when the
  * file or the log is refused, or when the machine already has a log, has
  * taken a step or runs interactive time (which delivers no log; do not

@@ -383,11 +383,12 @@ class TestLmMicro < Minitest::Test
   # the step budgets are spent, and the trace stops before its count.
   REPLAY_STATUS = { "boot" => 0, "trace" => 1, "micro-record" => 0 }.freeze
 
-  def test_a_recorded_keyboard_log_is_taken_by_each_command
+  def test_a_recorded_log_of_keys_and_a_packet_is_taken_by_each_command
     Dir.mktmpdir do |dir|
       log = File.join(dir, "events.log")
       File.write(log, "# usim adapter events 2: virtual time 1 us per macroinstruction and per clock " \
-                      "read, 60 Hz tick every 16667 us\n150000000 key 76200121\n150000002 key 76200521\n")
+                      "read, 60 Hz tick every 16667 us\n150000000 key 76200121\n150000001 chaos 2400 4\n" \
+                      "150000002 key 76200521\n")
       replaying(dir, log).each do |name, args|
         out, err, status = lm(*args)
         refute_match(/event/, err, name)
@@ -406,7 +407,7 @@ class TestLmMicro < Minitest::Test
         RefusedLog.new(text: "6 key 15\n5 key 15\n", error: /a count decreases/),
         RefusedLog.new(text: "5 key return\n", error: /key name/),
         RefusedLog.new(text: "5 type 12/2/86\n", error: /type text/),
-        RefusedLog.new(text: "5 key 15\n6 chaos 1 2\n", error: /chaos/),
+        RefusedLog.new(text: "5 key 15\n6 chaos 1 200000\n", error: /octal within 16 bits/),
         RefusedLog.new(text: "5 key 77600046\n", error: /boot word/),
         RefusedLog.new(text: "# usim adapter events 1: virtual time 1 us per macroinstruction\n5 key 15\n",
                        error: /not this version/),

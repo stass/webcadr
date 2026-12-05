@@ -50,9 +50,10 @@ struct lm_micro_machine {
 	lm_disk_label_t label;
 	uint32_t *slots;
 	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
-	/* The replayed log's keyboard words and mouse events (lm_micro_machine_replay). */
+	/* The replayed log's events and the words of its packets (lm_micro_machine_replay). */
 	lm_cadr_event_t *log;
 	size_t log_count;
+	uint32_t *log_words;
 	/* The PROM image, which a load installs again. */
 	uint8_t prom[LM_CADR_PROM_IMAGE_BYTES];
 	/* The machine as a state image sees it; its identity once computed (identify). */
@@ -226,6 +227,7 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->slots);
 		free(vm->overlay);
 		free(vm->log);
+		free(vm->log_words);
 		free(vm->memory.histogram);
 		free(vm->h18_by_address);
 	}
@@ -238,6 +240,7 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	lm_file_bytes_t file;
 	lm_event_log_t log;
 	lm_cadr_event_t *events = NULL;
+	uint32_t *words = NULL;
 	uint64_t at;
 	const char *rule;
 
@@ -251,17 +254,20 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	}
 	if ((rule = lm_event_log_parse(file.bytes, file.size, &log, &at)) != NULL)
 		snprintf(error, size, "%s line %" PRIu64 ": %s", path, at, rule);
-	else if (log.events > 0 && (events = calloc((size_t)log.events, sizeof events[0])) == NULL) {
+	else if ((log.events > 0 && (events = calloc((size_t)log.events, sizeof events[0])) == NULL) ||
+	         (log.chaos_words > 0 && (words = calloc((size_t)log.chaos_words, sizeof words[0])) == NULL)) {
 		rule = "out of memory";
 		snprintf(error, size, "%s", rule);
-	} else if ((rule = lm_event_log_keys(&log, events, &at)) != NULL)
+	} else if ((rule = lm_event_log_run_events(&log, events, words, &at)) != NULL)
 		snprintf(error, size, "%s event %" PRIu64 " (from 0): %s", path, at, rule);
 	free(file.bytes);
 	if (rule != NULL) {
 		free(events);
+		free(words);
 		return false;
 	}
 	vm->log = events;
+	vm->log_words = words;
 	vm->log_count = (size_t)log.events;
 	return true;
 }
@@ -270,8 +276,8 @@ lm_cadr_status_t
 lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
                      lm_cadr_stop_t *stop)
 {
-	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count,
-	                     .stop_at_boundary = stop_at_boundary};
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
+	                     .log_count = vm->log_count, .stop_at_boundary = stop_at_boundary};
 
 	return lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, budget, stop);
 }
@@ -280,7 +286,8 @@ lm_cadr_status_t
 lm_micro_machine_run_to(lm_micro_machine_t *vm, uint64_t boundary, uint64_t *left,
                         lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
-	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count};
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
+	                     .log_count = vm->log_count};
 
 	return lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, left, digest, stop);
 }

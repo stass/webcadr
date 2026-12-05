@@ -8,8 +8,9 @@
  * Provisional (docs/lockstep.md 2): key names and the words of one packet
  * are the event package's (plan S3.4); here any key name is accepted in
  * form, and only a key given by its code can be delivered. A chaos line
- * holds 1 to 255 (decimal) words of 16 bits (docs/device-contract.md
- * 13.6).
+ * holds 1 to 255 (decimal) words of 16 bits, the most the microcode reads
+ * of one packet (docs/device-contract.md 9.2), so the interface takes
+ * every packet the reader hands the run loop.
  */
 
 #include <stdbool.h>
@@ -312,16 +313,25 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 			return "a count decreases";
 		last = ev.count;
 		log->events++;
+		if (ev.kind == LM_EVENT_CHAOS)
+			log->chaos_words += ev.nwords;
 	}
 	return NULL;
 }
 
+/* Where the next packet's words go in the caller's array, and how many it has left. */
+typedef struct word_cursor {
+	uint32_t *next;
+	uint64_t left;
+} word_cursor_t;
+
 /*
  * The log's event ev as the run loop's event into *out, or the rule it
- * breaks.
+ * breaks. A chaos event's words are copied to the cursor, which moves
+ * past them.
  */
 static const char *
-run_event(const lm_event_t *ev, lm_cadr_event_t *out)
+run_event(const lm_event_t *ev, lm_cadr_event_t *out, word_cursor_t *w)
 {
 	switch (ev->kind) {
 	case LM_EVENT_KEY:
@@ -337,8 +347,19 @@ run_event(const lm_event_t *ev, lm_cadr_event_t *out)
 		    .dy = (int16_t)ev->dy, .switches = (uint8_t)ev->switches};
 		return NULL;
 	case LM_EVENT_CHAOS:
-		return "a chaos event: the run loop delivers keyboard words "
-		    "and mouse events only";
+		if (ev->nwords < 1 || ev->nwords > LM_EVENT_CHAOS_MAX_WORDS)
+			return "a packet is not 1 to 255 (decimal) words";
+		if (ev->nwords > w->left)
+			return "the log's packets hold more words than its parse "
+			    "counted";
+		for (uint32_t i = 0; i < ev->nwords; i++)
+			w->next[i] = ev->words[i];
+		*out = (lm_cadr_event_t){.count = ev->count,
+		    .kind = LM_CADR_EVENT_CHAOS, .nwords = (uint16_t)ev->nwords,
+		    .words = w->next};
+		w->next += ev->nwords;
+		w->left -= ev->nwords;
+		return NULL;
 	case LM_EVENT_OTHER:
 		return "a key name or type text: only a recorded `key CODE` "
 		    "is replayed";
@@ -347,9 +368,11 @@ run_event(const lm_event_t *ev, lm_cadr_event_t *out)
 }
 
 const char *
-lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
-    uint64_t *index)
+lm_event_log_run_events(lm_event_log_t *log, lm_cadr_event_t *events,
+    uint32_t *words, uint64_t *index)
 {
+	word_cursor_t w = {.next = words, .left = log->chaos_words};
+
 	*index = 0;
 	for (uint64_t i = 0; i < log->events; i++) {
 		lm_event_t ev;
@@ -357,7 +380,8 @@ lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
 
 		*index = i;
 		rule = log->source.next(log->source.ctx, i, &ev)
-		    ? run_event(&ev, &events[i]) : "the event cannot be read";
+		    ? run_event(&ev, &events[i], &w)
+		    : "the event cannot be read";
 		if (rule != NULL)
 			return rule;
 	}

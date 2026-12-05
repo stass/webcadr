@@ -606,42 +606,51 @@ struct lm_cadr_iob;
 struct lm_cadr_tv;
 
 /*
- * One logged event (engine 9.1; device contract 7.2, 7.3): offered at the
- * first boundary whose icount, the boundaries dispatched before it, is at
- * least count. A keyboard word is offered again at each boundary after
- * while the board is busy; the counters take a mouse event at once.
+ * One logged event (engine 9.1; device contract 7.2, 7.3, 9.2): offered at
+ * the first boundary whose icount, the boundaries dispatched before it, is
+ * at least count. A keyboard word is offered again at each boundary after
+ * while the board is busy, and a packet while the Chaosnet interface's
+ * receive_empty is clear; the counters take a mouse event at once.
  */
 typedef enum lm_cadr_event_kind {
 	LM_CADR_EVENT_KEY = 0, /* word, a keyboard word */
-	LM_CADR_EVENT_MOUSE    /* dx, dy and switches, a mouse event */
+	LM_CADR_EVENT_MOUSE,   /* dx, dy and switches, a mouse event */
+	LM_CADR_EVENT_CHAOS    /* words and nwords, a received Chaosnet packet */
 } lm_cadr_event_kind_t;
 
 typedef struct lm_cadr_event {
 	uint64_t count;
 	lm_cadr_event_kind_t kind;
-	uint32_t word;     /* KEY: the keyboard word, within 24 bits */
-	int16_t dx, dy;    /* MOUSE: the counts, -2048 to 2047 (decimal) */
-	uint8_t switches;  /* MOUSE: the switches pressed, the LM_CADR_IOB_MOUSE_ bits */
+	uint32_t word;          /* KEY: the keyboard word, within 24 bits */
+	int16_t dx, dy;         /* MOUSE: the counts, -2048 to 2047 (decimal) */
+	uint8_t switches;       /* MOUSE: the switches pressed, the LM_CADR_IOB_MOUSE_ bits */
+	uint16_t nwords;        /* CHAOS: the packet's length, 1 to 10000 (octal) */
+	const uint32_t *words;  /* CHAOS: its nwords words, each within 16 bits, held by
+	                           the log's builder */
 } lm_cadr_event_t;
 
 /*
  * What a run reaches besides the machine and its bus (engine 7.1, 9.1).
- * iob and tv receive the deterministic deliveries; NULL is a device not
- * attached, which receives none. log holds log_count events in count
- * order (NULL only when log_count is 0); m->counts.events_delivered
- * numbers the next, so the log is the whole session's and every call is
- * given the same one. With stop_at_boundary set the run returns BOUNDARY
- * at each boundary but one its call starts on.
+ * iob, tv and chaos receive the deterministic deliveries; NULL is a device
+ * not attached, which receives none, so a logged event for it holds back
+ * the log. log holds log_count events in count order (NULL only when
+ * log_count is 0); m->counts.events_delivered numbers the next, so the
+ * log is the whole session's and every call is given the same one. With
+ * stop_at_boundary set the run returns BOUNDARY at each boundary but one
+ * its call starts on.
  *
  * The builder of a log checks it once: each event is of a kind above,
- * each word is within 24 bits and is not a boot word, and each mouse
- * event is within its ranges. The run skips an event of another kind, a
- * wider word and a mouse event out of range unreported, and a boot word
- * would raise the boot signal inside the boundary's work.
+ * each word is within 24 bits and is not a boot word, each mouse event is
+ * within its ranges, and each packet is 1 to 10000 (octal) words of 16
+ * bits whose storage outlives the run. The run skips an event of another
+ * kind, a wider word, a mouse event out of range and a packet the
+ * interface refuses unreported, and a boot word would raise the boot
+ * signal inside the boundary's work.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;
 	struct lm_cadr_tv *tv;
+	struct lm_cadr_chaos *chaos;
 	const lm_cadr_event_t *log;
 	size_t log_count;
 	bool stop_at_boundary;
@@ -675,8 +684,10 @@ typedef struct lm_cadr_run {
  * (lm_cadr_tv_tick) and next_tick moves to the next multiple of
  * LM_CADR_TICK_US above vtime; the interval timer is
  * checked (lm_cadr_iob_timer); the log's due events are offered in order
- * (lm_cadr_iob_offer_key, lm_cadr_iob_take_mouse) until the board is busy
- * with a keyboard word.
+ * (lm_cadr_iob_offer_key, lm_cadr_iob_take_mouse, lm_cadr_chaos_offer)
+ * until the head event's device cannot take it: it is not attached, the
+ * board is busy with a keyboard word, or the Chaosnet interface's
+ * receive_empty is clear.
  *
  * BOUNDARY is resumable and is decided before the budget and before any
  * of the boundary's work: stop->upc is the DISPATCH's address and

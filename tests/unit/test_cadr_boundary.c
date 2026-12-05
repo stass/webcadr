@@ -19,6 +19,7 @@
 #include <stdio.h>
 
 #include "lm/cadr.h"
+#include "lm/cadr_chaos.h"
 #include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
@@ -42,6 +43,7 @@ static lm_cadr_memory_t memory;
 static lm_cadr_bus_t bus;
 static lm_cadr_iob_t iob;
 static lm_cadr_tv_t tv;
+static lm_cadr_chaos_t chaos;
 static lm_cadr_t machine;
 static lm_cadr_measure_t measure;
 static lm_cadr_stop_t stop;
@@ -94,6 +96,7 @@ at_boundary(bool deterministic, const uint64_t *prom, size_t count)
 	bus = lm_cadr_memory_bus(&memory);
 	LM_CHECK(lm_cadr_iob_init(&iob, m, &memory, &(lm_cadr_iob_host_t){.click = NULL}));
 	LM_CHECK(lm_cadr_tv_init(&tv, &memory));
+	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, 03050, &(lm_cadr_chaos_host_t){.transmit = NULL}));
 	return m;
 }
 
@@ -414,6 +417,94 @@ LM_TEST(cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event)
 	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
 	LM_CHECK(m->counts.events_delivered == 2);
 	LM_CHECK(iob.state.mouse_x == 99 && iob.state.mouse_y == (2u | 040000u));
+}
+
+LM_TEST(cadr_boundary_delivers_a_logged_packet_at_the_first_boundary_receive_is_empty)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const uint32_t first[] = {1, 2, 0177777}, second[] = {4};
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = first, .nwords = 3},
+	    {.count = 0, .word = 0101},
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = second, .nwords = 1},
+	    {.count = 9, .kind = LM_CADR_EVENT_CHAOS, .words = second, .nwords = 1}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 4};
+
+	/* A packet unread: the first waits, and the key behind it. */
+	chaos.state.flags = 0;
+	chaos.state.receive_size = 1;
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 0 && iob.state.keyboard_word == 0);
+	LM_CHECK(chaos.state.receive_size == 1);
+
+	/* Read: the first packet and the key at the next boundary; the second packet waits. */
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2 && iob.state.keyboard_word == 0101);
+	LM_CHECK(chaos.state.receive_size == 3 && chaos.state.flags == 0);
+	LM_CHECK(chaos.state.receive_buffer[0] == 1 && chaos.state.receive_buffer[2] == 0177777);
+	LM_CHECK((chaos.state.csr & LM_CADR_CHAOS_CSR_RECEIVE_DONE) != 0);
+
+	/* Read again: the second packet, though the keyboard is still busy; the last is not due. */
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 3 && chaos.state.receive_size == 1);
+	LM_CHECK(chaos.state.receive_buffer[0] == 4);
+}
+
+LM_TEST(cadr_boundary_holds_a_logged_packet_behind_a_busy_keyboard)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const uint32_t packet[] = {7};
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .word = 0101},
+	    {.count = 0, .word = 0102},
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = packet, .nwords = 1}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 3};
+
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 1 && iob.state.keyboard_word == 0101);
+	LM_CHECK((chaos.state.flags & LM_CADR_CHAOS_RECEIVE_EMPTY) != 0 && chaos.state.receive_size == 0);
+
+	/* Read: the second key and the packet behind it. */
+	iob.state.csr &= ~LM_CADR_IOB_CSR_KEYBOARD_READY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 3 && iob.state.keyboard_word == 0102);
+	LM_CHECK(chaos.state.receive_size == 1 && chaos.state.receive_buffer[0] == 7);
+}
+
+LM_TEST(cadr_boundary_holds_a_logged_event_whose_device_is_not_attached)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const uint32_t packet[] = {7};
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = packet, .nwords = 1},
+	    {.count = 0, .word = 0101}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 2};
+
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 0 && iob.state.keyboard_word == 0);
+}
+
+LM_TEST(cadr_boundary_skips_a_logged_packet_the_interface_refuses)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const uint32_t wide[] = {0200000};
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = wide, .nwords = 0},
+	    {.count = 0, .kind = LM_CADR_EVENT_CHAOS, .words = wide, .nwords = 1}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 2};
+
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2 && chaos.state.receive_size == 0);
+	LM_CHECK((chaos.state.flags & LM_CADR_CHAOS_RECEIVE_EMPTY) != 0);
 }
 
 /* --- The record (engine 7.1) --------------------------------------------- */

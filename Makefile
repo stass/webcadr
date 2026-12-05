@@ -121,7 +121,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -434,6 +434,12 @@ check-boot-screen: $(LM_BIN)
 
 check-replay-screen: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_replay_screen.rb
+
+# A logged TIME answer replayed on T0 to the reference screen
+# (tests/integration/test_time_replay.rb). Not part of check: it needs the
+# reference build. Skipped, with a message, without it.
+check-time-replay: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_time_replay.rb
 
 # Gate G2: the typed session's whole state images, T0's against the
 # reference's, at four checkpoints of the boot and the session

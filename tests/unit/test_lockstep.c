@@ -236,14 +236,21 @@ LM_TEST(lockstep_event_log_mouse_lines_take_7_3s_form_and_ranges)
 	LM_CHECK(refused_line("1 mouse 0 0\n") == 1);
 }
 
-/* The rule lm_event_log_keys breaks on text, with the event's number in *index. */
+/*
+ * The rule lm_event_log_run_events breaks on text, with the event's number
+ * in *index. The chaos words the events point into are kept until the
+ * next call.
+ */
 static const char *
-log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
+run_events(const char *text, lm_cadr_event_t **events, size_t *count,
     uint64_t *index)
 {
 	static lm_event_log_t log;
+	static uint32_t *words;
 	const char *rule;
 
+	free(words);
+	words = NULL;
 	*events = NULL;
 	*count = 0;
 	if (parse_log(text, &log) != NULL)
@@ -251,7 +258,14 @@ log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
 	if (log.events > 0 &&
 	    (*events = calloc((size_t)log.events, sizeof **events)) == NULL)
 		return "out of memory";
-	if ((rule = lm_event_log_keys(&log, *events, index)) != NULL) {
+	if (log.chaos_words > 0 &&
+	    (words = calloc((size_t)log.chaos_words, sizeof *words)) == NULL) {
+		free(*events);
+		*events = NULL;
+		return "out of memory";
+	}
+	if ((rule = lm_event_log_run_events(&log, *events, words, index)) !=
+	    NULL) {
 		free(*events);
 		*events = NULL;
 		return rule;
@@ -260,13 +274,13 @@ log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
 	return NULL;
 }
 
-LM_TEST(lockstep_event_log_keys_are_the_run_loops_words_in_order)
+LM_TEST(lockstep_event_log_run_events_are_the_run_loops_words_in_order)
 {
 	lm_cadr_event_t *events;
 	size_t count;
 	uint64_t index;
 
-	LM_CHECK(log_keys(LM_EVENTS_HEADER "\n150000000 key 76200121\n"
+	LM_CHECK(run_events(LM_EVENTS_HEADER "\n150000000 key 76200121\n"
 	    "# c\n150000000 key 76200521\n150000002 key 77777777\n",
 	    &events, &count, &index) == NULL);
 	LM_CHECK(count == 3 && events != NULL);
@@ -275,17 +289,17 @@ LM_TEST(lockstep_event_log_keys_are_the_run_loops_words_in_order)
 	LM_CHECK(events[1].count == 150000000 && events[1].word == 076200521);
 	LM_CHECK(events[2].count == 150000002 && events[2].word == 077777777);
 	free(events);
-	LM_CHECK(log_keys("# nothing\n", &events, &count, &index) == NULL &&
+	LM_CHECK(run_events("# nothing\n", &events, &count, &index) == NULL &&
 	    count == 0 && events == NULL);
 }
 
-LM_TEST(lockstep_event_log_keys_carry_mouse_events_in_log_order)
+LM_TEST(lockstep_event_log_run_events_carry_mouse_events_in_log_order)
 {
 	lm_cadr_event_t *events;
 	size_t count;
 	uint64_t index;
 
-	LM_CHECK(log_keys("10 key 15\n10 mouse -2048 2047 5\n11 key 16\n",
+	LM_CHECK(run_events("10 key 15\n10 mouse -2048 2047 5\n11 key 16\n",
 	    &events, &count, &index) == NULL);
 	LM_CHECK(count == 3 && events != NULL);
 	LM_CHECK(events[0].kind == LM_CADR_EVENT_KEY && events[0].word == 015);
@@ -297,7 +311,73 @@ LM_TEST(lockstep_event_log_keys_carry_mouse_events_in_log_order)
 	free(events);
 }
 
-LM_TEST(lockstep_event_log_keys_refuse_what_the_run_loop_cannot_deliver)
+LM_TEST(lockstep_event_log_chaos_events_are_packets_in_log_order)
+{
+	static lm_event_log_t log;
+	lm_cadr_event_t *events;
+	size_t count;
+	uint64_t index;
+
+	/* The parse counts the words the run loop's packets need. */
+	LM_CHECK(parse_log("1 chaos 1 177777\n2 key 15\n3 chaos 0\n", &log) ==
+	    NULL && log.chaos_words == 3);
+	LM_CHECK(parse_log("1 key 15\n", &log) == NULL && log.chaos_words == 0);
+
+	LM_CHECK(run_events("1 chaos 1 177777\n1 key 15\n2 mouse 1 2 0\n"
+	    "3 chaos 0\n", &events, &count, &index) == NULL);
+	LM_CHECK(count == 4 && events != NULL);
+	LM_CHECK(events[0].kind == LM_CADR_EVENT_CHAOS && events[0].count == 1 &&
+	    events[0].nwords == 2 && events[0].words[0] == 1 &&
+	    events[0].words[1] == 0177777);
+	LM_CHECK(events[1].kind == LM_CADR_EVENT_KEY && events[1].word == 015);
+	LM_CHECK(events[2].kind == LM_CADR_EVENT_MOUSE);
+	LM_CHECK(events[3].kind == LM_CADR_EVENT_CHAOS && events[3].count == 3 &&
+	    events[3].nwords == 1 && events[3].words[0] == 0);
+	/* Each packet has words of its own, after the one before it. */
+	LM_CHECK(events[3].words == events[0].words + 2);
+	free(events);
+}
+
+/* A source whose one event is a packet of `forged_nwords` words. */
+static uint32_t forged_nwords;
+
+static bool
+forged_packet(void *ctx, uint64_t index, lm_event_t *ev)
+{
+	static const uint16_t words[LM_EVENT_CHAOS_MAX_WORDS + 1];
+
+	(void)ctx;
+	*ev = (lm_event_t){.count = index, .kind = LM_EVENT_CHAOS, .words = words,
+	    .nwords = forged_nwords};
+	return true;
+}
+
+LM_TEST(lockstep_event_log_run_events_refuse_a_packet_the_parse_did_not_count)
+{
+	static lm_event_log_t log;
+	lm_cadr_event_t events[1];
+	uint32_t words[LM_EVENT_CHAOS_MAX_WORDS + 1];
+	uint64_t index;
+	const char *rule;
+
+	LM_CHECK(parse_log("1 chaos 1 2\n", &log) == NULL && log.chaos_words == 2);
+	log.source.next = forged_packet;
+	forged_nwords = 3;
+	rule = lm_event_log_run_events(&log, events, words, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "more words") != NULL && index == 0);
+	forged_nwords = 0;
+	rule = lm_event_log_run_events(&log, events, words, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "1 to 255") != NULL);
+	log.chaos_words = LM_EVENT_CHAOS_MAX_WORDS + 1;
+	forged_nwords = LM_EVENT_CHAOS_MAX_WORDS + 1;
+	rule = lm_event_log_run_events(&log, events, words, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "1 to 255") != NULL);
+	forged_nwords = 2;
+	LM_CHECK(lm_event_log_run_events(&log, events, words, &index) == NULL &&
+	    events[0].nwords == 2 && events[0].words == words);
+}
+
+LM_TEST(lockstep_event_log_run_events_refuse_what_the_run_loop_cannot_deliver)
 {
 	/* Not NULL and not 0, so a refusal is seen to clear them. */
 	lm_cadr_event_t *events = (lm_cadr_event_t *)&events;
@@ -306,21 +386,18 @@ LM_TEST(lockstep_event_log_keys_refuse_what_the_run_loop_cannot_deliver)
 	const char *rule;
 
 	/* Only a recording turns names and text into codes. */
-	rule = log_keys("1 key 15\n2 key return\n", &events, &count, &index);
+	rule = run_events("1 key 15\n2 key return\n", &events, &count, &index);
 	LM_CHECK(rule != NULL && strstr(rule, "key name") != NULL &&
 	    index == 1 && events == NULL && count == 0);
-	rule = log_keys("1 type 12/2/86\n", &events, &count, &index);
+	rule = run_events("1 type 12/2/86\n", &events, &count, &index);
 	LM_CHECK(rule != NULL && strstr(rule, "type") != NULL && index == 0);
-	rule = log_keys("1 key 15\n1 key 16\n3 chaos 1 2\n", &events, &count,
-	    &index);
-	LM_CHECK(rule != NULL && strstr(rule, "chaos") != NULL && index == 2);
 	/* The boot words (device contract 7.2), and a word just past them. */
-	rule = log_keys("1 key 77600046\n", &events, &count, &index);
+	rule = run_events("1 key 77600046\n", &events, &count, &index);
 	LM_CHECK(rule != NULL && strstr(rule, "boot word") != NULL);
-	rule = log_keys("1 key 15\n2 key 77600062\n", &events, &count, &index);
+	rule = run_events("1 key 15\n2 key 77600062\n", &events, &count, &index);
 	LM_CHECK(rule != NULL && strstr(rule, "boot word") != NULL &&
 	    index == 1);
-	LM_CHECK(log_keys("1 key 77600047\n", &events, &count, &index) ==
+	LM_CHECK(run_events("1 key 77600047\n", &events, &count, &index) ==
 	    NULL && count == 1);
 	free(events);
 }

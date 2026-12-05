@@ -411,13 +411,15 @@ macroinstruction only, or any other rule or tick); such a log must be
 recorded again. A script written by hand may omit the header.
 
 `lm boot`, `lm trace` and `lm micro-record` replay a log on T0 with
-`--events LOG`, delivering each `key CODE` word and each `mouse` event
-at its boundary as the reference does (`microcode-engine.md` 9.1;
-device contract 7.3). They refuse a log that holds
-a key name, `type` text, a `chaos` packet or a boot word, so a script is
+`--events LOG`, delivering each `key CODE` word, each `mouse` event and
+each `chaos` packet at its boundary as the reference does
+(`microcode-engine.md` 9.1; device contract 7.2, 7.3, 9.2). They refuse
+a log that holds a key name, `type` text or a boot word, so a script is
 first replayed and recorded by the reference, which writes each key it
 delivers as `key CODE` (`tests/integration/test_replay_screen.rb` types a
-date and a form this way).
+date and a form this way). A `start_time` run's recording holds the TIME
+answer as a `chaos` line, so T0 replays the date without the prompt
+(`tests/integration/test_time_replay.rb`).
 
 The keyboard device takes a character as soon as the guest has moved the
 previous one to its own buffer, so a long `type` line arrives faster than

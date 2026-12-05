@@ -870,22 +870,14 @@ that falls outside or between its packages.
 
 - [Medium] src/cadr/run.c `deliver_input`: the run loop trusts its
   `lm_cadr_run_t` `log` (include/lm/cadr.h states the rule): a word the
-  board refuses (wider than 24 bits) is counted delivered with no
-  report, as is a mouse event out of range or an event of no known
-  `kind`, a boot word raises the boot signal inside the boundary's work,
-  and the count order is not checked. Only the tools'
-  reader (`lm_event_log_keys`) checks a log, so a second builder (the
-  browser host) must repeat it. Stop the run with a precise report at
+  board refuses (wider than 24 bits), a mouse event out of range, a
+  packet the Chaosnet interface refuses and an event of no known `kind`
+  are counted delivered with no report, a boot word raises the boot
+  signal inside the boundary's work, and the count order is not checked.
+  Only the tools' reader (`lm_event_log_run_events`) checks a log, so a
+  second builder (the browser host) must repeat it. Stop the run with a precise report at
   the first such event as it becomes due, so the rule holds by
   construction.
-- [Medium] src/cadr/run.c `deliver_input`, src/core/events.c
-  `lm_event_log_keys`: the run loop delivers logged keyboard words and
-  mouse events only,
-  so `--events` refuses a log holding a `chaos` event, such as the TIME
-  answer a `start_time` run records; the reference delivers words and
-  packets as one ordered log (device contract 7.2). Give
-  `lm_cadr_event_t` a packet kind offered to the Chaosnet interface while
-  `receive_empty` is set, with the word-blocks-packet order.
 - [Low] src/cadr/run.c `lm_cadr_take_record`: `pc` is LC minus 2, which
   is the dispatched macroinstruction only when no stream advance is due
   in the boundary step. Microcode 323 never has one due there (machine
@@ -1023,15 +1015,15 @@ the cursor, move it,
   lockstep with the reference.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
   peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
-  `lm_cadr_chaos_offer`), so the machine sees only its own loopback and
-  self-addressed packets, while the reference's local backend answers
-  STATUS, TIME and UPTIME (docs/reference.md). Add the peer and logged
-  packets with the event package (plan S3.4, S4.4;
-  `docs/chaosnet-peer.md` packages P1 and P5).
+  `lm_cadr_chaos_offer` but the run loop's logged packets), so outside a
+  replayed log the machine sees only its own loopback and self-addressed
+  packets, while the reference's local backend answers STATUS, TIME and
+  UPTIME (docs/reference.md). Add the peer (plan S4.4;
+  `docs/chaosnet-peer.md` package P5).
 - [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
   tests/fuzz/fuzz_events.c: the event source's function pointer and its
   cache of the last event served a run that asked for one event at each
-  boundary; the one caller, `lm_event_log_keys`, walks the log once in
+  boundary; the one caller, `lm_event_log_run_events`, walks the log once in
   ascending order. Replace both with a direct walk inside src/core/events.c
   (test_lockstep.c drives the source too); until then fuzz_events.c asks
   for ascending indexes only, so the cache's paths (the same index again,

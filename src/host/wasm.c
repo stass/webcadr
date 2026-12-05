@@ -273,22 +273,25 @@ attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks)
 	return true;
 }
 
-/* The log's keyboard words and mouse events, checked whole (lm/events.h); an empty log replays nothing. */
+/* The log's events and its packets' words, checked whole (lm/events.h); an empty log replays nothing. */
 static bool
 read_log(wasm_machine_t *v, const uint8_t *bytes, size_t size)
 {
 	lm_event_log_t log;
+	uint32_t *words = NULL;
 	uint64_t at;
 	const char *rule;
 	char number[21];
 
-	/* The reader refuses a log over 64 MB, which holds at most about 8.4 million events (lm/events.h). */
+	/* The reader refuses a log over 64 MB, which bounds both arrays (lm/events.h). */
 	if ((rule = lm_event_log_parse(bytes, size, &log, &at)) != NULL)
 		return fail_at("the event log is refused at line ", decimal(at, number), rule);
-	if (log.events > 0 &&
-	    (v->log = heap_alloc((size_t)log.events * sizeof v->log[0], sizeof(uint64_t))) == NULL)
+	if ((log.events > 0 &&
+	     (v->log = heap_alloc((size_t)log.events * sizeof v->log[0], sizeof(uint64_t))) == NULL) ||
+	    (log.chaos_words > 0 &&
+	     (words = heap_alloc((size_t)log.chaos_words * sizeof words[0], sizeof(uint32_t))) == NULL))
 		return fail("out of memory for the event log", "");
-	if ((rule = lm_event_log_keys(&log, v->log, &at)) != NULL)
+	if ((rule = lm_event_log_run_events(&log, v->log, words, &at)) != NULL)
 		return fail_at("the event log is refused at event (from 0) ", decimal(at, number), rule);
 	v->log_count = (size_t)log.events;
 	return true;
@@ -419,7 +422,8 @@ lm_wasm_run(uint64_t steps, uint64_t boundary)
 
 	if (vm == NULL)
 		return -1;
-	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count};
+	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
+	                      .log_count = vm->log_count};
 	return (int32_t)lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, &left, &vm->digest,
 	                               &vm->stop);
 }
