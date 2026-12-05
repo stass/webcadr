@@ -9,7 +9,8 @@
  * Whatever depends on the word alone, a field or a byte mask, is computed
  * here by T0's own function (rule 2).
  *
- * The forms for ALU and BYTE words:
+ * The forms, the sources for every class and the rest for ALU and BYTE
+ * words (a JUMP's condition and transfer, and a DISPATCH, are operations):
  *
  *   sources      M memory, or the M source Q, VMA or MD; and A memory:
  *                the scratchpad and plain-register reads of read_sources

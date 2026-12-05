@@ -894,7 +894,7 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp $(F)/fuzz-jit
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -951,6 +951,11 @@ $(F)/fuzz-pack: tests/fuzz/fuzz_pack.c src/peer/pack.c src/peer/store.c src/core
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_pack.c src/peer/pack.c \
 		src/peer/store.c src/core/sha256.c
+
+$(F)/fuzz-jit: tests/fuzz/fuzz_jit.c tests/unit/jit_module.h $(CORE_SRCS) $(JIT_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h src/jit/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_jit.c $(CORE_SRCS) $(JIT_SRCS)
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

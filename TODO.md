@@ -710,18 +710,20 @@ that falls outside or between its packages.
 
 - [Low] src/jit/emit.h `put_store`: section 10's rule that every store is
   at an interface-table row plus a masked index holds only while each
-  caller pushes `put_base` of the same field first. Eight call sites pair
-  correctly today. A routine that emits base, value and store together
-  would make it hold by construction.
-- [Low] src/jit/emit.c `put_block_body`: when S6.4c adds tails, the
-  report's `calls` for an address must stay the step at its own address,
-  not the tail copy a preceding block emits of it, which may call
-  different operations.
-- [Low] src/jit module size (P2): MCR1's module is 2,927,148 bytes with
-  only ALU and BYTE compiled (3,577,641 with `--no-inline-forms`). If
-  S6.4c's size approaches the bound, two cheap savings are to load the
-  machine's address once per block rather than at every access, and to
-  emit simplified terms (SETM is `(m & ~a) | (m & a)` today).
+  caller pushes `put_base` of the same field first. Its eleven call sites,
+  seven in emit.c and four in forms.c, pair correctly. A routine that
+  emits base, value and store together would make it hold by
+  construction.
+- [Low] src/jit/forms.c: design 5.4 names JUMP rows (the bit test and
+  the conditions on the two sources or the page-fault flag; the branch's
+  `unpc` and `inhibit`) that the table does not have, so every compiled
+  JUMP calls `JUMP_CONDITION` and `JUMP_TRANSFER`. By 5.4 rule 4, measure
+  the share of steps that call them (the report weighted by H13) and add
+  the rows the measurement asks for, with the forms test (S6.6); the
+  page-fault condition needs a machine-field row for `page_fault`.
+- [Low] src/jit module size (P2): MCR1's module is 4,503,478 bytes with
+  every class compiled, 54% of the bound. A further saving is to emit
+  simplified ALU terms (SETM is `(m & ~a) | (m & a)` today).
 
 ### Core words
 

@@ -63,7 +63,8 @@ class TestLmCompile < Minitest::Test
       end
       refute_equal runs[0][0], runs[1][0]
       assert_equal runs[0][1].map { _1[0, 22] }, runs[1][1].map { _1[0, 22] }
-      runs[1][1].each { assert_match(/ READ_SOURCES WRITE_DESTINATION( RETURN)? (ALU|BYTE)\z/, _1) }
+      every_call = / READ_SOURCES (WRITE_DESTINATION( RETURN)? (ALU|BYTE)|JUMP_CONDITION JUMP_TRANSFER( RETURN)?|DISPATCH)\z/
+      runs[1][1].each { assert_match(every_call, _1) }
       assert_operator runs[0][1].count { _1.end_with?(" -") }, :>, 0
     end
   end

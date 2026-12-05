@@ -37,8 +37,9 @@ const char *lm_jit_operation_name(uint32_t op);
 
 /*
  * Whether a word is compiled (4.1): a pure function of the 48-bit word.
- * The emitter compiles the ALU and BYTE classes; a word of another class,
- * or with a stop form, is declined, and T0 executes it (2.1, 14).
+ * The emitter compiles every class; a word with a stop form, a JUMP that
+ * writes the control store or halts, or a DISPATCH that writes dispatch
+ * memory, is declined, and T0 executes it (2.1).
  */
 bool lm_jit_compiled(uint64_t word);
 

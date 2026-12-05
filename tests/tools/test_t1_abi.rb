@@ -53,7 +53,7 @@ class TestT1Abi < Minitest::Test
              ["interface.json", '"name": "UPC", "member": "upc", "offset": 29008, "width": 4',
               '"name": "UPC", "member": "upc", "offset": 29008, "width": 8'],
              ["forms.c", "[LM_CADR_ALU_AND] = { false, { 0x8,", "[LM_CADR_ALU_AND] = { false, { 0x9,"],
-             ["emit.c", "(address + 2u) & ADDRESS_MASK", "(address + 3u) & ADDRESS_MASK"]]
+             ["emit.c", "(start.unpc + 1u) & ADDRESS_MASK", "(start.unpc + 2u) & ADDRESS_MASK"]]
     versions = edits.map do |file, from, to|
       with_copy do |copy|
         edit(File.join(copy, file), from, to)

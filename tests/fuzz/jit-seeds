@@ -1,0 +1,70 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the corpus of T1's emitter fuzz target (tests/fuzz/fuzz_jit.c),
+# one NAME.seed per input, into DIR, from the committed microload fixture
+# (tests/fixtures/100/microload/mcr1.imem): the zeroed control store at
+# its full capacity and one byte below its module, where it is TOO_LARGE,
+# and with no inline forms and a report; every
+# nonzero word of the microload; windows of it at their own addresses
+# across the control store; and windows moved to the store's last
+# addresses, so that a transfer at 16,383 has its tail at address 0. The
+# largest seed is about 100,000 bytes, so a run needs -max_len=131072.
+#
+#   tests/fuzz/jit-seeds DIR
+
+require "fileutils"
+
+module JitSeeds
+  FIXTURE = File.expand_path("../fixtures/100/microload/mcr1.imem", __dir__)
+  WORDS = 16_384
+  WINDOW_WORDS = 256
+  WINDOW_STARTS = (0...WORDS).step(1024).to_a.freeze
+  # The flags byte of fuzz_jit.c: refuse one byte below the module,
+  # --no-inline-forms, a report.
+  REFUSE_BELOW = 1
+  NO_INLINE_FORMS = 2
+  REPORT = 4
+
+  # One input in the target's layout: the flags byte, then each
+  # address and word as 2 and 6 little-endian bytes.
+  Seed = Data.define(:name, :flags, :words) do
+    def bytes =
+      [flags].pack("C") +
+      words.map { |address, word| [address].pack("v") + [word].pack("Q<").byteslice(0, 6) }.join
+  end
+
+  module_function
+
+  def read_imem = File.binread(FIXTURE).unpack("Q<*")
+
+  # The nonzero words at range's addresses as address and word pairs, each
+  # address moved by offset.
+  def nonzero(imem, range:, offset: 0) =
+    range.reject { imem[_1].zero? }.map { [(_1 + offset) % WORDS, imem[_1]] }
+
+  def window(imem, start:, offset: 0) =
+    nonzero(imem, range: start...[start + WINDOW_WORDS, imem.size].min, offset:)
+
+  def seeds(imem) = [
+    Seed.new(name: "zero", flags: 0, words: []),
+    Seed.new(name: "zero-too-large", flags: REFUSE_BELOW, words: []),
+    Seed.new(name: "zero-no-inline-report", flags: NO_INLINE_FORMS | REPORT, words: []),
+    Seed.new(name: "mcr1", flags: REPORT, words: nonzero(imem, range: 0...imem.size)),
+    *WINDOW_STARTS.map { Seed.new(name: format("window-%05o", _1), flags: 0, words: window(imem, start: _1)) },
+    *WINDOW_STARTS.map do
+      Seed.new(name: format("wrap-%05o", _1), flags: REFUSE_BELOW,
+               words: window(imem, start: _1, offset: WORDS - WINDOW_WORDS - _1))
+    end
+  ]
+
+  def write(dir)
+    FileUtils.mkdir_p(dir)
+    seeds(read_imem).each { File.binwrite(File.join(dir, "#{_1.name}.seed"), _1.bytes) }
+  end
+end
+
+abort "usage: #{$PROGRAM_NAME} DIR" unless ARGV.size == 1
+JitSeeds.write(ARGV[0])

@@ -34,6 +34,7 @@ enum {
 enum {
 	OP_BLOCK = 0x02,
 	OP_IF = 0x04,
+	OP_ELSE = 0x05,
 	OP_END = 0x0b,
 	OP_BR_TABLE = 0x0e,
 	OP_RETURN = 0x0f,
@@ -52,6 +53,7 @@ enum {
 	OP_I32_CONST = 0x41,
 	OP_I64_CONST = 0x42,
 	OP_I32_EQZ = 0x45,
+	OP_I32_ADD = 0x6a,
 	OP_I32_SUB = 0x6b,
 	OP_I32_AND = 0x71,
 	OP_I32_OR = 0x72,
@@ -70,9 +72,11 @@ enum {
 /*
  * A block function's locals (4.3, 5.1): the working values' address, its
  * one parameter; the status the instruction's operations returned, ORed
- * together (5.3); the step's values M, A and RESULT (5.2); and two the
- * inline ALU form computes through, the ALU's output before the output
- * bus and, for an arithmetic function, its exact sum.
+ * together (5.3); the step's values M, A and RESULT (5.2); two the inline
+ * ALU form computes through, the ALU's output before the output bus and,
+ * for an arithmetic function, its exact sum; and the machine structure's
+ * address, which the block loads from the working values once, at its
+ * entry, and every access to a machine field starts from.
  */
 enum {
 	LOCAL_WORKING = 0,
@@ -81,6 +85,7 @@ enum {
 	LOCAL_A,
 	LOCAL_RESULT,
 	LOCAL_VALUE,
+	LOCAL_MACHINE,
 	LOCAL_EXACT, /* the one i64 */
 };
 
@@ -201,16 +206,25 @@ typedef struct field {
 /* An i32 load's alignment hint, log2 of its 4 bytes. */
 #define ALIGN_I32 2u
 
-/* The address a field is reached from: the working values or the machine. */
+/*
+ * The address a field is reached from: the working values, or the machine
+ * structure's address, which put_machine_local() has loaded.
+ */
 static inline void
 put_base(writer_t *w, field_t field)
 {
+	put_local(w, OP_LOCAL_GET, field.base == IN_MACHINE ? LOCAL_MACHINE : LOCAL_WORKING);
+}
+
+/* A block's entry: LOCAL_MACHINE gets the working values' MACHINE member. */
+static inline void
+put_machine_local(writer_t *w)
+{
 	put_local(w, OP_LOCAL_GET, LOCAL_WORKING);
-	if (field.base == IN_MACHINE) {
-		put(w, OP_I32_LOAD);
-		put_u32(w, ALIGN_I32);
-		put_u32(w, LM_T1_WORKING_MACHINE_OFFSET);
-	}
+	put(w, OP_I32_LOAD);
+	put_u32(w, ALIGN_I32);
+	put_u32(w, LM_T1_WORKING_MACHINE_OFFSET);
+	put_local(w, OP_LOCAL_SET, LOCAL_MACHINE);
 }
 
 /*

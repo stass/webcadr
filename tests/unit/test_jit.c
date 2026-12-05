@@ -6,28 +6,24 @@
  * Framing, Key and Validity rows): a module's framing read back, the key
  * section, determinism, the size bound, the words compiled and the cut
  * into blocks, the table of inline forms against T0's ALU, section 10's
- * generator for ALU and BYTE words with the emitter's report, and the
- * routine that emits an operation call. A module is checked by
+ * generator for the four classes with the emitter's report, the tail of
+ * a transfer, and the routine that emits an operation call. A module is checked by
  * `wasm-tools validate` (WASM_TOOLS, default wasm-tools) run as a child
  * process, against WebAssembly 1.0 alone; nothing here executes one.
  */
 
-#include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
+#include "jit_module.h"
 #include "lm/cadr.h"
 #include "lm/sha256.h"
 #include "lm/t1_abi.h"
 #include "lm_test.h"
+#include "../../src/jit/emit.h"
 #include "../../src/jit/jit.h"
-
-extern char **environ;
 
 #define CAPACITY LM_T1_MODULE_BYTES
 
@@ -55,85 +51,6 @@ emit(lm_cadr_fetch_t *fetch, size_t capacity, size_t *length)
 	return out;
 }
 
-/* Whether `wasm-tools validate` accepts bytes as WebAssembly 1.0. */
-static bool
-validates(const uint8_t *bytes, size_t length)
-{
-	const char *tool = getenv("WASM_TOOLS");
-	const char *tmp = getenv("TMPDIR");
-	char path[1024];
-	int fd, status = -1;
-	pid_t pid;
-	bool written;
-
-	if (snprintf(path, sizeof path, "%s/lm-jit-XXXXXX", tmp != NULL ? tmp : "/tmp") >= (int)sizeof path)
-		return false;
-	fd = mkstemp(path);
-	if (fd < 0)
-		return false;
-	written = write(fd, bytes, length) == (ssize_t)length;
-	close(fd);
-	if (written) {
-		char *argv[] = { (char *)(tool != NULL ? tool : "wasm-tools"), "validate",
-		    "--features=-all,wasm1", path, NULL };
-
-		if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) == 0)
-			(void)waitpid(pid, &status, 0);
-	}
-	unlink(path);
-	return written && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
-static bool
-read_u32(const uint8_t *bytes, size_t length, size_t *at, uint32_t *value)
-{
-	*value = 0;
-	for (unsigned shift = 0; shift < 35 && *at < length; shift += 7) {
-		uint8_t byte = bytes[(*at)++];
-
-		*value |= (uint32_t)(byte & 0x7f) << shift;
-		if (!(byte & 0x80))
-			return true;
-	}
-	return false;
-}
-
-/*
- * The framing read back (6.1): the header, then sections in the order
- * custom, type, import, function, element, code, each length within the
- * module; key[] gets the custom section's payload
- * after its name, which must be lm.t1.key.
- */
-static bool
-framing(const uint8_t *m, size_t length, uint8_t key[LM_JIT_KEY_BYTES])
-{
-	static const uint8_t order[] = { 0, 1, 2, 3, 9, 10 };
-	static const uint8_t header[8] = { 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00 };
-	size_t at = sizeof header;
-
-	if (length < sizeof header || memcmp(m, header, sizeof header) != 0)
-		return false;
-	for (size_t i = 0; i < sizeof order; i++) {
-		uint32_t size;
-		size_t start;
-
-		if (at >= length || m[at++] != order[i] || !read_u32(m, length, &at, &size) ||
-		    size > length - at)
-			return false;
-		start = at;
-		if (order[i] == 0) {
-			uint32_t name;
-
-			if (!read_u32(m, length, &at, &name) || name != strlen(LM_JIT_KEY_SECTION) ||
-			    memcmp(m + at, LM_JIT_KEY_SECTION, name) != 0 ||
-			    start + size - (at + name) != LM_JIT_KEY_BYTES)
-				return false;
-			memcpy(key, m + at + name, LM_JIT_KEY_BYTES);
-		}
-		at = start + size;
-	}
-	return at == length;
-}
 
 /* Whether needle occurs in the module. */
 static bool
@@ -155,7 +72,7 @@ LM_TEST(jit_zero_control_store_emits_a_module_that_validates)
 
 	LM_CHECK(m != NULL);
 	if (m != NULL) {
-		LM_CHECK(framing(m, length, key));
+		LM_CHECK(framing(m, length, key) && well_formed(m, length));
 		LM_CHECK(validates(m, length));
 	}
 	free(m);
@@ -263,7 +180,14 @@ LM_TEST(jit_a_capacity_below_the_module_size_gives_too_large)
 #define SETM (FIELD(ALU_FUNCTION, LM_CADR_ALU_SETM) | FIELD(OUTPUT_BUS, LM_CADR_OBUS_OUTPUT_SELECTOR_NORMAL))
 #define CALL(op) ((uint8_t)(1u << LM_T1_OP_##op))
 
-LM_TEST(jit_compiles_alu_and_byte_words_without_a_stop_form)
+#define JUMP_WORD FIELD(OPCODE, LM_CADR_CLASS_JUMP)
+#define DISPATCH_WORD FIELD(OPCODE, LM_CADR_CLASS_DISPATCH)
+/* JUMP conditions: one that may hold, one that always does (4.2 rule 4), one that never does. */
+#define JUMP_IF_LESS (FIELD(JUMP_TEST_KIND, 1) | FIELD(JUMP_TEST, LM_CADR_JCOND_JUMP_LESS_THAN))
+#define JUMP_ALWAYS (FIELD(JUMP_TEST_KIND, 1) | FIELD(JUMP_TEST, LM_CADR_JCOND_JUMP_ALWAYS))
+#define JUMP_NEVER (JUMP_ALWAYS | FIELD(JUMP_INVERT, 1))
+
+LM_TEST(jit_compiles_every_class_but_stop_forms_memory_writes_and_halts)
 {
 	static const struct {
 		uint64_t word;
@@ -277,8 +201,17 @@ LM_TEST(jit_compiles_alu_and_byte_words_without_a_stop_form)
 		{ ALU_WORD | DECLINED, false },             /* S1 */
 		{ ALU_WORD | FIELD(DEST_UNUSED_24, 1), false }, /* S3 */
 		{ BYTE_WORD | FIELD(DEST_FUNCTIONAL, 3), false }, /* S4 */
-		{ FIELD(OPCODE, LM_CADR_CLASS_JUMP), false },
-		{ FIELD(OPCODE, LM_CADR_CLASS_DISPATCH), false },
+		{ JUMP_WORD, true },
+		{ JUMP_WORD | JUMP_IF_LESS | FIELD(JUMP_TRANSFER, LM_CADR_XFER_RETURN) | FIELD(POPJ, 1), true },
+		{ JUMP_WORD | FIELD(JUMP_TRANSFER, LM_CADR_XFER_WRITE_I_MEM), false }, /* writes the control store */
+		{ JUMP_WORD | FIELD(MISC, LM_CADR_MISC_HALT_CONS), false },             /* halts */
+		{ JUMP_WORD | FIELD(MISC, LM_CADR_MISC_INSTRUCTION_STREAM), true },     /* a census form */
+		{ JUMP_WORD | FIELD(JUMP_TEST_KIND, 1), false },                        /* S6: condition 0 */
+		{ DISPATCH_WORD, true },
+		{ DISPATCH_WORD | FIELD(MISC, LM_CADR_MISC_INSTRUCTION_STREAM) | FIELD(POPJ, 1), true },
+		{ DISPATCH_WORD | FIELD(MISC, LM_CADR_MISC_WRITE_DISPATCH_RAM), false }, /* writes dispatch memory */
+		{ DISPATCH_WORD | FIELD(MISC, LM_CADR_MISC_HALT_CONS), true }, /* halts only a JUMP */
+		{ DISPATCH_WORD | FIELD(DISPATCH_UNUSED_23, 1), true },        /* a census form */
 	};
 
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++)
@@ -325,52 +258,6 @@ LM_TEST(jit_alu_forms_agree_with_lm_cadr_alu)
 	}
 }
 
-/* Section `id`'s payload: *at its start and *size its length; false when absent. */
-static bool
-find_section(const uint8_t *m, size_t length, uint8_t id, size_t *at, uint32_t *size)
-{
-	for (*at = 8; *at < length;) {
-		uint8_t found = m[(*at)++];
-
-		if (!read_u32(m, length, at, size) || *size > length - *at)
-			return false;
-		if (found == id)
-			return true;
-		*at += *size;
-	}
-	return false;
-}
-
-/* The function section's count, or 0. */
-static uint32_t
-function_count(const uint8_t *m, size_t length)
-{
-	size_t at;
-	uint32_t size, count = 0;
-
-	return find_section(m, length, 3, &at, &size) && read_u32(m, length, &at, &count) ? count : 0;
-}
-
-/* The element segment's function index for each control-store address. */
-static bool
-read_slots(const uint8_t *m, size_t length, uint32_t slot[WORDS])
-{
-	static const uint8_t prefix[] = { 1, 0, 0x41, LM_T1_SLOT_BASE, 0x0b };
-	size_t at;
-	uint32_t size, count;
-	_Static_assert(LM_T1_SLOT_BASE < 0x40, "the offset is a one-byte LEB128");
-
-	if (!find_section(m, length, 9, &at, &size) || size < sizeof prefix ||
-	    memcmp(m + at, prefix, sizeof prefix) != 0)
-		return false;
-	at += sizeof prefix;
-	if (!read_u32(m, length, &at, &count) || count != WORDS)
-		return false;
-	for (uint32_t a = 0; a < WORDS; a++)
-		if (!read_u32(m, length, &at, &slot[a]))
-			return false;
-	return true;
-}
 
 /*
  * The cut (4.2) of a store of zeros, every word compiled: blocks of 32
@@ -410,6 +297,35 @@ LM_TEST(jit_cut_ends_blocks_at_32_words_a_popj_and_a_declined_word)
 	free(storage);
 }
 
+/*
+ * Rules 2 and 4 of the cut (4.2) in a store of zeros: a DISPATCH at 10 is
+ * a block of its own and ends the block before it; a JUMP that always
+ * transfers, at 20, ends its block; a JUMP that may and one that never
+ * transfers, at 30 and 35, do not.
+ */
+LM_TEST(jit_cut_gives_a_dispatch_a_block_of_its_own_and_ends_after_a_jump_that_always_transfers)
+{
+	static uint32_t slot[WORDS];
+	void *storage;
+	lm_cadr_fetch_t *fetch = fetch_new(&storage);
+	size_t length = 0;
+	uint8_t *m;
+
+	if (fetch != NULL) {
+		lm_cadr_fetch_store(fetch, 10, DISPATCH_WORD);
+		lm_cadr_fetch_store(fetch, 20, JUMP_WORD | JUMP_ALWAYS);
+		lm_cadr_fetch_store(fetch, 30, JUMP_WORD | JUMP_IF_LESS);
+		lm_cadr_fetch_store(fetch, 35, JUMP_WORD | JUMP_NEVER);
+	}
+	m = fetch != NULL ? emit(fetch, CAPACITY, &length) : NULL;
+	LM_CHECK(m != NULL && validates(m, length) && read_slots(m, length, slot));
+	/* [0, 9], [10], [11, 20], [21, 52], [53, 84], ... */
+	LM_CHECK(m != NULL && slot[0] == 0 && slot[9] == 0 && slot[10] == 1 && slot[11] == 2 && slot[20] == 2);
+	LM_CHECK(m != NULL && slot[21] == 3 && slot[30] == 3 && slot[35] == 3 && slot[52] == 3 && slot[53] == 4);
+	free(m);
+	free(storage);
+}
+
 /* A generated word and the operations its step calls with inline forms. */
 typedef struct generated {
 	uint64_t word;
@@ -417,17 +333,28 @@ typedef struct generated {
 } generated_t;
 
 /*
- * Section 10's generator for ALU and BYTE words: every value of each field
- * that selects different code. The ALU's function, conditional bit, carry,
- * output bus and Q control in every combination; every M source and every
- * functional destination; the POPJ bit; each BYTE mode with each misc, and
- * each mode the byte form covers with every rotation and length. A word
- * with a stop form is generated too, and must be declined. A POPJ word as
- * a later step of its block is the cut test's word at address 10.
+ * Section 10's generator: every value of each field that selects
+ * different code. For ALU and BYTE words, the ALU's function, conditional
+ * bit, carry, output bus and Q control in every combination; every M
+ * source and every functional destination; the POPJ bit; each BYTE mode
+ * with each misc, and each mode the byte form covers with every rotation
+ * and length. For a JUMP, each transfer with and without N and POPJ,
+ * under a bit test and a condition that may hold, one that always does
+ * and one that never does. A DISPATCH's fields select no code, since its
+ * operation decodes them; it is generated with each that the operation
+ * reads. A word with a stop form or a memory write is generated too, and
+ * must be declined. The positions are the layouts of the test below.
  */
 static size_t
 generate(generated_t *out)
 {
+	static const uint64_t conditions[] = { FIELD(JUMP_TEST, 5), JUMP_IF_LESS, JUMP_ALWAYS, JUMP_NEVER };
+	static const uint64_t declined[] = { JUMP_WORD | FIELD(JUMP_TRANSFER, LM_CADR_XFER_WRITE_I_MEM),
+		JUMP_WORD | FIELD(MISC, LM_CADR_MISC_HALT_CONS), JUMP_WORD | FIELD(JUMP_TEST_KIND, 1),
+		DISPATCH_WORD | FIELD(MISC, LM_CADR_MISC_WRITE_DISPATCH_RAM) };
+	static const uint64_t dispatches[] = { 0, FIELD(POPJ, 1) | FIELD(DISPATCH_PUSH_OWN_ADDRESS, 1),
+		FIELD(DISPATCH_ADVANCE_STREAM, 1) | FIELD(MISC, LM_CADR_MISC_INSTRUCTION_STREAM),
+		FIELD(DISPATCH_MAP, 3) | FIELD(DISPATCH_LENGTH, 7) | FIELD(DISPATCH_ADDRESS, 01234) };
 	size_t n = 0;
 
 	for (uint32_t i = 0; i < 2 * 32 * 2 * 4 * 4; i++) {
@@ -467,24 +394,74 @@ generate(generated_t *out)
 		out[n++] = (generated_t){ BYTE_WORD | SCRATCHPAD_SOURCES | A_DESTINATION | FIELD(BYTE_MODE, mode) |
 		    FIELD(ROTATION, rotation) | FIELD(BYTE_LENGTH_MINUS_1, length), 0 };
 	}
+	for (uint32_t i = 0; i < 3 * 2 * 2 * 4; i++) {
+		uint32_t transfer = i % 3u, n_bit = (i / 3u) & 1u, popj = (i / 6u) & 1u;
+
+		out[n++] = (generated_t){ JUMP_WORD | SCRATCHPAD_SOURCES | conditions[i / 12u] |
+		    FIELD(JUMP_TRANSFER, transfer) | FIELD(JUMP_N, n_bit) | FIELD(POPJ, popj) | FIELD(JUMP_NEW_PC, 05000 + i),
+		    CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) | (popj ? CALL(RETURN) : 0) };
+	}
+	for (size_t i = 0; i < sizeof dispatches / sizeof dispatches[0]; i++)
+		out[n++] = (generated_t){ DISPATCH_WORD | SCRATCHPAD_SOURCES | dispatches[i], CALL(DISPATCH) };
+	for (size_t i = 0; i < sizeof declined / sizeof declined[0]; i++)
+		out[n++] = (generated_t){ declined[i], 0 };
 	return n;
 }
 
+/* Every operation a compiled word's step calls without inline forms (rule 1 of 5.4). */
+static uint8_t
+every_call(const lm_cadr_fields_t *f)
+{
+	switch (f->opcode) {
+	case LM_CADR_CLASS_JUMP:
+		return CALL(READ_SOURCES) | CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) | (f->popj ? CALL(RETURN) : 0);
+	case LM_CADR_CLASS_DISPATCH:
+		return CALL(READ_SOURCES) | CALL(DISPATCH);
+	default:
+		return CALL(READ_SOURCES) | CALL(WRITE_DESTINATION) |
+		       (f->opcode == LM_CADR_CLASS_ALU ? CALL(ALU) : CALL(BYTE)) | (f->popj ? CALL(RETURN) : 0);
+	}
+}
+
+/* Whether the cut ends a block after word (4.2 rules 2 and 4), as the design states it. */
+static bool
+ends_block(uint64_t word)
+{
+	const lm_cadr_fields_t f = lm_cadr_decode(word);
+
+	return f.opcode == LM_CADR_CLASS_DISPATCH || f.popj ||
+	       (f.opcode == LM_CADR_CLASS_JUMP && f.jump_test_kind && f.jump_test == LM_CADR_JCOND_JUMP_ALWAYS &&
+	        !f.jump_invert);
+}
+
 /*
- * Every generated word at two consecutive addresses, the first and a
- * later step of its block, then a declined word: emitted with and without
- * inline forms, each module validates, every word without a stop form is
- * compiled, and the report gives the operations its step calls.
+ * Every generated word W in each position a step can take, three
+ * addresses a word: [W, W, declined] puts W first and later in its block,
+ * and is a JUMP's tail where W is one; [P, W, declined] makes W the tail
+ * of each prefix P, a JUMP's branch (constant unpc), a JUMP's call with N
+ * (an inhibited tail), a JUMP's return and a POPJ (loaded unpc) and a
+ * DISPATCH (loaded unpc and inhibit). Each layout is emitted with and
+ * without inline forms; each module validates, every word is compiled as
+ * lm_jit_compiled says, and the report gives each address its own step's
+ * calls, never those of a tail copy of it.
  */
-LM_TEST(jit_every_generated_alu_and_byte_word_emits_a_module_that_validates)
+LM_TEST(jit_every_generated_word_in_every_position_emits_a_module_that_validates)
 {
 	static generated_t words[WORDS / 3];
 	static lm_jit_report_t report;
+	static const generated_t prefixes[] = { { 0, 0 },
+		{ JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 07777),
+		    CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) },
+		{ JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_TRANSFER, LM_CADR_XFER_CALL) | FIELD(JUMP_N, 1),
+		    CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) },
+		{ JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_TRANSFER, LM_CADR_XFER_RETURN),
+		    CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) },
+		{ ALU_WORD | SCRATCHPAD_SOURCES | A_DESTINATION | SETM | FIELD(POPJ, 1), CALL(RETURN) },
+		{ DISPATCH_WORD | SCRATCHPAD_SOURCES, CALL(DISPATCH) } };
 	size_t count = generate(words);
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);
 	uint8_t *out = malloc(LM_T1_MODULE_BYTES);
-	uint32_t blocks = 0;
 
 	LM_CHECK(count <= WORDS / 3);
 	if (fetch == NULL || out == NULL || count > WORDS / 3) {
@@ -493,38 +470,303 @@ LM_TEST(jit_every_generated_alu_and_byte_word_emits_a_module_that_validates)
 		free(storage);
 		return;
 	}
-	for (uint32_t a = 0; a < WORDS; a++)
-		lm_cadr_fetch_store(fetch, a, DECLINED);
-	for (size_t i = 0; i < count; i++) {
-		lm_cadr_fetch_store(fetch, (uint32_t)(3 * i), words[i].word);
-		lm_cadr_fetch_store(fetch, (uint32_t)(3 * i + 1), words[i].word);
-		if (lm_cadr_word_class(words[i].word).stop == LM_CADR_CAUSE_NONE)
-			blocks += lm_cadr_decode(words[i].word).popj ? 2 : 1;
-	}
-	for (int no_inline = 0; no_inline < 2; no_inline++) {
-		lm_jit_options_t options = { .no_inline_forms = no_inline != 0, .report = &report };
-		size_t length = 0;
+	for (size_t layout = 0; layout < sizeof prefixes / sizeof prefixes[0]; layout++) {
+		uint32_t blocks = 0;
 
-		LM_CHECK(lm_jit_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_JIT_OK);
-		LM_CHECK(validates(out, length));
-		LM_CHECK(function_count(out, length) == blocks + 1);
+		for (uint32_t a = 0; a < WORDS; a++)
+			lm_cadr_fetch_store(fetch, a, DECLINED);
 		for (size_t i = 0; i < count; i++) {
-			const lm_cadr_fields_t f = lm_cadr_decode(words[i].word);
-			bool compiled = lm_cadr_word_class(words[i].word).stop == LM_CADR_CAUSE_NONE;
-			uint8_t every = CALL(READ_SOURCES) | CALL(WRITE_DESTINATION) |
-			                (f.opcode == LM_CADR_CLASS_ALU ? CALL(ALU) : CALL(BYTE)) |
-			                (f.popj ? CALL(RETURN) : 0);
-			uint8_t calls = !compiled ? 0 : no_inline ? every : words[i].calls;
+			uint64_t first = layout == 0 ? words[i].word : prefixes[layout].word;
 
-			for (uint32_t k = 0; k < 3; k++) {
-				uint32_t a = (uint32_t)(3 * i + k);
+			lm_cadr_fetch_store(fetch, (uint32_t)(3 * i), first);
+			lm_cadr_fetch_store(fetch, (uint32_t)(3 * i + 1), words[i].word);
+			if (layout == 0 && lm_jit_compiled(words[i].word))
+				blocks += ends_block(words[i].word) ? 2 : 1;
+		}
+		for (int no_inline = 0; no_inline < 2; no_inline++) {
+			lm_jit_options_t options = { .no_inline_forms = no_inline != 0, .report = &report };
+			uint8_t prefix_calls = 0;
+			size_t length = 0;
 
-				LM_CHECK(report.compiled[a] == (k < 2 && compiled));
-				LM_CHECK(report.calls[a] == (k < 2 ? calls : 0));
+			LM_CHECK(lm_jit_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_JIT_OK);
+			LM_CHECK(validates(out, length));
+			LM_CHECK(layout != 0 || function_count(out, length) == blocks + 1);
+			if (layout != 0) {
+				const lm_cadr_fields_t f = lm_cadr_decode(prefixes[layout].word);
+
+				prefix_calls = no_inline ? every_call(&f) : prefixes[layout].calls;
+			}
+			for (size_t i = 0; i < count; i++) {
+				const lm_cadr_fields_t f = lm_cadr_decode(words[i].word);
+				bool compiled = lm_jit_compiled(words[i].word);
+				uint8_t calls = !compiled ? 0 : no_inline ? every_call(&f) : words[i].calls;
+				uint32_t a = (uint32_t)(3 * i);
+
+				LM_CHECK(report.compiled[a] == (layout != 0 || compiled));
+				LM_CHECK(report.calls[a] == (layout != 0 ? prefix_calls : calls));
+				LM_CHECK(report.compiled[a + 1] == compiled && report.calls[a + 1] == calls);
+				LM_CHECK(!report.compiled[a + 2] && report.calls[a + 2] == 0);
 			}
 		}
 	}
 	free(out);
+	free(storage);
+}
+
+/*
+ * The tail test's byte patterns. They spell the opcodes as literal bytes
+ * from the WebAssembly specification, not the emitter's names, so that a
+ * wrong encoding in the emitter is not repeated in the expectation.
+ */
+
+/* The signed LEB128 of an i32 or i64 constant's value. */
+static size_t
+put_sleb(int64_t value, uint8_t *out)
+{
+	size_t n = 0;
+
+	for (;;) {
+		uint8_t byte = (uint8_t)(value & 0x7f);
+
+		value >>= 7;
+		if ((value == 0 && !(byte & 0x40)) || (value == -1 && (byte & 0x40))) {
+			out[n++] = byte;
+			return n;
+		}
+		out[n++] = byte | 0x80;
+	}
+}
+
+static size_t
+put_uleb(uint32_t value, uint8_t *out)
+{
+	size_t n = 0;
+
+	do {
+		uint8_t byte = value & 0x7f;
+
+		value >>= 7;
+		out[n++] = value != 0 ? (uint8_t)(byte | 0x80) : byte;
+	} while (value != 0);
+	return n;
+}
+
+/* How many times needle occurs in the module. */
+static size_t
+occurrences(const uint8_t *m, size_t length, const uint8_t *needle, size_t size)
+{
+	size_t found = 0;
+
+	for (size_t i = 0; i + size <= length; i++)
+		found += memcmp(m + i, needle, size) == 0;
+	return found;
+}
+
+/* Rule 1's store of word: as many as the steps emitted for it, its own and tail copies. */
+static size_t
+copies(const uint8_t *m, size_t length, uint64_t word)
+{
+	uint8_t needle[24];
+	size_t n = 0;
+
+	needle[n++] = 0x42; /* i64.const word; i64.store align 3 at WORD */
+	n += put_sleb((int64_t)word, needle + n);
+	needle[n++] = 0x37;
+	needle[n++] = 0x03;
+	n += put_uleb(LM_T1_WORKING_WORD_OFFSET, needle + n);
+	return occurrences(m, length, needle, n);
+}
+
+/* upc stored from a constant: i32.const value; i32.store at UPC. */
+static size_t
+constant_upcs(const uint8_t *m, size_t length, uint32_t value)
+{
+	uint8_t needle[16];
+	size_t n = 0;
+
+	needle[n++] = 0x41;
+	n += put_sleb(value, needle + n);
+	needle[n++] = 0x36;
+	needle[n++] = 0x02;
+	n += put_uleb(LM_T1_MACHINE_UPC_OFFSET, needle + n);
+	return occurrences(m, length, needle, n);
+}
+
+_Static_assert(LOCAL_MACHINE < 0x80, "the local's index is a one-byte LEB128");
+
+/* upc stored from unpc: the machine's address; i32.load UNPC; i32.const 16,383; i32.and; i32.store at UPC. */
+static size_t
+loaded_upcs(const uint8_t *m, size_t length)
+{
+	uint8_t needle[24];
+	size_t n = 0;
+
+	needle[n++] = 0x20;
+	needle[n++] = LOCAL_MACHINE;
+	needle[n++] = 0x28;
+	needle[n++] = 0x02;
+	n += put_uleb(LM_T1_MACHINE_UNPC_OFFSET, needle + n);
+	needle[n++] = 0x41;
+	n += put_sleb(WORDS - 1, needle + n);
+	needle[n++] = 0x71;
+	needle[n++] = 0x36;
+	needle[n++] = 0x02;
+	n += put_uleb(LM_T1_MACHINE_UPC_OFFSET, needle + n);
+	return occurrences(m, length, needle, n);
+}
+
+/* The tail's test of inhibit: i32.load8_u INHIBIT; if. */
+static size_t
+inhibit_tests(const uint8_t *m, size_t length)
+{
+	uint8_t needle[16];
+	size_t n = 0;
+
+	needle[n++] = 0x20;
+	needle[n++] = LOCAL_MACHINE;
+	needle[n++] = 0x2d;
+	needle[n++] = 0x00;
+	n += put_uleb(LM_T1_MACHINE_INHIBIT_OFFSET, needle + n);
+	needle[n++] = 0x04;
+	needle[n++] = 0x40;
+	return occurrences(m, length, needle, n);
+}
+
+/* Operation op's call: entry op of the vector, then the indirect call of the operation type. */
+static size_t
+calls_of(const uint8_t *m, size_t length, uint32_t op)
+{
+	const uint8_t needle[] = { 0x28, 0x02, (uint8_t)(op * LM_T1_OP_ENTRY_BYTES), 0x11, LM_T1_TYPE_OPERATION, 0x00 };
+
+	return occurrences(m, length, needle, sizeof needle);
+}
+
+/* Rule 5's test of md_due: the machine's address; i32.load MD_DUE; if. One for each step emitted. */
+static size_t
+md_deliveries(const uint8_t *m, size_t length)
+{
+	uint8_t needle[16];
+	size_t n = 0;
+	_Static_assert(LM_T1_MACHINE_MD_DUE_WIDTH == 4, "md_due is an i32");
+
+	needle[n++] = 0x20;
+	needle[n++] = LOCAL_MACHINE;
+	needle[n++] = 0x28;
+	needle[n++] = 0x02;
+	n += put_uleb(LM_T1_MACHINE_MD_DUE_OFFSET, needle + n);
+	needle[n++] = 0x04;
+	needle[n++] = 0x40;
+	return occurrences(m, length, needle, n);
+}
+
+/*
+ * The tail (4.4), counted by the copies of each word's rule 1 in a store
+ * of declined words: a JUMP's branch, a POPJ, a JUMP's return and a
+ * DISPATCH each emit the word after them a second time; a tail's own
+ * transfer has no tail; a declined word or a DISPATCH after a transfer is
+ * no tail, but for a declined word a constant N inhibits; address 16,383's
+ * tail is address 0, here inhibited. A branch's tail stores its target as
+ * a constant, a return's and a DISPATCH's load unpc, and only a DISPATCH's
+ * tests inhibit. Every step emitted, own or tail, delivers MD. The report
+ * gives address 0 its own step's call of ALU, not the inhibited tail's
+ * nothing, though that tail is emitted last. A declined word ORed into a
+ * distinct word makes a declined word whose copies can be counted.
+ */
+LM_TEST(jit_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
+{
+	const uint64_t branch = JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 05555);
+	const uint64_t inhibiting = branch | FIELD(JUMP_N, 1);
+	const uint64_t returning = JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS |
+	                           FIELD(JUMP_TRANSFER, LM_CADR_XFER_RETURN);
+	const uint64_t popj = ALU_WORD | SCRATCHPAD_SOURCES | A_DESTINATION | SETM | FIELD(POPJ, 1);
+	const uint64_t second = JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 04444);
+	const uint64_t dispatch = DISPATCH_WORD | SCRATCHPAD_SOURCES | FIELD(DISPATCH_ADDRESS, 0777);
+	static lm_jit_report_t report;
+	lm_jit_options_t options = { .report = &report };
+	uint64_t word[9];
+	void *storage;
+	lm_cadr_fetch_t *fetch = fetch_new(&storage);
+	size_t length = 0;
+	uint8_t *m;
+
+	for (uint32_t i = 0; i < 9; i++)
+		word[i] = ALU_WORD | SCRATCHPAD_SOURCES | SETM | FIELD(DEST_A_SELECT, 1) | FIELD(DEST_A_ADDRESS, 01000 + i);
+	if (fetch == NULL) {
+		LM_CHECK(fetch != NULL);
+		return;
+	}
+	for (uint32_t a = 0; a < WORDS; a++)
+		lm_cadr_fetch_store(fetch, a, DECLINED);
+	lm_cadr_fetch_store(fetch, 100, branch);
+	lm_cadr_fetch_store(fetch, 101, word[1]);
+	lm_cadr_fetch_store(fetch, 200, popj);
+	lm_cadr_fetch_store(fetch, 201, word[2]);
+	lm_cadr_fetch_store(fetch, 300, dispatch);
+	lm_cadr_fetch_store(fetch, 301, word[3]);
+	lm_cadr_fetch_store(fetch, 400, branch);
+	lm_cadr_fetch_store(fetch, 401, second);
+	lm_cadr_fetch_store(fetch, 402, word[4]);
+	lm_cadr_fetch_store(fetch, 500, returning);
+	lm_cadr_fetch_store(fetch, 501, word[5]);
+	lm_cadr_fetch_store(fetch, 600, branch);
+	lm_cadr_fetch_store(fetch, 601, DECLINED | word[6]);
+	lm_cadr_fetch_store(fetch, 700, inhibiting);
+	lm_cadr_fetch_store(fetch, 701, DECLINED | word[7]);
+	lm_cadr_fetch_store(fetch, 800, branch);
+	lm_cadr_fetch_store(fetch, 801, dispatch | FIELD(DISPATCH_LENGTH, 1));
+	word[0] |= FIELD(ALU_CONDITIONAL, 1);
+	lm_cadr_fetch_store(fetch, 0, word[0]);
+	lm_cadr_fetch_store(fetch, WORDS - 1, inhibiting);
+	m = malloc(CAPACITY);
+	LM_CHECK(m != NULL && lm_jit_emit(fetch, &options, m, CAPACITY, &length) == LM_JIT_OK);
+	LM_CHECK(m != NULL && validates(m, length));
+	LM_CHECK(report.calls[0] == CALL(ALU) && report.calls[WORDS - 1] == (CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER)));
+	if (m != NULL) {
+		LM_CHECK(copies(m, length, word[0]) == 2 && copies(m, length, word[1]) == 2);
+		LM_CHECK(copies(m, length, word[2]) == 2 && copies(m, length, word[3]) == 2);
+		LM_CHECK(copies(m, length, second) == 2 && copies(m, length, word[4]) == 2);
+		LM_CHECK(copies(m, length, word[5]) == 2);
+		LM_CHECK(copies(m, length, DECLINED | word[6]) == 0 && copies(m, length, DECLINED | word[7]) == 1);
+		LM_CHECK(copies(m, length, dispatch | FIELD(DISPATCH_LENGTH, 1)) == 1);
+		/* The branches' tails at 101, 401, 0 and the inhibited one at 701, none at 601 or 801; 402. */
+		LM_CHECK(constant_upcs(m, length, 05555) == 4 && constant_upcs(m, length, 04444) == 1);
+		/* The tails after the POPJ at 200, the DISPATCH at 300 and the return at 500. */
+		LM_CHECK(loaded_upcs(m, length) == 3 && inhibit_tests(m, length) == 1);
+		/* 17 compiled words' own steps; the tails at 101, 201, 301, 401, 402, 501, 701 and 0. */
+		LM_CHECK(md_deliveries(m, length) == 17 + 8);
+		/* Only the POPJ at 200 calls RETURN; the JUMP at 500 returns through JUMP_TRANSFER. */
+		LM_CHECK(calls_of(m, length, LM_T1_OP_RETURN) == 1);
+	}
+	free(m);
+	free(storage);
+}
+
+/*
+ * The POPJ bit (5.5): a JUMP's is returned by the emitter only where the
+ * JUMP does not transfer, a taken JUMP cancelling it, so a lone JUMP with
+ * POPJ calls RETURN once, outside its taken path; a DISPATCH's is its
+ * operation's, so the emitter calls RETURN for none.
+ */
+LM_TEST(jit_popj_is_returned_once_for_a_jump_and_never_for_a_dispatch)
+{
+	const uint64_t words[] = { JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(POPJ, 1),
+		DISPATCH_WORD | SCRATCHPAD_SOURCES | FIELD(POPJ, 1) };
+	void *storage;
+	lm_cadr_fetch_t *fetch = fetch_new(&storage);
+
+	for (size_t i = 0; fetch != NULL && i < sizeof words / sizeof words[0]; i++) {
+		size_t length = 0;
+		uint8_t *m;
+
+		for (uint32_t a = 0; a < WORDS; a++)
+			lm_cadr_fetch_store(fetch, a, DECLINED);
+		lm_cadr_fetch_store(fetch, 100, words[i]);
+		m = emit(fetch, CAPACITY, &length);
+		LM_CHECK(m != NULL && validates(m, length));
+		LM_CHECK(m != NULL && calls_of(m, length, LM_T1_OP_RETURN) == (i == 0 ? 1u : 0u));
+		free(m);
+	}
+	LM_CHECK(fetch != NULL);
 	free(storage);
 }
 

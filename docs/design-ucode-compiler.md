@@ -444,6 +444,13 @@ only. A transferring step that wrote a nonzero OA, made a stream advance
 due or stopped a bus access has returned exit (5.3), and exit returns
 before the tail.
 
+The state a tail starts in is the one place outside the table of inline
+forms (5.4) where the emitter restates T0: a JUMP's branch or call leaves
+`unpc` at the word's target, its return and a POPJ leave it loaded, and
+the JUMP's N bit inhibits in each of its three cases, as `jump()`,
+`call()` and `transfer_return()` do. The Transfers row of section 11
+holds these against T0.
+
 The tail's word is emitted again where its own address is compiled:
 as the first word of the block that starts there, or inside the same
 block when a conditional JUMP's successor is an interior address of
@@ -473,9 +480,13 @@ A step at address X whose word is W, from a quiet state:
 The stores are made at the points where T0 makes them. Compiled code
 holds no copy of a machine field across an operation call or a step, so
 the machine structure is T0's between any two effects, and the Wasm
-locals hold only the two source values, the result, the status and the
+locals hold only the two source values, the result, the status, the
 inline ALU form's two temporaries, its output before the output bus and
-its exact sum, neither live past the step's computation.
+its exact sum, neither live past the step's computation, and the machine
+structure's address. That address is not a field: the block loads it
+from the working values once, at its entry, and every access to a
+machine field starts from it, which saves a load in each access and
+about a fifth of the module's size.
 
 The counter of rule 11 is in the machine structure for the same reason,
 and it is how `retire` learns what a block retired. A faulting step
@@ -1236,8 +1247,8 @@ plan.md's.
 
 | ID | Value | Rests on | Closed by | Default |
 |---|---|---|---|---|
-| P1 | `LM_T1_BLOCK_STEPS` = 32 | H16's blocks were 2 to 10 instructions; no measurement of T1's own | S6.4c: the histogram of block lengths the cut gives for `MCR1`. S6.7: the boot at 16 and 64 | 32 |
-| P2 | `LM_T1_MODULE_BYTES` = 8 MiB | H16's modules were 0.7 to 2.3 MB; tails emit some words twice | S6.4c: the size of `MCR1`'s module. The bound is then set near twice that size | 8 MiB; if `MCR1`'s module exceeds it the build fails and T1 stays off until the emitter is denser |
+| P1 | `LM_T1_BLOCK_STEPS` = 32 | H16's blocks were 2 to 10 instructions. The cut of `MCR1` with every class compiled (S6.4c) gives 3,221 blocks over 16,379 compiled words: 1,072 of one word, 601 of two, 391 of three, 227 of four, 190 of five, 509 of six to 16, 83 of 17 to 31 and 148 of 32, about 123 of the last in the 3,935 zero words after its last nonzero word, at 12,448 | S6.7: the boot at 16 and 64 | 32 |
+| P2 | `LM_T1_MODULE_BYTES` = 8 MiB | H16's modules were 0.7 to 2.3 MB. `MCR1`'s module with every class compiled (S6.4c) is 4,503,478 bytes, 5,544,799 with `--no-inline-forms`; the bound is 1.86 times the first. Tails cost 1,107,432 bytes, a fifth of the module, and the machine's address held in a local (5.1) saves 973,633 | Closed | 8 MiB; if `MCR1`'s module exceeds it the build fails and T1 stays off until the emitter is denser |
 | P3 | The start-up allowance is 1 s in each engine on the reference host, from the asset's bytes in memory to `lm_t1_offer` returning | H16: under 45 ms in three engine shells for a module of this shape | S6.7: the time in Chromium, Firefox and WebKit under the G3 suite's browsers, and in the installed Safari | H16's default (engine 4.5): for an engine over the allowance the owner chooses between splitting the module's functions and leaving T1 off in that engine. Until the measurement, the page loads the module in every engine |
 | P4 | Entering a block at any address through a `br_table` costs little and does not stop an engine optimising the function | The P4 record (`webcadr-results/2026-12-05-s6.4a-p4`) measures H16's block module with this prologue and every slot of a block holding its function (`tools/t1-spike --entry any`) against the same module entered at its first address, in five interleaved rounds on a loaded host: warm speed 3% lower in Node 26 (V8), 4% in the SpiderMonkey shell and 13% in macOS 26's `jsc`, each still within 15% of its first-entry speed; the module 19% larger (845,001 bytes against 710,418); compile and instantiate times unchanged; the same final state in every engine | S6.7: the boot in each engine, which shows whether JavaScriptCore's 13% holds on a quiet host | Entries at block starts only. The other slots decline, T0 steps to the next block start, and correctness is unchanged |
 | P5 | The harness requires 90% of the boot's steps retired in blocks | An estimate from H14 and the steps per macroinstruction | S6.6: the first measured share; the floor becomes that share less two points | 90% |
@@ -1245,7 +1256,7 @@ plan.md's.
 | P7 | A step with one operation call costs about 20 ns and one with none a few | H16's synthetic modules | S6.7 | None needed: the landing rule decides |
 | P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
 | P9 | `lm compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
-| P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | Not measured | S6.4c: executions per second of the target with the validation on | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
+| P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | S6.4c: the target runs about 8 inputs a second with the validation on, over its seeds under ASan and UBSan on the development host (300 inputs, a third of them emitting twice for the refusal one byte below the module), so a 600 s run is about 5,000 inputs | The coordinator's run of the budget | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
 | P11 | An operation's decode of the working values' word costs a 64-bit load and a shift and a mask for each field it reads, and T0's step is no slower for its helpers decoding the word themselves | `lm_cadr_decode` is an inline function and an operation reads at most nine of its fields; that the compiler removes the others is expected of it and not measured | S6.7: T0's time for a step in Wasm against the 70 ns of section 12, and the cost of a step with one operation call (P7) | An operation extracts each field it reads with the profile table's `LM_CADR_F_*_POS` and `LM_CADR_F_*_SIZE` constants, the values `lm_cadr_decode` is generated from. If T0's step is slower, `execute()` passes the fields it decoded to the helpers inside the core, and each operation's entry decodes for compiled code alone. The interface table changes in neither case |
 
 ## 14. Build order

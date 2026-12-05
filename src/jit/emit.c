@@ -136,7 +136,110 @@ put_operation_call(writer_t *w, uint32_t op)
 	return (uint8_t)(1u << op);
 }
 
-/* A step (5.1) */
+/* Blocks (4.2) */
+
+typedef struct block {
+	uint32_t first;
+	uint32_t count; /* 1 to LM_T1_BLOCK_STEPS */
+} block_t;
+
+/* The control store cut into blocks, and the function in each address's slot. */
+typedef struct plan {
+	uint64_t words[WORDS];
+	block_t blocks[WORDS];
+	uint32_t block_count;
+	uint16_t slot[WORDS]; /* the address's block, or block_count, the declining function */
+	bool inline_forms;
+	lm_jit_report_t *report;
+} plan_t;
+
+_Static_assert(WORDS <= UINT16_MAX, "a slot's function index fits 16 bits");
+
+static bool
+is_dispatch(uint64_t word)
+{
+	return lm_cadr_decode(word).opcode == LM_CADR_CLASS_DISPATCH;
+}
+
+/*
+ * Rules 2 and 4 of the cut: a word after which its block ends. A DISPATCH
+ * is a block of its own; a word with the POPJ bit, or a JUMP whose
+ * condition is always true, cannot fall through.
+ */
+static bool
+ends_block(uint64_t word)
+{
+	const lm_cadr_fields_t f = lm_cadr_decode(word);
+	bool always_jumps = f.opcode == LM_CADR_CLASS_JUMP && f.jump_test_kind &&
+	                    f.jump_test == LM_CADR_JCOND_JUMP_ALWAYS && !f.jump_invert;
+
+	return f.opcode == LM_CADR_CLASS_DISPATCH || f.popj || always_jumps;
+}
+
+/*
+ * One forward scan (4.2): a block is a maximal run of compiled words, at
+ * most LM_T1_BLOCK_STEPS, that ends after a word of ends_block() and at
+ * address 16,383, and that a DISPATCH can only start.
+ */
+static void
+cut(plan_t *p)
+{
+	uint32_t address = 0;
+
+	p->block_count = 0;
+	while (address < WORDS) {
+		block_t *b;
+		bool ends;
+
+		if (!lm_jit_compiled(p->words[address])) {
+			address++;
+			continue;
+		}
+		b = &p->blocks[p->block_count++];
+		*b = (block_t){ .first = address };
+		do {
+			ends = ends_block(p->words[address]);
+			address++;
+			b->count++;
+		} while (!ends && address < WORDS && b->count < LM_T1_BLOCK_STEPS &&
+		    lm_jit_compiled(p->words[address]) && !is_dispatch(p->words[address]));
+	}
+	for (address = 0; address < WORDS; address++)
+		p->slot[address] = (uint16_t)p->block_count;
+	for (uint32_t i = 0; i < p->block_count; i++)
+		for (uint32_t k = 0; k < p->blocks[i].count; k++)
+			p->slot[p->blocks[i].first + k] = (uint16_t)i;
+}
+
+/* A step (5.1) and the tail (4.4) */
+
+/*
+ * The state a step starts in. A block's own step starts quiet: its unpc is
+ * its address plus one and it executes its word. A tail starts in the
+ * state its block's transfer left (4.4): unpc is the target where that is
+ * a constant, after a JUMP's branch or call, and is loaded after a return
+ * or a DISPATCH; the step is inhibited where the transfer's N bit is set,
+ * and may be after a DISPATCH, whose N bit is in dispatch memory.
+ */
+typedef enum { EXECUTES, INHIBITED, MAY_BE_INHIBITED } inhibit_t;
+typedef struct start {
+	bool unpc_loaded; /* else unpc is the constant below */
+	uint32_t unpc;
+	inhibit_t inhibit;
+} start_t;
+
+/*
+ * Where a step is emitted: as a block's own step, whose transfer is
+ * followed by its tail, or as a tail, whose own transfer ends the block,
+ * since there is no tail of a tail.
+ */
+typedef enum { OWN_STEP, TAIL } position_t;
+
+static start_t
+quiet_start(uint32_t address)
+{
+	return (start_t){ .unpc = address + 1u, .inhibit = EXECUTES };
+}
 
 static void
 put_store_constant(writer_t *w, field_t field, uint32_t value)
@@ -144,6 +247,63 @@ put_store_constant(writer_t *w, field_t field, uint32_t value)
 	put_base(w, field);
 	put_i32_const(w, value);
 	put_store(w, field, 0);
+}
+
+/* Returns the instruction's status. */
+static void
+put_return_status(writer_t *w)
+{
+	put_local(w, OP_LOCAL_GET, LOCAL_STATUS);
+	put(w, OP_RETURN);
+}
+
+/* Returns EXIT when an operation of the instruction asked for it (5.3). */
+static void
+put_exit_test(writer_t *w)
+{
+	put_local(w, OP_LOCAL_GET, LOCAL_STATUS);
+	put(w, OP_IF);
+	put(w, BLOCK_EMPTY);
+	put_i32_const(w, LM_T1_STATUS_EXIT);
+	put(w, OP_RETURN);
+	put(w, OP_END);
+}
+
+/* Pushes field's value plus addend, modulo 16,384. */
+static void
+put_address_of(writer_t *w, field_t field, uint32_t addend)
+{
+	put_load(w, field, 0);
+	if (addend != 0) {
+		put_i32_const(w, addend);
+		put(w, OP_I32_ADD);
+	}
+	put_i32_const(w, ADDRESS_MASK);
+	put(w, OP_I32_AND);
+}
+
+/*
+ * Rule 3, in T0's order: upc gets unpc and unpc moves on one, both modulo
+ * 16,384, and OPC slot 0 gets the step's address. From a quiet state the
+ * first two are upc = address + 1 and unpc = address + 2.
+ */
+static void
+put_advance(writer_t *w, uint32_t address, start_t start)
+{
+	const field_t upc = MACHINE_FIELD(UPC), unpc = MACHINE_FIELD(UNPC);
+
+	if (start.unpc_loaded) {
+		put_base(w, upc);
+		put_address_of(w, unpc, 0);
+		put_store(w, upc, 0);
+		put_base(w, unpc);
+		put_address_of(w, unpc, 1);
+		put_store(w, unpc, 0);
+	} else {
+		put_store_constant(w, upc, start.unpc & ADDRESS_MASK);
+		put_store_constant(w, unpc, (start.unpc + 1u) & ADDRESS_MASK);
+	}
+	put_store_constant(w, MACHINE_FIELD(OPC0), address);
 }
 
 /* Rule 5: if md_due is nonzero, decrement it, and at zero move md_word to MD and clear it. */
@@ -172,17 +332,130 @@ put_md_delivery(writer_t *w)
 	put(w, OP_END);
 }
 
+/* Rule 11. */
+static void
+put_count(writer_t *w)
+{
+	const field_t steps = MACHINE_FIELD(STEPS);
+
+	put_base(w, steps);
+	put_load(w, steps, 0);
+	put_i64_const(w, 1);
+	put(w, OP_I64_ADD);
+	put_store(w, steps, 0);
+}
+
+static uint8_t put_step(writer_t *w, const plan_t *p, uint32_t address, start_t start, position_t position);
+
 /*
- * The step at address of an ALU or BYTE word from a quiet state (5.1,
- * 5.5): each part is the inline form where a row covers it and the
- * operation otherwise. Returns the operations it calls, a bit each.
+ * The tail (4.4): the step at the next address, address 0 after 16,383,
+ * from the state the transfer left. It is not emitted when that word is
+ * declined or a DISPATCH, which T0 executes after the run loop's tests,
+ * unless a constant N inhibits it, so that it executes no word. What it
+ * calls is not reported: an address's entry is its own step's.
+ */
+static void
+put_tail(writer_t *w, const plan_t *p, uint32_t address, start_t next)
+{
+	uint32_t at = (address + 1u) & ADDRESS_MASK;
+	uint64_t word = p->words[at];
+
+	if (next.inhibit == INHIBITED || (lm_jit_compiled(word) && !is_dispatch(word)))
+		(void)put_step(w, p, at, next, TAIL);
+}
+
+/*
+ * The end of an instruction that made a transfer (4.4, 5.3): rule 11; in
+ * a block's own step, EXIT if an operation asked for it, else the tail
+ * from the state next; then the status is returned. A tail's transfer
+ * returns after rule 11.
+ */
+static void
+put_transferred(writer_t *w, const plan_t *p, uint32_t address, position_t position, start_t next)
+{
+	put_count(w);
+	if (position == OWN_STEP) {
+		put_exit_test(w);
+		put_tail(w, p, address, next);
+	}
+	put_return_status(w);
+}
+
+/*
+ * The states the three kinds of transfer leave, as jump(), call(),
+ * transfer_return() and dispatch() leave them (4.4, 5.5). A taken JUMP's
+ * branch or call sets unpc to the word's target, its return to the
+ * address it pops, and each inhibits for the word's N bit. A POPJ's
+ * return never inhibits. A DISPATCH's target and N bit are dispatch
+ * memory's, read at run time.
+ */
+static start_t
+after_jump(const lm_cadr_fields_t *f)
+{
+	return (start_t){ .unpc_loaded = f->jump_transfer == LM_CADR_XFER_RETURN,
+	    .unpc = f->jump_new_pc, .inhibit = f->jump_n ? INHIBITED : EXECUTES };
+}
+
+static const start_t after_popj = { .unpc_loaded = true, .inhibit = EXECUTES };
+static const start_t after_dispatch = { .unpc_loaded = true, .inhibit = MAY_BE_INHIBITED };
+
+/*
+ * Rules 6 and 7 for an executed word, in the order of `execute()` (5.5):
+ * each part is the inline form where a row covers it and the operation
+ * otherwise. Each transfer ends the instruction in put_transferred, which
+ * returns; *calls gets the operations called, a bit each. Returns whether
+ * the step can fall through to its rule 11.
+ */
+static bool
+put_execute(writer_t *w, const plan_t *p, uint32_t address, position_t position, uint8_t *calls)
+{
+	const lm_cadr_fields_t f = lm_cadr_decode(p->words[address]);
+
+	if (!(p->inline_forms && put_form_sources(w, &f)))
+		*calls |= put_operation_call(w, LM_T1_OP_READ_SOURCES);
+	switch (f.opcode) {
+	case LM_CADR_CLASS_DISPATCH:
+		/* The operation makes the transfer, the POPJ the dispatch left and the stream advance. */
+		*calls |= put_operation_call(w, LM_T1_OP_DISPATCH);
+		put_transferred(w, p, address, position, after_dispatch);
+		return false;
+	case LM_CADR_CLASS_JUMP:
+		/* A taken JUMP cancels its POPJ bit: its path returns before the POPJ below. */
+		*calls |= put_operation_call(w, LM_T1_OP_JUMP_CONDITION);
+		put_local(w, OP_LOCAL_GET, LOCAL_RESULT);
+		put(w, OP_IF);
+		put(w, BLOCK_EMPTY);
+		*calls |= put_operation_call(w, LM_T1_OP_JUMP_TRANSFER);
+		put_transferred(w, p, address, position, after_jump(&f));
+		put(w, OP_END);
+		break;
+	default: /* LM_CADR_CLASS_ALU, LM_CADR_CLASS_BYTE */
+		if (!(p->inline_forms && put_form_compute(w, &f)))
+			*calls |= put_operation_call(w, f.opcode == LM_CADR_CLASS_ALU ? LM_T1_OP_ALU : LM_T1_OP_BYTE);
+		if (!(p->inline_forms && put_form_destination(w, &f)))
+			*calls |= put_operation_call(w, LM_T1_OP_WRITE_DESTINATION);
+		break;
+	}
+	if (f.popj) {
+		*calls |= put_operation_call(w, LM_T1_OP_RETURN);
+		put_transferred(w, p, address, position, after_popj);
+		return false;
+	}
+	return true;
+}
+
+/*
+ * The step at address from start (5.1, 4.4). An inhibited step clears
+ * inhibit and executes nothing, and is counted. Returns the operations
+ * the step calls, a bit each, not its tail's.
  */
 static uint8_t
-put_step(writer_t *w, uint32_t address, uint64_t word, bool inline_forms)
+put_step(writer_t *w, const plan_t *p, uint32_t address, start_t start, position_t position)
 {
-	const lm_cadr_fields_t f = lm_cadr_decode(word);
-	const field_t word_field = WORKING_FIELD(WORD), steps = MACHINE_FIELD(STEPS);
+	const uint64_t word = p->words[address];
+	const field_t word_field = WORKING_FIELD(WORD), inhibit = MACHINE_FIELD(INHIBIT);
 	uint8_t calls = 0;
+	bool falls = true;
 
 	/* Rule 1: the executing address and the word, which a stop report reads and every operation decodes. */
 	put_store_constant(w, WORKING_FIELD(PC), address);
@@ -190,94 +463,56 @@ put_step(writer_t *w, uint32_t address, uint64_t word, bool inline_forms)
 	put_i64_const(w, word);
 	put_store(w, word_field, 0);
 
-	/* Rule 3: upc, unpc and OPC slot 0, in T0's order. */
-	put_store_constant(w, MACHINE_FIELD(UPC), (address + 1u) & ADDRESS_MASK);
-	put_store_constant(w, MACHINE_FIELD(UNPC), (address + 2u) & ADDRESS_MASK);
-	put_store_constant(w, MACHINE_FIELD(OPC0), address);
-
+	put_advance(w, address, start);
 	put_md_delivery(w);
 
-	/* Rules 6 and 7: read both sources, compute, write, then the POPJ bit's return. */
-	if (!(inline_forms && put_form_sources(w, &f)))
-		calls |= put_operation_call(w, LM_T1_OP_READ_SOURCES);
-	if (!(inline_forms && put_form_compute(w, &f)))
-		calls |= put_operation_call(w, f.opcode == LM_CADR_CLASS_ALU ? LM_T1_OP_ALU : LM_T1_OP_BYTE);
-	if (!(inline_forms && put_form_destination(w, &f)))
-		calls |= put_operation_call(w, LM_T1_OP_WRITE_DESTINATION);
-	if (f.popj)
-		calls |= put_operation_call(w, LM_T1_OP_RETURN);
-
-	/* Rule 11. */
-	put_base(w, steps);
-	put_load(w, steps, 0);
-	put_i64_const(w, 1);
-	put(w, OP_I64_ADD);
-	put_store(w, steps, 0);
+	switch (start.inhibit) {
+	case INHIBITED:
+		put_store_constant(w, inhibit, 0);
+		break;
+	case MAY_BE_INHIBITED:
+		put_load(w, inhibit, 0);
+		put(w, OP_IF);
+		put(w, BLOCK_EMPTY);
+		put_store_constant(w, inhibit, 0);
+		put(w, OP_ELSE);
+		/* A transfer in this branch counts and returns; one that falls through is counted below. */
+		(void)put_execute(w, p, address, position, &calls);
+		put(w, OP_END);
+		break;
+	case EXECUTES:
+		falls = put_execute(w, p, address, position, &calls);
+		break;
+	}
+	if (falls)
+		put_count(w);
 	return calls;
 }
 
-/* Blocks (4.2, 4.3) */
-
-typedef struct block {
-	uint32_t first;
-	uint32_t count; /* 1 to LM_T1_BLOCK_STEPS */
-} block_t;
-
-/* The control store cut into blocks, and the function in each address's slot. */
-typedef struct plan {
-	uint64_t words[WORDS];
-	block_t blocks[WORDS];
-	uint32_t block_count;
-	uint16_t slot[WORDS]; /* the address's block, or block_count, the declining function */
-	bool inline_forms;
-	lm_jit_report_t *report;
-} plan_t;
-
-_Static_assert(WORDS <= UINT16_MAX, "a slot's function index fits 16 bits");
-
 /*
- * One forward scan (4.2): a block is a maximal run of compiled words, at
- * most LM_T1_BLOCK_STEPS, ending after a word with the POPJ bit and at
- * address 16,383. No DISPATCH or JUMP is compiled, so no other word ends
- * one.
+ * Every function body's start but the declining function's: its locals
+ * (emit.h), and LOCAL_MACHINE loaded, so that no body reaches a machine
+ * field from an unset address.
  */
 static void
-cut(plan_t *p)
+put_prologue(writer_t *body)
 {
-	uint32_t address = 0;
-
-	p->block_count = 0;
-	while (address < WORDS) {
-		block_t *b;
-		bool ends;
-
-		if (!lm_jit_compiled(p->words[address])) {
-			address++;
-			continue;
-		}
-		b = &p->blocks[p->block_count++];
-		*b = (block_t){ .first = address };
-		do {
-			ends = lm_cadr_decode(p->words[address]).popj != 0;
-			address++;
-			b->count++;
-		} while (!ends && address < WORDS && b->count < LM_T1_BLOCK_STEPS &&
-		    lm_jit_compiled(p->words[address]));
-	}
-	for (address = 0; address < WORDS; address++)
-		p->slot[address] = (uint16_t)p->block_count;
-	for (uint32_t i = 0; i < p->block_count; i++)
-		for (uint32_t k = 0; k < p->blocks[i].count; k++)
-			p->slot[p->blocks[i].first + k] = (uint16_t)i;
+	put_u32(body, 2); /* two runs of locals */
+	put_u32(body, LOCAL_EXACT - LOCAL_STATUS);
+	put(body, TYPE_I32);
+	put_u32(body, 1);
+	put(body, TYPE_I64);
+	put_machine_local(body);
 }
 
 /*
  * A block's function (4.3): a br_table on upc minus the block's first
  * address enters at the step for that address; one outside the block
- * returns CONTINUE having done nothing. Each step falls into the next.
- * After a step that called an operation the instruction's status is
- * tested, and an EXIT returns at the end of that instruction (5.3). The
- * last step returns the status, as the block ends there.
+ * returns CONTINUE having done nothing. A step that does not transfer
+ * falls into the next. After a step that called an operation the
+ * instruction's status is tested, and an EXIT returns at the end of that
+ * instruction (5.3). The last step returns the status, as the block ends
+ * there.
  *
  * The entry is a ladder of count + 1 nested empty blocks around the
  * br_table: label i branches to the end of the i-th innermost block,
@@ -291,12 +526,7 @@ put_block_body(writer_t *body, uint32_t index, const void *arg)
 	const plan_t *p = arg;
 	const block_t b = p->blocks[index];
 
-	put_u32(body, 2); /* two runs of locals */
-	put_u32(body, LOCAL_EXACT - LOCAL_STATUS);
-	put(body, TYPE_I32);
-	put_u32(body, 1);
-	put(body, TYPE_I64);
-
+	put_prologue(body);
 	for (uint32_t i = 0; i <= b.count; i++) {
 		put(body, OP_BLOCK);
 		put(body, BLOCK_EMPTY);
@@ -315,20 +545,13 @@ put_block_body(writer_t *body, uint32_t index, const void *arg)
 		uint8_t calls;
 
 		put(body, OP_END);
-		calls = put_step(body, address, p->words[address], p->inline_forms);
+		calls = put_step(body, p, address, quiet_start(address), OWN_STEP);
 		if (p->report != NULL)
 			p->report->calls[address] = calls;
-		if (calls != 0 && i + 1 < b.count) {
-			put_local(body, OP_LOCAL_GET, LOCAL_STATUS);
-			put(body, OP_IF);
-			put(body, BLOCK_EMPTY);
-			put_i32_const(body, LM_T1_STATUS_EXIT);
-			put(body, OP_RETURN);
-			put(body, OP_END);
-		}
+		if (calls != 0 && i + 1 < b.count)
+			put_exit_test(body);
 	}
-	put_local(body, OP_LOCAL_GET, LOCAL_STATUS);
-	put(body, OP_RETURN);
+	put_return_status(body);
 	put(body, OP_END);
 	put_i32_const(body, LM_T1_STATUS_CONTINUE);
 	put(body, OP_END);
@@ -350,11 +573,7 @@ put_call_test_body(writer_t *body, uint32_t index, const void *arg)
 	const uint32_t *op = arg;
 
 	(void)index;
-	put_u32(body, 2);
-	put_u32(body, LOCAL_EXACT - LOCAL_STATUS);
-	put(body, TYPE_I32);
-	put_u32(body, 1);
-	put(body, TYPE_I64);
+	put_prologue(body);
 	(void)put_operation_call(body, *op);
 	put_local(body, OP_LOCAL_GET, LOCAL_STATUS);
 	put(body, OP_END);
@@ -518,17 +737,26 @@ lm_jit_operation_name(uint32_t op)
 }
 
 /*
- * 4.1: the ALU and BYTE classes, but a word with a stop form, which T0
- * stops on. No ALU or BYTE word writes the control store or dispatch
- * memory or halts.
+ * 4.1: every class, but a word with a stop form, which T0 stops on; the
+ * JUMP that writes the control store and the JUMP that halts (misc 1, as
+ * step() tests it); and the DISPATCH that writes dispatch memory. No ALU
+ * or BYTE word writes either memory or halts.
  */
 bool
 lm_jit_compiled(uint64_t word)
 {
-	uint32_t opcode = lm_cadr_decode(word).opcode;
+	const lm_cadr_fields_t f = lm_cadr_decode(word);
 
-	return (opcode == LM_CADR_CLASS_ALU || opcode == LM_CADR_CLASS_BYTE) &&
-	       lm_cadr_word_class(word).stop == LM_CADR_CAUSE_NONE;
+	if (lm_cadr_word_class(word).stop != LM_CADR_CAUSE_NONE)
+		return false;
+	switch (f.opcode) {
+	case LM_CADR_CLASS_JUMP:
+		return f.jump_transfer != LM_CADR_XFER_WRITE_I_MEM && f.misc != LM_CADR_MISC_HALT_CONS;
+	case LM_CADR_CLASS_DISPATCH:
+		return f.misc != LM_CADR_MISC_WRITE_DISPATCH_RAM;
+	default: /* LM_CADR_CLASS_ALU, LM_CADR_CLASS_BYTE */
+		return true;
+	}
 }
 
 lm_jit_status_t
