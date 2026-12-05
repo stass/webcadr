@@ -29,7 +29,7 @@ Citations name files of the System 100 release by path and line:
 so the reader can find the routine; the labels are the microcode's own names. Numbers are octal unless marked
 decimal. State fields are those of `docs/state-contract.md` section 2.1
 (`fef`, `pc`, `ap`, `ipmark`, `sp`, `t`); word fields are those of
-`profiles/100/word.dl`.
+`profiles/100/strata/word.dl`.
 
 The contract covers the address modes of `isa.dl` `isa_address_mode`
 (one-word and extended), the store side of the same addresses, the four

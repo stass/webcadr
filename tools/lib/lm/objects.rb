@@ -44,7 +44,7 @@ module LM
                   :fef_name_word, :string_type, :per_word, :list_forward_words
 
       def initialize(objects:, word:, fef:)
-        # rules/word.dl has checked that every field of the word table lies in a word.
+        # strata/rules/word.dl has checked that every field of the word table lies in a word.
         fields = word.fields.transform_values { Field.new(position: _1.position, size: _1.size) }
         @field = ->(name) { fields.fetch(name) { raise ObjectError, "word table lacks #{name}" } }
         @pointer, @data_type, @cdr_code = @field.call("%%Q-POINTER"), @field.call("%%Q-DATA-TYPE"), @field.call("%%Q-CDR-CODE")

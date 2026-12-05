@@ -7,9 +7,8 @@
 # built from: the profile directory's name and the release archive every
 # table in it was extracted from. All tables must name the same archive:
 # every JSON table, and the word table's facts, whose load requires
-# documents.dl's archive (rules/metadata.dl declares one), the archive
-# every facts table loaded with documents.dl shares. Runs the vendored
-# awklog with $AWK.
+# documents.dl's archive (strata/rules/metadata.dl declares one), the archive
+# every facts table loaded with documents.dl shares.
 #
 #   tools/gen-profile-id profiles/100 > src/core/profile_id.h
 #
@@ -29,7 +28,7 @@ module GenProfileId
     tables = Dir.glob(File.join(dir, "*.json")).sort
     raise LM::Error, "#{dir}: no profile tables" if tables.empty?
 
-    archives = tables.to_h { [_1, archive_of(_1)] }.merge(File.join(dir, "word.dl") => facts_archive(dir))
+    archives = tables.to_h { [_1, archive_of(_1)] }.merge(File.join(dir, "strata", "word.dl") => facts_archive(dir))
     header(profile: File.basename(dir), archive: common_archive(archives))
   end
 
@@ -76,6 +75,6 @@ end
 abort "usage: tools/gen-profile-id PROFILE-DIR" unless ARGV.size == 1
 begin
   print GenProfileId.call(ARGV.first)
-rescue LM::Error, JSON::ParserError, SystemCallError => e
+rescue LM::Error, Strata::Error, JSON::ParserError, SystemCallError => e
   abort "gen-profile-id: #{e.message}"
 end

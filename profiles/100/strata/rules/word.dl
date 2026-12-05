@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/word.dl, the word table: the data types, CDR
+# codes, header types and array types, the fields of a word and of a
+# header word's pointer field, the per-array-type values and the fixnum
+# range, all read from sys/cold/qcom.lisp. include/lm/word_table.h and
+# the object walker (tools/lib/lm/objects.rb) rely on every constraint
+# here. The table is extracted, so its program loads
+# strata/rules/metadata.dl and strata/rules/extracted.dl;
+# profiles/100/README.md says what the table holds, the design of facts
+# and rules is docs/profile-datalog.md, and the loader is
+# tools/lib/lm/word.rb.
+
+# ---- The lists of the table ----
+
+# What a DEFCONST list holds: names numbered in list order by an
+# ASSIGN-VALUES call (enumeration); names with values, a name that starts
+# %% being a byte specifier whose value is its PPSS (constants); the same
+# for the fields of a header word's pointer field (header_layout); a
+# value per array type (per_array_type).
+relation list_kind(name: symbol).
+list_kind(name: :enumeration).
+list_kind(name: :constants).
+list_kind(name: :header_layout).
+list_kind(name: :per_array_type).
+
+# The lists the table holds, each a named source of strata/word.dl, so a
+# list the facts lack dangles.
+relation word_list(list: source, kind: list_kind) lone per list.
+word_list(list: :word_data_types, kind: :enumeration).
+word_list(list: :word_cdr_codes, kind: :enumeration).
+word_list(list: :word_header_types, kind: :enumeration).
+word_list(list: :word_array_types, kind: :enumeration).
+word_list(list: :word_q_fields, kind: :constants).
+word_list(list: :word_array_misc, kind: :constants).
+word_list(list: :word_header_fields, kind: :header_layout).
+word_list(list: :word_array_fields, kind: :header_layout).
+word_list(list: :word_array_leader_fields, kind: :header_layout).
+word_list(list: :word_array_elements_per_q, kind: :per_array_type).
+word_list(list: :word_array_bits_per_element, kind: :per_array_type).
+
+# The field an enumeration's codes are stored in.
+relation stored_in(list: source, field: string) lone per list.
+stored_in(list: :word_data_types, field: "%%Q-DATA-TYPE").
+stored_in(list: :word_cdr_codes, field: "%%Q-CDR-CODE").
+stored_in(list: :word_header_types, field: "%%HEADER-TYPE-FIELD").
+stored_in(list: :word_array_types, field: "%%ARRAY-TYPE-FIELD").
+
+# The fields that tile a 32-bit word, the pointer field a header word's
+# fields lie in, and the fixnum sign bit, the pointer field's top bit.
+relation word_field(name: string).
+word_field(name: "%%Q-CDR-CODE").
+word_field(name: "%%Q-DATA-TYPE").
+word_field(name: "%%Q-POINTER").
+relation needed_field(name: string).
+needed_field(name:) if word_field(name:).
+needed_field(name: "%%Q-BOXED-SIGN-BIT").
+
+# The values a per-array-type list's C table can hold (int8_t and
+# uint8_t), and the list whose entries may give NIL for no value.
+relation value_range(list: source, low: integer, high: integer) lone per list.
+value_range(list: :word_array_elements_per_q, low: -128, high: 127).
+value_range(list: :word_array_bits_per_element, low: 1, high: 32).
+relation may_be_nil(list: source).
+may_be_nil(list: :word_array_bits_per_element).
+
+# ---- The facts of strata/word.dl ----
+
+# name is entry code of enumeration list: its position in the list, from
+# 0, which is its code since the list's ASSIGN-VALUES starts at 0 and
+# steps by 1.
+relation enumerated(id: symbol, list: source, name: string, code: 0..65535)
+    lone per id, lone per (list, name), lone per (list, code).
+# The ASSIGN-VALUES call that numbers enumeration list: entry i gets
+# (init + i * delta) shifted left by shift.
+relation assign_values(id: symbol, list: source, shift: 0..31, init: integer, delta: integer)
+    lone per id, lone per list.
+# name has value and is entry ordinal, from 0, of list; a name that
+# starts %% is a byte specifier and value its PPSS. A value is a C int
+# literal, which include/lm/word_table.h holds it as (INT32_MIN is not
+# one), declared in octal so a PPSS prints as one.
+relation named_value(id: symbol, list: source, ordinal: 0..65535, name: string,
+                     value: -0o17777777777..0o17777777777)
+    lone per id, lone per (list, ordinal), lone per (list, name).
+# Entry ordinal, from 0, of per-array-type list list is for array_type;
+# array_type_value gives its value, and none where the release gives NIL.
+relation array_type_entry(id: symbol, list: source, ordinal: 0..65535, array_type: string)
+    lone per id, lone per (list, ordinal), lone per (list, array_type).
+relation array_type_value(entry: array_type_entry, value: integer) lone per entry.
+# A fixnum is bits wide and runs from min to max (a derived fact).
+relation fixnum(id: symbol, bits: 1..53, min: integer, max: integer) one.
+
+relation word_fact(name: symbol, relation: symbol) lone per name.
+word_fact(name: i, relation: :enumerated) if enumerated(id: i).
+word_fact(name: i, relation: :assign_values) if assign_values(id: i).
+word_fact(name: i, relation: :named_value) if named_value(id: i).
+word_fact(name: i, relation: :array_type_entry) if array_type_entry(id: i).
+word_fact(name: i, relation: :fixnum) if fixnum(id: i).
+fact(name:, relation:) if word_fact(name:, relation:).
+
+# ---- Derived relations ----
+
+# byte_field(constant:, list:, name:, position:, size:): a byte specifier
+# with its PPSS read as position * 64 + size.
+relation byte_field(constant: named_value, list: source, name: string, position: integer, size: integer)
+    lone per constant.
+byte_field(constant: i, list: l, name: n, position: v / 64, size: v mod 64) if
+    named_value(id: i, list: l, name: n, value: v), substr(n, 1, 2) = "%%".
+
+# field_named(name:, position:, size:): a byte specifier by its name,
+# which no two lists give.
+relation field_named(name: string, position: integer, size: integer) lone per name.
+field_named(name:, position:, size:) if byte_field(name:, position:, size:).
+
+# The bits of a word, 0 to 31, and those the word fields cover.
+relation word_bit(bit: 0..31).
+word_bit(bit: b) if byte_position(position: p), p <= 32, b = p - 1.
+relation tiled(bit: 0..31).
+tiled(bit: b) if word_field(name: n), field_named(name: n, position: p, size: s), word_bit(bit: b), b >= p, b < p + s.
+
+# power_of_two(exponent:, power:): power is 2 to the exponent, for
+# exponents from 0 to 52.
+relation power_of_two(exponent: 0..52, power: integer).
+power_of_two(exponent: 0, power: 1).
+power_of_two(exponent: e + 1, power: p * 2) if power_of_two(exponent: e, power: p), e < 52.
+
+# The positions a list has an entry at.
+relation code_at(list: source, code: integer).
+code_at(list:, code:) if enumerated(list:, code:).
+relation value_at(list: source, ordinal: integer).
+value_at(list:, ordinal:) if named_value(list:, ordinal:).
+relation entry_at(list: source, ordinal: integer).
+entry_at(list:, ordinal:) if array_type_entry(list:, ordinal:).
+relation assigned(list: source).
+assigned(list:) if assign_values(list:).
+
+# ---- Constraints ----
+
+# Each list holds entries of its kind and at least one.
+forbid enumerated_kind if enumerated(list: l), not word_list(list: l, kind: :enumeration).
+forbid assigned_kind if assign_values(list: l), not word_list(list: l, kind: :enumeration).
+forbid named_kind if named_value(list: l), not word_list(list: l, kind: :constants),
+                     not word_list(list: l, kind: :header_layout).
+forbid entry_kind if array_type_entry(list: l), not word_list(list: l, kind: :per_array_type).
+forbid empty_list if word_list(list: l), not code_at(list: l), not value_at(list: l), not entry_at(list: l).
+
+# An enumeration is numbered by one ASSIGN-VALUES from 0 by 1, so its
+# codes run 0, 1, 2 ... in list order; every code fits the field it is
+# stored in and, shifted, stays a fixnum.
+forbid unassigned if word_list(list: l, kind: :enumeration), not assigned(list: l).
+forbid assign_init if assign_values(init: i), i != 0.
+forbid assign_delta if assign_values(delta: d), d != 1.
+forbid code_gap if enumerated(list: l, code: c), c > 0, p = c - 1, not code_at(list: l, code: p).
+forbid stored_field if stored_in(field: f), not field_named(name: f).
+forbid code_fits if enumerated(list: l, code: c), stored_in(list: l, field: f), field_named(name: f, size: s),
+                    power_of_two(exponent: s, power: p), c >= p.
+forbid code_fixnum if enumerated(list: l, code: c), assign_values(list: l, shift: h), power_of_two(exponent: h, power: p),
+                      fixnum(max: m), c * p > m.
+
+# The entries of a list of names with values are numbered 0, 1, 2 ... in
+# list order. A byte specifier lies in a 32-bit word and is at least a bit
+# wide; its PPSS is not negative.
+forbid value_gap if named_value(list: l, ordinal: o), o > 0, p = o - 1, not value_at(list: l, ordinal: p).
+forbid ppss_sign if named_value(name: n, value: v), substr(n, 1, 2) = "%%", v < 0.
+forbid field_size if byte_field(size: s), s < 1.
+forbid field_in_word if byte_field(position: p, size: s), p + s > 32.
+
+# The CDR-code, data-type and pointer fields tile the word: each is
+# defined, no two overlap, and together they cover every bit.
+forbid field_missing if needed_field(name: n), not field_named(name: n).
+forbid word_overlap if word_field(name: a), word_field(name: b), a < b, field_named(name: a, position: pa, size: sa),
+                       field_named(name: b, position: pb, size: sb), pa < pb + sb, pb < pa + sa.
+forbid word_gap if word_bit(bit: b), not tiled(bit: b).
+
+# The fields of a header word lie in the pointer field and do not overlap.
+forbid header_overlap if word_list(list: l, kind: :header_layout), byte_field(list: l, name: a, position: pa, size: sa),
+                         byte_field(list: l, name: b, position: pb, size: sb), a < b, pa < pb + sb, pb < pa + sa.
+forbid header_below if word_list(list: l, kind: :header_layout), byte_field(list: l, position: p),
+                       field_named(name: "%%Q-POINTER", position: q), p < q.
+forbid header_above if word_list(list: l, kind: :header_layout), byte_field(list: l, position: p, size: s),
+                       field_named(name: "%%Q-POINTER", position: q, size: r), p + s > q + r.
+
+# A per-array-type list names array types of ARRAY-TYPES, each at most
+# once, with a value its C table holds that is not 0, or with NIL where
+# the list may give it.
+forbid entry_type if array_type_entry(array_type: t), not enumerated(list: :word_array_types, name: t).
+forbid entry_gap if array_type_entry(list: l, ordinal: o), o > 0, p = o - 1, not entry_at(list: l, ordinal: p).
+forbid value_low if array_type_value(entry: e, value: v), array_type_entry(id: e, list: l), value_range(list: l, low:),
+                    v < low.
+forbid value_high if array_type_value(entry: e, value: v), array_type_entry(id: e, list: l), value_range(list: l, high:),
+                     v > high.
+forbid value_zero if array_type_value(value: v), v = 0.
+forbid value_nil if array_type_entry(id: e, list: l), not array_type_value(entry: e), not may_be_nil(list: l).
+
+# The fixnum range is the two's complement range of the pointer field,
+# whose top bit is the sign bit; it is the table's one derived fact, and
+# no other fact of the table is unproven.
+forbid fixnum_bits if fixnum(bits: b), field_named(name: "%%Q-POINTER", size: s), b != s.
+forbid sign_size if field_named(name: "%%Q-BOXED-SIGN-BIT", size: s), s != 1.
+forbid sign_on_top if field_named(name: "%%Q-BOXED-SIGN-BIT", position: p),
+                      field_named(name: "%%Q-POINTER", position: q, size: r), p != q + r - 1.
+forbid fixnum_min if fixnum(bits: b, min: m), e = b - 1, power_of_two(exponent: e, power: p), m != 0 - p.
+forbid fixnum_max if fixnum(bits: b, max: m), e = b - 1, power_of_two(exponent: e, power: p), m != p - 1.
+forbid fixnum_derived if fixnum(id: i), not status(fact: i, status: :derived).
+forbid word_unproven if status(fact: i), not fixnum(id: i).

@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
-require_relative "../word"
 require_relative "facts"
 
 module LM
@@ -24,7 +23,7 @@ module LM
     #   also decoded into position and size.
     # * Association lists ((name . value) ...) keyed by array type.
     #
-    # facts turns the sections into the facts of word.dl
+    # facts turns the sections into the facts of strata/word.dl
     # (docs/profile-datalog.md section 2): a list is a named source; an
     # enumeration's entries are enumerated rows numbered by code, its
     # ASSIGN-VALUES an assign_values row; an alternating list's entries are
@@ -56,9 +55,6 @@ module LM
                  array_bits_per_element].freeze
       FIXNUM_CONFIRM = "E1: compare with MOST-POSITIVE-FIXNUM and MOST-NEGATIVE-FIXNUM " \
                        "read in the booted LOD2 world"
-
-      # The relations word.dl states, the writer's schema.
-      SCHEMA = LM::Word::SCHEMA
 
       module_function
 

@@ -5,7 +5,7 @@
 require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/word"
-require_relative "fact_text"
+require_relative "../../tools/lib/lm/word"
 
 # Runs the word extractor on an invented miniature of the constants file:
 # the list names are the ones the extractor looks for, the contents are made
@@ -155,35 +155,40 @@ class TestProfileWord < Minitest::Test
     refuse(MINI.sub("ARRAY-TYPES 10.)", "ARRAY-TYPES 10. 0 1 2)"), /unexpected ASSIGN-VALUES arguments/)
   end
 
-  # The text profiles/100/extract writes as word.dl, from the miniature.
-  # The declared columns, to read written facts one per line (FactText).
-  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+  # The text profiles/100/extract writes as strata/word.dl, from the
+  # miniature, and its rows as Strata reads them.
+  PROGRAM = LM::Word.program(File.expand_path("../../profiles/100", __dir__))
 
   def facts
     archive = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
     P::Facts.write(table: "word", archive:, files: { "sys/cold/mini.lisp" => Digest::SHA256.hexdigest(MINI) },
-                   schema: P::Word::SCHEMA, sections: P::Word.facts(table))
-            .then { FactText.flatten(_1, columns: COLUMNS) }
+                   schema: LM::StrataTable.schema(PROGRAM), sections: P::Word.facts(table), about: LM::Word::ABOUT,
+                   syntax: P::Facts::STRATA)
   end
+
+  def rows(relation, text = facts) = PROGRAM.database(text:).rows(relation).map(&:to_h)
 
   def test_facts_name_the_archive_and_the_cited_file_and_write_deterministically
     text = facts
-    assert_includes text, %(\narchive("a.tar.gz", "#{"0" * 64}").\n) +
-                          %(cited_file("sys/cold/mini.lisp", "#{Digest::SHA256.hexdigest(MINI)}").\n)
+    assert_equal [{ name: "a.tar.gz", sha256: "0" * 64 }], rows(:extracted_from, text)
+    assert_equal [{ file: "sys/cold/mini.lisp", sha256: Digest::SHA256.hexdigest(MINI) }], rows(:cited_file, text)
     assert_equal text, facts
     assert text.ascii_only?
   end
 
   def test_facts_give_each_list_a_section_in_order
-    assert_equal P::Word::ORDER, facts.scan(/^% ([a-z_]+): /).flatten
+    assert_equal P::Word::ORDER, facts.scan(/^# ([a-z_]+): /).flatten
   end
 
   def test_facts_state_codes_byte_specifiers_and_the_fixnum_with_their_citations
     text = facts
-    assert_includes text, %(enumerated(word_code_dtp_b, word_data_types, "DTP-B", 1).\n) +
-                          %(cite_line(word_code_dtp_b, "sys/cold/mini.lisp", 4).\n)
-    assert_includes text, %(named_value(word_field_q_tag, word_q_fields, 0, "%%Q-TAG", 0o1702).\n)
-    assert_includes text, %(fixnum(word_fixnum, 15, -16384, 16383).\nstatus(word_fixnum, derived).\n)
+    assert_includes rows(:enumerated, text), { id: :word_code_dtp_b, list: :word_data_types, name: "DTP-B", code: 1 }
+    assert_includes rows(:cite_line, text), { fact: :word_code_dtp_b, file: "sys/cold/mini.lisp", line: 4 }
+    assert_includes rows(:named_value, text),
+                    { id: :word_field_q_tag, list: :word_q_fields, ordinal: 0, name: "%%Q-TAG", value: 0o1702 }
+    assert_includes text, %(name: "%%Q-TAG", value: 0o1702)
+    assert_equal [{ id: :word_fixnum, bits: 15, min: -16_384, max: 16_383 }], rows(:fixnum, text)
+    assert_equal [{ fact: :word_fixnum, status: :derived }], rows(:status, text)
   end
 
   # The layout is the project's own (LM::JsonText), not the json gem's

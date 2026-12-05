@@ -131,7 +131,7 @@ begin
   puts "#{walked.size} of #{structure.size} live structure regions walked to their free pointers:"
   walked.flat_map(&:last).map(&:kind).tally.sort.each { |kind, count| puts format("  %-28s %d", kind, count) }
   refused.each { |number, error| puts "  region #{number} refused: #{error.message}" }
-rescue LM::Error, SystemCallError, ArgumentError, KeyError => e
+rescue LM::Error, Strata::Error, SystemCallError, ArgumentError, KeyError => e
   warn "object-walk: #{e.message}"
   exit 1
 end

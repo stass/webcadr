@@ -6,8 +6,8 @@
 # Writes to standard output the C header of a profile's word table: its data
 # types, CDR codes, header and array types, word, header and array fields,
 # fixnum range and array element sizes (tools/lib/lm/gen/word_table.rb),
-# from PROFILE-DIR/word.dl once PROFILE-DIR/rules/word.dl has checked it.
-# Runs the vendored awklog with $AWK.
+# from PROFILE-DIR/strata/word.dl once Strata has checked it with
+# PROFILE-DIR/strata/rules/word.dl.
 #
 #   tools/gen-word-table profiles/100 > include/lm/word_table.h
 #
@@ -20,6 +20,6 @@ abort "usage: tools/gen-word-table PROFILE-DIR" unless ARGV.size == 1
 profile = ARGV.first
 begin
   print LM::Gen::WordTable.call(LM::Word.load(profile), profile: File.basename(File.expand_path(profile)))
-rescue LM::Error, KeyError, SystemCallError => e
+rescue LM::Error, Strata::Error, KeyError, SystemCallError => e
   abort "gen-word-table: #{e.message}"
 end

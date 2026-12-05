@@ -25,7 +25,7 @@ release file), `uc-parameters` `sys/ucadr/uc-parameters.lisp`,
 `uc-alloc` `sys/ucadr/uc-storage-allocation.lisp`, `uc-array`
 `sys/ucadr/uc-array.lisp`, `defmic` `sys/cold/defmic.lisp`, `rat`
 `sys/sys2/rat.lisp`. Microcode labels are given so the reader can find
-the routine. Word fields are those of `profiles/100/word.dl`; number
+the routine. Word fields are those of `profiles/100/strata/word.dl`; number
 fields are those of `profiles/100/objects.dl` `objects_number_field`. State fields
 are those of `docs/state-contract.md` section 2.1. Error-table entries
 are named as in `docs/microcode-notes/instruction-contract.md` section 13: I-memory

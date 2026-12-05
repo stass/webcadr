@@ -87,7 +87,8 @@ awklog arrangement measured again there.
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
 The migration's remaining tables, each in its own change (section 4;
-section 7 lists those that have moved), are the extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
+section 7 lists those that have moved), are the extracted `isa`,
+`fef`, `disk` and `objects`, each written by
 the extractor in Strata's language as `layout` is; then step 4 for
 `devices` and `layout`, whose awklog paths and transitional tests are
 deleted, and the removal of awklog itself.
@@ -447,6 +448,7 @@ base: a load is the median of three runs, a suite one run.
 | `cadr` | equal (but the empty `conflicts_with`), and the same rows in every relation both programs declare; `cadr_table.h`, `alu_table.h`, `cadr_alu_vectors.h` and `H12-census.md` byte-identical | 101 cases, 82 drawing one finding and 19 a fixed list of several | 2.2 s -> 0.40 s | 17.9 s wall, 244 s CPU -> 8.8 s, 8.8 s |
 | `keyboard` | both engines give every relation of the program, stated or derived, the same rows; the same constraint labels but `conflicted` and the same relations but the extracted ones; declarations and constraint bodies compared by reading; the entries of `web/cadet-keys.ts` byte-identical, its comment naming the new source | 29: every constraint, `lone per` key and interval of `strata/rules/keyboard.dl`, two references and `cited`; 28 draw one finding, `cadet_single` two (Repeat shares the Shift keys' bit with each); a press word of another key carries its release word, and a shifting key without a partner keeps a meaning as a named key, so that neither edit breaks a second check | `tools/gen-keymap` 0.55 s -> 0.18 s | `test_profile_keyboard.rb` 3.4 s wall, 3.2 s CPU -> 0.41 s, 0.40 s |
 | `state-image` | equal, and the same rows in all 81 relations both programs declare, the four helper relations the awklog rules leave undeclared declared for the comparison; `state_layout.h` byte-identical | 67 cases, 64 drawing one finding and 3 a fixed list of two | 1.21 s -> 0.28 s | 24.6 s wall, 23.3 s CPU -> 0.90 s, 0.89 s |
+| `word` | equal, and the same rows in every relation both programs declare; `word_table.h` and `profile_id.h` byte-identical | 66: every constraint, and every `lone` key and interval bound of the relations the facts state; 60 draw one finding and 6 a fixed list of several | 0.47 s -> 0.10 s | 2.2 s wall, 23 s CPU -> 1.5 s, 1.5 s |
 
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named
@@ -503,3 +505,41 @@ relation. A facts file holding an undeclared relation, a fact without a
 column or a derived row is refused when the database is built
 (`Strata::ProgramError`), and one holding a rule when it is parsed
 (`Strata::ParseError`), not with a finding.
+**`word`.** The extractor writes `strata/word.dl` from the facts it
+wrote for awklog (section 4, step 1), with the columns of
+`strata/rules/word.dl`; the archive it was read from is
+`extracted_from`. `named_value`'s value, an `integer` column under
+awklog, is declared as a C int literal in octal (INT32_MIN left out),
+which `word_table.h` holds it as and which prints a PPSS in octal as
+before. `LM::Word` keeps its
+model and reader. The extractor writes a table's awklog copy only while
+its extractor declares the awklog schema, and refuses a table with
+neither that schema nor a Strata loader.
+
+Of the 43 cases, 19 are restated with another edit or with more than
+their label:
+
+* fourteen take an edit that draws one finding: an entry moved to a list of
+  another kind, or past a gap, is the last of its list; a list the facts
+  lack goes with its entries; an emptied list loses only its own
+  entries; a code that overflows its field, and an
+  assignment of a list that is no enumeration, are added rather than
+  moved; a byte specifier made empty, wider than the word or
+  overlapping is one outside the word fields, or keeps the word tiled;
+  the narrower fixnum is a wider one;
+* one draws its own label once per binding: a shift of 20 overflows each
+  array type code from 16;
+* four assert what the rules imply: a negative PPSS also has a size
+  below 1; a narrowed CDR-code field no longer holds codes 2 and 3; the
+  pointer field moved off bit 0 leaves the bit uncovered, narrows the
+  fixnum and lies above three header fields; an unverified fixnum no
+  longer rests on the fields it is derived from.
+
+Twenty-three cases are added for declaration checks no case covered:
+both bounds of each interval of `enumerated`, `assign_values`,
+`named_value`, `array_type_entry` and `fixnum` that no case reached (a
+named value of INT32_MIN among them, which `word_table.h` cannot
+write); a second row for each `lone` key of `enumerated`,
+`assign_values`, `named_value`, `array_type_entry`, `array_type_value`
+and `fixnum`; an array type value of no entry; and an id stated in two
+relations.

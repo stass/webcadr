@@ -145,6 +145,11 @@ STRATA_CADR := profiles/100/strata/cadr.dl profiles/100/strata/documents.dl \
 STRATA_STATE_IMAGE := profiles/100/strata/state-image.dl profiles/100/strata/devices.dl \
 	profiles/100/strata/documents.dl $(addprefix profiles/100/strata/rules/,metadata.dl devices.dl state-image.dl)
 
+# The word table with its rules (docs/strata-trial.md), which
+# tools/gen-word-table and tools/gen-profile-id read.
+STRATA_WORD := profiles/100/strata/word.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl word.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -205,16 +210,14 @@ $(WASM_CORE): $(WASM_OBJS) $(W)/sources.list
 # Generated files. The rules always run, so a check never trusts an old
 # output.
 
-$(BUILD)/gen/src/core/profile_id.h: profiles/100/word.dl profiles/100/documents.dl profiles/100/rules/word.dl \
-		profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/src/core/profile_id.h: $(STRATA_WORD) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-profile-id profiles/100 > $@.tmp
+	$(RUBY) tools/gen-profile-id profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/word_table.h: profiles/100/word.dl profiles/100/documents.dl profiles/100/rules/word.dl \
-		profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/include/lm/word_table.h: $(STRATA_WORD) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-word-table profiles/100 > $@.tmp
+	$(RUBY) tools/gen-word-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/disk_layout.h: profiles/100/disk.dl profiles/100/documents.dl \

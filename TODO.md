@@ -250,8 +250,8 @@ that falls outside or between its packages.
   (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard` and `state-image` live only in Strata;
-  the remaining tables move one change at a time (section 4): `word`,
+  document) and `cadr`, `keyboard`, `state-image` and `word` live only
+  in Strata; the remaining tables move one change at a time (section 4):
   `isa`, `fef`, `disk` and `objects`, then the awklog paths of `devices`
   and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
@@ -274,6 +274,9 @@ that falls outside or between its packages.
   text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census and
   tools/lib/lm/gen/state_layout.rb write, and
   regenerate, in one change.
+  include/lm/word_table.h names profiles/100/word.dl, which is
+  profiles/100/strata/word.dl: change the text
+  tools/lib/lm/gen/word_table.rb writes with them.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
@@ -687,10 +690,11 @@ that falls outside or between its packages.
   user, so output that embeds the checkout path or host details passes.
   Build the second copy from a `git worktree` at another path, with a
   different `TZ` and umask.
-- [Low] profiles/100/rules: constraint labels are unique per file only;
-  `field_in_word` is in both rules/layout.dl and rules/word.dl, and
-  `no_default` and `no_default_source` in both rules/isa.dl and
-  rules/layout.dl, so a run naming two of them fails with "label ... is
+- [Low] profiles/100/rules, profiles/100/strata/rules: constraint labels
+  are unique per file only; `field_in_word` is in both
+  strata/rules/layout.dl and strata/rules/word.dl, and `no_default` and
+  `no_default_source` in both rules/isa.dl and rules/layout.dl, so a run
+  or program naming two of them fails with "label ... is
   used twice" (section 4 of docs/profile-datalog.md names both files of a
   table whose checks read another). Prefix the labels with their table
   and add a test that no label repeats across rules files.
@@ -712,7 +716,7 @@ that falls outside or between its packages.
   vector or a hardware-document citation. profiles/100/evidence/
   trans-monitor.md is linked from nothing and no contract states its
   I-ARG bit-0 fact for `TRANS-MONITOR`: link it from U5 or 4.1.
-- [Low] tools/lib/lm/gen/word_table.rb, profiles/100/rules/word.dl:
+- [Low] tools/lib/lm/gen/word_table.rb, profiles/100/strata/rules/word.dl:
   `lm_array_elements_per_q` and `lm_array_bits_per_element` hold 0 both
   where word.dl gives NIL (an `array_type_entry` without an
   `array_type_value`) and where it has no row, and the rules accept a

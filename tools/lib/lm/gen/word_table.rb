@@ -9,7 +9,7 @@ require_relative "emit"
 module LM
   module Gen
     # Turns a profile word table, the model LM::Word.load reads from
-    # profiles/*/word.dl, into the C header include/lm/word_table.h.
+    # profiles/*/strata/word.dl, into the C header include/lm/word_table.h.
     #
     # Naming rule: a table name becomes LM_ followed by the name without its
     # leading % signs, with each - written _ (%%Q-CDR-CODE gives LM_Q_CDR_CODE,

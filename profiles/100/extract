@@ -32,6 +32,7 @@ require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
 require_relative "../../tools/lib/lm/strata_layout"
+require_relative "../../tools/lib/lm/word"
 
 ROOT = File.expand_path("../..", __dir__)
 PROFILE = __dir__
@@ -47,9 +48,9 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
 FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
           "objects" => LM::Profile::ObjectsFacts, "isa" => LM::Profile::IsaFacts }.freeze
 
-# The tables with a Strata copy (docs/strata-trial.md section 4), each with
+# The tables read with Strata (docs/strata-trial.md section 4), each with
 # its Strata loader, whose program declares the columns of strata/T.dl.
-STRATA = { "layout" => LM::StrataLayout }.freeze
+STRATA = { "layout" => LM::StrataLayout, "word" => LM::Word }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -97,10 +98,18 @@ def extract(name, extractor, archive)
   elsif own_facts
     digests = files.to_h { [_1.path, _1.sha256] }
     facts = extractor.facts(sections)
-    outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests, schema: extractor::SCHEMA,
-                                                    sections: facts)
-    # A table with a Strata copy is also written in Strata's language,
-    # with the columns its Strata rules declare.
+    # A table still read with awklog has the awklog schema its extractor
+    # declares; a table read only with Strata has none. A table with
+    # neither would write no facts, which --check could not see.
+    awklog = extractor.const_defined?(:SCHEMA, false)
+    raise LM::Error, "#{name}: no awklog schema and no Strata loader" unless awklog || STRATA.key?(name)
+
+    if awklog
+      outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: digests,
+                                                      schema: extractor::SCHEMA, sections: facts)
+    end
+    # A table read with Strata is written in Strata's language, with the
+    # columns its Strata rules declare.
     if (strata = STRATA[name])
       outputs["strata/#{name}.dl"] =
         LM::Profile::Facts.write(table: name, archive:, files: digests, sections: facts, about: strata::ABOUT,

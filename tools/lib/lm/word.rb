@@ -2,17 +2,22 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
-require_relative "profile/facts"
+require_relative "strata_table"
 
 module LM
-  # The word table, read from the facts profiles/100/word.dl and the
-  # documents its archive is checked against, profiles/100/documents.dl
-  # (docs/profile-datalog.md is the design). Loading runs rules/metadata.dl
-  # and rules/word.dl over them (LM::Datalog), whose declarations and
-  # constraints check the citations, the numbering of every list, the word
-  # and header layouts, the per-array-type values and the fixnum range;
-  # those files list every check, so the model below is checked data.
+  # The word table, read with the vendored Strata from the facts
+  # profiles/100/strata/word.dl, which profiles/100/extract writes, and
+  # the documents its archive is checked against, strata/documents.dl
+  # (docs/profile-datalog.md is the design). strata/rules/metadata.dl,
+  # extracted.dl and word.dl check them: the citations, the numbering of
+  # every list, the word and header layouts, the per-array-type values and
+  # the fixnum range. Those files list every check, so the model below is
+  # checked data; a table with findings raises Strata::Rejected, which
+  # carries them. Strata reads the files with its own parser and never
+  # evaluates their text as Ruby. The rows reach the reader as each row's
+  # to_h, so no column is listed here: the declarations of
+  # strata/rules/word.dl are the table's one list of columns, and the
+  # extractor writes the facts by them (StrataTable.schema).
   #
   # The model holds what include/lm/word_table.h (LM::Gen::WordTable) and
   # the object walker (LM::Objects::Layout) read: each list of the table by
@@ -50,50 +55,38 @@ module LM
       def codes(id) = list(id).names.each_with_index.to_h
     end
 
-    # The relations word.dl states besides Profile::Facts::METADATA, with
-    # their columns (rules/word.dl declares them); the extractor writes
-    # word.dl with SCHEMA, and the loader reads the same columns.
-    RELATIONS = {
-      "enumerated" => { id: Symbol, list: Symbol, name: String, code: Integer },
-      "assign_values" => { id: Symbol, list: Symbol, shift: Integer, init: Integer, delta: Integer },
-      "named_value" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, value: Datalog::Octal },
-      "array_type_entry" => { id: Symbol, list: Symbol, ordinal: Integer, array_type: String },
-      "array_type_value" => { entry: Symbol, value: Integer },
-      "fixnum" => { id: Symbol, bits: Integer, min: Integer, max: Integer }
-    }.freeze
-    SCHEMA = Profile::Facts::METADATA.merge(RELATIONS).freeze
-
-    # The relations the model is built from: the stated ones and those the
-    # rules derive or state (rules/word.dl).
-    COLUMNS = SCHEMA.merge(
-      "word_list" => { list: Symbol, kind: Symbol },
-      "stored_in" => { list: Symbol, field: String },
-      "byte_field" => { constant: Symbol, list: Symbol, name: String, position: Integer, size: Integer }
-    ).freeze
-
-    # The relations documents.dl and word.dl state; every other relation
-    # is the rules', so the facts cannot hold its rows.
-    STATED = [*%w[archive document release_file commit pin document_note cites_by], *SCHEMA.keys].uniq.freeze
-
-    # The reader of each kind of list (rules/word.dl's list_kind).
+    # The reader of each kind of list (strata/rules/word.dl's list_kind).
     READERS = { enumeration: :enumeration, constants: :constants, header_layout: :constants,
                 per_array_type: :per_array_type }.freeze
 
+    # The header of strata/word.dl.
+    ABOUT = ["The word table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/word.dl, extracted.dl and metadata.dl",
+             "say what must hold of these facts; docs/profile-datalog.md is the design."].freeze
+
     module_function
 
-    # The facts files of the table, word.dl with the documents, and its
-    # rules files. A test passes an edited copy of word.dl.
-    def facts(profile_dir, word: File.join(profile_dir, "word.dl")) = [File.join(profile_dir, "documents.dl"), word]
+    def rules(profile_dir) = %w[metadata.dl extracted.dl word.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl word.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl word.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: COLUMNS)
-      build(relations)
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked table. The reader below takes every relation
+    # as a list of rows by column, keyed by the relation's name.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      read(model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] })
     end
 
-    def build(relations)
+    def read(relations)
       kinds = relations.fetch("word_list").to_h { [_1[:list], _1[:kind]] }
       lists = kinds.to_h { |id, kind| [id, send(READERS.fetch(kind), relations, list(relations, id))] }
       Model.new(archive: relations.fetch("archive").first, lists:, fixnum: fixnum(relations))
@@ -136,6 +129,6 @@ module LM
       Fixnum.new(bits: row[:bits], min: row[:min], max: row[:max], rule: text.("rule"), confirm: text.("confirm"))
     end
 
-    private_class_method :list, :enumeration, :constants, :per_array_type, :fixnum
+    private_class_method :read, :list, :enumeration, :constants, :per_array_type, :fixnum
   end
 end
