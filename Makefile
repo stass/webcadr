@@ -124,8 +124,9 @@ GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
 GENERATED += profiles/100/evidence/H12-census.md
+GENERATED += web/asset-manifest.ts
 
-.PHONY: all native wasm web generate clean serve-web
+.PHONY: all native wasm web web-release generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
@@ -283,6 +284,11 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: profiles/100/cadr.dl profiles/
 	AWK="$(AWK)" $(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
+$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock tools/gen-asset-manifest
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock > $@.tmp
+	mv $@.tmp $@
+
 generate: $(GENERATED:%=$(BUILD)/gen/%)
 	@for f in $(GENERATED); do \
 		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
@@ -334,9 +340,12 @@ check-wasm: $(WASM_CORE)
 # The browser page and the machine's worker (web/; design.md 10.3): each
 # entry type-checked under its own library (DOM for the page, WebWorker
 # for the worker) and bundled with its metafile, which check-web reads.
+# The assets the repository holds go beside them under assets/: the boot
+# PROM and the AGPL's text (web/asset-manifest.ts names them).
 WEB_DIR    := $(BUILD)/web
 WEB_TS     := $(wildcard web/*.ts)
-WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm
+WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
+	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt
 
 web: $(WEB_FILES)
 
@@ -360,35 +369,32 @@ $(WEB_DIR)/lm-core.wasm: $(WASM_CORE)
 	@mkdir -p $(WEB_DIR)
 	cp $(WASM_CORE) $@
 
+$(WEB_DIR)/assets/promh.mcr: tests/fixtures/100/microload/promh.mcr
+	@mkdir -p $(@D)
+	cp $< $@
+
+$(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
+	@mkdir -p $(@D)
+	cp $< $@
+
+# The page with the release disk beside it: the pinned release file,
+# copied unchanged from LM_SOURCES (it is not in the repository). The
+# worker checks it against the manifest before use.
+web-release: web
+	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
+		echo "web-release: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
+	cp "$(LM_SOURCES)/disk-sys-100-0.img.gz" $(WEB_DIR)/assets/disk-sys-100-0.img.gz
+
 # The worker's run loop and message checks under Node, over a scripted
 # core, and the bundles' check that the page never runs the core.
 check-web: web
-	WEB_BUILD=$(WEB_DIR) $(NODE) --test tests/web/
+	WEB_BUILD=$(WEB_DIR) LM_SOURCES=$(LM_SOURCES) $(NODE) --test tests/web/
 
-# Serves the page on 127.0.0.1:$(WEB_PORT) from a plain static server for
-# a manual smoke test. Without WEB_PROM and WEB_DISK it serves build/web,
-# and the page asks for the two files. With both it serves
-# build/web-dev, which links the page's files, the two images and a
-# dev-config.json naming them (WEB_STEPS, optional, stops the machine
-# after that many steps), so the page starts the machine itself; build/web
-# never holds the images or the config. One of the two alone is refused.
+# Serves the page with the release disk (web-release) on
+# 127.0.0.1:$(WEB_PORT) from a plain static server, for a manual smoke test.
 WEB_PORT   ?= 8000
-WEB_STEPS  ?= 0
-WEB_DEV    := $(BUILD)/web-dev
 
-serve-web: web
-	@if [ -n "$(WEB_PROM)$(WEB_DISK)" ] && { [ -z "$(WEB_PROM)" ] || [ -z "$(WEB_DISK)" ]; }; then \
-		echo "serve-web: WEB_PROM and WEB_DISK go together" >&2; exit 2; fi
-	@for f in "$(WEB_PROM)" "$(WEB_DISK)"; do \
-		if [ -n "$$f" ] && [ ! -f "$$f" ]; then echo "serve-web: $$f is not a regular file" >&2; exit 2; fi; done
-	@if [ -n "$(WEB_PROM)" ]; then \
-		rm -rf $(WEB_DEV) && mkdir -p $(WEB_DEV) && \
-		for f in $(notdir $(WEB_FILES)); do ln -s "$(abspath $(WEB_DIR))/$$f" $(WEB_DEV)/$$f || exit 1; done && \
-		ln -s "$(abspath $(WEB_PROM))" $(WEB_DEV)/dev-prom && \
-		ln -s "$(abspath $(WEB_DISK))" $(WEB_DEV)/dev-disk && \
-		printf '{"prom": "dev-prom", "disk": "dev-disk", "stepLimit": %s}\n' "$(WEB_STEPS)" > $(WEB_DEV)/dev-config.json && \
-		exec $(PYTHON) -m http.server --bind 127.0.0.1 --directory $(WEB_DEV) $(WEB_PORT); \
-	fi; \
+serve-web: web-release
 	exec $(PYTHON) -m http.server --bind 127.0.0.1 --directory $(WEB_DIR) $(WEB_PORT)
 
 check-ascii:

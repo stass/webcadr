@@ -10,8 +10,8 @@
 // What it does once they exist, through the hook (which S5.7a defines:
 // a screen digest, injected events, and here also the held keys, from
 // Input.keyboard.heldWords() and Input.mouse.heldSwitches()):
-// 1. Serve the page with the PROM and the release disk (make serve-web
-//    WEB_PROM=... WEB_DISK=...) and open it in headless Chromium.
+// 1. Serve the page with the release disk (make serve-web) and open it
+//    in headless Chromium, starting the release disk.
 // 2. Wait for the date prompt's screen digest; click the screen
 //    (Input.dispatchMouseEvent pressed and released), then type a date
 //    and Return with Input.dispatchKeyEvent (trusted keydown and keyup

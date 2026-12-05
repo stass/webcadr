@@ -6,11 +6,15 @@
 // messages through web/protocol.ts, runs the loop of web/machine.ts, and
 // yields between slices through a MessageChannel, which background tabs do
 // not throttle as they do timers. It holds no DOM or canvas code. It
+// fetches and checks the boot PROM and the release disk (web/assets.ts),
+// or takes the disk file the page read, and it
 // keeps the disk's writes in the origin's storage (web/block-store.ts):
 // the saved overlay is applied to the disk before the core starts, and the
 // write-behind ticks after a slice, at most once a second, and when the
 // machine stops.
 
+import { ASSETS } from "./asset-manifest.ts";
+import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadImages, pruneCache } from "./assets.ts";
 import { BlockStore, StoreError, writeBehind } from "./block-store.ts";
 import { coreDisk, createInteractive } from "./core.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
@@ -69,15 +73,29 @@ const WRITE_BEHIND_MS = 1000;
 let persist: (() => void) | undefined;
 let lastPersist = -Infinity;
 
-/*
- * Applies the saved overlay to disk, the release disk as the page gave it,
- * and returns its store; undefined, with the page told why, when the
- * disk's changes cannot be saved this session.
- */
-async function openSavedDisk(disk: Uint8Array<ArrayBuffer>): Promise<BlockStore | undefined> {
+/* The Cache API's asset cache; undefined, with the page told why, where the browser offers none. */
+async function assetCache(): Promise<AssetCache | undefined> {
+  const notKept = "the assets are not kept for offline use";
+  if (typeof caches === "undefined") {
+    post({ type: "notice", text: `${notKept}: this browser offers no Cache API here` });
+    return undefined;
+  }
   try {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", disk));
-    return await BlockStore.open(await opfsRoot(), disk, digest);
+    return await caches.open(ASSET_CACHE);
+  } catch (error) {
+    post({ type: "notice", text: `${notKept}: ${describeStorageError(error)}` });
+    return undefined;
+  }
+}
+
+/*
+ * Applies the disk's saved overlay to it and returns its store;
+ * undefined, with the page told why, when the disk's changes cannot be
+ * saved this session.
+ */
+async function openSavedDisk(images: BootImages): Promise<BlockStore | undefined> {
+  try {
+    return await BlockStore.open(await opfsRoot(), images.disk, images.digest, images.overlay);
   } catch (error) {
     const reason = error instanceof StoreError ? error.message : describeStorageError(error);
     post({ type: "notice", text: `disk changes are not saved this session: ${reason}` });
@@ -93,11 +111,16 @@ async function start(message: StartMessage): Promise<void> {
   let store: BlockStore | undefined;
   startAccepted = true;
   try {
-    const disk = new Uint8Array(message.disk);
-    store = await openSavedDisk(disk);
-    const core = await createInteractive(await fetchModule(), new Uint8Array(message.prom), disk, store?.generation);
+    const assets: AssetHost = {
+      manifest: ASSETS, fetch: (url, init) => fetch(url, init), cache: await assetCache(), base: scope.location.href,
+      notice: (text) => post({ type: "notice", text }),
+    };
+    const images = await loadImages(message.disk, assets);
+    await pruneCache(assets);
+    store = await openSavedDisk(images);
+    const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation);
     if (store !== undefined)
-      persist = writeBehind(store, coreDisk(core, disk), (text) => post({ type: "notice", text }));
+      persist = writeBehind(store, coreDisk(core, images.disk), (text) => post({ type: "notice", text }));
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
     post({ type: "started" });
     loop.start();

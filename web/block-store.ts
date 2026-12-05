@@ -10,8 +10,9 @@
 // Node tests it against an in-memory storage that can crash, fill up and
 // fail a write.
 //
-// The overlay is the directory OVERLAY_DIRECTORY, whose name carries the
-// format version. It holds:
+// The release disk's overlay is the directory OVERLAY_DIRECTORY, and a
+// disk file the user picked has its own, USER_OVERLAY_DIRECTORY; each
+// name carries the format version. An overlay directory holds:
 //
 //   header     two SLOT_BYTES slots, each one header record (encodeSlot):
 //              the format, the disk's blocks and base digest, the overlay
@@ -61,8 +62,9 @@
 import { BLOCK_BYTES } from "./core.ts";
 import { describeStorageError, type StorageDir, type StorageFile, type StorageRoot } from "./storage.ts";
 
-/* The overlay's directory: its name carries the format version, FORMAT_VERSION. */
+/* The overlays' directories, for the release disk and for a user's disk: each name carries the format version, FORMAT_VERSION. */
 export const OVERLAY_DIRECTORY = "disk-overlay-v1";
+export const USER_OVERLAY_DIRECTORY = "user-disk-overlay-v1";
 export const EXTENT_BLOCKS = 64;
 export const HEADER_FILE = "header";
 export const SLOT_BYTES = 4096;
@@ -308,17 +310,19 @@ export class BlockStore {
   }
 
   /*
-   * Opens the overlay in root for a base disk whose SHA-256 is digest,
-   * creating it when the directory holds none, and applies its extents to
-   * base. Throws StoreError, base unchanged and no file removed, when the
+   * Opens the overlay in root's directory for a base disk named by
+   * digest (a SHA-256: the release disk's manifest digest, or a user
+   * disk's own), creating it when the directory holds none, and applies
+   * its extents to base. Throws StoreError, base unchanged and no file removed, when the
    * overlay is for another disk or fails a check; passes a storage error
    * through, such as the one for a header file another store holds.
    */
-  static async open(root: StorageRoot, base: Uint8Array, digest: Uint8Array): Promise<BlockStore> {
+  static async open(root: StorageRoot, base: Uint8Array, digest: Uint8Array,
+      directory = OVERLAY_DIRECTORY): Promise<BlockStore> {
     if (base.length === 0 || base.length % BLOCK_BYTES !== 0 || digest.length !== DIGEST_BYTES)
       throw new RangeError("a base disk of whole blocks and a SHA-256 digest are needed");
     const blocks = base.length / BLOCK_BYTES;
-    const dir = await root.directory(OVERLAY_DIRECTORY);
+    const dir = await root.directory(directory);
     const headerFile = await dir.open(HEADER_FILE, true);
     try {
       const files = listExtentFiles(await dir.list(), Math.ceil(blocks / EXTENT_BLOCKS));

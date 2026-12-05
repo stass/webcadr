@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
-// The development page (design.md 10.3): it reads the PROM and the disk,
-// from local files the user picks or from the URLs a dev config names,
-// hands them to the machine's worker, and shows the worker's status,
-// notices, stop report and frames. It never runs the core: the worker
-// fetches and runs it, and this module imports nothing that instantiates
-// it (tests/web/page.test.mjs checks the bundle).
+// The development page (design.md 10.3): it shows each asset's licence
+// notice and source link from the manifest (web/asset-manifest.ts), starts
+// the machine's worker on the release disk, which the worker fetches and
+// checks with the boot PROM (web/assets.ts), or on a disk file the user
+// picks, and shows the worker's status, notices, stop report and frames.
+// It never runs the core: the worker fetches and runs it, and this module
+// imports nothing that instantiates it (tests/web/page.test.mjs checks the
+// bundle).
 
+import { ASSETS } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import type { InputEvent } from "./machine.ts";
-import { checkFrame, DISK_MAX_BYTES, PROM_MAX_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH, type ShownMessage, type StartMessage,
-  type WorkerMessage } from "./protocol.ts";
+import { checkFrame, DISK_MAX_BYTES, type DiskChoice, SCREEN_HEIGHT, SCREEN_WIDTH, type ShownMessage,
+  type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { integerScale, Screen, type RowSpan } from "./screen.ts";
-
-/* dev-config.json, served beside the page when present (make serve-web). */
-interface DevConfig {
-  prom: string;
-  disk: string;
-  stepLimit: number;
-}
 
 /* The notices the page keeps; older ones are dropped, and the count says how many. */
 const NOTICES_KEPT = 50;
@@ -33,7 +29,7 @@ const byId = <T extends HTMLElement>(id: string): T => {
 const statusLine = byId<HTMLElement>("status");
 const notices = byId<HTMLUListElement>("notices");
 const startButton = byId<HTMLButtonElement>("start");
-const promInput = byId<HTMLInputElement>("prom");
+const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
 const canvas = byId<HTMLCanvasElement>("screen");
 const context = canvas.getContext("2d");
@@ -52,6 +48,7 @@ function fail(text: string): void {
   running = false;
   statusLine.textContent = `${text} (reload the page to start again)`;
   startButton.disabled = true;
+  startFileButton.disabled = true;
 }
 
 function notice(text: string): void {
@@ -137,43 +134,6 @@ function fileBytes(file: File, max: number): Promise<ArrayBuffer> {
   return file.arrayBuffer();
 }
 
-/*
- * The bytes at url, which must be on this page's origin, redirects
- * included; at most max bytes, the read cancelled once it passes them.
- */
-async function fetchBytes(url: string, max: number): Promise<ArrayBuffer> {
-  const resolved = new URL(url, location.href);
-  if (resolved.origin !== location.origin) throw new Error(`${url}: not on this page's origin`);
-  const response = await fetch(resolved, { mode: "same-origin" });
-  if (!response.ok || response.body === null) throw new Error(`${url}: ${response.status} ${response.statusText}`);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = response.body.getReader();
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    size += part.value.length;
-    if (size > max) {
-      await reader.cancel();
-      throw new Error(`${url}: larger than ${max} bytes`);
-    }
-    chunks.push(part.value);
-  }
-  const bytes = new Uint8Array(size);
-  chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0);
-  return bytes.buffer;
-}
-
-/* The dev config, or null when the server has none. */
-async function devConfig(): Promise<DevConfig | null> {
-  const response = await fetch("dev-config.json", { mode: "same-origin" });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`dev-config.json: ${response.status} ${response.statusText}`);
-  const c = (await response.json()) as Partial<DevConfig> | null;
-  if (c === null || typeof c !== "object" || typeof c.prom !== "string" || typeof c.disk !== "string" ||
-      !(c.stepLimit === undefined || (Number.isSafeInteger(c.stepLimit) && c.stepLimit >= 0)))
-    throw new Error("dev-config.json: expected {\"prom\": URL, \"disk\": URL, \"stepLimit\"?: count}");
-  return { prom: c.prom, disk: c.disk, stepLimit: c.stepLimit ?? 0 };
-}
-
 addEventListener("unhandledrejection", (event) => fail(`page error: ${String(event.reason)}`));
 addEventListener("error", (event) => fail(`page error: ${event.message}`));
 
@@ -182,14 +142,26 @@ worker.onmessage = (event: MessageEvent<WorkerMessage>) => show(event.data);
 worker.onmessageerror = () => fail("a message from the worker could not be read");
 worker.onerror = (event) => fail(`the worker failed: ${event.message}`);
 
-/* Reads both images, then hands them to the worker, which takes their buffers. */
-async function start(load: () => [Promise<ArrayBuffer>, Promise<ArrayBuffer>], stepLimit: number): Promise<void> {
+/* Hands the disk choice to the worker, which takes a user disk's buffer, fetches the assets and starts the machine. */
+async function start(choose: () => Promise<DiskChoice>): Promise<void> {
   startButton.disabled = true;
+  startFileButton.disabled = true;
   statusLine.textContent = "loading";
-  const [prom, disk] = await Promise.all(load());
-  const message: StartMessage = { type: "start", prom, disk, stepLimit };
-  worker.postMessage(message, [prom, disk]);
-  statusLine.textContent = "starting";
+  const disk = await choose();
+  const message: StartMessage = { type: "start", disk, stepLimit: 0 };
+  worker.postMessage(message, disk.kind === "user" ? [disk.bytes] : []);
+  statusLine.textContent = "loading the assets and starting";
+}
+
+/* Each asset's name, file, size and digest, its licence notice, and links to its licence and corresponding source. */
+function showAssets(list: HTMLUListElement): void {
+  for (const asset of [ASSETS.disk, ASSETS.prom]) {
+    const item = document.createElement("li");
+    const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
+    item.append(`${asset.name}: ${asset.file}, ${asset.size} bytes, SHA-256 ${asset.sha256}. ${asset.notice} `,
+      link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
+    list.append(item);
+  }
 }
 
 /* Keys, the pointer and the palette (web/input.ts), each event posted as it happens. */
@@ -200,28 +172,23 @@ const input = attachInput({ screen: canvas, document, window, palette: byId<HTML
 
 const notStarted = (error: unknown) => fail(`not started: ${String(error)}`);
 
-notice("Not built yet: the images are not digest-verified, " +
-  "and the Space Cadet keys a PC keyboard lacks have no recorded words.");
+notice("Not built yet: the Space Cadet keys a PC keyboard lacks have no recorded words.");
+showAssets(byId<HTMLUListElement>("assets"));
 
 fit();
 addEventListener("resize", fit);
 
-startButton.onclick = () => {
-  const prom = promInput.files?.[0];
+startButton.onclick = () => start(async () => ({ kind: "release" })).catch(notStarted);
+
+startFileButton.onclick = () => {
   const disk = diskInput.files?.[0];
-  if (prom === undefined || disk === undefined) {
-    statusLine.textContent = "pick the PROM image and the disk image first";
+  if (disk === undefined) {
+    statusLine.textContent = "pick a disk image first";
     return;
   }
-  start(() => [fileBytes(prom, PROM_MAX_BYTES), fileBytes(disk, DISK_MAX_BYTES)], 0).catch(notStarted);
+  start(async () => ({ kind: "user", bytes: await fileBytes(disk, DISK_MAX_BYTES) })).catch(notStarted);
 };
 
-devConfig().then((config) => {
-  if (config === null) {
-    statusLine.textContent = "no dev-config.json: pick the PROM image and the disk image";
-    startButton.disabled = false;
-    return;
-  }
-  notice(`dev-config.json: PROM ${config.prom}, disk ${config.disk}`);
-  return start(() => [fetchBytes(config.prom, PROM_MAX_BYTES), fetchBytes(config.disk, DISK_MAX_BYTES)], config.stepLimit);
-}).catch(notStarted);
+statusLine.textContent = "start with the release disk, or pick a disk image";
+startButton.disabled = false;
+startFileButton.disabled = false;

@@ -9,7 +9,6 @@
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 
 /* The bounds of what the page may hand the worker. */
-export const PROM_MAX_BYTES = 20480; /* LM_CADR_PROM_IMAGE_BYTES; the core checks the size and digest exactly */
 export const DISK_MAX_BYTES = 2 * 1024 * 1024 * 1024 - 1024; /* the largest whole-block disk an ArrayBuffer holds everywhere */
 export const KEY_WORD_MAX = 0xffffff; /* a keyboard word is 24 bits (device contract 7.2) */
 export const MOUSE_COUNT_MIN = -2048; /* LM_CADR_IOB_MOUSE_COUNT_MIN and _MAX (device contract 7.3) */
@@ -44,11 +43,12 @@ export type FrameMessage = {
   words: Uint32Array<ArrayBuffer>;
 };
 
-/* Page to worker: power the machine on from the PROM and disk images, then input. */
+/* The disk the machine starts from: the release disk the worker fetches, or a disk file the user picked. */
+export type DiskChoice = { kind: "release" } | { kind: "user"; bytes: ArrayBuffer };
+/* Page to worker: power the machine on from the boot PROM and the disk, then input. */
 export type StartMessage = {
   type: "start";
-  prom: ArrayBuffer;
-  disk: ArrayBuffer;
+  disk: DiskChoice;
   stepLimit: number; /* 0 for none */
 };
 /* Page to worker: frame serial is painted, so the worker may post the next. */
@@ -80,14 +80,24 @@ function bufferWithin(value: unknown, max: number): value is ArrayBuffer {
   return value instanceof ArrayBuffer && value.byteLength > 0 && value.byteLength <= max;
 }
 
+/* The checked disk choice, or the reason it is refused. */
+function checkDiskChoice(data: unknown): DiskChoice | string {
+  if (!isRecord(data)) return "the disk choice is not an object";
+  if (data.kind === "release") return { kind: "release" };
+  if (data.kind !== "user") return "the disk choice is neither the release disk nor a user's disk";
+  if (!bufferWithin(data.bytes, DISK_MAX_BYTES)) return `the disk image is empty or larger than ${DISK_MAX_BYTES} bytes`;
+  return { kind: "user", bytes: data.bytes };
+}
+
 export function checkPageMessage(data: unknown): Checked {
   if (!isRecord(data)) return refuse("a message is not an object");
   switch (data.type) {
-    case "start":
-      if (!bufferWithin(data.prom, PROM_MAX_BYTES)) return refuse(`the PROM image is empty or larger than ${PROM_MAX_BYTES} bytes`);
-      if (!bufferWithin(data.disk, DISK_MAX_BYTES)) return refuse(`the disk image is empty or larger than ${DISK_MAX_BYTES} bytes`);
+    case "start": {
+      const disk = checkDiskChoice(data.disk);
+      if (typeof disk === "string") return refuse(disk);
       if (!intIn(data.stepLimit, 0, Number.MAX_SAFE_INTEGER)) return refuse("the step limit is not a count");
-      return { ok: true, message: { type: "start", prom: data.prom, disk: data.disk, stepLimit: data.stepLimit } };
+      return { ok: true, message: { type: "start", disk, stepLimit: data.stepLimit } };
+    }
     case "key":
       if (!intIn(data.word, 0, KEY_WORD_MAX)) return refuse("a key event's word is not a 24-bit count");
       return { ok: true, message: { type: "key", word: data.word } };

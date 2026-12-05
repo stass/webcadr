@@ -721,7 +721,18 @@ framebuffer and the overlay and posts events only between slices.
 
 The page fetches five assets, each digest-verified against the page's
 manifest: the release disk, the boot PROM, the T1 module, the Listener
-checkpoint and the release pack (section 15). The pack is fetched on
+checkpoint and the release pack (section 15). The worker fetches them
+([`web/assets.ts`](web/assets.ts)): an asset's bytes are bounded by the
+manifest's size and checked against its SHA-256 before any is used, then
+kept in the Cache API for offline use, which stores a whole response or
+nothing, under a key that carries the digest. A cached copy is checked
+again at every use, and one that fails is deleted and fetched again. A
+failed fetch or check stops the start with its reason. A disk file the
+user picks replaces the release disk. Its overlay is a separate
+directory whose header records the file's SHA-256, so neither disk's
+changes are ever applied to the other; another file finds an overlay
+made for another disk and runs without saving, as any mismatch does,
+until the user resets it. The pack is fetched on
 demand: its index first, pinned by the manifest's digest, then each
 file when the guest reads it, verified against the index
 ([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.5). A missing T1 module means the machine runs T0; a

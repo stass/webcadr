@@ -7,10 +7,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import { checkPageMessage, DISK_MAX_BYTES, PROM_MAX_BYTES } from "../../web/protocol.ts";
+import { checkPageMessage, DISK_MAX_BYTES } from "../../web/protocol.ts";
 
 const start = (more = {}) => ({
-  type: "start", prom: new ArrayBuffer(8), disk: new ArrayBuffer(1024), stepLimit: 0, ...more,
+  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, ...more,
 });
 const refused = (data, reason) => {
   const checked = checkPageMessage(data);
@@ -26,6 +26,8 @@ test("well-formed messages are accepted with only their own fields", () => {
   const checked = checkPageMessage(start({ stepLimit: 5 }));
   assert.equal(checked.ok, true);
   assert.equal(checked.message.stepLimit, 5);
+  assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", bytes: new ArrayBuffer(8) } })),
+    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0 } });
 });
 
 test("a message that is not an object, or of an unknown type, is refused", () => {
@@ -45,12 +47,15 @@ test("mouse counts and switches outside the board's range are refused", () => {
   refused({ type: "mouse", dx: 0, dy: 0, switches: 8 }, /switches/);
 });
 
-test("a start message's buffers must be ArrayBuffers within their bounds, and its step limit a count", () => {
-  refused(start({ prom: new Uint8Array(8) }), /PROM/);
-  refused(start({ prom: new ArrayBuffer(0) }), /PROM/);
-  refused(start({ disk: new SharedArrayBuffer(1024) }), /disk/);
-  refused(start({ prom: new ArrayBuffer(PROM_MAX_BYTES + 1) }), /PROM/);
-  refused(start({ disk: "disk.img" }), /disk/);
+test("a start message names the release disk or a user's disk of an ArrayBuffer within bounds, and its step limit a count", () => {
+  const user = (bytes) => start({ disk: { kind: "user", bytes } });
+  refused(user(new Uint8Array(8)), /disk image/);
+  refused(user(new ArrayBuffer(0)), /disk image/);
+  refused(user(new SharedArrayBuffer(1024)), /disk image/);
+  refused(user("disk.img"), /disk image/);
+  refused(start({ disk: "disk.img" }), /disk choice is not an object/);
+  refused(start({ disk: new ArrayBuffer(1024) }), /neither/);
+  refused(start({ disk: { kind: "prom" } }), /neither/);
   refused(start({ stepLimit: -1 }), /step limit/);
   refused(start({ stepLimit: 2 ** 53 }), /step limit/);
   refused(start({ stepLimit: undefined }), /step limit/);

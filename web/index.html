@@ -22,10 +22,11 @@
 <body>
 <p id="status">loading the page</p>
 <p>
-  <label>PROM image <input id="prom" type="file"></label>
-  <label>Disk image <input id="disk" type="file"></label>
-  <button id="start" disabled>Start</button>
+  <button id="start" disabled>Start with the release disk</button>
+  or <label>a disk image <input id="disk" type="file"></label>
+  <button id="start-file" disabled>Start with this disk</button>
 </p>
+<ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
 <ul id="notices"></ul>
 <p id="palette" title="Space Cadet keys: hold one with the pointer while typing"></p>
 <canvas id="screen" width="768" height="963" tabindex="0"></canvas>
