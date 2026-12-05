@@ -57,7 +57,8 @@ const RESTART = RESTART_HINT;
  * browser's save records what it is handed, and persistence stands for
  * navigator.storage.
  */
-function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined } = {}) {
+function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined,
+  login = { userName: "LISPM", autoLogin: true } } = {}) {
   const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
     startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement() };
   els.startButtons.forEach((button) => (button.disabled = true));
@@ -75,11 +76,13 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
     ask: async (question) => (questions.push(question), downloadAnswer),
     save: (parts, name) => saved.push({ parts, name }),
     persistence,
+    login: () => login,
   };
+  const typed = [];
   const page = new Page(view, (send) => {
     const keyboard = new Keyboard(send);
     const mouse = new Mouse(send);
-    return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()) };
+    return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()), type: (text) => typed.push(text) };
   });
   const posted = [];
   const worker = { postMessage: (message) => posted.push(message), onmessage: null, onmessageerror: null, onerror: null };
@@ -87,7 +90,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   const fromWorker = (data) => worker.onmessage({ data });
   const paintAll = () => pending.splice(0).forEach((paint) => paint());
   const notices = () => els.notices.children.map((item) => item.textContent);
-  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices, questions, saved };
+  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices, questions, saved, typed };
 }
 
 /* Asserts the page failed, showing text on its status line. */
@@ -105,7 +108,7 @@ const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
 const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false };
 const running = () => {
   const p = fakePage();
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   return p;
 };
 const word = (name) => CADET_KEYS.get(name);
@@ -215,7 +218,7 @@ test("the first failure stays on the status line and later ones become notices",
   p.fromWorker({ type: "stop", report: { kind: "budget", steps: 5n } });
   p.worker.onerror(errorEvent("late"));
   p.fromWorker({ type: "status", status });
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   assertFailed(p, "stopped after 5 steps: the step limit is reached");
   assert.deepEqual(p.notices(), ["also failed: the worker failed: late"]);
 });
@@ -225,7 +228,7 @@ test("input reaches the worker only while the machine runs and the page has not 
   const hook = p.page.testHook();
   hook.key("A", true);
   assert.equal(p.posted.length, 0, "nothing posts before the machine starts");
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   assert.deepEqual(hook.heldWords(), [], "a key held before the start is released by it");
   hook.key("A", true);
   assert.deepEqual(p.posted, [{ type: "key", word: word("A") }]);
@@ -237,7 +240,7 @@ test("input reaches the worker only while the machine runs and the page has not 
 test("the tier line says that only T0 runs once the machine starts", () => {
   const p = fakePage();
   assert.equal(p.els.tier.textContent, "");
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   assert.equal(p.els.tier.textContent, T0_NOTICE);
   assert.match(T0_NOTICE, /T0/);
   assert.equal(p.page.testHook().status().tier, T0_NOTICE);
@@ -553,7 +556,7 @@ test("export is enabled once the machine runs, one at a time, and its image is h
   const p = fakePage();
   await p.page.startRelease();
   assert.equal(p.els.exportButton.disabled, true, "nothing to export before the machine runs");
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   assert.equal(p.els.exportButton.disabled, false);
   p.posted.length = 0;
   p.page.exportDisk();
@@ -604,7 +607,7 @@ test("the hidden message reaches the worker only once its machine runs", () => {
   const p = fakePage();
   p.page.hidden();
   assert.deepEqual(p.posted, []);
-  p.fromWorker({ type: "started" });
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
   p.page.hidden();
   assert.deepEqual(p.posted, [{ type: "hidden" }]);
 });
@@ -634,10 +637,10 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  * Answers the globals for inspection.
  */
 let loads = 0;
-async function loadMain({ search = "", context = {} } = {}) {
+async function loadMain({ search = "", context = {}, stored = [] } = {}) {
   const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "disk-name"];
+    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -650,11 +653,14 @@ async function loadMain({ search = "", context = {} } = {}) {
   });
   const window = new EventTarget();
   const workers = [];
+  const kept = new Map(stored);
+  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
   Object.assign(globalThis, {
     document, window,
     addEventListener: window.addEventListener.bind(window),
     location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
     confirm: () => true,
+    localStorage: storage,
     requestAnimationFrame: () => 0, devicePixelRatio: 1,
     getComputedStyle: () => ({ paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", paddingBottom: "0px" }),
     ResizeObserver: class { observe() {} },
@@ -667,7 +673,7 @@ async function loadMain({ search = "", context = {} } = {}) {
   });
   await import(`../../web/main.ts?load=${++loads}`);
 
-  return { elements, window, workers };
+  return { elements, window, workers, kept };
 }
 
 test("the page wires its worker, shows the assets and waits for a disk choice, with no hook unless asked", async () => {
@@ -702,7 +708,7 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
 test("the page's export and reset buttons, a hidden page and pagehide reach the worker", async () => {
   const { elements, window, workers } = await loadMain();
   const [worker] = workers;
-  worker.onmessage({ data: { type: "started" } });
+  worker.onmessage({ data: { type: "started", from: "power-on", peer: true } });
   elements.export.onclick();
   elements.reset.onclick();
   document.visibilityState = "hidden";
@@ -724,4 +730,60 @@ test("a page with no 2D canvas fails visibly and starts no worker", async () => 
   const { elements, workers } = await loadMain({ context: null });
   assert.equal(elements.status.textContent, "the page has no 2D canvas, so it cannot show the screen" + RESTART);
   assert.equal(workers.length, 0);
+});
+
+test("About shows the stored login settings and keeps a valid change for the next start", async () => {
+  const { elements, kept } = await loadMain({ stored: [["webcadr.user-name", "RMS"], ["webcadr.auto-login", "off"]] });
+  assert.equal(elements["user-name"].value, "RMS");
+  assert.equal(elements["auto-login"].checked, false);
+  elements["user-name"].value = "lisp-2";
+  elements["user-name"].onchange();
+  assert.equal(kept.get("webcadr.user-name"), "LISP-2");
+  assert.equal(elements["login-kept"].textContent, "Kept; it takes effect on the next start.");
+  elements["user-name"].value = "2lisp";
+  elements["user-name"].onchange();
+  assert.equal(kept.get("webcadr.user-name"), "LISP-2");
+  assert.match(elements["login-kept"].textContent, /^Not kept: a user name is a letter/);
+  elements["auto-login"].checked = true;
+  elements["auto-login"].onchange();
+  assert.equal(kept.get("webcadr.auto-login"), "on");
+});
+
+test("the page types the login once, from the Listener checkpoint with the peer, through its input", () => {
+  const p = fakePage();
+  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "status", status: { ...status, icount: 10n } });
+  p.fromWorker({ type: "status", status: { ...status, icount: 1_000_010n } });
+  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
+  assert.deepEqual(p.typed, ["(login 'lispm)"]);
+  assert.ok(p.notices().some((text) => text.startsWith("logged in as LISPM")));
+  const typedFirst = fakePage();
+  typedFirst.fromWorker({ type: "started", from: "listener", peer: true });
+  typedFirst.page.testHook().key([...CADET_KEYS.keys()][0], true);
+  typedFirst.fromWorker({ type: "status", status: { ...status, icount: 0n } });
+  typedFirst.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
+  assert.deepEqual(typedFirst.typed, [], "a key the user typed first cancels the login");
+  assert.ok(typedFirst.notices().some((text) => text.startsWith("the page did not log in")));
+  const failed = fakePage();
+  failed.fromWorker({ type: "started", from: "listener", peer: true });
+  failed.page.fail("an unrelated failure");
+  failed.fromWorker({ type: "status", status: { ...status, icount: 0n } });
+  failed.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
+  assert.deepEqual(failed.typed, [], "a failed page types no login");
+  for (const [from, peer] of [["power-on", true], ["checkpoint", true], ["listener", false]]) {
+    const q = fakePage();
+    q.fromWorker({ type: "started", from, peer });
+    q.fromWorker({ type: "status", status: { ...status, icount: 0n } });
+    q.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
+    assert.deepEqual(q.typed, [], `${from}, peer ${peer}`);
+  }
+});
+
+test("a started message without its start point or peer fails the page", () => {
+  for (const message of [{ type: "started" }, { type: "started", from: "listener" }, { type: "started", from: "rom", peer: true }]) {
+    const p = fakePage();
+    p.fromWorker(message);
+    assertFailed(p, "the worker sent a malformed started message");
+  }
 });

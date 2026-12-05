@@ -6,6 +6,7 @@
 // a message is structured-clone data of any shape, so each field's type,
 // range and size is checked, and a message that fails says why.
 
+import type { StartPoint } from "./checkpoint.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 
 /* The bounds of what the page may hand the worker. */
@@ -80,7 +81,8 @@ export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage
 
 /* Worker to page. */
 export type WorkerMessage =
-  | { type: "started" }
+  /* The machine runs: from where it started (web/checkpoint.ts StartPoint), and whether the Chaosnet peer is attached. */
+  | { type: "started"; from: StartPoint; peer: boolean }
   | { type: "status"; status: RunStatus }
   | FrameMessage
   | { type: "notice"; text: string }

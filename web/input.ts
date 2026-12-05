@@ -481,6 +481,13 @@ export interface Input {
   latches: Latches;
   /* Releases every key and button the guest holds. */
   releaseAll(): void;
+  /*
+   * Types text as the text sink types it (TextInput.text), but through its
+   * own Latches, so a modifier the user latched on a keycap does not apply
+   * (a lock key or a key the user holds still does): the page's own typing
+   * (web/login.ts).
+   */
+  type(text: string): void;
 }
 
 /*
@@ -613,7 +620,8 @@ export function attachInput(targets: InputTargets, send: Send,
     buttons.set(name, button);
     palette.append(button);
   }
-  return { keyboard, mouse, latches, releaseAll };
+  const typist = new TextInput(keys, new Latches(keyboard));
+  return { keyboard, mouse, latches, releaseAll, type: (typed) => typist.text(typed) };
 }
 
 /* A keycap shows its key latched or locked as held down, and says it is pressed. */

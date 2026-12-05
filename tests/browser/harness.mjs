@@ -78,10 +78,11 @@ const LAUNCH = {
 /*
  * Launches the named browser headless with a clean profile and opens the
  * page with the test hook, in a context with contextOptions (Playwright's
- * newContext: a phone's viewport and touch, say). offsite collects every request to another
+ * newContext: a phone's viewport and touch, say), and the page's automatic
+ * login only when autoLogin. offsite collects every request to another
  * origin, each aborted; errors collects the page's uncaught errors.
  */
-export async function openPage(name, origin, contextOptions = {}) {
+export async function openPage(name, origin, contextOptions = {}, { autoLogin = false } = {}) {
   const proxy = await blackHole();
   let browser;
   try {
@@ -101,6 +102,19 @@ export async function openPage(name, origin, contextOptions = {}) {
       offsite.push(socket.url());
       return socket.close();
     });
+    /*
+     * The page's automatic login (web/login.ts) is turned off unless asked
+     * for, as the user can in About, so a test's keys and screens are the
+     * reference session's alone.
+     */
+    if (!autoLogin) {
+      await context.addInitScript(() => {
+        /* An opaque-origin document (the first about:blank) has no storage; the page's own document does. */
+        try {
+          localStorage.setItem("webcadr.auto-login", "off");
+        } catch {}
+      });
+    }
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));

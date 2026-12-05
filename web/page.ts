@@ -20,6 +20,7 @@
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
+import { AutoLogin, type LoginSettings } from "./login.ts";
 import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
   type FileMessage, type PageMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
@@ -73,6 +74,8 @@ export interface PageView {
   save(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string): void;
   /* navigator.storage, absent where the browser has none. */
   persistence: PersistenceManager | undefined;
+  /* Reads the login settings (web/login.ts) when the machine starts. */
+  login: () => LoginSettings;
 }
 
 /* The worker as the page uses it. */
@@ -159,6 +162,9 @@ function isStopReport(value: unknown): value is StopReport {
   }
 }
 
+/* Where a machine can start from (web/checkpoint.ts StartPoint). */
+const STARTS: ReadonlySet<unknown> = new Set(["checkpoint", "listener", "power-on"]);
+
 /* An export's answer: the disk's bytes, or none and why. */
 function isDiskImage(value: Record<string, unknown>): boolean {
   return value.image instanceof ArrayBuffer || (value.image === null && typeof value.reason === "string");
@@ -184,6 +190,7 @@ export class Page {
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
   private readonly transfers: Transfers;
+  private readonly login: AutoLogin;
 
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
@@ -195,6 +202,7 @@ export class Page {
       ask: (question) => this.view.ask(question),
       save: (parts, name) => this.view.save(parts, name),
     });
+    this.login = new AutoLogin(view.login, (text) => this.input.type(text), (text) => this.notice(text));
   }
 
   /*
@@ -250,6 +258,8 @@ export class Page {
     const message = data as WorkerMessage;
     switch (message.type) {
       case "started":
+        if (!STARTS.has(message.from) || typeof message.peer !== "boolean")
+          return this.fail("the worker sent a malformed started message");
         /*
          * A key or button held before the machine ran was never pressed in
          * it. The tier line describes the worker, which runs even when the
@@ -260,10 +270,12 @@ export class Page {
         this.progress = "running";
         this.setStatus("running");
         this.view.exportButton.disabled = false;
-        return;
+        return this.login.started(message.from, message.peer);
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
         const s = (this.lastRun = message.status);
+        /* A failed page posts no keys, so it types no login. */
+        if (this.failure === null) this.login.status(s.icount);
         /* The run state on the line; the counters behind it, for the curious, on hover. */
         this.setStatus(s.idle ? "running, idle" : "running", `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
@@ -453,6 +465,7 @@ export class Page {
 
   /* Input reaches the worker only while its machine runs and the page has not failed. */
   private send(event: InputEvent): void {
+    if (event.type === "key") this.login.cancel();
     if (this.phase === "running") this.post(event);
   }
 

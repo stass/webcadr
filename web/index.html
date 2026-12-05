@@ -82,6 +82,14 @@
     <p>An MIT CADR Lisp Machine running System 100.0 in the browser, on a clean-room emulator of the CADR
       processor that executes the original boot PROM and microcode.</p>
     <p id="tier"></p>
+    <h3>Logging in</h3>
+    <p>System 100 opens no file before someone logs in. When the machine starts from the shipped Listener
+      checkpoint with the Chaosnet peer attached, the page types <code>(login 'name)</code> into the Listener
+      once, with the user name below.</p>
+    <p><label class="check"><input id="auto-login" type="checkbox"> Log in automatically</label>
+      <label>as <input id="user-name" type="text" maxlength="20" required autocomplete="off" spellcheck="false"
+        pattern="[A-Za-z][A-Za-z0-9\-]{0,19}" title="A letter, then letters, digits or hyphens; 20 characters at most"></label>
+      <span id="login-kept" role="status"></span></p>
     <h3>The System 100.0 assets and their licences</h3>
     <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
     <h3>The screen</h3>

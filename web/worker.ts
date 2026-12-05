@@ -202,7 +202,7 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
       storageState(true, "changes are saved in this browser");
     }
     await servePack(core, index);
-    post({ type: "started" });
+    post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined });
     loop.start();
   } catch (error) {
     /* A machine that was built stays the worker's one machine, even stopped. */

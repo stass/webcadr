@@ -25,6 +25,7 @@ import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { arrangeKeys } from "./key-clusters.ts";
+import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { type Rendering, screenScale, storedRendering } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -77,6 +78,22 @@ function saveFile(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/*
+ * The login settings (web/login.ts): the About panel shows them as the
+ * page loads and changes them; the page reads them again when the machine
+ * starts. A browser that refuses the
+ * page storage throws on the property itself, and the page then logs in
+ * with the defaults and keeps no change.
+ */
+const settingsStore: SettingsStore = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return undefined;
+  }
+})();
+const loginSettings = readLoginSettings(settingsStore);
+
 const page = new Page({
   status: statusLine,
   tier: byId<HTMLElement>("tier"),
@@ -92,6 +109,7 @@ const page = new Page({
   ask,
   save: saveFile,
   persistence: navigator.storage,
+  login: () => readLoginSettings(settingsStore),
 }, (send) => attachInput({ screen: canvas, sink: byId<HTMLTextAreaElement>("text-sink"), document, window, palette,
   scale: () => shownScale }, send));
 page.watch(window);
@@ -164,6 +182,23 @@ function showAssets(list: HTMLUListElement): void {
 }
 
 showAssets(assets);
+
+/* The About panel's login settings: each change is checked and kept for the next start, and the panel says whether it was. */
+const userName = byId<HTMLInputElement>("user-name");
+const autoLogin = byId<HTMLInputElement>("auto-login");
+const loginKept = byId<HTMLElement>("login-kept");
+userName.value = loginSettings.userName;
+autoLogin.checked = loginSettings.autoLogin;
+const keepLogin = (setting: { userName: string } | { autoLogin: boolean }) => {
+  try {
+    writeLoginSetting(settingsStore, setting);
+    loginKept.textContent = "Kept; it takes effect on the next start.";
+  } catch (error) {
+    loginKept.textContent = `Not kept: ${error instanceof Error ? error.message : String(error)}.`;
+  }
+};
+userName.onchange = () => keepLogin({ userName: userName.value });
+autoLogin.onchange = () => keepLogin({ autoLogin: autoLogin.checked });
 
 /*
  * Shows the screen as large as its area of the console allows
