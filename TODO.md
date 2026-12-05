@@ -237,26 +237,17 @@ that falls outside or between its packages.
   control bytes in strings, a comment between a column name and its
   colon); none gets past awklog. The isa round-trip test compares sorted
   lines, so it would not notice a fact moving between blocks. Both go
-  away with Strata (docs/ruby-datalog.md); fix them only if E1 loses.
-- [Medium] tools/lib/strata, tests/tools/strata: experiment E1 of
-  docs/ruby-datalog.md (section 10): write Strata's language reference,
-  build the engine and its tests, port `devices` and `layout` with their
-  loaders and rules tests, and measure against profile-datalog.md section
-  10. Two items wait on its outcome: the shared rules-test harness
-  (today each table's `assert_violates` only checks that its label
-  appears, so a case whose edit also breaks something else still passes)
-  and adopting awklog's named arguments, blocks, `matches` and
-  `distinct`. If E1 wins, both come with the migration (section 11); if
-  it loses, both are done on awklog as section 10 says.
-- [Medium] tools/lib/strata/LANGUAGE.md R14, tools/lib/strata/declarations.rb:
-  R14 refuses only the public methods Ruby gives every `Data`, so a column
-  named after a conversion protocol Ruby calls implicitly is accepted:
-  with a `to_ary` column `puts row` and `[row].flatten` raise TypeError,
-  and `to_str`, `to_hash` and `to_proc` act alike; a `method_missing`
-  column makes an unknown method on a row raise ArgumentError. Owner
-  decision: add a closed list of such names (`to_ary`, `to_str`,
-  `to_hash`, `to_proc`, `to_io`, `to_int`, `method_missing`) to R14, or
-  accept them.
+  away with Strata (docs/e1-strata.md); fix them only if E1 loses.
+- [Medium] docs/e1-strata.md: experiment E1. When Strata's Ruby
+  interface lands in /Users/stas/projects/strata, vendor it at a
+  pinned commit with digests (pattern: vendor/awklog), port `devices` and
+  `layout` with their loaders and rules tests, and measure against
+  profile-datalog.md sections 10 and 8. Two items wait on its outcome: the shared
+  rules-test harness (today each table's `assert_violates` only checks
+  that its label appears, so a case whose edit also breaks something else
+  still passes) and adopting awklog's named arguments, blocks, `matches`
+  and `distinct`. If E1 wins, both come with the migration (section 4 of
+  that document); if it loses, both are done on awklog.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,

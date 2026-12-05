@@ -16,8 +16,8 @@ the property once, next to the data, and report every violating row.
 Reference data that nothing checks beyond its shape stays JSON (section
 10).
 
-[Strata](ruby-datalog.md) is the design of an in-process Ruby engine,
-with a language of its own, that replaces awklog if its experiment passes.
+Strata, a separate project, is an in-process Ruby engine with a language
+of its own; it replaces awklog if [experiment E1](e1-strata.md) wins.
 
 ## 1. Files and roles
 
