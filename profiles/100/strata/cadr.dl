@@ -3631,7 +3631,7 @@ cadr_entry(id: :cadr_interrupt_control_request, section: :interrupt_control,
       last: 1490).
   cite_section(doc: :memo, section: "Interrupts and Sequence Breaks",
       first: 1765, last: 1768).
-  cite_file(doc: :usim, file: "ucode.c", first: 126, last: 131).
+  cite_file(doc: :usim, file: "ucode.c", first: 145, last: 152).
   cite_file(doc: :usim, file: "uexec.c", first: 962, last: 970).
   status(status: :unverified).
   confirm(text: "H8: a microprogram with a device raising a request").
@@ -3966,7 +3966,7 @@ cadr_entry(id: :cadr_microload_format_prom_load, section: :microload_format,
     position: 8, name: "prom_load") {
   cite_section(doc: :memo, section: "The Diagnostic Interface", first: 2062,
       last: 2063).
-  cite_file(doc: :usim, file: "ucode.c", first: 90, last: 120).
+  cite_file(doc: :usim, file: "ucode.c", first: 91, last: 121).
   status(status: :unverified).
   confirm(text: "H9a: the image is parsed, and T0 equals the oracle from "
         "power-on to the PROM's exit (evidence/H9.md). Both read the image "

@@ -259,7 +259,7 @@ behaviour(id: :beh_bus_interface_power_on, device: :bus_interface,
   cite_section(doc: :memo, section: "The Bus Interface", first: 1461,
       last: 1494).
   cite_file(doc: :usim, file: "bus-interface.c", first: 27, last: 27).
-  cite_file(doc: :usim, file: "ucode.c", first: 121, last: 130).
+  cite_file(doc: :usim, file: "ucode.c", first: 123, last: 136).
   status(status: :unverified).
   discrepancy(text: "The memo: bit 0 powers up 0 and bit 15 clears on "
         "power-up, but bits 10-13 and the error status are not reset by "
@@ -342,8 +342,8 @@ register(id: :reg_disk_controller_status_command, device: :disk_controller,
       last: 2167).
   cite_lines(doc: :disk, first: 12, last: 20).
   cite_lines(doc: :disk, first: 163, last: 176).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 724, last: 739).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 769, last: 813).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 729, last: 744).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 774, last: 813).
 }
 
 register(id: :reg_disk_controller_address_clp, device: :disk_controller,
@@ -362,7 +362,7 @@ register(id: :reg_disk_controller_address_clp, device: :disk_controller,
       last: 2309).
   cite_lines(doc: :disk, first: 126, last: 131).
   cite_lines(doc: :disk, first: 258, last: 267).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 741, last: 747).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 746, last: 752).
   cite_file(doc: :usim, file: "disk-controller.c", first: 815, last: 821).
   status(status: :unverified).
   discrepancy(text: "The documents: memory-address bits 23-22 give the "
@@ -392,8 +392,8 @@ register(id: :reg_disk_controller_disk_address, device: :disk_controller,
       last: 2332).
   cite_lines(doc: :disk, first: 133, last: 146).
   cite_lines(doc: :disk, first: 276, last: 280).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 222, last: 229).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 749, last: 754).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 227, last: 234).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 754, last: 759).
   cite_file(doc: :usim, file: "disk-controller.c", first: 823, last: 831).
 }
 
@@ -413,7 +413,7 @@ register(id: :reg_disk_controller_ecc_start, device: :disk_controller,
       last: 2513).
   cite_lines(doc: :disk, first: 147, last: 158).
   cite_lines(doc: :disk, first: 282, last: 285).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 756, last: 762).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 761, last: 767).
   cite_file(doc: :usim, file: "disk-controller.c", first: 833, last: 838).
 }
 
@@ -458,8 +458,8 @@ behaviour(id: :beh_disk_controller_power_on, device: :disk_controller,
         "every flag of the flags field is clear, the controller is not "
         "active, and unit 0 is at cylinder 0, head 0, block 0 with memory "
         "address 0.").
-  cite_file(doc: :usim, file: "disk-controller.c", first: 162, last: 171).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 666, last: 669).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 167, last: 176).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 671, last: 674).
   cite_file(doc: :usim, file: "disk-unit.c", first: 355, last: 360).
   status(status: :oracle_only).
   confirm(text: "The controller schematic; no lockstep can show it, since "
@@ -484,7 +484,7 @@ behaviour(id: :beh_disk_controller_status_word, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2167,
       last: 2295).
   cite_lines(doc: :disk, first: 19, last: 125).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 173, last: 220).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 178, last: 225).
   status(status: :unverified).
   discrepancy(text: "The documents: bits 31-24 count the selected unit's "
         "rotational position; bit 0 is 0 while a command runs; bit 8 is set "
@@ -515,7 +515,7 @@ behaviour(id: :beh_disk_controller_command_write, device: :disk_controller,
       last: 2416).
   cite_lines(doc: :disk, first: 159, last: 213).
   cite_lines(doc: :disk, first: 246, last: 252).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 774, last: 813).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 779, last: 813).
   cite_lines(doc: :uc_disk, first: 156, last: 161).
   status(status: :unverified).
   discrepancy(text: "The documents: writing the command register resets the "
@@ -542,9 +542,9 @@ behaviour(id: :beh_disk_controller_reset_condition, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2464,
       last: 2471).
   cite_lines(doc: :disk, first: 246, last: 252).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 152, last: 171).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 724, last: 731).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 782, last: 803).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 157, last: 176).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 729, last: 736).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 787, last: 807).
   cite_file(doc: :usim, file: "disk-controller.c", first: 815, last: 838).
   status(status: :oracle_only).
   confirm(text: "The controller schematic; the PROM, the microcode and the "
@@ -573,8 +573,8 @@ behaviour(id: :beh_disk_controller_start, device: :disk_controller, name: :start
   cite_section(doc: :memo, section: "The Disk Controller", first: 2417,
       last: 2477).
   cite_lines(doc: :disk, first: 210, last: 257).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 442, last: 540).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 555, last: 623).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 447, last: 545).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 560, last: 628).
   cite_lines(doc: :promh, first: 637, last: 664).
   cite_lines(doc: :uc_disk, first: 255, last: 270).
 }
@@ -588,7 +588,7 @@ behaviour(id: :beh_disk_controller_start_offline, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2249,
       last: 2252).
   cite_lines(doc: :disk, first: 88, last: 90).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 547, last: 552).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 552, last: 557).
   status(status: :unverified).
   discrepancy(text: "The documents: an off-line unit is an error that stops "
         "the transfer, so the command completes with bit 9 set and raises "
@@ -612,8 +612,8 @@ behaviour(id: :beh_disk_controller_unsupported_commands, device: :disk_controlle
       last: 2463).
   cite_lines(doc: :disk, first: 218, last: 228).
   cite_lines(doc: :disk, first: 243, last: 245).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 575, last: 586).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 625, last: 627).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 580, last: 591).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 630, last: 632).
   status(status: :unverified).
   discrepancy(text: "The documents define read-all and write-all "
         "(formatting) and say a reserved code hangs the controller until a "
@@ -652,7 +652,7 @@ behaviour(id: :beh_disk_controller_transfer, device: :disk_controller,
       last: 2500).
   cite_lines(doc: :disk, first: 126, last: 146).
   cite_lines(doc: :disk, first: 258, last: 275).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 254, last: 420).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 259, last: 425).
   cite_file(doc: :usim, file: "disk-unit.c", first: 101, last: 182).
   cite_lines(doc: :uc_disk, first: 49, last: 101).
   cite_lines(doc: :promh, first: 687, last: 731).
@@ -667,8 +667,8 @@ behaviour(id: :beh_disk_controller_transfer_ccw_list, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2478,
       last: 2485).
   cite_lines(doc: :disk, first: 258, last: 267).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 264, last: 271).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 366, last: 379).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 269, last: 276).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 371, last: 384).
   status(status: :unverified).
   discrepancy(text: "The documents: only CLP bits 15-0 count, so the list "
         "wraps within its 65536-word block and a carry never reaches bit 16. "
@@ -712,11 +712,11 @@ behaviour(id: :beh_disk_controller_transfer_nxm, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2190,
       last: 2198).
   cite_lines(doc: :disk, first: 40, last: 46).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 268, last: 278).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 293, last: 326).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 340, last: 364).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 273, last: 283).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 298, last: 331).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 345, last: 369).
   cite_lines(doc: :uc_disk, first: 195, last: 205).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 386, last: 421).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 391, last: 426).
   cite_lines(doc: :disk, first: 142, last: 145).
 }
 
@@ -729,7 +729,7 @@ behaviour(id: :beh_disk_controller_transfer_end_of_disk, device: :disk_controlle
   cite_section(doc: :memo, section: "The Disk Controller", first: 2213,
       last: 2216).
   cite_lines(doc: :disk, first: 61, last: 62).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 366, last: 379).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 371, last: 384).
   cite_file(doc: :usim, file: "disk-unit.c", first: 144, last: 163).
   status(status: :unverified).
   discrepancy(text: "The documents: continuing a transfer past the end of "
@@ -747,7 +747,7 @@ behaviour(id: :beh_disk_controller_transfer_bad_start, device: :disk_controller,
         "read: the disk-address register, the memory address and the "
         "read-compare difference, CCW cycle and nonexistent memory flags "
         "keep their values. The command still completes.").
-  cite_file(doc: :usim, file: "disk-controller.c", first: 385, last: 420).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 390, last: 425).
   cite_file(doc: :usim, file: "disk-unit.c", first: 101, last: 142).
   status(status: :oracle_only).
   confirm(text: "The controller and Trident documentation; the microcode "
@@ -763,8 +763,8 @@ behaviour(id: :beh_disk_controller_transfer_order, device: :disk_controller,
         "read can replace CCWs later in its own list and the transfer uses "
         "the replaced words. Read-compare compares the whole block with the "
         "whole page.").
-  cite_file(doc: :usim, file: "disk-controller.c", first: 231, last: 252).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 267, last: 337).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 236, last: 257).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 272, last: 342).
   status(status: :oracle_only).
   confirm(text: "The controller schematic: the hardware moves word by word, "
         "interleaving the next CCW fetch with the data").
@@ -800,7 +800,7 @@ behaviour(id: :beh_disk_controller_done_interrupt, device: :disk_controller,
       last: 2376).
   cite_lines(doc: :disk, first: 113, last: 114).
   cite_lines(doc: :disk, first: 177, last: 180).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 115, last: 160).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 115, last: 165).
   cite_lines(doc: :uc_interrupt, first: 328, last: 331).
   cite_lines(doc: :uc_disk, first: 106, last: 127).
   status(status: :unverified).
@@ -824,7 +824,7 @@ behaviour(id: :beh_disk_controller_attention_interrupt, device: :disk_controller
   cite_section(doc: :memo, section: "The Disk Controller", first: 2377,
       last: 2384).
   cite_lines(doc: :disk, first: 181, last: 187).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 631, last: 640).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 636, last: 645).
   cite_file(doc: :usim, file: "disk-unit.c", first: 171, last: 176).
   status(status: :unverified).
   discrepancy(text: "The documents: with bit 10 set, any attention requests "
@@ -849,8 +849,8 @@ behaviour(id: :beh_disk_controller_timing, device: :disk_controller,
   cite_section(doc: :memo, section: "The Disk Controller", first: 2472,
       last: 2477).
   cite_lines(doc: :disk, first: 253, last: 257).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 422, last: 440).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 695, last: 708).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 427, last: 445).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 700, last: 713).
   status(status: :unverified).
   discrepancy(text: "The documents: transfers and seeks take disk time, the "
         "not-active bit reads 0 meanwhile, and a recalibrate briefly takes "
@@ -1328,7 +1328,7 @@ behaviour(id: :beh_iob_iob_interrupts, device: :iob, name: :iob_interrupts) {
   cite_file(doc: :usim, file: "iob.c", first: 100, last: 104).
   cite_file(doc: :usim, file: "iob.c", first: 129, last: 131).
   cite_file(doc: :usim, file: "adapter-events.c", first: 760, last: 764).
-  cite_file(doc: :usim, file: "ucode.c", first: 133, last: 162).
+  cite_file(doc: :usim, file: "ucode.c", first: 160, last: 189).
   status(status: :unverified).
   discrepancy(text: "iob.text: each ready bit 'causes interrupt', which on a "
         "Unibus device is a request held while the ready bit and its enable "
@@ -1562,9 +1562,9 @@ behaviour(id: :beh_tv_vertical_interrupt, device: :tv, name: :vertical_interrupt
         "request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to "
         "XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model "
         "raises the request at the tick and latches it (xbus_line).").
-  cite_file(doc: :usim, file: "tv.c", first: 158, last: 176).
+  cite_file(doc: :usim, file: "tv.c", first: 158, last: 175).
   cite_file(doc: :usim, file: "usim.c", first: 125, last: 141).
-  cite_file(doc: :usim, file: "ucode.c", first: 175, last: 184).
+  cite_file(doc: :usim, file: "ucode.c", first: 125, last: 143).
   cite_file(doc: :usim, file: "adapter-events.c", first: 745, last: 759).
   cite_lines(doc: :uc_interrupt, first: 307, last: 327).
 }
@@ -1951,7 +1951,7 @@ interrupt(id: :irq_processor_request, name: :processor_request) {
         "by writing 6000 to 766040.").
   cite_section(doc: :memo, section: "The Bus Interface", first: 1486,
       last: 1490).
-  cite_file(doc: :usim, file: "ucode.c", first: 124, last: 130).
+  cite_file(doc: :usim, file: "ucode.c", first: 145, last: 152).
   cite_lines(doc: :uc_interrupt, first: 56, last: 70).
   cite_lines(doc: :uc_interrupt, first: 177, last: 183).
   cite_lines(doc: :uc_interrupt, first: 307, last: 332).
@@ -1969,7 +1969,7 @@ interrupt(id: :irq_unibus_acceptance, name: :unibus_acceptance) {
         "has priority over another.").
   cite_section(doc: :memo, section: "The Bus Interface", first: 1455,
       last: 1499).
-  cite_file(doc: :usim, file: "ucode.c", first: 132, last: 174).
+  cite_file(doc: :usim, file: "ucode.c", first: 159, last: 200).
   cite_file(doc: :usim, file: "bus-interface.c", first: 184, last: 200).
   status(status: :unverified).
   discrepancy(text: "The memo: the bus interface arbitrates the Unibus, so "
@@ -1996,14 +1996,15 @@ interrupt(id: :irq_xbus_line, name: :xbus_line) {
         "own request flag does not clear it.").
   cite_section(doc: :memo, section: "The Bus Interface", first: 1483,
       last: 1490).
-  cite_file(doc: :usim, file: "ucode.c", first: 176, last: 194).
-  cite_file(doc: :usim, file: "disk-controller.c", first: 115, last: 128).
-  cite_file(doc: :usim, file: "tv.c", first: 158, last: 176).
+  cite_file(doc: :usim, file: "ucode.c", first: 125, last: 158).
+  cite_file(doc: :usim, file: "disk-controller.c", first: 115, last: 133).
+  cite_file(doc: :usim, file: "tv.c", first: 158, last: 175).
   cite_file(doc: :usim, file: "tv.c", first: 291, last: 314).
   status(status: :unverified).
   discrepancy(text: "The memo: bit 14 is the Xbus interrupt-request line "
         "itself, read-only, so it reads 1 exactly while some Xbus device "
-        "requests. usim latches it, sets it at each device's assertion and "
+        "requests. The model latches it (the usim fork at the pin derives it as "
+        "the memo says), sets it at each device's assertion and "
         "clears it only at a disk command write with both enables clear, so "
         "it can stay set after the TV's request is serviced. For the TV "
         "(vertical_interrupt) the CADR requests exactly while mode bits 3 "
@@ -2019,7 +2020,7 @@ interrupt(id: :irq_xbus_line, name: :xbus_line) {
         "which nothing in a boot sets (E12).").
   confirm(text: "H11: lockstep over the boot and a session, comparing the "
         "interrupt status at each read and the microcode's interrupt entries").
-  default(text: "usim's latch.").
+  default(text: "The model's latch, which the usim fork no longer has.").
   default_basis(basis: :usim).
 }
 
