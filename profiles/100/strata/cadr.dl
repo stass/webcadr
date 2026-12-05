@@ -287,32 +287,45 @@ cadr_entry(id: :cadr_fields_dest_unused_24, section: :fields, position: 11,
   cadr_field(high: 24, low: 24, default_value: 0,
       meaning: "unused in both destination forms").
   cadr_field_shares(other: :cadr_fields_destination).
-  cite_section(doc: :memo, section: "Destinations", first: 286, last: 290).
+  cite_section(doc: :memo, section: "Destinations", first: 286, last: 295).
   cite_file(doc: :usim, file: "uexec.c", first: 514, last: 516).
   cite_file(doc: :usim, file: "uexec.c", first: 350, last: 353).
   cite_file(doc: :usim, file: "uexec.c", first: 504, last: 504).
   cite_file(doc: :usim, file: "ucode.h", first: 63, last: 63).
+  cite_lines(doc: :uc_tv, first: 52, last: 52).
+  cite_lines(doc: :uc_tv, first: 163, last: 166).
+  cite_lines(doc: :uc_tv, first: 216, last: 220).
+  cite_lines(doc: :uc_tv, first: 255, last: 259).
   status(status: :unverified).
-  confirm(text: "H12: the microload census reports any loaded word that sets "
-        "bit 24, and T0's stop form S3 (machine contract 2.3) reports any "
-        "executed word that does, including one that sets it only after OA "
+  confirm(text: "With bit 25 set: the schematic sheet of the A memory's "
+        "write address, showing that only bits 23-14 reach it. With bit 25 "
+        "clear: the functional-destination decoder's sheet. T0's stop form "
+        "S3 (machine contract 2.3) reports any executed word with bit 25 "
+        "clear and bit 24 set, including one that sets it only after OA "
         "modification").
-  default(text: "T0 stops UNIMPLEMENTED on an ALU or BYTE word with bit 24 "
-        "set, whether bit 25 is set or clear. With bit 25 clear the stop "
-        "departs from usim, which drops the functional destination and still "
-        "writes M and A location bits 18-14; no loaded word has the form, so "
-        "lockstep cannot differ. With bit 25 set the stop is also the safe "
-        "value: usim indexes its 1,024-word A memory with bits 24-14, so a "
-        "word with bits 25 and 24 set writes outside the array.").
+  default(text: "With bit 25 set, bit 24 has no effect: A memory at bits "
+        "23-14 gets the result, the memo's A write address, and nothing else "
+        "is written. With bit 25 clear, T0 stops UNIMPLEMENTED (S3): usim "
+        "then drops the functional destination and still writes M and A at "
+        "bits 18-14. That half is not the deviation: it keeps a stop for a form no executed word has shown (engine 4.2), and the fork is not asked to adopt it.").
   census(text: "H12: no word of the PROM or MCR1 has this form "
-        "(evidence/H12-census.md)").
+        "(evidence/H12-census.md). Microcode 323 builds the form with bit 25 "
+        "set at run time: control-store words 22405 and 22434 (XTVCHO2 + 4 "
+        "and XTVCHO3 + 4, the row-shift step of TV-DRAW-CHAR) are BYTE words "
+        "writing M-1, modified through OA-REG-LOW by M-Q minus 40 (octal), "
+        "and for a font of raster width 32 M-Q is 0, so bits 25-5 are ORed "
+        "in and the word writes A location 1777 (octal). The step's result is "
+        "not used: with one row per font word the next row fetches a new "
+        "word. Observed on T0 at 22405 drawing (hacks:munch) from the "
+        "Listener checkpoint").
   discrepancy(text: "The memo makes the A write address bits 23-14 and bit "
         "24 unused. usim indexes A memory with bits 24-14 (11 bits) into a "
         "1,024-word array, so a word with bits 25 and 24 set writes outside "
-        "the array in usim. With bit 25 clear, usim decodes the functional "
-        "destination from bits 24-19, so bit 24 turns it into an unknown "
-        "code that usim drops (M and A are still written).").
-  default_basis(basis: :unused).
+        "the array in usim, where the C language leaves the effect undefined. "
+        "With bit 25 clear, usim decodes the functional destination from "
+        "bits 24-19, so bit 24 turns it into an unknown code that usim drops "
+        "(M and A are still written).").
+  default_basis(basis: :deviation).
 }
 cadr_entry(id: :cadr_fields_dest_a_address, section: :fields, position: 12,
     name: "dest_a_address") {

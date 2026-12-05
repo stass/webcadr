@@ -206,17 +206,18 @@ that falls outside or between its packages.
   `export_upc` triggers only on an I-memory word, so no state of the PROM
   run can be exported, while engine 7.5 asks for an image at a micro-PC.
   Accept a PROM address too (the fetch source then selects it).
-- [Medium] usim fork (upstream code, `uexec.c` `writeDest`): an A-memory
+- [High] usim fork (upstream code, `uexec.c` `writeDest`): an A-memory
   destination is indexed with instruction bits 24-14 (11 bits) into the
   1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes
-  past the array, and with bit 25 clear bit 24 turns the functional
-  destination into an unknown code that is dropped. The memo makes bit 24
-  unused (`profiles/100/strata/cadr.dl`, `dest_unused_24`). Mask the A index to
-  10 bits and the functional code to 5. No loaded word of the PROM or
-  `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
-  reaches it. T0 stops on the form with bit 25 set or clear
-  (`dest_unused_24`, machine contract decision 3), so the change is for
-  the fork's own safety and alters no default.
+  past the array (in a macOS build of the fork the write lands on `dmem`
+  entry 1773 octal, inside dispatch table D-SINFS). Microcode 323 executes
+  such a word for each row after the first of a character of raster width
+  32 that TV-DRAW-CHAR draws
+  (control store 22405 and 22434, through OA-REG-LOW). The memo makes bit
+  24 unused and T0 writes A memory at bits 23-14 (`dest_unused_24`, a
+  deviation; machine contract 4.2 and decision 3). Mask the A index to 10
+  bits, so lockstep through such drawing compares; with bit 25 clear T0
+  stops, so the functional code's width there changes no comparison.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
@@ -903,6 +904,11 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [High] T0 (`src/cadr/step.c` `stop_form`): stop form S3 stops an ALU or
+  BYTE word with bits 25 and 24 set, which halts `(hacks:munch)`,
+  `(hacks:abacus-demo)` and `(hacks:crock-demo)` at 22405. Apply machine
+  contract 2.3 and 4.2: S3 only with `dest_a_select` 0, and the A write
+  address is bits 23-14 (the 4.2 vector in section 14).
 - [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
   at one count reached the Listener without its last 22, though every
   key was delivered and recorded. That the guest loses them in its own

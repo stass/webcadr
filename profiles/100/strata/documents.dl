@@ -34,6 +34,11 @@ release_file(doc: :uc_cadr, file: "sys/ucadr/uc-cadr.lisp",
     sha256: "6d5ff406ff821168eb1b1b95ff931c6aa372f1d6cb22ea82c891068bca9d3d18").
 cites_by(doc: :uc_cadr, form: :lines).
 
+document(doc: :uc_tv, title: "Microcode TV routines").
+release_file(doc: :uc_tv, file: "sys/ucadr/uc-tv.lisp",
+    sha256: "134594b037c046419f75c8e112380568cef58f6cfbf43518d0f84e4dc2b8c6de").
+cites_by(doc: :uc_tv, form: :lines).
+
 document(doc: :uc_disk, title: "Microcode disk routines").
 release_file(doc: :uc_disk, file: "sys/ucadr/uc-disk.lisp",
     sha256: "90a6e8175115d4e1bae0eacab6cc499dd7a6f47dd7a7b0b40b6d27d4326ca61d").
