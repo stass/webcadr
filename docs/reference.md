@@ -175,12 +175,13 @@ backend = udp
 bridgeip = 127.0.0.1
 bridgeport = 42042
 bridgeport_local = 42043
+bridgechaos = 3060
 ```
 
 with `bridgeport_local` equal to the peer's `--bridgeport-local`
-(42043 by default) and `udp_local_hybrid` left off. usim's bridge
-Chaosnet address must be 3060, MIT-OZ; the key that sets it is
-unrecorded (`docs/chaosnet-peer.md` section 12). `run-usim.sh` writes
+(42043 by default) and `udp_local_hybrid` left off. `bridgechaos` is
+the bridge's Chaosnet address, in octal; it must be 3060, MIT-OZ, and
+its default is 3040 (`ucfg.defs` 34). `run-usim.sh` writes
 `backend = local` and has no option for these settings.
 
 ## Chaosnet interrupt

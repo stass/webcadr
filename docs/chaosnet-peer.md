@@ -898,9 +898,8 @@ lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']
 
 `--bridgeport` is the peer's own port and `--bridgeport-local` usim's,
 named as usim's settings are, so both sides take the same two numbers.
-They default to 42042 and 42043 and must differ. 42043 is usim's
-documented default for `bridgeport_local`; 42042 for `bridgeport` is
-provisional (section 12). No option names an address: the socket is
+They default to 42042 and 42043, usim's own defaults (`ucfg.defs`
+35-36), and must differ. No option names an address: the socket is
 bound to and connected on 127.0.0.1 only. The guest is MIT-LISPM-1
 (3050) and the peer MIT-OZ (3060). The peer runs until SIGINT or
 SIGTERM, which it notices within 0.5 s, or for `--seconds N`, then
@@ -925,7 +924,8 @@ a datagram at most until the next resend is due, asks for it, and sends
 it in the round that follows.
 
 usim is configured with backend `udp`, bridge address 127.0.0.1, and
-bridge Chaosnet address 3060, which usim writes into the trailer's
+bridge Chaosnet address 3060 (`bridgechaos`, octal, default 3040, so it
+is always set; `ucfg.defs` 34), which usim writes into the trailer's
 destination (`uch11-udp.c` 84-91, 230-237). The bridge address must be
 an IPv4 address equal to 127.0.0.1, its default: usim does not look up
 host names and stops on any other address (`uch11-udp.c` 73-83). `bridgeport` is the
@@ -1126,8 +1126,6 @@ configuration 2, is the S4.4 lockstep.
 | OPEN reply's date zone, year, length and author (5.3) | P6's session loads through them | UTC-5, the year as given, the length in the streamed units, author `LISPM` |
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
 | Whether the loaded file system works in `FILE` | E11 part 3 in the reference (P6) | design 11.1's fallback: files live only on the peer |
-| usim's default `bridgeport` (9) | P6c reads the fork's `ucfg.defs` | `lm peer` defaults to 42042, the conventional CHUDP port; P6c's `usim.ini` sets `bridgeport` and `bridgeport_local` explicitly, so a wrong default only costs an explicit option |
-| The `usim.ini` key of usim's bridge Chaosnet address (9) | P6c reads the fork's `ucfg.defs` | `docs/reference.md` names it as unrecorded |
 
 **Owner decisions.**
 
