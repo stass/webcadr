@@ -520,8 +520,10 @@ position, and moves `A-MOUSE-X` and `A-MOUSE-Y`, the cursor's column and
 row, when that position has moved more than one pixel, waking the mouse
 process (183-280). A positive change of the X counter moves the cursor
 right and of the Y counter down: derived from those lines and the
-default factors, and seen once the S4.2 pointer session runs. Lisp reads 764104 itself
-for the switches when the buttons buffer is empty (`TV:MOUSE-BUTTONS`,
+default factors, and seen in the S4.2 pointer session, where positive
+changes of both move the cursor from (0, 0) to (480, 432)
+(`profiles/100/evidence/E12.md`, The pointer session). Lisp reads
+764104 itself for the switches when the buttons buffer is empty (`TV:MOUSE-BUTTONS`,
 `mouse.lisp` 120-135, observed in E12), as a word with a 1 for each
 button held down: bit 12 is button 0, `MOUSE-L`, 13 `MOUSE-M` and 14
 `MOUSE-R` (`sys/io/rddefs.lisp` 212-214). A press and its release

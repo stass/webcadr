@@ -11,13 +11,14 @@ require "tmpdir"
 # (docs/reference.md, Deterministic mode and State image export): the
 # reference replays a script once per checkpoint, in parallel, each run
 # exporting a version 3 state image at its checkpoint and stopping
-# there, the run to the last checkpoint recording the keys it delivers;
-# lm boot replays that log on T0 in one run to the last checkpoint,
-# saving an image at each earlier one (--save-state-at) and at its stop
-# (--save-state). Shared by test_g2_images.rb, test_s4_errors.rb,
-# test_s4_gc.rb, test_s4_windows.rb and test_mouse_lockstep.rb, which
-# include it in a Minitest::Test and call assert_lockstep_session: its
-# methods make Minitest assertions and read LM (the lm binary) and LM_REF (the
+# there, the run to the last checkpoint recording the keys and mouse
+# events it delivers; lm boot replays that log on T0 in one run to the
+# last checkpoint, saving an image at each earlier one (--save-state-at)
+# and at its stop (--save-state). Shared by test_g2_images.rb,
+# test_s4_errors.rb, test_s4_gc.rb, test_s4_windows.rb,
+# test_s4_pointer.rb and test_mouse_lockstep.rb, which include it in a
+# Minitest::Test and call assert_lockstep_session: its methods make
+# Minitest assertions and read LM (the lm binary) and LM_REF (the
 # reference build and the release disk) from the environment, and
 # LM_MEASURE_DIR (where to keep the session's measurement file,
 # docs/lockstep.md section 2). The reference's disk copies are always
@@ -31,10 +32,12 @@ module LockstepSession
 
   # Skips without a reference build in LM_REF. Otherwise runs script (the
   # event script's text) on the reference to each checkpoint, asserts that
-  # the last run's recorded keys equal the committed log recorded (a
+  # the last run's recorded events equal the committed log recorded (a
   # path), replays that log on T0 with lm boot under the step limit steps,
   # and asserts that at each checkpoint the two state images are
-  # byte-identical and, with screen, that the last screens are too. The
+  # byte-identical and, with screen, that the last screens are too. A
+  # block, when given, is then called with the reference's images, one
+  # for each checkpoint, to check facts about the session itself. The
   # runs are made in a directory under LM_REF named after name, kept when
   # a check fails and removed otherwise. The lm boot run also writes its
   # measurement file (lm boot --measure), which must be complete; with
@@ -51,7 +54,7 @@ module LockstepSession
     File.write(script_file, script)
     reference = reference_exports(dir, script_file, checkpoints, seconds:)
     log = File.join(reference.last, "events.log")
-    assert File.read(log) == File.read(recorded), "the recorded keys differ from #{recorded}"
+    assert File.read(log) == File.read(recorded), "the recorded events differ from #{recorded}"
     t0_screen = File.join(dir, "t0.pbm") if screen
     measurement = File.join(dir, "t0.measure")
     t0 = boot(dir, log, checkpoints, steps:, screen: t0_screen, measurement:)
@@ -59,6 +62,7 @@ module LockstepSession
     reports = image_reports(checkpoints, reference, t0)
     reports += screen_reports(File.join(reference.last, "usim.pbm"), t0_screen) if screen
     assert reports.empty?, reports.join("\n")
+    yield reference.map { File.join(_1, "state.lmstate") } if block_given?
     keep_measurement(measurement, dir: measure_dir, name:) if measure_dir
     FileUtils.rm_rf(dir)
   end
@@ -118,7 +122,7 @@ module LockstepSession
   end
 
   # Runs the reference in run (a new directory) to boundary b replaying the
-  # script, recording the keys it delivers and exporting state.lmstate at
+  # script, recording the events it delivers and exporting state.lmstate at
   # b; returns run, the run's output and whether it succeeded. It asserts
   # nothing, so it can run in a thread.
   def export(run, script, b, seconds)
@@ -140,7 +144,7 @@ module LockstepSession
 
   # Runs lm boot replaying log to the last checkpoint, saving t0-B.lmstate
   # at each, the last screen to screen when given and the H18/H19
-  # measurement to measurement; every logged key must have been
+  # measurement to measurement; every logged event must have been
   # delivered. Returns the images.
   def boot(dir, log, checkpoints, steps:, measurement:, screen: nil)
     images = checkpoints.map { File.join(dir, "t0-#{_1}.lmstate") }
@@ -152,8 +156,8 @@ module LockstepSession
     assert_equal 0, status.exitstatus, err
     assert_match(/\Astop BOUNDARY: /, out)
     assert_includes out.lines, "icount #{checkpoints.last - 1}\n"
-    keys = File.readlines(log).grep_v(/\A#/).size
-    assert_includes out.lines, "events #{keys}\n"
+    events = File.readlines(log).grep_v(/\A#/).size
+    assert_includes out.lines, "events #{events}\n"
     images
   end
 

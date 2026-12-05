@@ -99,8 +99,8 @@ session's own `lm boot` (no extra run), require the file to end with
 `end`, and, when the environment variable `LM_MEASURE_DIR` names a
 directory outside the repository, copy it there as `NAME.measure` once
 the session passes (NAME is the `name:` the test passes to
-`assert_lockstep_session`: `g2-images`, `s4-errors`, `s4-gc` or
-`s4-windows`; an existing file is replaced). S4.8 collects that
+`assert_lockstep_session`: `g2-images`, `s4-errors`, `s4-gc`,
+`s4-windows`, `s4-pointer` or `mouse`; an existing file is replaced). S4.8 collects that
 directory and reads the `h18 COUNT` record (H18 holds where it is 0;
 a count that is not is attributed by the `h18 SPACE ADDRESS COUNT`
 records, as `profiles/100/evidence/H18.md` does, and engine 4.5 gives
@@ -328,5 +328,6 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | The error-handler session's whole images at three checkpoints and its last screen | `tests/integration/test_s4_errors.rb`, `make check-s4-errors` (reference) |
 | The collector session's whole images at four checkpoints across two flips and its last screen | `tests/integration/test_s4_gc.rb`, `make check-s4-gc` (reference) |
 | The window-system session's whole images at four checkpoints, one on each screen it shows, and its last screen | `tests/integration/test_s4_windows.rb`, `make check-s4-windows` (reference) |
+| The pointer session's whole images at three checkpoints, the cursor homed, moved and the right button double-clicked, and its last screen, with the System menu | `tests/integration/test_s4_pointer.rb`, `make check-s4-pointer` (reference) |
 | Mouse events' whole image (the I/O board's counters, switches and CSR) at a checkpoint after them | `tests/integration/test_mouse_lockstep.rb`, `make check-mouse-lockstep` (reference) |
 

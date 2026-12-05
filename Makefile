@@ -121,7 +121,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -475,6 +475,15 @@ check-s4-gc: $(LM_BIN)
 # Skipped, with a message, without it.
 check-s4-windows: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_s4_windows.rb
+
+# S4.2: the pointer session (tests/integration/test_s4_pointer.rb). At
+# the Listener, mouse lines move the cursor and double-click the right
+# button, which brings up the System menu. T0's whole state images must
+# equal the reference's at checkpoints, and the last screens, with the
+# menu, must be equal. Not part of check: it needs the reference build and runs both
+# machines for minutes. Skipped, with a message, without it.
+check-s4-pointer: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_s4_pointer.rb
 
 # Mouse events in lockstep (tests/integration/test_mouse_lockstep.rb): from
 # the typed session's date, four `mouse` lines at the idle Listener (a

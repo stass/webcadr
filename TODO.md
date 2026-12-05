@@ -73,13 +73,11 @@ that falls outside or between its packages.
   buffer going from empty to full. One receive entry point that every
   path calls would make the recording rule hold by construction rather
   than by each path following it.
-- [Low] E12 (`profiles/100/evidence/E12.md`, Open): the 60-cycle handler
-  (the Chaosnet retry, the disk idle count, `TRACK-MOUSE`, the
-  sequence-break clock) and the microcode mouse path run at an idle
-  Listener only after `(si:setup-cpt)` sets the TV's interrupt enable
-  (E12, Idle mouse tracking); a watched run (method in E12) of such a
-  session would observe them and settle the mouse and clock rows; the
-  S4.2 pointer session is such a run for the mouse.
+- [Low] E12 (`profiles/100/evidence/E12.md`, Open): the 60-cycle
+  handler's Chaosnet retry, disk idle count and sequence-break clock run
+  at an idle Listener only after `(si:setup-cpt)` sets the TV's interrupt
+  enable (E12, Idle mouse tracking); a watched run (method in E12) of
+  such a session would observe them and settle the clock row.
 - [High] usim fork (`tv.c`, `ucode.c`) and T0 (the TV and bus-interface
   devices; `devices.dl` `tv` `vertical_interrupt`, `interrupts`
   `xbus_line`; docs/device-contract.md 4, 8.2): the TV's Xbus request
@@ -100,9 +98,10 @@ that falls outside or between its packages.
   docs/state-contract.md format note). Tests: a mode write clearing bit
   4 drops bit 14 with no disk request held; a disk command write while
   the TV level holds leaves it set; a bus reset clearing bit 4 drops
-  the TV's part. Update `devices.dl` `tv` `vertical_interrupt` and
-  `interrupts` `xbus_line`, and contract sections 2, 3 (the 766040
-  read), 4, 5 (bus reset), 6.7 and 8.2, in the same change. A fork
+  the TV's part; and `check-s4-pointer`, the lockstep session that runs
+  `(si:setup-cpt)` to a screen. Update `devices.dl` `tv`
+  `vertical_interrupt` and `interrupts` `xbus_line`, and contract
+  sections 2, 3 (the 766040 read), 4, 5 (bus reset), 6.7 and 8.2, in the same change. A fork
   build with this rule (`/Volumes/Optaine/lispm/s44-level/level.patch`)
   runs E12's `b1`, `b2` and `b3` to the same macroinstruction results as
   the latch (E12, The `b1` halt and the `b2` cursor): the change is for
@@ -335,8 +334,9 @@ that falls outside or between its packages.
   the io.rb reasons that say the profile reader does not read these files.
   Then set the `e12` statuses from `profiles/100/evidence/E12.md`: the
   keyboard path and the Lisp reads of the clock and mouse register 1 are
-  observed, the TV frame buffer address and geometry are observed, and the
-  microcode mouse and Chaosnet buffer paths are still unobserved.
+  observed, the TV frame buffer address and geometry are observed, the
+  microcode mouse path's results are observed in state images (E12, The
+  pointer session), and the Chaosnet buffer path is still unobserved.
 - [Medium] tools/lib/lm/profile/io.rb `keyboard_channel`: a top-level
   `%P-DPB` into the channel whose value is neither an integer nor
   `(VIRTUAL-UNIBUS-ADDRESS n)` is skipped instead of refused; every store
@@ -979,15 +979,6 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [Medium] tests/integration/test_s4_windows.rb: S4.2's scripted pointer
-session (plan.md) is not written: test_s4_windows.rb drives the window
-system from the keyboard only, and check-mouse-lockstep compares device
-state only, at an idle Listener where the guest does not read the
-counters.
-docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
-the cursor, move it,
-  click the right button twice for the System menu, and compare in
-  lockstep with the reference.
 - [Low] src/host/wasm.c: the Wasm core attaches no Chaosnet peer (its
   `lm_cadr_run_t` has `peer` NULL and its interface no transmit service),
   so the page's machine asks for the date and cannot load `LOCAL-FILE`.

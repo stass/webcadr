@@ -20,8 +20,7 @@ require_relative "typed_session"
 # be byte-identical, and at the last the two screens too. The runs are
 # made in a directory under LM_REF, kept when a check fails and removed
 # otherwise. About 15 minutes, the reference's runs and T0's one after
-# the other. The pointer half of the package is not here: the
-# reference's replay and T0's event log carry no mouse events (TODO.md).
+# the other. The pointer half of the package is test_s4_pointer.rb.
 class TestS4Windows < Minitest::Test
   RECORDED = File.join(LockstepSession::ROOT, "tests/fixtures/100/windows-session.events")
   include LockstepSession

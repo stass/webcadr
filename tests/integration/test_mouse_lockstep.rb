@@ -20,9 +20,9 @@ require_relative "typed_session"
 # the Xbus interrupt's 60-cycle work at an idle Listener, so TRACK-MOUSE
 # never reads the counters and the cursor does not move
 # (profiles/100/evidence/E12.md, Idle mouse tracking); the screen says
-# nothing about the mouse and is not compared. The scripted pointer
-# session of plan.md S4.2 is docs/todo-mouse.md section 2. About 4 minutes of reference time and 8 of T0 time, one
-# after the other.
+# nothing about the mouse and is not compared; test_s4_pointer.rb runs
+# (si:setup-cpt) and compares the screen. About 4 minutes of reference
+# time and 8 of T0 time, one after the other.
 class TestMouseLockstep < Minitest::Test
   RECORDED = File.join(LockstepSession::ROOT, "tests/fixtures/100/mouse-session.events")
   include LockstepSession

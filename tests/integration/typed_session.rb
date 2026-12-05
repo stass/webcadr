@@ -7,8 +7,8 @@
 # confirms it, and types FORM at the Listener; by boundary BOUNDARY the
 # form's value is on the screen. Shared by test_replay_screen.rb and
 # test_g2_images.rb, which include it, and test_g2w_images.rb;
-# test_s4_errors.rb, test_s4_gc.rb, test_s4_windows.rb and
-# test_mouse_lockstep.rb start from its DATE.
+# test_s4_errors.rb, test_s4_gc.rb, test_s4_windows.rb,
+# test_s4_pointer.rb and test_mouse_lockstep.rb start from its DATE.
 module TypedSession
   FORM = "(expt 2 10)"
   FORM_AT = 230_000_000
