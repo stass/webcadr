@@ -988,13 +988,12 @@ docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
 the cursor, move it,
   click the right button twice for the System menu, and compare in
   lockstep with the reference.
-- [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
-  peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
-  `lm_cadr_chaos_offer` but the run loop's logged packets), so outside a
-  replayed log the machine sees only its own loopback and self-addressed
-  packets, while the reference's local backend answers STATUS, TIME and
-  UPTIME (docs/reference.md). Add the peer (plan S4.4;
-  `docs/chaosnet-peer.md` package P5).
+- [Low] src/host/wasm.c: the Wasm core attaches no Chaosnet peer (its
+  `lm_cadr_run_t` has `peer` NULL and its interface no transmit service),
+  so the page's machine asks for the date and cannot load `LOCAL-FILE`.
+  Attach it as `tools/lm/micro_machine.c` does, with the browser's time
+  of day and the asset of `docs/chaosnet-peer.md` section 12's owner
+  decision (package P7).
 - [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
   tests/fuzz/fuzz_events.c: the event source's function pointer and its
   cache of the last event served a run that asked for one event at each

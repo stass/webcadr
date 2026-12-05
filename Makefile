@@ -121,7 +121,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -541,6 +541,24 @@ check-pack: $(TEST_BIN)
 			$(RUBY) tests/integration/test_release_pack.rb; \
 	else \
 		echo "check-pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	fi
+
+# S4.4: the session test with the Chaosnet peer
+# (tests/integration/test_s4_peer.rb): T0 boots with the peer attached, a
+# start time and the release pack, loads LOCAL-FILE from the peer and
+# formats FILE, recording its inputs; a second run replays the record
+# without the peer and must leave the same machine. Not part of check: it
+# needs the release disk and the source archive, and runs T0 twice for
+# minutes. Skipped, with a message, without either.
+check-s4-peer: $(LM_BIN)
+	@if [ ! -f "$(RELEASE_DISK)" ]; then \
+		echo "check-s4-peer: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
+	elif [ ! -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		echo "check-s4-peer: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	else \
+		$(MAKE) pack && \
+		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" LM_PACK="$(PACK)" \
+			$(RUBY) tests/integration/test_s4_peer.rb; \
 	fi
 
 # profiles/100/extract --check: extracts every profile table from the

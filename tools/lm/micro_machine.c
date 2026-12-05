@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "file.h"
@@ -22,7 +23,10 @@
 #include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm/events.h"
+#include "lm/pack.h"
+#include "lm/peer.h"
 #include "lm/state_core.h"
+#include "lm/store.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
@@ -30,6 +34,15 @@
 
 /* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
 #define CHAOS_HOST_ADDRESS 03050u
+
+/* The peer's address, MIT-OZ's (docs/chaosnet-peer.md 3.2). */
+#define PEER_ADDRESS 03060u
+
+/* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
+#define SECONDS_1900_TO_1970 UINT64_C(2208988800)
+
+/* Every packet the peer delivers can be recorded as a chaos line the log reads back. */
+_Static_assert(LM_PEER_PACKET_WORDS <= LM_EVENT_CHAOS_MAX_WORDS, "a peer packet fits a chaos line");
 
 _Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
 
@@ -65,6 +78,14 @@ struct lm_micro_machine {
 	 */
 	uint64_t measured_from;
 	lm_cadr_h18_counts_t *h18_by_address;
+	/* The Chaosnet peer, the pack bytes its /tree/ store reads, and the store. */
+	lm_peer_t *peer;
+	uint8_t *pack;
+	lm_store_t pack_store;
+	/* Where delivered inputs are recorded, the bytes written there, and where packets are traced, or NULL. */
+	FILE *record;
+	uint64_t recorded_bytes;
+	FILE *trace;
 };
 
 /* The disk controller's block store over the disk layer (lm/disk_overlay.h). */
@@ -230,6 +251,8 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->log_words);
 		free(vm->memory.histogram);
 		free(vm->h18_by_address);
+		free(vm->peer);
+		free(vm->pack);
 	}
 	free(vm);
 }
@@ -246,6 +269,10 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 
 	if (vm->log != NULL || vm->m.counts.steps != 0 || !vm->m.deterministic) {
 		snprintf(error, size, "an event log is replayed once, from power-on, in deterministic time");
+		return false;
+	}
+	if (vm->peer != NULL) {
+		snprintf(error, size, "an event log is replayed before the peer is attached");
 		return false;
 	}
 	if (!lm_read_file(path, LM_EVENTS_MAX_BYTES, &file)) {
@@ -272,12 +299,219 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	return true;
 }
 
+/* --- The Chaosnet peer ------------------------------------------------------ */
+
+/* Writes a packet's opcode, indexes, number and data, printable bytes as they are, to the trace. */
+static void
+trace_packet(FILE *trace, const char *direction, const uint32_t *words, uint32_t count)
+{
+	uint32_t nbytes;
+
+	if (count < 8u) {
+		fprintf(trace, "peer %s short packet of %" PRIu32 " words\n", direction, count);
+		return;
+	}
+	nbytes = words[1] & 07777u;
+	fprintf(trace, "peer %s op %03" PRIo32 " %" PRIo32 "->%" PRIo32 " #%" PRIu32 " ack %" PRIu32 " \"",
+	        direction, words[0] >> 8, words[5], words[3], words[6], words[7]);
+	for (uint32_t i = 0; i < nbytes && 8u + i / 2u < count; i++) {
+		uint32_t b = (words[8u + i / 2u] >> (8u * (i % 2u))) & 0377u;
+
+		if (b >= 040u && b < 0177u && b != '"' && b != '\\')
+			fputc((int)b, trace);
+		else
+			fprintf(trace, "\\%03" PRIo32, b);
+	}
+	fputs("\"\n", trace);
+}
+
+/* The interface's transmit service: each packet the guest sends goes to the peer, stamped with vtime. */
+static void
+transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
+{
+	lm_micro_machine_t *vm = context;
+	lm_peer_receive_t result = lm_peer_receive(vm->peer, words, count, vm->m.counts.vtime);
+
+	if (vm->trace != NULL) {
+		trace_packet(vm->trace, "<-", words, count);
+		if (result != LM_PEER_QUEUED)
+			fputs(result == LM_PEER_FULL ? "peer dropped: queue full\n" : "peer dropped: not for the peer\n",
+			      vm->trace);
+	}
+}
+
+/* The host's time of day for an interactive peer: the system clock, in seconds since 1900. */
+static uint64_t
+host_time_of_day(void *context)
+{
+	(void)context;
+	return (uint64_t)time(NULL) + SECONDS_1900_TO_1970;
+}
+
+/* True when the replayed log holds a packet. */
+static bool
+log_holds_packets(const lm_micro_machine_t *vm)
+{
+	for (size_t i = 0; i < vm->log_count; i++)
+		if (vm->log[i].kind == LM_CADR_EVENT_CHAOS)
+			return true;
+	return false;
+}
+
+bool
+lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
+                             uint64_t start_time, char *error, size_t size)
+{
+	/* The interface's address, which a loaded image may have restored. */
+	lm_peer_config_t config = {.address = PEER_ADDRESS, .guest_address = vm->chaos.state.host_address};
+	lm_file_bytes_t file;
+	lm_pack_error_t refused;
+	uint32_t bad;
+
+	if (vm->peer != NULL) {
+		snprintf(error, size, "the machine has a peer already");
+		return false;
+	}
+	if (has_start_time && !vm->m.deterministic) {
+		snprintf(error, size, "a start time needs deterministic time");
+		return false;
+	}
+	if (log_holds_packets(vm)) {
+		snprintf(error, size, "the event log holds packets: with the peer attached it is the only packet source");
+		return false;
+	}
+	if (vm->m.deterministic) {
+		config.time_mode = LM_PEER_TIME_DETERMINISTIC;
+		config.has_start_time = has_start_time;
+		config.start_time = start_time;
+	} else {
+		config.time_mode = LM_PEER_TIME_INTERACTIVE;
+		config.time_of_day = host_time_of_day;
+	}
+	if (!lm_read_file(pack_path, LM_PACK_SIZE_MAX, &file)) {
+		snprintf(error, size, "cannot read the pack %s", pack_path);
+		return false;
+	}
+	if ((refused = lm_pack_open(file.bytes, file.size, &vm->pack_store, &bad)) != LM_PACK_OK) {
+		if (bad == LM_PACK_NO_ENTRY)
+			snprintf(error, size, "%s: %s", pack_path, lm_pack_strerror(refused));
+		else
+			snprintf(error, size, "%s: entry %" PRIu32 ": %s", pack_path, bad, lm_pack_strerror(refused));
+		free(file.bytes);
+		return false;
+	}
+	vm->peer = calloc(1, sizeof *vm->peer);
+	if (vm->peer == NULL || !lm_peer_init(vm->peer, &config) ||
+	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store)) {
+		snprintf(error, size, "%s", vm->peer == NULL ? "out of memory" : "the peer refuses its configuration");
+		free(vm->peer);
+		vm->peer = NULL;
+		free(file.bytes);
+		return false;
+	}
+	vm->pack = file.bytes;
+	vm->chaos.host = (lm_cadr_chaos_host_t){.transmit = transmit_to_peer, .context = vm};
+	return true;
+}
+
+bool
+lm_micro_machine_save_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	uint8_t block[LM_DISK_BLOCK_BYTES];
+	FILE *out = lm_create_private(path);
+	bool written = out != NULL;
+
+	(void)vm; /* the disk layer is the process's (micro_machine.h) */
+	for (uint32_t b = 0; written && b < lm_disk_blocks(); b++)
+		written = lm_disk_read_block(b, block) && fwrite(block, sizeof block, 1, out) == 1;
+	if (out != NULL && fclose(out) != 0)
+		written = false;
+	if (!written)
+		snprintf(error, size, "%s: cannot write the disk", path);
+	return written;
+}
+
+void
+lm_micro_machine_trace_peer(lm_micro_machine_t *vm, FILE *trace)
+{
+	vm->trace = trace;
+}
+
+bool
+lm_micro_machine_record(lm_micro_machine_t *vm, FILE *out)
+{
+	if (vm->m.counts.steps != 0 || !vm->m.deterministic)
+		return false;
+	vm->record = out;
+	vm->recorded_bytes = (uint64_t)fprintf(out, "%s\n", LM_EVENTS_HEADER);
+	return true;
+}
+
+bool
+lm_micro_machine_record_fits(const lm_micro_machine_t *vm)
+{
+	return vm->recorded_bytes <= LM_EVENTS_MAX_BYTES;
+}
+
+/*
+ * The run loop's report of a delivered input (lm_cadr_run_t.delivered):
+ * one event log line at its delivery count, and a packet traced. With
+ * the peer attached the log holds no packets, so every packet is the
+ * peer's.
+ */
+static void
+delivered(void *context, const lm_cadr_event_t *e)
+{
+	lm_micro_machine_t *vm = context;
+	FILE *out = vm->record;
+
+	/* Past the log's limit the record is refused at the end (lm_micro_machine_record_fits); writing stops. */
+	if (out != NULL && vm->recorded_bytes <= LM_EVENTS_MAX_BYTES) {
+		int n = 0;
+
+		switch (e->kind) {
+		case LM_CADR_EVENT_KEY:
+			/* A leading 0: a one-digit code would read back as a key name. */
+			n = fprintf(out, "%" PRIu64 " key 0%" PRIo32 "\n", e->count, e->word);
+			break;
+		case LM_CADR_EVENT_MOUSE:
+			n = fprintf(out, "%" PRIu64 " mouse %d %d %u\n", e->count, e->dx, e->dy, (unsigned)e->switches);
+			break;
+		case LM_CADR_EVENT_CHAOS:
+			n = fprintf(out, "%" PRIu64 " chaos", e->count);
+			for (uint32_t i = 0; i < e->nwords; i++)
+				n += fprintf(out, " %" PRIo32, e->words[i]);
+			n += fputc('\n', out) == EOF ? 0 : 1;
+			break;
+		}
+		vm->recorded_bytes += n > 0 ? (uint64_t)n : 0;
+	}
+	if (vm->trace != NULL && e->kind == LM_CADR_EVENT_CHAOS)
+		trace_packet(vm->trace, "->", e->words, e->nwords);
+}
+
+/* The run loop's view of the machine: its devices, its log, the peer and the report of deliveries. */
+static lm_cadr_run_t
+run_of(lm_micro_machine_t *vm, bool stop_at_boundary)
+{
+	bool observed = vm->record != NULL || vm->trace != NULL;
+
+	return (lm_cadr_run_t){.iob = &vm->iob,
+	                       .tv = &vm->tv,
+	                       .chaos = &vm->chaos,
+	                       .log = vm->log,
+	                       .log_count = vm->log_count,
+	                       .stop_at_boundary = stop_at_boundary,
+	                       .peer = vm->peer,
+	                       .delivered = observed ? delivered : NULL,
+	                       .delivered_context = vm};
+}
+
 lm_cadr_status_t
 lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
                      lm_cadr_stop_t *stop)
 {
-	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
-	                     .log_count = vm->log_count, .stop_at_boundary = stop_at_boundary};
+	lm_cadr_run_t run = run_of(vm, stop_at_boundary);
 
 	return lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, budget, stop);
 }
@@ -286,8 +520,7 @@ lm_cadr_status_t
 lm_micro_machine_run_to(lm_micro_machine_t *vm, uint64_t boundary, uint64_t *left,
                         lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
-	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
-	                     .log_count = vm->log_count};
+	lm_cadr_run_t run = run_of(vm, false);
 
 	return lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, left, digest, stop);
 }
@@ -298,10 +531,13 @@ lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop)
 	return lm_micro_machine_run(vm, 1, false, stop);
 }
 
-void
+bool
 lm_micro_machine_set_interactive(lm_micro_machine_t *vm)
 {
+	if (vm->log != NULL || vm->peer != NULL || vm->record != NULL)
+		return false;
 	vm->m.deterministic = false;
+	return true;
 }
 
 bool

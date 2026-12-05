@@ -21,6 +21,10 @@
 #include "lm/cadr_chaos.h"
 #include "lm/cadr_iob.h"
 #include "lm/cadr_tv.h"
+#include "lm/peer.h"
+
+/* A peer packet always fits the receive buffer, so the interface never refuses one (serve_peer). */
+_Static_assert(LM_PEER_PACKET_WORDS <= LM_CADR_CHAOS_BUFFER_WORDS, "a peer packet fits the receive buffer");
 
 #define UPC_MASK LM_CADR_INDEX_MASK(LM_CADR_CONTROL_STORE_INDEX_BITS)
 #define PDL_MASK LM_CADR_INDEX_MASK(LM_CADR_PDL_BUFFER_INDEX_BITS)
@@ -193,6 +197,16 @@ offer_event(const lm_cadr_run_t *run, const lm_cadr_event_t *e)
 	return true;
 }
 
+/* Reports an input the boundary delivered, at the boundary's icount (lm_cadr_run_t). */
+static void
+report_delivery(const lm_cadr_t *m, const lm_cadr_run_t *run, lm_cadr_event_t e)
+{
+	if (run->delivered != NULL) {
+		e.count = m->counts.icount;
+		run->delivered(run->delivered_context, &e);
+	}
+}
+
 /*
  * The logged events that are due, in order, until one's device cannot
  * take it, which holds back every later event (device contract 7.2).
@@ -205,11 +219,36 @@ deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
 	while (c->events_delivered < run->log_count && run->log[c->events_delivered].count <= c->icount) {
 		if (!offer_event(run, &run->log[c->events_delivered]))
 			return;
+		report_delivery(m, run, run->log[c->events_delivered]);
 		c->events_delivered++;
 	}
 }
 
-/* The deterministic deliveries in their order (lm_cadr_run), then icount. */
+/*
+ * The peer's turn, after the logged input (docs/chaosnet-peer.md 3.1): it
+ * consumes the packets the guest sent, then offers its oldest packet if
+ * the interface can take one. Only a packet the interface took leaves the
+ * peer's queue; the peer composes packets of 16-bit words that fit the
+ * receive buffer (the assertion above), so the interface never refuses one.
+ */
+static void
+serve_peer(const lm_cadr_t *m, const lm_cadr_run_t *run)
+{
+	const uint32_t *words;
+	uint32_t count;
+
+	lm_peer_step(run->peer);
+	if ((run->chaos->state.flags & LM_CADR_CHAOS_RECEIVE_EMPTY) == 0)
+		return;
+	words = lm_peer_next(run->peer, &count);
+	if (words == NULL || lm_cadr_chaos_offer(run->chaos, words, count) != LM_CADR_CHAOS_TAKEN)
+		return;
+	report_delivery(m, run,
+	                (lm_cadr_event_t){.kind = LM_CADR_EVENT_CHAOS, .words = words, .nwords = (uint16_t)count});
+	(void)lm_peer_taken(run->peer);
+}
+
+/* The deterministic deliveries in their order, the peer's turn (lm_cadr_run), then icount. */
 static void
 boundary_work(lm_cadr_t *m, const lm_cadr_run_t *run)
 {
@@ -245,6 +284,8 @@ boundary_work(lm_cadr_t *m, const lm_cadr_run_t *run)
 			lm_cadr_iob_timer(run->iob);
 		deliver_input(m, run);
 	}
+	if (run->peer != NULL && run->chaos != NULL)
+		serve_peer(m, run);
 	c->icount++;
 }
 

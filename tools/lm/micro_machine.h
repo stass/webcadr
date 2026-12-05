@@ -18,15 +18,17 @@
  * replayed log's packets, are
  * attached after it. The run loop delivers deterministic time and ticks
  * to them; under interactive time lm_micro_machine_advance_time() does.
- * The only input is a replayed event log's keyboard words, mouse events and packets
- * (lm_micro_machine_replay), which the run loop delivers at their
- * boundaries under deterministic time.
+ * The inputs are a replayed event log's keyboard words, mouse events and
+ * packets (lm_micro_machine_replay), which the run loop delivers at their
+ * boundaries under deterministic time, and the Chaosnet peer when one is
+ * attached (lm_micro_machine_attach_peer).
  * The disk layer is one per process, so one machine runs at a time.
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "lm/cadr.h"
 #include "lm/cadr_tv.h"
@@ -58,6 +60,40 @@ lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *s
 bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 
 /*
+ * Attaches the Chaosnet peer (docs/chaosnet-peer.md 3.1) at MIT-OZ's
+ * address, serving the release pack at pack_path, read whole into memory
+ * and checked (lm_pack_open), at /tree/. Its TIME answer follows the
+ * machine's time: under interactive time the host's clock, read at each
+ * request; under deterministic time start_time (seconds since 1900-01-01
+ * GMT) plus the virtual seconds since power-on when has_start_time, and
+ * no answer otherwise. The interface's transmit service then copies each
+ * packet the guest sends to the peer, and the run loop gives the peer
+ * its turn at each boundary. Attach after lm_micro_machine_set_interactive
+ * and lm_micro_machine_replay. False with error set, nothing attached,
+ * when the machine has a peer already, a start time is given under
+ * interactive time, the pack is refused, or the replayed log holds
+ * packets: the peer is the run's only packet source (3.1).
+ */
+bool lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
+                                  uint64_t start_time, char *error, size_t size);
+/*
+ * Writes each input the run loop delivers from now on, logged or the
+ * peer's, to out as an event log line at its delivery count, after the
+ * log's header (lm/events.h), so the log replays the run without the
+ * peer. Only from power-on and under deterministic time: false, nothing
+ * changed, after a step or under interactive time. out stays the
+ * caller's; its errors are the caller's to check.
+ */
+bool lm_micro_machine_record(lm_micro_machine_t *vm, FILE *out);
+/* False once the record outgrew an event log (LM_EVENTS_MAX_BYTES): it would not replay, and writing stopped. */
+bool lm_micro_machine_record_fits(const lm_micro_machine_t *vm);
+/*
+ * Writes a line to trace for each packet the guest sends to the peer and
+ * each packet the peer delivers: the opcode, the indexes, the packet
+ * number and the data's printable bytes. For diagnosing a session.
+ */
+void lm_micro_machine_trace_peer(lm_micro_machine_t *vm, FILE *trace);
+/*
  * The run loop for budget units with the machine's devices and its logged
  * input (lm_cadr_run); with stop_at_boundary it stops BOUNDARY.
  */
@@ -71,10 +107,11 @@ lm_cadr_status_t lm_micro_machine_run_to(lm_micro_machine_t *vm, uint64_t bounda
 /*
  * Interactive time (engine 9.2) in place of the reference's deterministic
  * time: set_interactive switches the machine over, before its first
- * step; advance_time is lm_cadr_advance_time() with the machine's I/O
+ * step or after a load, and refuses (false) once the machine has a
+ * replayed log, a peer or a record, which follow its time; advance_time is lm_cadr_advance_time() with the machine's I/O
  * board and TV, false under deterministic time.
  */
-void lm_micro_machine_set_interactive(lm_micro_machine_t *vm);
+bool lm_micro_machine_set_interactive(lm_micro_machine_t *vm);
 bool lm_micro_machine_advance_time(lm_micro_machine_t *vm, uint64_t vtime);
 
 /* The TV's state, which the display reads (lm_cadr_tv_pbm). */
@@ -125,6 +162,14 @@ bool lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char 
 bool lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t image_size, const char *name,
                                  char *error, size_t size);
 
+/*
+ * Writes the disk as the guest sees it, the image with the overlay's
+ * blocks over it, to path, a new private file (lm_create_private). False,
+ * with a message in error, when the file cannot be created or written; a
+ * partial file stays.
+ */
+bool lm_micro_machine_save_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
+/* (The disk layer is one per process, so vm only names the machine whose disk it is.) */
 /* Empties the disk overlay, the guest's writes since power-on dropped, as a fresh machine's. */
 void lm_micro_machine_discard_overlay(lm_micro_machine_t *vm);
 

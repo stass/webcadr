@@ -249,8 +249,65 @@ typedef struct boot_options {
 	save_at_t saves[MAX_SAVES]; /* images saved on the way, boundaries increasing */
 	size_t nsaves;
 	bool interactive;
+	const char *pack;    /* NULL: no Chaosnet peer */
+	bool has_start_time; /* the peer's start time, deterministic only */
+	uint64_t start_time;
+	bool peer_trace;     /* trace the peer's packets on stderr */
+	const char *record;  /* NULL: the delivered inputs are not recorded */
+	const char *disk_out; /* NULL: the disk is not saved at the stop */
 	const char *prom, *disk;
 } boot_options_t;
+
+/* Days from 1900-01-01 to year-month-day of the proleptic Gregorian calendar, 1900 <= year. */
+static uint64_t
+days_since_1900(uint64_t year, uint64_t month, uint64_t day)
+{
+	/* Counted from March, so the leap day ends a year. */
+	uint64_t y = month <= 2 ? year - 1 : year;
+	uint64_t m = month <= 2 ? month + 9 : month - 3;
+	uint64_t days = y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 1;
+
+	return days - (UINT64_C(1899) * 365 + 1899 / 4 - 1899 / 100 + 1899 / 400 + 306);
+}
+
+/* The next n digits at *p as a number, *p moved past them; false when one is not a digit. */
+static bool
+digits(const char **p, unsigned n, uint64_t *out)
+{
+	*out = 0;
+	for (unsigned i = 0; i < n; i++, (*p)++) {
+		if (**p < '0' || **p > '9')
+			return false;
+		*out = *out * 10 + (uint64_t)(**p - '0');
+	}
+	return true;
+}
+
+/*
+ * A start time as the reference's start_time is written (docs/reference.md,
+ * Deterministic mode): exactly YYYY-MM-DD HH:MM:SS, GMT, 1900 to 2035, as
+ * seconds since 1900-01-01 GMT.
+ */
+static bool
+parse_start_time(const char *text, uint64_t *out)
+{
+	static const uint8_t month_days[12] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	uint64_t year, month, day, hour, minute, second;
+	const char *p = text;
+
+	if (strlen(text) != 19 || !digits(&p, 4, &year) || *p++ != '-' || !digits(&p, 2, &month) ||
+	    *p++ != '-' || !digits(&p, 2, &day) || *p++ != ' ' || !digits(&p, 2, &hour) || *p++ != ':' ||
+	    !digits(&p, 2, &minute) || *p++ != ':' || !digits(&p, 2, &second))
+		return false;
+	if (year < 1900 || year > 2035 || month < 1 || month > 12 || day < 1 || day > month_days[month - 1] ||
+	    hour > 23 || minute > 59 || second > 59)
+		return false;
+	/* February 29 only in a leap year. */
+	if (month == 2 && day == 29 && !(year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)))
+		return false;
+	*out = days_since_1900(year, month, day) * 86400 + hour * 3600 + minute * 60 + second;
+	return true;
+}
 
 /* B:OUT, B a positive boundary count and OUT not empty. */
 static bool
@@ -273,7 +330,8 @@ static bool
 saved_already(const boot_options_t *o, const char *path)
 {
 	if ((o->save != NULL && strcmp(o->save, path) == 0) || (o->screen != NULL && strcmp(o->screen, path) == 0) ||
-	    (o->measure != NULL && strcmp(o->measure, path) == 0))
+	    (o->measure != NULL && strcmp(o->measure, path) == 0) || (o->record != NULL && strcmp(o->record, path) == 0) ||
+	    (o->disk_out != NULL && strcmp(o->disk_out, path) == 0))
 		return true;
 	for (size_t k = 0; k < o->nsaves; k++)
 		if (strcmp(o->saves[k].path, path) == 0)
@@ -310,6 +368,12 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 			o->interactive = true;
 			continue;
 		}
+		if (strcmp(name, "--peer-trace") == 0) {
+			if (o->peer_trace)
+				return false;
+			o->peer_trace = true;
+			continue;
+		}
 		/* Every other option takes the next argument as its value. */
 		if (++i >= argc)
 			return false;
@@ -326,6 +390,20 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 			o->measure = argv[i];
 		} else if (strcmp(name, "--events") == 0 && o->events == NULL) {
 			o->events = argv[i];
+		} else if (strcmp(name, "--peer-pack") == 0 && o->pack == NULL) {
+			o->pack = argv[i];
+		} else if (strcmp(name, "--start-time") == 0 && !o->has_start_time) {
+			if (!parse_start_time(argv[i], &o->start_time))
+				return false;
+			o->has_start_time = true;
+		} else if (strcmp(name, "--save-disk") == 0 && o->disk_out == NULL) {
+			if (saved_already(o, argv[i]))
+				return false;
+			o->disk_out = argv[i];
+		} else if (strcmp(name, "--record") == 0 && o->record == NULL) {
+			if (saved_already(o, argv[i]))
+				return false;
+			o->record = argv[i];
 		} else if (strcmp(name, "--load-state") == 0 && o->load == NULL) {
 			o->load = argv[i];
 		} else if (strcmp(name, "--save-state") == 0 && o->save == NULL) {
@@ -344,7 +422,8 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 		}
 	}
 	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0) ||
-	    (o->interactive && o->events != NULL) ||
+	    (o->interactive && (o->events != NULL || o->has_start_time || o->record != NULL)) ||
+	    (o->pack == NULL && (o->has_start_time || o->peer_trace)) || (o->record != NULL && o->load != NULL) ||
 	    (o->nsaves > 0 && o->boundaries != 0 && o->saves[o->nsaves - 1].boundary >= o->boundaries))
 		return false;
 	o->prom = argv[i];
@@ -422,8 +501,11 @@ lm_boot_main(int argc, char **argv)
 	const lm_cadr_t *m;
 	FILE *screen = NULL;
 	FILE *measure_file = NULL;
+	FILE *record = NULL;
 	bool dumped = true;
 	bool measure_written = true;
+	bool recorded = true;
+	bool record_fits = true;
 	uint64_t left;
 	boot_clock_t clock;
 	size_t missed = 0;
@@ -440,7 +522,9 @@ lm_boot_main(int argc, char **argv)
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
 		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT]\n"
-		      "               [--save-state-at B:OUT ...] [--measure OUT] PROM DISK\n",
+		      "               [--save-state-at B:OUT ...] [--measure OUT]\n"
+		      "               [--peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS'] [--peer-trace]]\n"
+		      "               [--record LOG] [--save-disk OUT] PROM DISK\n",
 		      stderr);
 		return 2;
 	}
@@ -452,14 +536,34 @@ lm_boot_main(int argc, char **argv)
 		lm_micro_machine_free(vm);
 		return 2;
 	}
+	/* Before the peer and the record, which follow the machine's time; parse_boot_options refuses a log with it. */
+	if (o.interactive && !lm_micro_machine_set_interactive(vm)) {
+		fprintf(stderr, "lm boot: interactive time from power-on only\n");
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	/* After the replay and the time, which the peer's attachment checks and follows. */
+	if (o.pack != NULL &&
+	    !lm_micro_machine_attach_peer(vm, o.pack, o.has_start_time, o.start_time, error, sizeof error)) {
+		fprintf(stderr, "lm boot: %s\n", error);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	if (o.peer_trace)
+		lm_micro_machine_trace_peer(vm, stderr);
 	/*
 	 * An image is created when it is saved, never over an existing file:
 	 * one that exists already, or a path that cannot be looked up, is
-	 * refused now rather than at its boundary. The measurement's path is
-	 * checked with them, so one that exists leaves no screen file behind.
+	 * refused now rather than at its boundary. The measurement's and the
+	 * record's paths are checked with them, so one that exists leaves no
+	 * screen file behind.
 	 */
-	for (size_t k = 0; k <= o.nsaves + 1u; k++) {
-		const char *path = k < o.nsaves ? o.saves[k].path : k == o.nsaves ? o.save : o.measure;
+	for (size_t k = 0; k <= o.nsaves + 3u; k++) {
+		const char *path = k < o.nsaves         ? o.saves[k].path
+		                   : k == o.nsaves      ? o.save
+		                   : k == o.nsaves + 1u ? o.measure
+		                   : k == o.nsaves + 2u ? o.record
+		                                        : o.disk_out;
 		struct stat st;
 
 		if (path == NULL)
@@ -493,8 +597,19 @@ lm_boot_main(int argc, char **argv)
 		lm_micro_machine_free(vm);
 		return 2;
 	}
-	if (o.interactive)
-		lm_micro_machine_set_interactive(vm);
+	/* From power-on (parse_boot_options refuses a load), so its first line is the first delivery. */
+	if (o.record != NULL &&
+	    ((record = lm_create_private(o.record)) == NULL || !lm_micro_machine_record(vm, record))) {
+		fprintf(stderr, "lm boot: cannot record to %s\n", o.record);
+		if (record != NULL)
+			fclose(record);
+		if (measure_file != NULL)
+			fclose(measure_file);
+		if (screen != NULL)
+			fclose(screen);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
 	m = lm_micro_machine_cadr(vm);
 	left = o.steps != 0 ? o.steps : UINT64_MAX;
 	clock = (boot_clock_t){.vm = vm, .start = monotonic_us(), .vtime = m->counts.vtime};
@@ -526,6 +641,8 @@ lm_boot_main(int argc, char **argv)
 		written[nwritten++].digest = digest;
 		if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
 			fprintf(stderr, "lm boot: %s\n", error);
+			if (record != NULL)
+				fclose(record);
 			if (screen != NULL)
 				fclose(screen);
 			if (measure_file != NULL)
@@ -554,7 +671,15 @@ lm_boot_main(int argc, char **argv)
 
 		measure_written = lm_measure_write(measure_file, &measure);
 	}
-	if (o.save != NULL && !lm_micro_machine_save_state(vm, o.save, error, sizeof error)) {
+	/* The run is over: no delivery writes to the record after this. */
+	if (record != NULL) {
+		bool clean = !ferror(record);
+
+		recorded = fclose(record) == 0 && clean;
+		record_fits = lm_micro_machine_record_fits(vm);
+	}
+	if ((o.save != NULL && !lm_micro_machine_save_state(vm, o.save, error, sizeof error)) ||
+	    (o.disk_out != NULL && !lm_micro_machine_save_disk(vm, o.disk_out, error, sizeof error))) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;
@@ -571,6 +696,15 @@ lm_boot_main(int argc, char **argv)
 	if (!measure_written) {
 		/* As the screen's: the partial file stays. */
 		fprintf(stderr, "lm boot: write error on %s\n", o.measure);
+		return 2;
+	}
+	if (!recorded) {
+		/* As the screen's: the partial file stays. */
+		fprintf(stderr, "lm boot: write error on %s\n", o.record);
+		return 2;
+	}
+	if (!record_fits) {
+		fprintf(stderr, "lm boot: %s: the record outgrew an event log and would not replay\n", o.record);
 		return 2;
 	}
 	if (missed > 0)

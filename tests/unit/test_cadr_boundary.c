@@ -23,7 +23,9 @@
 #include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
+#include "lm/peer.h"
 #include "lm_test.h"
+#include "peer_guest.h"
 
 #define MCR1 "tests/fixtures/100/microload/mcr1.imem"
 #define FRAMES 4u
@@ -533,6 +535,148 @@ LM_TEST(cadr_boundary_record_reads_the_registers_the_microload_record_names)
 	/* Interrupt-control bit 29 set: a boundary not of the adapter's shape. */
 	m->interrupt_control = UINT32_C(1) << 29;
 	LM_CHECK(lm_cadr_take_record(m, &r) == LM_CADR_TAKE_SHAPE);
+}
+
+/* --- The peer's turn (docs/chaosnet-peer.md 3.1) ---------------------------- */
+
+/* The inputs a run reported delivered, copied (lm_cadr_run_t.delivered). */
+static struct {
+	size_t count;
+	lm_cadr_event_t events[4];
+	uint32_t words[4][LM_PEER_PACKET_WORDS];
+} reported;
+
+static void
+record_delivery(void *context, const lm_cadr_event_t *e)
+{
+	(void)context;
+	LM_CHECK(reported.count < 4);
+	if (reported.count >= 4)
+		return;
+	reported.events[reported.count] = *e;
+	if (e->kind == LM_CADR_EVENT_CHAOS) {
+		LM_CHECK(e->nwords <= LM_PEER_PACKET_WORDS);
+		for (uint32_t i = 0; i < e->nwords && i < LM_PEER_PACKET_WORDS; i++)
+			reported.words[reported.count][i] = e->words[i];
+		reported.events[reported.count].words = reported.words[reported.count];
+	}
+	reported.count++;
+}
+
+/* A peer with a start time, holding its ANS to the guest's TIME RFC. */
+static lm_peer_t *
+peer_with_answer(void)
+{
+	static const char contact[] = "TIME";
+	lm_peer_t *peer = peer_deterministic(true, 1000);
+	guest_packet_t rfc = {.opcode = 01, .src_index = 1, .data = contact, .nbytes = 4};
+
+	LM_CHECK(guest_send(peer, &rfc, 0) == LM_PEER_QUEUED);
+	reported.count = 0;
+	return peer;
+}
+
+/* The receive buffer holds the packet whose words the run reported. */
+static bool
+received(const lm_cadr_event_t *e)
+{
+	if (e->kind != LM_CADR_EVENT_CHAOS || e->nwords != chaos.state.receive_size)
+		return false;
+	for (uint32_t i = 0; i < e->nwords; i++)
+		if (chaos.state.receive_buffer[i] != e->words[i])
+			return false;
+	return true;
+}
+
+LM_TEST(cadr_boundary_offers_the_peers_packet_after_the_logged_key)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {{.count = 0, .word = 0101}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 1,
+	                      .peer = peer_with_answer(), .delivered = record_delivery};
+
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	m->counts.icount = 7;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 1 && iob.state.keyboard_word == 0101);
+	LM_CHECK((chaos.state.receive_buffer[0] >> 8) == 05); /* ANS */
+	LM_CHECK(reported.count == 2);
+	LM_CHECK(reported.events[0].kind == LM_CADR_EVENT_KEY && reported.events[0].word == 0101);
+	LM_CHECK(reported.events[0].count == 7 && reported.events[1].count == 7);
+	LM_CHECK(received(&reported.events[1]));
+
+	/* Nothing more to send: the next boundary reports nothing. */
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(reported.count == 2);
+}
+
+LM_TEST(cadr_boundary_reports_a_held_key_at_its_own_boundary_after_the_peers_packet)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {{.count = 0, .word = 0101}, {.count = 0, .word = 0102}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 2,
+	                      .peer = peer_with_answer(), .delivered = record_delivery};
+
+	/* The first key, then the peer's ANS though the second key waits on the busy board. */
+	iob.state.csr = LM_CADR_IOB_CSR_KEYBOARD_ENABLE;
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 1 && reported.count == 2);
+	LM_CHECK(reported.events[1].kind == LM_CADR_EVENT_CHAOS && reported.events[1].count == 1);
+
+	/* Read: the second key is reported at the boundary that takes it, as a replay delivers it. */
+	iob.state.csr &= ~LM_CADR_IOB_CSR_KEYBOARD_READY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2 && reported.count == 3);
+	LM_CHECK(reported.events[2].word == 0102 && reported.events[2].count == 2);
+}
+
+LM_TEST(cadr_boundary_holds_the_peers_packet_while_a_packet_is_unread)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .peer = peer_with_answer(),
+	                      .delivered = record_delivery};
+
+	chaos.state.flags = 0;
+	chaos.state.receive_size = 1;
+	m->counts.icount = 3;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(reported.count == 0 && chaos.state.receive_size == 1);
+
+	/* Read: the ANS at the next boundary, reported at its icount. */
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(reported.count == 1 && reported.events[0].count == 4 && received(&reported.events[0]));
+}
+
+LM_TEST(cadr_boundary_serves_the_peer_in_interactive_time)
+{
+	lm_cadr_t *m = at_boundary(false, NULL, 0);
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .peer = peer_with_answer(),
+	                      .delivered = record_delivery};
+
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK((chaos.state.receive_buffer[0] >> 8) == 05 && reported.count == 1);
+	LM_CHECK(received(&reported.events[0]));
+}
+
+LM_TEST(cadr_boundary_without_the_interface_leaves_the_peer_alone)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	lm_peer_t *peer = peer_with_answer();
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .peer = peer, .delivered = record_delivery};
+	uint32_t count;
+
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(reported.count == 0 && peer->inbound_count == 1);
+	lm_peer_step(peer);
+	LM_CHECK(lm_peer_next(peer, &count) != NULL);
 }
 
 /* --- The record digest (docs/reference.md, State and digest) ------------- */

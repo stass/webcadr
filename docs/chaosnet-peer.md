@@ -54,14 +54,19 @@ lowercase (`io/file/pathst.lisp` 1009-1011; `io/file/pathnm.lisp`
 1053-1076). The guest therefore asks for names such as
 `/tree/file/fsdefs.qfasl`. The translations hold doubled slashes
 (`site/sys.translations` is read with the Common Lisp readtable), and the
-single-slash form rests on the UNIX parser collapsing runs of `/`. Both the
-case and the shape are therefore **provisional**: P5's session logs the
-names the peer receives. The peer's lookup (section 6.1) is safe either
-way: it collapses runs of `/` and ignores ASCII case.
+UNIX parser collapses them: P5's session received every name lowercase
+with single slashes, such as `/tree/file/fs.lisp` and
+`/user/lispm.init`. The peer's lookup (section 6.1) still collapses runs
+of `/` and ignores ASCII case.
 
 Opening any file with nobody logged in first forces a login
 (`io/file/open.lisp` 460, 572, 1053-1085). E11 run 2 observed the
-resulting prompt `Please log in.`; the user types a name. Logging in
+resulting prompt `Please log in.`; the user types a name. The Listener
+reads a form when its parenthesis closes, so a Return typed after
+`make-system`'s form is the prompt's answer: an empty name, which the
+guest sends as `LOGIN` with no user and the peer refuses with `UNK`,
+after which the guest asks for a password. The session types no Return
+after a form. Logging in
 then tries to load `<home directory>lispm.init`, where a missing file is
 not an error (`sys2/login.lisp` 27-60). The guest then connects to
 contact `FILE 1` at OZ (`qfile.lisp` 16-17, 97-102), where E11 run 4
@@ -69,7 +74,8 @@ stopped with `Host MIT-OZ not responding`. That is `CHAOS:CONNECT`
 giving up after 600 ticks (10 s) without an OPN (`chuse.lisp` 11-67).
 
 Then, in order (`sys2/maksys.lisp` and `sys2/patch.lisp` as cited in
-section 5.6), the guest:
+section 5.6), after `LOGIN`, `DATA-CONNECTION` and an `OPEN READ DEFAULT`
+of `/user/lispm.init` that gets `FNF`, the guest:
 
 1. probes `/tree/file/fs.qfasl`, which must not exist;
 2. reads `/tree/file/fs.lisp`, the system declaration;
@@ -79,13 +85,17 @@ section 5.6), the guest:
 5. reads `fs.directory` again and `fs-54.directory` twice.
 
 It compiles nothing and loads no patch file. `fs-54.directory` lists only
-patch 0. This order is read from the sources; that the guest reloads the
-declaration first rests on `MAYBE-RELOAD-SYSTEM-DECLARATION` acting for a
-UNIX pathname (`sys2/maksys.lisp` 1525-1561). It is **provisional** until
-P5's session logs the requests. The peer serves whatever order comes. Two confirmations come from the guest, not the peer. The
-session answers them, or passes `:noconfirm`.
+patch 0. P5's session received exactly this order: the probe and the
+declaration's read before a second probe of `fs.lisp`, the QFASL files
+as `OPEN READ BINARY BYTE-SIZE 16`, the others as `OPEN READ CHARACTER`,
+each read followed by `CLOSE`. The peer still serves whatever order comes.
+One confirmation comes from the guest, not the peer, before the loads:
+`Load all four of them and Make Local-File patchable? (S, Y, or N)`. The
+session answers it with `Y`, or passes `:noconfirm`.
 
-**For `(fs:initialize-file-system)`.** No network traffic. It writes the
+**For `(fs:initialize-file-system)`.** No network traffic. It asks
+`Do you really want to clobber partition FILE on unit 0 ()? (Yes or No)`,
+read as a line, and then writes the
 `FILE` partition and stamps the root directory with the time of day
 (`file/fsguts.lisp` 9-56, 863-870) and sets the partition's comment to
 `LM File System` (`fsguts.lisp` 57). It needs a set clock, which the
@@ -144,7 +154,25 @@ never holds back a logged key.
 
 A deterministic run can record each packet the peer delivered as a
 `chaos` event at its delivery count. The resulting log replays without
-the peer, in T0 and in the reference (section 8).
+the peer, in T0 and in the reference (section 8). The record holds every
+input the run delivered, logged keys and mouse events too, each at the
+count of the boundary that delivered it: a key held back behind a busy
+keyboard is recorded where it was taken, so a peer packet delivered
+meanwhile keeps its place. The replay therefore leaves the run's
+machine, with one defined difference: the peer's packets are not logged
+events and leave the event count (`events_delivered`, the log's cursor)
+alone, while the replay's recorded packets advance it. The replay's
+count is the run's plus the packets the peer delivered, and a
+checkpoint of a run with the peer resumes with the peer, not with its
+record.
+
+`lm boot` attaches the peer with `--peer-pack PACK`, which it reads into
+memory before handing it to `lm_pack_open`; `--start-time 'YYYY-MM-DD
+HH:MM:SS'` (GMT, 1900-2035, the reference's `start_time` form) sets the
+deterministic start time, and under `--interactive` the TIME answer is
+the system clock. `--record LOG` writes the record from power-on under
+deterministic time, and `--peer-trace` writes each packet's opcode,
+indexes, number and printable data to standard error for diagnosis.
 
 ### 3.2 Addresses and the switch
 
@@ -326,9 +354,11 @@ retransmits all its unacknowledged packets when the guest sends SNS. The
 guest sends SNS every 10 s while it has unacknowledged output, and after
 1 minute of silence on an open connection (`chsncp.lisp` 90-91,
 1816-1832). A timer could only fire at a slice boundary, and slices are
-not part of a deterministic run's inputs. Whether SNS-only recovery is
-fast enough is **provisional**: P5's session counts the peer's
-retransmissions. If it stalls, the remedy is a retransmission deadline
+not part of a deterministic run's inputs. SNS-only recovery suffices
+in-process: in P5's session the peer delivered each of its 362
+connection packets once and retransmitted none; the guest's four SNS
+came on idle connections after the load and were answered with STS.
+Were a session to stall, the remedy would be a retransmission deadline
 in virtual time, delivered like the interval timer's. The CHUDP front end
 retransmits on a wall-clock timer as well (section 9).
 
@@ -1020,29 +1050,31 @@ the release disk, skipped with a message when the disk is absent, like
 
 1. Cold boot. The Listener appears without the date prompt, and
    `(time:print-current-time)` prints the start time's date.
-2. Types `(make-system (quote local-file))`, then the user name at the
-   login prompt and `Y` at each confirmation.
+2. Types `(make-system (quote local-file))` without a Return
+   (section 1), then the user name at the login prompt and `Y` at the
+   confirmation.
 3. `(fboundp 'fs:boot-file-system)` gives `T`.
-4. Types `(fs:initialize-file-system)`.
+4. Types `(fs:initialize-file-system)` and `Yes` at its question.
 5. The overlay's label gives the `FILE` partition the comment
    `LM File System` (`fsguts.lisp` 57), and the partition's first blocks
    are no longer zero (E11 part 1).
 
-The typed counts are **provisional** until the first run. The same
-script, recorded in the reference through configuration 2, is the S4.4
-lockstep.
+The run records its inputs (section 3.1), and the record replayed
+without the peer must leave the same machine. The test
+(`tests/integration/test_s4_peer.rb`) reads no screen text: it checks
+the recorded TIME answer, the QFASL files the peer's trace shows served,
+the saved disk's label and first `FILE` block, and the replay's screen,
+digest and image. Each line is typed at a count by which T0's run shows
+its prompt. The same script, recorded in the reference through
+configuration 2, is the S4.4 lockstep.
 
 ## 12. Provisional values and open questions
 
 | Value | Settled by | Until then |
 |---|---|---|
-| Wire names: case and single slashes (1) | P5's session logs the received names | lookup ignores ASCII case and collapses runs of `/` |
-| The load order of section 1 | P5's session logs the requests | the peer serves any order |
 | Character translation (5.5) | P6 reads `fs.lisp` and the patch directories; P3's census | the table of 5.5 |
 | OPEN reply's date zone, year, length and author (5.3) | P6's session loads through them | UTC-5, the year as given, the length in the streamed units, author `LISPM` |
-| SNS-only retransmission is fast enough in-process (3.6) | P5 counts retransmissions | no timer; add a virtual-time deadline if a stall appears |
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
-| Whether `make-system`'s confirmations and the login prompt fall at the scripted counts | P5's first run | the script's counts are adjusted to the run |
 | Whether the loaded file system works in `FILE` | E11 part 3 in the reference (P6) | design 11.1's fallback: files live only on the peer |
 
 **Owner decisions.**

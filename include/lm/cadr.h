@@ -604,6 +604,7 @@ bool lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_w
 
 struct lm_cadr_iob;
 struct lm_cadr_tv;
+struct lm_peer;
 
 /*
  * One logged event (engine 9.1; device contract 7.2, 7.3, 9.2): offered at
@@ -646,6 +647,21 @@ typedef struct lm_cadr_event {
  * kind, a wider word, a mouse event out of range and a packet the
  * interface refuses unreported, and a boot word would raise the boot
  * signal inside the boundary's work.
+ *
+ * peer, when not NULL, is the run's live packet source
+ * (docs/chaosnet-peer.md 3.1): at each boundary, in either time, after
+ * the logged input, the run loop lets it consume what the guest sent
+ * (lm_peer_step) and, while chaos's receive_empty is set, offers its
+ * oldest packet (lm_peer_next, lm_peer_taken). It needs chaos; its
+ * caller refuses a log holding packets, since the peer is the only
+ * source. delivered, when not NULL, is called with delivered_context
+ * and each input as the boundary delivers it, logged or the peer's, its
+ * count set to that boundary's icount and its words valid only during
+ * the call; under deterministic time a log of these events replays the
+ * run without the peer. A logged event the run skips is passed to
+ * delivered too: a replay skips it again. The peer's packets are not
+ * logged events, so they leave events_delivered alone: a replay's count
+ * is the run's plus the packets the peer delivered.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;
@@ -654,6 +670,9 @@ typedef struct lm_cadr_run {
 	const lm_cadr_event_t *log;
 	size_t log_count;
 	bool stop_at_boundary;
+	struct lm_peer *peer;
+	void (*delivered)(void *context, const lm_cadr_event_t *event);
+	void *delivered_context;
 } lm_cadr_run_t;
 
 /* The 60 Hz tick period in microseconds (docs/state-contract.md 1.4). */
@@ -687,7 +706,8 @@ typedef struct lm_cadr_run {
  * (lm_cadr_iob_offer_key, lm_cadr_iob_take_mouse, lm_cadr_chaos_offer)
  * until the head event's device cannot take it: it is not attached, the
  * board is busy with a keyboard word, or the Chaosnet interface's
- * receive_empty is clear.
+ * receive_empty is clear. In either time the peer, when attached, then
+ * takes its turn (lm_cadr_run_t).
  *
  * BOUNDARY is resumable and is decided before the budget and before any
  * of the boundary's work: stop->upc is the DISPATCH's address and
