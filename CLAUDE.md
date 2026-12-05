@@ -80,8 +80,11 @@ interfaces; [the implementation plan](plan.md) orders the work.
   separate, digest-verified assets, each with its AGPL notice and
   corresponding source: the release disk, the boot PROM, the compiled
   microload, the Listener checkpoint and the release pack the file peer
-  fetches on demand. Nothing else is bundled without
-  review. Test fixtures are small, provenance-aware extracts.
+  fetches on demand. The page's own look (fonts, images, styles) may use
+  any material, System 100's included, bundled or loaded from elsewhere:
+  it needs only its licence notice on the page, not a manifest entry,
+  digest check or review. Only the machine's assets are verified, because
+  the machine runs them. Test fixtures are small, provenance-aware extracts.
   `profiles/100/sources.lock` records URL, revision/hash, license and role
   for every artifact.
 * The machine implementation has no browser dependency and no runtime LLVM
