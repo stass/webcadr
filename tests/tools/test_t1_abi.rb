@@ -47,10 +47,13 @@ class TestT1Abi < Minitest::Test
   # width, and the code that emits.
   def test_one_edit_in_the_directory_changes_the_version
     base = A.version(JIT)
-    edits = [["interface.json", '"t0": "call"', '"t0": "call with N"'],
+    edits = [["interface.json", '"t0": "transfer_return"', '"t0": "transfer_return with N"'],
+             ["interface.json", '"t0": "lm_cadr_alu_word", "arguments": ["M", "A"]',
+              '"t0": "lm_cadr_alu_word", "arguments": ["A", "M"]'],
              ["interface.json", '"name": "UPC", "member": "upc", "offset": 29008, "width": 4',
               '"name": "UPC", "member": "upc", "offset": 29008, "width": 8'],
-             ["emit.c", "put(w, OP_I32_AND);", "put(w, OP_I32_OR);"]]
+             ["forms.c", "[LM_CADR_ALU_AND] = { false, { 0x8,", "[LM_CADR_ALU_AND] = { false, { 0x9,"],
+             ["emit.c", "(address + 2u) & ADDRESS_MASK", "(address + 3u) & ADDRESS_MASK"]]
     versions = edits.map do |file, from, to|
       with_copy do |copy|
         edit(File.join(copy, file), from, to)
@@ -95,6 +98,17 @@ class TestT1Abi < Minitest::Test
     end
   end
 
+  def test_the_header_lists_each_operation_with_its_arguments_and_yields
+    header = A.header(JIT)
+    ["X(READ_SOURCES, 0, 0, 0, 0, LM_T1_YIELDS_SOURCES)",
+     "X(WRITE_DESTINATION, 1, LM_T1_VALUE_RESULT, 0, 0, LM_T1_YIELDS_NOTHING)",
+     "X(JUMP_CONDITION, 2, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT)",
+     "X(DISPATCH, 5, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_NOTHING)",
+     "X(BYTE, 7, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT)",
+     "#define LM_T1_OPERATIONS 8",
+     "#define LM_T1_WORKING_RESULT_OFFSET 28"].each { assert_includes header, _1 }
+  end
+
   def test_a_malformed_table_is_refused
     [['"value": 2, "meaning": "the bus', '"value": 4, "meaning": "the bus'],
      ['"offset": 29008, "width": 4', '"offset": 29010, "width": 4'],
@@ -102,8 +116,13 @@ class TestT1Abi < Minitest::Test
      ['"params": ["i32"]', '"params": ["i32", "i32"]'],
      ['"params": ["i32", "i32", "i32", "i32"]', '"params": ["i32", "i32", "i32"]'],
      ['"results": ["i32"], "meaning": "a block', '"results": [], "meaning": "a block'],
-     ['{ "index": 8, "name": "ROTATE"', '{ "index": 8, "name": "ALU"'],
-     ['{ "index": 8, "name": "ROTATE"', '{ "index": 9, "name": "ROTATE"'],
+     ['{ "index": 7, "name": "BYTE"', '{ "index": 7, "name": "ALU"'],
+     ['{ "index": 7, "name": "BYTE"', '{ "index": 8, "name": "BYTE"'],
+     ['"lm_cadr_alu_word", "arguments": ["M", "A"]', '"lm_cadr_alu_word", "arguments": ["M", "Q"]'],
+     ['"lm_cadr_alu_word", "arguments": ["M", "A"]', '"lm_cadr_alu_word", "arguments": ["M", "A", "A", "RESULT"]'],
+     ['"transfer_return", "arguments": [], "yields": []', '"transfer_return", "arguments": [], "yields": ["M_VALUE"]'],
+     ['"transfer_return", "arguments": [], "yields": []', '"transfer_return", "arguments": [], "yields": "RESULT"'],
+     ['"name": "RESULT", "member": "result"', '"name": "RESULTS", "member": "result"'],
      ['{ "index": 1, "name": "OPERATION"', '{ "index": 0, "name": "OPERATION"'],
      ['"name": "SLOT_BASE", "value": 1', '"name": "SLOT_BASE", "value": 0'],
      ['"name": "BLOCK_STEPS", "value": 32', '"name": "BLOCK_STEPS", "value": "32"']].each do |from, to|

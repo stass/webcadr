@@ -44,6 +44,30 @@ class TestLmCompile < Minitest::Test
     end
   end
 
+  # MCR1 compiled with and without inline forms: both validate and differ,
+  # and the report names each compiled address with its word and the
+  # operations its step calls; without inline forms every step calls
+  # READ_SOURCES, WRITE_DESTINATION and its class's operation, which the
+  # report lists in operation order.
+  def test_the_report_and_no_inline_forms_on_mcr1
+    Dir.mktmpdir do |dir|
+      runs = [[], ["--no-inline-forms"]].map do |extra|
+        out, report = %w[wasm txt].map { File.join(dir, "#{extra.size}.#{_1}") }
+        stdout, _, status = compile(*extra, "--report", report, "--control-store", IMEM, "-o", out)
+        assert_equal 0, status.exitstatus
+        assert validates?(out), "#{extra}: module does not validate"
+        lines = File.readlines(report, chomp: true)
+        assert_match(/, #{lines.size} words compiled/, stdout)
+        lines.each { assert_match(/\A[0-7]{5} [0-7]{16}( [A-Z_]+)+\z|\A[0-7]{5} [0-7]{16} -\z/, _1) }
+        [File.binread(out), lines]
+      end
+      refute_equal runs[0][0], runs[1][0]
+      assert_equal runs[0][1].map { _1[0, 22] }, runs[1][1].map { _1[0, 22] }
+      runs[1][1].each { assert_match(/ READ_SOURCES WRITE_DESTINATION( RETURN)? (ALU|BYTE)\z/, _1) }
+      assert_operator runs[0][1].count { _1.end_with?(" -") }, :>, 0
+    end
+  end
+
   def test_a_capacity_below_the_module_fails_and_writes_no_file
     with_store("\0".b * 8 * WORDS) do |dir, store|
       fits = File.join(dir, "fits.wasm")

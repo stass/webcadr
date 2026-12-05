@@ -29,7 +29,7 @@ make check-repro
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm`, `check-web` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
 | `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), `lm peer --chudp` answering a TIME RFC datagram on 127.0.0.1 and refusing bad options (`test_lm_peer.rb`), `lm compile`'s control-store form (`test_lm_compile.rb`, which runs `WASM_TOOLS`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
-| `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node: the self-test, the version line, `lm_create`'s refusals, T1's block region in the exported table, and T1's module for a control store of zeros, emitted by `lm compile` and instantiated against the core ([T1 below](#t1-the-module-build)) |
+| `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node: the self-test, the version line, `lm_create`'s refusals, T1's block region in the exported table, and T1's module for a control store whose every word is declined, emitted by `lm compile` and instantiated against the core ([T1 below](#t1-the-module-build)) |
 | `check-web` | `node --test tests/web/`: the assets (`tests/web/assets.test.mjs`: the manifest regenerated twice from `sources.lock` and equal to the committed one, a wrong digest, a short or long body and a failed fetch refused with nothing cached, a cached copy used with the network gone, a damaged one deleted and fetched again, the release disk's bounded decompression, a user disk's separate overlay, the built page's PROM and licence text against the manifest, the source archive's pin and every asset's source link pointing at its served copy, and, with `LM_SOURCES` holding the release disk, a power-on from the real assets and again offline; with `LM_SOURCES` holding the release disk and the source archive, `check-web` runs `web-release-files` first (never the checkpoint's build) and checks that its tree serves the disk, the Listener checkpoint if built, and, at every asset's source link, the archive under the manifest's size and digest), the worker's run loop (`web/machine.ts`) over a scripted core and a manual clock (slices bounded by time, the host's time and the input before each `lm_run` (the leading motion, then at most one key or switch change), the queue's order and bound, stop reports, frames of changed rows and their one frame of credit, the idle policy and its default), the worker's message checks (`web/protocol.ts`), the persistent overlay over an in-memory storage that crashes at every step of a session in three modes, exhausts its quota and fails a write (`tests/web/block-store.test.mjs`, `tests/web/memory-storage.mjs`), host checkpoints over the same storage and a scripted machine (`tests/web/checkpoint.test.mjs`: the slots after a crash at every step, a torn or foreign slot refused, a checkpoint paired with the pass that saves its disk, a failed pass or save reported with the machine running, the start point chosen, and kill-and-reload resuming or, once the disk has moved past the checkpoint, cold booting), the storage claim under a Web Lock and the persistence request (`tests/web/storage.test.mjs`), the display's row diff, credit, page-side screen, frame check and screen scale (`tests/web/display.test.mjs`), with `LM_REF` holding the release disk, the interactive exports, the run loop and an overlay saved from the core's writes on the real core (`tests/web/core.test.mjs`, skipped otherwise), and state images on the real core (`tests/web/checkpoint-core.test.mjs`: an image saved, loaded into a fresh core and run on alike, and, with `LM` naming an `lm` binary, equal to `lm boot`'s from the same image; an overlay's image refused at another generation or overlay, changing nothing; with the Listener checkpoint built, its pinned screen and kill-and-reload over the saved disk), and the page's input (`tests/web/input.test.mjs`: every recorded keyboard word against the reference's recording, the Command case, the mouse, and a session typed and clicked through a fake DOM with nothing held after focus loss), the page's failure surface and test hook (`tests/web/page-surface.test.mjs`: every failure path the page has, each with its message, the first failure kept, a frame acknowledged only once painted, the T0 tier line, an asset failure's stop report, the hook's digests (the screen's and a band of its rows'), held input and injected events, `web/index.html`'s early handler run over a fake document, the worker's unhandled-rejection report, the saved disk's page side: the storage line and the persistence request, export, a confirmed reset, the hidden message and malformed storage and disk-image messages, and `web/main.ts` loaded over fake globals: the hook only with `?test-hook`, the export and reset buttons and the hidden page wired, a page with no 2D canvas failing visibly), the bundles' metafiles and text, which show that the page's bundle neither includes the core binding or the run loop nor names a WebAssembly API or core export |
 | `serve-web` | `web-release`, then serves `build/web` on `127.0.0.1:WEB_PORT` (8000) with the browser harness's static server (`tests/browser/static-server.mjs`, which serves the single Range requests the lazy pack needs), for a manual smoke test |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
@@ -488,7 +488,9 @@ library or the Wasm core.
   `tools/gen-t1-abi --version src/jit` prints the version alone. The
   generator also refuses a table whose two types are not the signatures
   the emitter writes, `BLOCK` (i32) -> i32 and `OPERATION` (four i32) ->
-  i32.
+  i32, and an operation whose arguments are not at most three of `M`,
+  `A` and `RESULT` or whose yield is not the two source values
+  (`M_VALUE`, `A_VALUE`), `RESULT` or nothing (design 5.2).
 * **The Wasm build's checks.** `src/host/wasm.c` asserts each machine
   field of the table against the compiler's layout, so a stale offset or
   width fails `make wasm`. The core exports its table and is linked with
@@ -496,7 +498,8 @@ library or the Wasm core.
   `LM_T1_SLOT_BASE + LM_T1_SLOT_COUNT - 1`, which the core leaves empty
   for a module to fill (design 6.1, P6). `check-wasm` reads the region
   back, then instantiates the module `lm compile` emits for a control
-  store of zeros against the core's memory and table and requires the
+  store whose every word has the statistics bit (stop form S1, so every
+  address is declined) against the core's memory and table and requires the
   declining function in every slot of the region and nowhere else.
 * **`lm compile`.** `lm compile --prom PROM --disk DISK -o MODULE` boots
   T0 until PROM-disable is in force with no change due, requires a
@@ -505,7 +508,12 @@ library or the Wasm core.
   `lm compile --control-store FILE -o MODULE` emits a file of 16,384
   little-endian 8-byte words, the format of `mcr1.imem`, and is for tests.
   `--capacity BYTES` lowers the bound `LM_T1_MODULE_BYTES` (8 MiB) for a
-  test and cannot raise it. A module over the capacity is refused and no
+  test and cannot raise it. `--report FILE` writes the emitter's report
+  (design 5.4 rule 4): a line for each compiled address, in octal, with
+  its word in octal and the operations its step calls, or `-` for none.
+  `--no-inline-forms` uses no inline form, so compiled code calls every
+  operation; only tests pass it. `lm compile` prints the module's size
+  and the number of words compiled. A module over the capacity is refused and no
   file is written; the output is never written over an existing file.
 * **`make t1-module`** (needs `LM_SOURCES`) decompresses the release disk
   into a private directory `mktemp -d` makes under `build/t1`, removed on

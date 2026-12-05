@@ -101,10 +101,10 @@ if (slotBase !== undefined) {
     if (table.get(i) !== null) fail(`slot ${i} of the block region is not empty`);
   const first = table.get(end);
   if (first === null) fail(`the core's functions do not begin at slot ${end}`);
-  // T1's module for a control store of zeros (6.1): every address is
-  // declined, so instantiating it against the core's memory and table puts
-  // the declining function, which returns CONTINUE (0), in every slot of
-  // the region and changes no other slot.
+  // T1's module for a control store whose every word has a stop form
+  // (6.1): every address is declined, so instantiating it against the
+  // core's memory and table puts the declining function, which returns
+  // CONTINUE (0), in every slot of the region and changes no other slot.
   if (t1Path !== undefined) {
     const length = table.length;
     const outside = [];

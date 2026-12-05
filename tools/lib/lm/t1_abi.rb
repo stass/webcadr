@@ -22,6 +22,12 @@ module LM
       "OPERATION" => { params: %w[i32 i32 i32 i32], results: %w[i32] }
     }.freeze
     WIDTHS = [1, 2, 4, 8].freeze
+    # The values an operation takes as arguments, in the header's codes
+    # (5.2); 0 is a parameter left over, which is passed zero.
+    ARGUMENTS = { "M" => 1, "A" => 2, "RESULT" => 3 }.freeze
+    # What an operation yields: the working values' members it writes,
+    # which its caller loads into the locals of the same values.
+    YIELDS = { [] => "NOTHING", %w[M_VALUE A_VALUE] => "SOURCES", %w[RESULT] => "RESULT" }.freeze
     # The names a file of src/jit may have: source, headers and the table.
     # Anything else, an editor's backup or a Finder's .DS_Store, would
     # change the version unseen, so it is refused.
@@ -62,6 +68,7 @@ module LM
       [statuses, types, constants, operations, working_values, machine].each { unique_names(_1) }
       [types, operations].each { check_indexes(_1) }
       (working_values + machine).each { check_field(_1) }
+      operations.each { check_operation(_1, working_values) }
       check_statuses(statuses)
       check_constants(constants)
     end
@@ -104,6 +111,22 @@ module LM
       raise AbiError, "field #{name}: offset #{offset} is not aligned to #{width}" unless (offset % width).zero?
     end
 
+    # An operation takes at most three of the step's values and yields
+    # the two source values, the result or nothing (5.2); a yield names
+    # working-values members, which the table must hold.
+    def check_operation(row, working_values)
+      row => { name:, arguments:, yields: }
+      raise AbiError, "operation #{name}: arguments #{arguments} is not a list" unless arguments.is_a?(Array)
+
+      odd = arguments.reject { ARGUMENTS.key?(_1) }
+      raise AbiError, "operation #{name}: arguments not of M, A and RESULT: #{odd.join(', ')}" unless odd.empty?
+      raise AbiError, "operation #{name}: more than three arguments" if arguments.size > 3
+      raise AbiError, "operation #{name}: yields #{yields} is not one of #{YIELDS.keys}" unless YIELDS.key?(yields)
+
+      missing = yields - working_values.map { _1[:name] }
+      raise AbiError, "operation #{name}: yields #{missing.join(', ')}, not a working value" unless missing.empty?
+    end
+
     # Compiled code accumulates an instruction's statuses with OR and
     # tests the FAULT bit (5.3), so CONTINUE is 0 and the others are bits.
     def check_statuses(statuses)
@@ -120,6 +143,7 @@ module LM
        defines("LM_T1", table[:constants]) { _1[:value] },
        defines("LM_T1_OP", table[:operations]) { _1[:index] } +
          "#define LM_T1_OPERATIONS #{table[:operations].size}\n",
+       operation_rows(table[:operations]),
        fields("LM_T1_WORKING", table[:working_values]),
        fields("LM_T1_MACHINE", table[:machine]),
        machine_list(table[:machine]),
@@ -164,6 +188,21 @@ module LM
         "/* #{comment(row)} */\n#define #{prefix}_#{row[:name]}_OFFSET #{row[:offset]}\n" \
           "#define #{prefix}_#{row[:name]}_WIDTH #{row[:width]}\n"
       end.join
+    end
+
+    # The argument and yield codes, then X(NAME, index, argument 1,
+    # argument 2, argument 3, yields) for each operation in vector order.
+    def operation_rows(rows)
+      codes = ARGUMENTS.map { "#define LM_T1_VALUE_#{_1} #{_2}\n" }.join
+      yields = YIELDS.values.each_with_index.map { "#define LM_T1_YIELDS_#{_1} #{_2}\n" }.join
+      entries = rows.map do |row|
+        values = row[:arguments].map { "LM_T1_VALUE_#{_1}" } + ["0"] * (3 - row[:arguments].size)
+        "\tX(#{row[:name]}, #{row[:index]}, #{values.join(', ')}, LM_T1_YIELDS_#{YIELDS.fetch(row[:yields])})"
+      end
+      "/* An operation's arguments (5.2); 0 is a parameter passed zero. */\n#{codes}" \
+        "/* What an operation yields into the working values (5.2). */\n#{yields}" \
+        "/* X(NAME, index, argument 1, argument 2, argument 3, yields), in vector order. */\n" \
+        "#define LM_T1_OPERATION_ROWS(X) \\\n#{entries.join(" \\\n")}\n"
     end
 
     # X(NAME, member, offset, width) for each machine field, which the Wasm

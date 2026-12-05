@@ -383,16 +383,17 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_peer.rb
 	LM=$(LM_BIN) WASM_TOOLS=$(WASM_TOOLS) $(RUBY) tests/integration/test_lm_compile.rb
 
-# The self-test also instantiates T1's module for a control store of zeros
-# (lm compile) against the core's memory and table.
+# The self-test also instantiates T1's module for a control store whose
+# every word is declined (lm compile), each word with the statistics bit,
+# stop form S1, against the core's memory and table.
 check-wasm: $(WASM_CORE) $(LM_BIN)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
-	rm -f $(W)/t1-zero.wasm
-	head -c 131072 /dev/zero > $(W)/t1-zero.imem
-	$(LM_BIN) compile --control-store $(W)/t1-zero.imem -o $(W)/t1-zero.wasm
+	rm -f $(W)/t1-declined.wasm
+	$(RUBY) -e 'print([1 << 46].pack("Q<") * 16384)' > $(W)/t1-declined.imem
+	$(LM_BIN) compile --control-store $(W)/t1-declined.imem -o $(W)/t1-declined.wasm
 	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr \
-		$(T1_SLOT_BASE) $(T1_SLOT_COUNT) $(W)/t1-zero.wasm
+		$(T1_SLOT_BASE) $(T1_SLOT_COUNT) $(W)/t1-declined.wasm
 
 # The browser page and the machine's worker (web/; design.md 10.3): each
 # entry type-checked under its own library (DOM for the page, WebWorker

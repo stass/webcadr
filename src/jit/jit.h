@@ -32,32 +32,74 @@ typedef enum lm_jit_status {
 /* The name of a status, for a report. */
 const char *lm_jit_status_name(lm_jit_status_t status);
 
+/* The name of operation op of the interface table, or NULL past its end. */
+const char *lm_jit_operation_name(uint32_t op);
+
 /*
  * Whether a word is compiled (4.1): a pure function of the 48-bit word.
- * The emitter compiles no class of instruction, so it is false for every
- * word and every address of the control store is declined (2.1, 14).
+ * The emitter compiles the ALU and BYTE classes; a word of another class,
+ * or with a stop form, is declined, and T0 executes it (2.1, 14).
  */
 bool lm_jit_compiled(uint64_t word);
 
 /*
- * Emits the module for the control store fetch holds, whatever its mode,
- * into out[0, capacity) and sets *length. The control store's digest is
- * the fetch source's own (lm_cadr_fetch_digest), which is why fetch is
- * not const. A module that does not fit gives LM_JIT_TOO_LARGE and
- * *length 0; out then holds no module and its bytes are not to be used.
- * The bytes are a pure function of the 16,384 words and src/jit (6.4).
+ * The emitter's report (5.4 rule 4): for each control-store address,
+ * whether its word is compiled and, bit k of calls, whether its step
+ * calls operation k where no inline form covers that part of it.
  */
-lm_jit_status_t lm_jit_emit(lm_cadr_fetch_t *fetch, uint8_t *out, size_t capacity, size_t *length);
+_Static_assert(LM_T1_OPERATIONS <= 8, "an address's calls fit a byte");
+typedef struct lm_jit_report {
+	bool compiled[LM_CADR_CONTROL_STORE_WORDS];
+	uint8_t calls[LM_CADR_CONTROL_STORE_WORDS];
+} lm_jit_report_t;
+
+typedef struct lm_jit_options {
+	/*
+	 * No inline form at all, so compiled code calls every operation
+	 * (5.4 rule 1). Only tests set it; the build never does.
+	 */
+	bool no_inline_forms;
+	lm_jit_report_t *report; /* NULL, or filled for every address */
+} lm_jit_options_t;
+
+/*
+ * Emits the module for the control store fetch holds, whatever its mode,
+ * into out[0, capacity) and sets *length; options may be NULL for the
+ * defaults. The control store's digest is the fetch source's own
+ * (lm_cadr_fetch_digest), which is why fetch is not const. A module that
+ * does not fit gives LM_JIT_TOO_LARGE and *length 0; out then holds no
+ * module and its bytes are not to be used. The bytes are a pure function
+ * of the 16,384 words, src/jit and no_inline_forms (6.2, 6.4).
+ */
+lm_jit_status_t lm_jit_emit(lm_cadr_fetch_t *fetch, const lm_jit_options_t *options, uint8_t *out,
+                            size_t capacity, size_t *length);
 
 /*
  * A test entry (section 11, Framing): a module, keyed as lm_jit_emit()
  * keys one with the given digest, whose one function calls operation
- * `operation` with the three arguments through the routine compiled steps
- * use, tests the status, and returns it; every slot holds it.
- * LM_JIT_INVALID when operation is not below LM_T1_OPERATIONS.
+ * `operation` through the routine compiled steps use, passing the step's
+ * values its row names (each 0 here), tests the status, and returns it;
+ * every slot holds it. LM_JIT_INVALID when operation is not below
+ * LM_T1_OPERATIONS.
  */
 lm_jit_status_t lm_jit_emit_call_module(const uint8_t digest[LM_SHA256_BYTES], uint32_t operation,
-                                        const uint32_t arguments[3], uint8_t *out, size_t capacity,
-                                        size_t *length);
+                                        uint8_t *out, size_t capacity, size_t *length);
+
+/*
+ * One ALU function as the table of inline forms states it (forms.c),
+ * public for the test that holds the table to lm_cadr_alu(): a term is a
+ * truth table over one bit of M and one of A, bit (2m + a) its value for
+ * that pair. A logical function is terms[0]; an arithmetic one is the
+ * exact sum of its terms, each sign-extended and negated where negates
+ * says, plus constant and the carry-in.
+ */
+typedef struct lm_jit_alu_form {
+	bool arithmetic;
+	uint8_t terms[2];
+	bool negates[2];
+	int8_t constant;
+} lm_jit_alu_form_t;
+
+const lm_jit_alu_form_t *lm_jit_alu_form(uint32_t function);
 
 #endif /* LM_JIT_H */

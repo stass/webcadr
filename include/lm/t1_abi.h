@@ -11,10 +11,10 @@
 /* The code ABI version: the SHA-256 of src/jit (6.2). */
 #define LM_T1_ABI_VERSION_BYTES 32
 #define LM_T1_ABI_VERSION { \
-	0x4f, 0x43, 0x7c, 0x8c, 0xb4, 0xdf, 0xb2, 0x87, \
-	0xff, 0xa0, 0x5f, 0x7d, 0xfb, 0xd8, 0x7b, 0xcc, \
-	0xc7, 0xc0, 0x4c, 0xb7, 0x35, 0xdb, 0xb7, 0x7a, \
-	0xa6, 0x14, 0xda, 0xe5, 0x9c, 0xd6, 0x97, 0xc6 }
+	0x94, 0x29, 0xd1, 0x49, 0x1c, 0x88, 0x5b, 0x6c, \
+	0x47, 0x47, 0xee, 0x82, 0x3a, 0x8c, 0xc6, 0x95, \
+	0x5d, 0xdc, 0x4e, 0xc6, 0x96, 0x03, 0x37, 0x91, \
+	0xae, 0xe9, 0x4a, 0x2a, 0x5e, 0x2e, 0xb1, 0x5e }
 
 #define LM_T1_STATUS_CONTINUE 0 /* nothing to report; compiled code goes on */
 #define LM_T1_STATUS_EXIT 1 /* the instruction must be the block's last */
@@ -35,16 +35,34 @@
 #define LM_T1_MODULE_BYTES 8388608 /* the bound on a module's size (P2) */
 #define LM_T1_OP_ENTRY_BYTES 4 /* the size of an entry of lm_t1_ops, a Wasm32 function pointer */
 
-#define LM_T1_OP_READ_FUNCTIONAL 0 /* lm_cadr_read_functional, or the map read through bus_request */
-#define LM_T1_OP_WRITE_DESTINATION 1 /* write_destination */
-#define LM_T1_OP_JUMP_CONDITION 2 /* jump_condition, conditions 5 and 6 */
-#define LM_T1_OP_CALL 3 /* call */
+#define LM_T1_OP_READ_SOURCES 0 /* read_sources: the M source from M memory, from the map through bus_request or from lm_cadr_read_functional, and the A source from A memory */
+#define LM_T1_OP_WRITE_DESTINATION 1 /* write_destination: the A-memory write, or lm_cadr_write_functional, the write mark, the memory cycle it starts, and the M and A scratchpad copies */
+#define LM_T1_OP_JUMP_CONDITION 2 /* the condition of jump(): the bit test through lm_cadr_rotate or jump_condition, then the word's inversion; RESULT 1 when the JUMP transfers, 0 when it does not */
+#define LM_T1_OP_JUMP_TRANSFER 3 /* the transfer of a taken jump(): the branch, call or transfer_return the word selects, and inhibit for its N bit */
 #define LM_T1_OP_RETURN 4 /* transfer_return */
-#define LM_T1_OP_DISPATCH 5 /* dispatch, then transfer_return and advance */
+#define LM_T1_OP_DISPATCH 5 /* dispatch, then transfer_return for a POPJ bit the dispatch did not cancel, then advance when the word advances the stream */
 #define LM_T1_OP_ALU 6 /* lm_cadr_alu_word */
 #define LM_T1_OP_BYTE 7 /* lm_cadr_byte with rotation_count */
-#define LM_T1_OP_ROTATE 8 /* lm_cadr_rotate */
-#define LM_T1_OPERATIONS 9
+#define LM_T1_OPERATIONS 8
+
+/* An operation's arguments (5.2); 0 is a parameter passed zero. */
+#define LM_T1_VALUE_M 1
+#define LM_T1_VALUE_A 2
+#define LM_T1_VALUE_RESULT 3
+/* What an operation yields into the working values (5.2). */
+#define LM_T1_YIELDS_NOTHING 0
+#define LM_T1_YIELDS_SOURCES 1
+#define LM_T1_YIELDS_RESULT 2
+/* X(NAME, index, argument 1, argument 2, argument 3, yields), in vector order. */
+#define LM_T1_OPERATION_ROWS(X) \
+	X(READ_SOURCES, 0, 0, 0, 0, LM_T1_YIELDS_SOURCES) \
+	X(WRITE_DESTINATION, 1, LM_T1_VALUE_RESULT, 0, 0, LM_T1_YIELDS_NOTHING) \
+	X(JUMP_CONDITION, 2, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT) \
+	X(JUMP_TRANSFER, 3, 0, 0, 0, LM_T1_YIELDS_NOTHING) \
+	X(RETURN, 4, 0, 0, 0, LM_T1_YIELDS_NOTHING) \
+	X(DISPATCH, 5, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_NOTHING) \
+	X(ALU, 6, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT) \
+	X(BYTE, 7, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT)
 
 /* the machine structure's address */
 #define LM_T1_WORKING_MACHINE_OFFSET 0
@@ -52,7 +70,34 @@
 /* the address of lm_t1_ops, the operations' table indexes in the order above */
 #define LM_T1_WORKING_OPS_OFFSET 4
 #define LM_T1_WORKING_OPS_WIDTH 4
+/* the step's word, which rule 1 stores and every operation decodes */
+#define LM_T1_WORKING_WORD_OFFSET 8
+#define LM_T1_WORKING_WORD_WIDTH 8
+/* the executing address, which rule 1 stores */
+#define LM_T1_WORKING_PC_OFFSET 16
+#define LM_T1_WORKING_PC_WIDTH 4
+/* the M source's value, which READ_SOURCES yields */
+#define LM_T1_WORKING_M_VALUE_OFFSET 20
+#define LM_T1_WORKING_M_VALUE_WIDTH 4
+/* the A source's value, which READ_SOURCES yields */
+#define LM_T1_WORKING_A_VALUE_OFFSET 24
+#define LM_T1_WORKING_A_VALUE_WIDTH 4
+/* what JUMP_CONDITION, ALU and BYTE yield */
+#define LM_T1_WORKING_RESULT_OFFSET 28
+#define LM_T1_WORKING_RESULT_WIDTH 4
 
+/* A memory's first word; a word's A address indexes it */
+#define LM_T1_MACHINE_A_MEMORY_OFFSET 4
+#define LM_T1_MACHINE_A_MEMORY_WIDTH 4
+/* M memory's first word; a word's M address indexes it */
+#define LM_T1_MACHINE_M_MEMORY_OFFSET 4100
+#define LM_T1_MACHINE_M_MEMORY_WIDTH 4
+/* the Q register */
+#define LM_T1_MACHINE_Q_OFFSET 28944
+#define LM_T1_MACHINE_Q_WIDTH 4
+/* VMA */
+#define LM_T1_MACHINE_VMA_OFFSET 28948
+#define LM_T1_MACHINE_VMA_WIDTH 4
 /* MD, which rule 5 delivers to */
 #define LM_T1_MACHINE_MD_OFFSET 28952
 #define LM_T1_MACHINE_MD_WIDTH 4
@@ -79,6 +124,10 @@
 #define LM_T1_MACHINE_STEPS_WIDTH 8
 
 #define LM_T1_MACHINE_FIELDS(X) \
+	X(A_MEMORY, a_memory[0], 4, 4) \
+	X(M_MEMORY, m_memory[0], 4100, 4) \
+	X(Q, q, 28944, 4) \
+	X(VMA, vma, 28948, 4) \
 	X(MD, md, 28952, 4) \
 	X(OPC0, opc[0], 28976, 4) \
 	X(UPC, upc, 29008, 4) \

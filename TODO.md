@@ -706,6 +706,23 @@ that falls outside or between its packages.
   into calls; `tools/ucode-census` with another PROFILE_DIR also decodes
   with that profile but sizes from profiles/100.
 
+### T1 emitter
+
+- [Low] src/jit/emit.h `put_store`: section 10's rule that every store is
+  at an interface-table row plus a masked index holds only while each
+  caller pushes `put_base` of the same field first. Eight call sites pair
+  correctly today. A routine that emits base, value and store together
+  would make it hold by construction.
+- [Low] src/jit/emit.c `put_block_body`: when S6.4c adds tails, the
+  report's `calls` for an address must stay the step at its own address,
+  not the tail copy a preceding block emits of it, which may call
+  different operations.
+- [Low] src/jit module size (P2): MCR1's module is 2,927,148 bytes with
+  only ALU and BYTE compiled (3,577,641 with `--no-inline-forms`). If
+  S6.4c's size approaches the bound, two cheap savings are to load the
+  machine's address once per block rather than at every access, and to
+  emit simplified terms (SETM is `(m & ~a) | (m & a)` today).
+
 ### Core words
 
 - [Low] docs/microcode-notes/instruction-contract.md 62, 1697: "the CADR's

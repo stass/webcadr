@@ -17,21 +17,29 @@
     { "name": "OP_ENTRY_BYTES", "value": 4, "meaning": "the size of an entry of lm_t1_ops, a Wasm32 function pointer" }
   ],
   "operations": [
-    { "index": 0, "name": "READ_FUNCTIONAL", "t0": "lm_cadr_read_functional, or the map read through bus_request" },
-    { "index": 1, "name": "WRITE_DESTINATION", "t0": "write_destination" },
-    { "index": 2, "name": "JUMP_CONDITION", "t0": "jump_condition, conditions 5 and 6" },
-    { "index": 3, "name": "CALL", "t0": "call" },
-    { "index": 4, "name": "RETURN", "t0": "transfer_return" },
-    { "index": 5, "name": "DISPATCH", "t0": "dispatch, then transfer_return and advance" },
-    { "index": 6, "name": "ALU", "t0": "lm_cadr_alu_word" },
-    { "index": 7, "name": "BYTE", "t0": "lm_cadr_byte with rotation_count" },
-    { "index": 8, "name": "ROTATE", "t0": "lm_cadr_rotate" }
+    { "index": 0, "name": "READ_SOURCES", "t0": "read_sources: the M source from M memory, from the map through bus_request or from lm_cadr_read_functional, and the A source from A memory", "arguments": [], "yields": ["M_VALUE", "A_VALUE"] },
+    { "index": 1, "name": "WRITE_DESTINATION", "t0": "write_destination: the A-memory write, or lm_cadr_write_functional, the write mark, the memory cycle it starts, and the M and A scratchpad copies", "arguments": ["RESULT"], "yields": [] },
+    { "index": 2, "name": "JUMP_CONDITION", "t0": "the condition of jump(): the bit test through lm_cadr_rotate or jump_condition, then the word's inversion; RESULT 1 when the JUMP transfers, 0 when it does not", "arguments": ["M", "A"], "yields": ["RESULT"] },
+    { "index": 3, "name": "JUMP_TRANSFER", "t0": "the transfer of a taken jump(): the branch, call or transfer_return the word selects, and inhibit for its N bit", "arguments": [], "yields": [] },
+    { "index": 4, "name": "RETURN", "t0": "transfer_return", "arguments": [], "yields": [] },
+    { "index": 5, "name": "DISPATCH", "t0": "dispatch, then transfer_return for a POPJ bit the dispatch did not cancel, then advance when the word advances the stream", "arguments": ["M", "A"], "yields": [] },
+    { "index": 6, "name": "ALU", "t0": "lm_cadr_alu_word", "arguments": ["M", "A"], "yields": ["RESULT"] },
+    { "index": 7, "name": "BYTE", "t0": "lm_cadr_byte with rotation_count", "arguments": ["M", "A"], "yields": ["RESULT"] }
   ],
   "working_values": [
-    { "name": "MACHINE", "offset": 0, "width": 4, "meaning": "the machine structure's address" },
-    { "name": "OPS", "offset": 4, "width": 4, "meaning": "the address of lm_t1_ops, the operations' table indexes in the order above" }
+    { "name": "MACHINE", "member": "m", "offset": 0, "width": 4, "meaning": "the machine structure's address" },
+    { "name": "OPS", "member": "ops", "offset": 4, "width": 4, "meaning": "the address of lm_t1_ops, the operations' table indexes in the order above" },
+    { "name": "WORD", "member": "word", "offset": 8, "width": 8, "meaning": "the step's word, which rule 1 stores and every operation decodes" },
+    { "name": "PC", "member": "pc", "offset": 16, "width": 4, "meaning": "the executing address, which rule 1 stores" },
+    { "name": "M_VALUE", "member": "m_value", "offset": 20, "width": 4, "meaning": "the M source's value, which READ_SOURCES yields" },
+    { "name": "A_VALUE", "member": "a_value", "offset": 24, "width": 4, "meaning": "the A source's value, which READ_SOURCES yields" },
+    { "name": "RESULT", "member": "result", "offset": 28, "width": 4, "meaning": "what JUMP_CONDITION, ALU and BYTE yield" }
   ],
   "machine": [
+    { "name": "A_MEMORY", "member": "a_memory[0]", "offset": 4, "width": 4, "meaning": "A memory's first word; a word's A address indexes it" },
+    { "name": "M_MEMORY", "member": "m_memory[0]", "offset": 4100, "width": 4, "meaning": "M memory's first word; a word's M address indexes it" },
+    { "name": "Q", "member": "q", "offset": 28944, "width": 4, "meaning": "the Q register" },
+    { "name": "VMA", "member": "vma", "offset": 28948, "width": 4, "meaning": "VMA" },
     { "name": "MD", "member": "md", "offset": 28952, "width": 4, "meaning": "MD, which rule 5 delivers to" },
     { "name": "OPC0", "member": "opc[0]", "offset": 28976, "width": 4, "meaning": "OPC slot 0, the executing address (rule 3)" },
     { "name": "UPC", "member": "upc", "offset": 29008, "width": 4, "meaning": "the address of the instruction to execute" },
