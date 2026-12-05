@@ -523,8 +523,8 @@ executes; the default is no throttling (engine 9.2).
 
 ### 8.3 The budget
 
-`lm_run(vm, budget)` runs until the budget is spent, plus the remainder of
-a compiled block. A step takes one unit; the step that starts a disk
+`lm_run(vm, budget)` runs until the budget is spent, with or without
+compiled code (9.3). A step takes one unit; the step that starts a disk
 transfer takes one more for each block it moves or compares, at most the
 geometry's block count (device contract 6.10); a lookup that computes the control-store digest takes
 16,384. Each step is therefore a bounded amount of host work, and that is
@@ -562,8 +562,9 @@ make that safe without a list of cases ([engine](docs/microcode-engine.md)
 * **It never runs stale words.** A tier records the fetch source's
   generation when it is built or bound and is entered only while the
   generation is the same. Inside compiled code every operation call
-  returns continue or exit, and the emitter tests it after every call; an
-  exit completes the current instruction's effects and sequencing first.
+  returns continue, exit or fault, and the emitter tests it after every
+  call; an exit completes the current instruction's effects and
+  sequencing first, and a fault ends the step where T0's ends.
 * **It produces T0's state.** Wherever control can leave it, the whole
   machine state equals what T0 would hold, with nothing excluded.
 
@@ -588,17 +589,21 @@ notice and corresponding source (decision O4).
 
 The host instantiates the verified module and offers it to the core
 between slices; it imports the core's memory and function table only and
-is installed over stub slots (E13). The core binds it at a boundary whose
-lookup returns it and enters it while the generation is the one it was
-bound at. Straight-line runs become inline data-path code; anything with
-an effect outside the registers is a call to the operation T0 uses;
-dispatch memory is read at run time; an instruction that writes the OA
-register returns to T0. Budget units are counted per block, so a slice can
-overrun by one block's remainder, and nothing guest-visible depends on
-where a slice ends. Whether each browser engine instantiates a module of
-this shape within the worker's start-up allowance is H16
-([engine](docs/microcode-engine.md) 11.3). T1's own design document cuts
-the control store into functions.
+is installed over stub slots (E13). The core enters it only while the
+fetch source's digest, computed at the current generation by a lookup,
+equals the module's key. Straight-line runs become inline data-path
+code; anything with an effect outside the registers is a call to the
+operation T0 uses; dispatch memory is read at run time; an instruction
+that leaves the OA register nonzero returns to T0. Budget units are
+charged per block, and a block is entered only when the units left cover
+it, so a run takes exactly the steps T0 would; nothing guest-visible
+depends on where a slice ends. Whether each browser engine instantiates
+a module of this shape within the worker's start-up allowance is H16
+([engine](docs/microcode-engine.md) 11.3).
+[T1's design document](docs/design-ucode-compiler.md) cuts the control
+store into blocks, one function each, and gives the entry test, the
+operations, the module's contents and key, its loading in the worker,
+the tests and the landing rule.
 
 ### 9.4 T2: macroinstruction paths
 
@@ -736,8 +741,9 @@ manifest's size and checked against its SHA-256 before any is used, then
 kept in the Cache API for offline use, which stores a whole response or
 nothing, under a key that carries the digest. A cached copy is checked
 again at every use, and one that fails is deleted and fetched again. A
-failed fetch or check stops the start with its reason. A disk file the
-user picks replaces the release disk. Its overlay is a separate
+failed fetch or check stops the start with its reason, except the T1
+module's, which leaves the machine on T0 with a notice (9.3). A disk
+file the user picks replaces the release disk. Its overlay is a separate
 directory whose header records the file's SHA-256, so neither disk's
 changes are ever applied to the other; another file finds an overlay
 made for another disk and runs without saving, as any mismatch does,
@@ -1013,8 +1019,9 @@ untrusted until checked.
   instantiates it only as the page's own asset after its bytes match the
   pinned digest, and the core enters it only under the key
   check (9.3). A user can supply a disk, never a module. The emitter
-  initialises every byte it emits and emits no store except to a masked
-  index into an internal memory other than the fetch source, or through an
+  initialises every byte it emits and emits no store except to a field of
+  the machine structure at a fixed offset or a constant or masked index
+  into an internal memory, never the fetch source, or through an
   operation call. A fuzz target runs the emitter over random control-store
   contents.
 * The guest has no host capabilities: no URL, path, LAN or host file
@@ -1160,7 +1167,7 @@ entries rest on measurements from the unkernel FreeBSD port [11].
 | One sparse overlay file | Quota is charged by file length |
 | Synchronous file handles under the block store | Opening a handle is asynchronous; an in-memory disk with write-behind has no such case |
 | A raw memory dump as the checkpoint | Does not capture the C stack pointer, globals or table, and ties the file to one build |
-| Function imports for operations in generated modules | Indirect calls through fixed table indices keep every module's imports identical |
+| Function imports for operations in generated modules | Indirect calls through the table, at indices the core hands over in one vector, keep every module's imports identical |
 | Growing the function table per module | A fixed block of stubs needs no growth path and makes stale slots harmless |
 | Budget checks at every branch | Measured elsewhere at a large share of module bytes; counting per block bounds the slice equally |
 | Shared memory between page and worker | Requires cross-origin isolation headers that static hosts do not set; the framebuffer is small enough to post |

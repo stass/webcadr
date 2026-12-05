@@ -824,6 +824,13 @@ that falls outside or between its packages.
   scratch lives in `lm_state_core_t`; a writer that fills DEVS through
   a callback into its own payload would remove it.
 
+- [Low] src/image/state_image.c, the CPU section's reader: `upc` and
+  `unpc` are read as 16-bit fields and a value above 16,383 is not
+  refused. T0 masks both at every use and T1's entry test admits only an
+  in-range `upc` (docs/design-ucode-compiler.md 3.1), so no step
+  misbehaves; refuse them with a reader rule and a rejected sample, so a
+  loaded machine holds no value a step would never leave.
+
 ### Machine description and load
 
 - [Medium] profiles/100/strata/cadr.dl, `m_sources` 13 and 22: `MCR1` reads

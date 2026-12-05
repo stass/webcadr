@@ -683,7 +683,7 @@ would be unsafe in the runtime (4.2).
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | Closed by the step counts by micro-PC (`lm boot --measure`, `h13` records) over the boot to boundary 200,000,000 (`webcadr-results/2026-12-05-s6.1-boot-baseline/README.md`, results commit `e303ce3`): the PROM and the cold boot are 0.03% of the steps; from boundary 1,000,000 the machine runs one steady loop at the idle Listener, 36.87 steps per macroinstruction, 97.5% of the window. The waiting is macrocode, not a microcode spin | None needed for correctness; it sets section 11's priorities |
 | H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | Closed for the boot and two Listener sessions by T0's H14 counters (`lm boot --measure`, `h14` records, [lockstep](lockstep.md) 2) over the boot to boundary 150,000,000 and the typed and window-system sessions from there to 250,000,000 (`webcadr-results/2026-12-05-s6.3a-h14-h16/README.md`, results commit `f6dd7b8`): OA modification is in effect on 0.92 to 0.94% of executed words, at 58 to 66 addresses; the control store and dispatch memory are written only by the PROM's load (28,833 and 4,096 writes), never after it. Open: the compile and collector workloads of 11.5, whose `lm boot --measure` runs report the same records | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
 | H15 | For the frequent macroinstructions a few microinstruction paths cover most executions | A per-opcode histogram of path digests from T0 over the boot and a compile workload | T2 is not built |
-| H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | Provisional, from the spike (`tools/t1-spike`, `tools/t1-spike-run.js`; `webcadr-results/2026-12-05-s6.3a-h14-h16/README.md`, results commit `f6dd7b8`) in Node 26 (V8), the SpiderMonkey 153 shell and macOS 26's `jsc` on a loaded host: each engine compiles and instantiates synthetic modules of 0.7 to 2.3 MB in under 45 ms. With one function per block each optimises the hot code (warm speed 1.3 to 4.0 times its baseline tier's); with one function per instruction every engine runs 3 to 7 times slower and SpiderMonkey's default stays below its baseline tier. The allowance has no value yet; a quiet-host rerun and the browsers themselves confirm | T1 splits its functions further, or stays off in that engine |
+| H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | Provisional, from the spike (`tools/t1-spike`, `tools/t1-spike-run.js`; `webcadr-results/2026-12-05-s6.3a-h14-h16/README.md`, results commit `f6dd7b8`) in Node 26 (V8), the SpiderMonkey 153 shell and macOS 26's `jsc` on a loaded host: each engine compiles and instantiates synthetic modules of 0.7 to 2.3 MB in under 45 ms. With one function per block each optimises the hot code (warm speed 1.3 to 4.0 times its baseline tier's); with one function per instruction every engine runs 3 to 7 times slower and SpiderMonkey's default stays below its baseline tier. The allowance is 1 s, itself provisional ([T1's design](design-ucode-compiler.md) P3); a quiet-host rerun and the browsers themselves confirm | T1 splits its functions further, or stays off in that engine |
 | H17 | The instruction-stream advance after a main-loop return happens at the end of the next step, executed or inhibited, after that step's effects; bit 1 is forced in the return when no fetch is needed (3.5) | The CADR schematics (`profiles/100/evidence/H17.md`); a microprogram that returns through a bit-14 word with and without `XCT-NEXT` and reads LC, VMA and MD in the next step, with and without need-fetch, run on the reference fork as a regression test (the fork follows this timing); muir-sim as a cross-check | The schematics' and the memo's timing, as 3.5 gives it; settled by the schematics (machine contract decision 10) |
 | H18 | Microcode 323 and the PROM never read, as an M source, an SPC location the previous step wrote; they read a PDL-buffer location the previous step wrote only into M-GARBAGE (M location 0), the microcode's discard location; and they never read the map through MD (source 9, a map dispatch) in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around. A started cycle and a map write are not such reads: each reaches the map a cycle after its step (machine contract 8.11). Over the G2 session the only such reads are 94 at control-store 14061 (`XFLOOR-2-A`), and over the S4.2 window-system session 363 there and 6 at 13506 (`POP-PP-J`, after `SFLPACK-P` returns 0.0); no observed word uses M-GARBAGE's value before the next write of location 0, one step after 13506 and six steps after 14061 on the session's path (`profiles/100/evidence/H18.md`) | The H18 count over the boot and the system sessions, with machine contract 8.11's uses; each count attributed to its executing address by the measurement file's `h18 SPACE ADDRESS COUNT` records ([lockstep](lockstep.md) 2) and that word found in the microcode source | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each step that makes such a read or map use. A step leaves at most one mark, so a step counts once (machine contract 2.4). M-GARBAGE after such a read holds the new word where the CADR holds the old one, a recorded discrepancy with no known reader |
 | H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
@@ -1143,8 +1143,8 @@ Listener shows what it executes; the default is no throttling.
 
 ### 9.3 The budget
 
-`lm_run(vm, budget)` runs until the budget is spent, plus the remainder of
-a compiled block (11.3). The budget is a host counter of work and is
+`lm_run(vm, budget)` runs until the budget is spent, with or without
+compiled code (11.3). The budget is a host counter of work and is
 separate from `steps`, which counts steps only. A step takes one unit. The
 step that starts a disk transfer takes one more unit for each block it
 moves or compares; a transfer ends at the geometry's last block at the
@@ -1217,12 +1217,15 @@ that safe, and both hold without a list of cases.
 **It never runs stale words.** A tier records the fetch source's
 generation when it is built or bound, and is entered only while the
 generation is the same (3.6). Inside compiled code, every operation call
-returns one status, continue or exit, and the emitter tests it after every
-call. An operation returns exit when the generation has changed, a stop is
+returns one status, continue, exit or fault, and the emitter tests it
+after every call. An operation returns exit when the generation has changed, a stop is
 pending, or the next instruction must be interpreted. An exit takes effect
 at the end of the current instruction: the code first completes that
 instruction's remaining effects and its sequencing, so it leaves with the
-state a whole step produces. Compiled code changes the fetch source only
+state a whole step produces. A bus `FAULT` is the third status and does not
+wait: it ends the step where it occurs, as it ends `lm_step`'s, and
+compiled code returns there ([T1's design](design-ucode-compiler.md)
+5.3). Compiled code changes the fetch source only
 through operations, so a block cannot run past a control-store write or a
 PROM-disable change it made itself.
 
@@ -1257,11 +1260,13 @@ T1 is the release microload's control store compiled to one Wasm module,
 built with the page and shipped as an asset (decision O4). The browser
 contains no microcode compiler: the emitter is not in the core (3.8), and
 the runtime only decides whether to enter the shipped module.
+[T1's design document](design-ucode-compiler.md) gives the construction;
+this section states what the engine requires of it.
 
 * **Build.** `lm compile` boots T0 from the release disk and the PROM and
   emits the control store as it stands at the PROM's exit, or at the
   Listener if the microcode writes it after the load (H14). The
-  module exports its key: the control store's digest (3.6) and the code
+  module carries its key: the control store's digest (3.6) and the code
   ABI version. Two builds give the same bytes, and a module over the size
   bound fails the build. Tests build it the same way and run it under
   Node.
@@ -1272,11 +1277,11 @@ the runtime only decides whether to enter the shipped module.
   built it.
 * **Installation.** The host instantiates the verified module and offers
   it to the core between slices. A module whose ABI version is not the
-  core's is refused. The core binds the module at a boundary whose lookup
-  (3.6) returns it, and enters it while the fetch source's generation is
-  the one it was bound at (11.1). After any change to the control store,
-  compiled code runs again only from the next boundary whose lookup
-  returns the module. Otherwise, and while the PROM is enabled, T0 runs.
+  core's is refused. The core enters the module only while the lookup's
+  answer (3.6) holds: the digest was computed at the current generation
+  and equals the module's key. After any change to the fetch source,
+  compiled code runs again only once a lookup has computed the new digest
+  and it is the module's. Otherwise, and while the PROM is enabled, T0 runs.
   Nothing is compiled or awaited at run time.
   Whether each engine instantiates the module within the worker's
   start-up allowance is H16: the spike's modules of this shape
@@ -1286,31 +1291,35 @@ the runtime only decides whether to enter the shipped module.
   each instruction's state changes in order. The pure data path
   (scratchpad reads and writes, ALU, byte, jump conditions) is inline;
   anything with an effect outside the registers is a call to the operation
-  T0 uses. How the control store is cut into functions is for T1's own
-  design document; the H16 spike favours functions per block, which all
+  T0 uses. T1's design cuts the control store into blocks, one
+  function each, entered at any of their addresses; the H16 spike
+  favours functions per block, which all
   three engines optimise, over functions per instruction, which run 3 to
   7 times slower and which SpiderMonkey's default tiering does not
   optimise (provisional).
 * **Sequencing.** Compiled code keeps the model of 3.2. Where an
-  instruction's successor is static the emitter folds `upc` and `unpc`
-  into the code; a return, a dispatch and any transfer out of a function
-  go back to the dispatcher with the sequencing and pending fields
-  current.
+  instruction's successor is static the emitter stores `upc` and `unpc`
+  as constants; a return, a dispatch and any other transfer go back to
+  the dispatcher, after at most the one step that follows the transfer,
+  with the sequencing and pending fields current.
 * **Dispatch memory** is read at run time for every DISPATCH.
-* **Program modification.** An instruction that writes the OA register
-  returns to the dispatcher, and T0 executes the modified instruction. A
+* **Program modification.** An instruction that leaves the OA
+  register nonzero returns to the dispatcher, and T0 executes the modified instruction. A
   specialised form for a frequent case is added only on measurement (H14),
   with a guard that the modification touches only fields the form reads
   from the register at run time, and T0 as its miss path.
-* **Budget.** Units are counted per block and tested at block ends and
-  backward transfers, so a slice can overrun by the remainder of one
-  block. Nothing guest-visible depends on where a slice ends:
-  deterministic events are delivered at macroinstruction boundaries, where
-  compiled code calls the boundary operation.
+* **Budget.** Units are charged per block by the run loop, which enters
+  a block only when the units left cover the most steps a block can
+  retire and steps with T0 otherwise; a block has no backward transfer.
+  A run therefore takes exactly the steps T0 would for the same budget.
+  Deterministic events are delivered at macroinstruction boundaries, and a block ends before every DISPATCH, so
+  the run loop does a boundary's work before compiled code executes its
+  DISPATCH.
 * **Linking.** The module imports the core's memory and function table
   only and is installed over stub slots between slices. The emitter emits
-  no store unless its address is a masked index into an internal memory
-  other than the fetch source, or an operation call makes it.
+  no store unless its address is a field of the machine structure at a
+  fixed offset or a constant or masked index into an internal memory,
+  never the fetch source, or an operation call makes it.
 
 ### 11.4 T2: macroinstruction paths
 
@@ -1419,7 +1428,7 @@ under its seed.
 | Boundary stop | A run asked to stop at boundaries returns `BOUNDARY` before each boundary's work, and the call that resumes executes the DISPATCH: from power-on the Nth such stop has `icount` N - 1. An inhibited step, a word fetched from the PROM, a dispatch-memory write and a DISPATCH through another address are not boundaries; a word that OA modification turns into the boundary's DISPATCH is one | The stop taken at the first step of a call, so the run never advances; the budget tested before the boundary, so a boundary is passed unreported; the word tested before OA modification; the deliveries made before the stop, so the image differs from the export |
 | Fixtures | Each window runs from entry to exit; the whole exit image and every boundary record are equal | An exit image with one register, one map entry and one memory word changed, each caught; a run that executes no steps fails on the boundary count |
 | Boot | From power-on: the image at boundary 1 equals the oracle's; digests agree to the Listener; full images agree at checkpoints; a boot signal on a running machine reaches the Listener again; one on a machine stopped `FAULT` is refused | A seeded wrong step is located to its step by `lm compare` and the micro record; the `FAULT` refusal removed |
-| T1 | T0 and T1 state equal at every boundary on the boot, the fixtures and generated microprograms; the test fails unless the steps under test were retired in compiled code; a block that writes the control store ahead of itself, and one that changes PROM-disable, complete that instruction and exit before the changed word; a dispatch-memory write followed by a dispatch; an OA-modified successor; budget overrun bounded by one block. A module offered to a machine whose control store differs in one word, or with another ABI version, retires no step. Two builds give identical bytes | Emitter faults, one per construct: a wrong ALU function, a register not written back before an exit, the status test omitted after one operation call, an exit taken before the instruction's sequencing is complete. A module entered at another generation; the key comparison removed, so the mismatched module retires steps |
+| T1 | T0 and T1 state equal at every boundary on the boot, the fixtures and generated microprograms; the test fails unless the steps under test were retired in compiled code; a block that writes the control store ahead of itself, and one that changes PROM-disable, complete that instruction and exit before the changed word; a dispatch-memory write followed by a dispatch; an OA-modified successor; a run given a step count stops at that count. A module offered to a machine whose control store differs in one word, or with another ABI version, retires no step. Two builds give identical bytes | Emitter faults, one per construct: a wrong ALU function, a register not written back before an exit, the status test omitted after one operation call, an exit taken before the instruction's sequencing is complete. A module entered at another generation; the key comparison removed, so the mismatched module retires steps |
 | T2 | For every path, a state that passes its guards and one that fails each guard, both equal to T0's state at the next boundary; a dispatch-memory word changed under an installed path; the path counter proves the path ran | A path with one register write removed; a guard removed |
 | Hostile input | T0 from random control-store contents and state for a bounded number of steps under ASan and UBSan; the emitter over random contents emits a module that validates or refuses | A bus bound removed: the fuzz corpus's out-of-range address must be reported by the sanitizer |
 
