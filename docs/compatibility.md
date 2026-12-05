@@ -115,7 +115,7 @@ Sheets are named by their file in the CADR schematics index
 sheet is chosen by its name and by the sheets usim's source cites; reading
 it confirms the choice along with the fact.
 
-### `profiles/100/cadr.dl`
+### `profiles/100/strata/cadr.dl`
 
 | Entry | Experiment | Sheet |
 |---|---|---|

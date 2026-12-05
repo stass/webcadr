@@ -10,7 +10,7 @@ require_relative "../../tools/lib/lm/uasm"
 
 # The microassembler (tools/lib/lm/uasm.rb, tools/uasm) and the microload
 # writer it uses (tools/lib/lm/microload.rb). The field cases are generated
-# from profiles/100/cadr.dl, so every field it defines is encoded at the
+# from profiles/100/strata/cadr.dl, so every field it defines is encoded at the
 # bit range it states.
 class TestUasm < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
@@ -187,7 +187,7 @@ class TestUasm < Minitest::Test
     end
   end
 
-  # The table's own checks are rules/cadr.dl's; the assembler refuses a
+  # The table's own checks are strata/rules/cadr.dl's; the assembler refuses a
   # table whose words the microload writer cannot hold, or without the
   # fields it fills itself.
   def test_a_table_the_assembler_cannot_use_is_refused

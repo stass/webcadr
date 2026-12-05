@@ -193,7 +193,7 @@ that falls outside or between its packages.
   1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes
   past the array, and with bit 25 clear bit 24 turns the functional
   destination into an unknown code that is dropped. The memo makes bit 24
-  unused (`profiles/100/cadr.dl`, `dest_unused_24`). Mask the A index to
+  unused (`profiles/100/strata/cadr.dl`, `dest_unused_24`). Mask the A index to
   10 bits and the functional code to 5. No loaded word of the PROM or
   `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
   reaches it. T0 stops on the form with bit 25 set or clear
@@ -250,9 +250,9 @@ that falls outside or between its packages.
   (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document); the remaining tables move one change at a time (section 4):
-  `cadr`, `keyboard` and `state-image`, then `word`, `isa`, `fef`, `disk`
-  and `objects`, then the awklog paths of `devices` and `layout`, then
+  document) and `cadr` lives only in Strata; the remaining tables move one
+  change at a time (section 4): `keyboard` and `state-image`, then `word`,
+  `isa`, `fef`, `disk` and `objects`, then the awklog paths of `devices` and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
   have Strata copies under profiles/100/strata/ (the metadata rules split
@@ -266,6 +266,11 @@ that falls outside or between its packages.
   blocks, `matches` and `distinct` are not adopted. include/lm/address_layout.h
   and objects_table.h name profiles/100/layout.dl as their source while
   generated from strata/layout.dl; their text follows at `layout`'s step 4.
+  include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
+  and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
+  which is profiles/100/strata/cadr.dl: change the source text
+  tools/lib/lm/gen/cadr_tables.rb and tools/ucode-census write, and
+  regenerate, in one change.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
@@ -689,7 +694,7 @@ that falls outside or between its packages.
 - [Medium] tools/lib/lm/microload.rb: its memory sizes are constants read
   from `LM::Cadr.profile` when the file is required, so every requirer
   (`tools/uasm --read`, `tools/extract-microload`, test_microload) pays a
-  2 s awklog run, and a broken `cadr.dl` or missing awk fails them at
+  Strata check of the table, and a broken `cadr.dl` fails them at
   require time outside their error handling, though `--read` never uses
   the table. Read the sizes through a memoised module method instead,
   turning `IMEM_WORDS`, `DMEM_WORDS`, `SIZES`, `LIMITS` and the word limits
@@ -813,7 +818,7 @@ that falls outside or between its packages.
 
 ### Machine description and load
 
-- [Medium] profiles/100/cadr.dl, `m_sources` 13 and 22: `MCR1` reads
+- [Medium] profiles/100/strata/cadr.dl, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at
   8645 (profiles/100/evidence/H12.md). T0 reads 0 for both, as usim does
   (src/cadr/functional.c, machine contract 4.1). Specify what the

@@ -11,7 +11,7 @@
 
 1. **Evidence before code.** Stage S0 pins the release, builds the oracle
    and closes the evidence its packages can close: the E experiments, the
-   hardware facts of `profiles/100/cadr.dl` and the H experiments that
+   hardware facts of `profiles/100/strata/cadr.dl` and the H experiments that
    need only the oracle. Each S2 package starts from the contract sections
    and experiment vectors it names. A fact still marked unverified is
    implemented as the table states; when its experiment cannot settle it,
@@ -98,7 +98,7 @@ the hardware facts and H experiments the processor is built from.
 | S0.9 | Experiments E7, E8, E10: trap and restart addresses, GC split, number formats | Spec | S0.7 | Same |
 | S0.10 | Experiments E11, E12: local file system, device interrupt paths | Spec | S0.7 | Same |
 | S0.11 | Primitive inventory: every miscellaneous instruction and microcode entry, with call counts from a traced boot and Listener session | Spec | S0.4, S0.6 | Catalog rows exist with status `unverified` or `specified`; a frequency-ordered list |
-| S0.12a | `profiles/100/cadr.dl`, part 1, and its rules and tests: the microinstruction word and its four classes with every field, functional sources and destinations, the output bus and Q controls, the ALU functions and the multiply and divide steps, byte modes and the mask rule, JUMP conditions and transfer types, DISPATCH and dispatch memory, POPJ, OA modification, the SPC stack, the PDL buffer, OPC, the instruction stream | Spec | S0.3 | Every fact cites a memo section, schematic sheet, release file, or usim file and line; Minitest covers the extractor; where usim and the documents disagree, the entry records it (engine 4.2); unverified entries name their H experiment and default |
+| S0.12a | `profiles/100/strata/cadr.dl`, part 1, and its rules and tests: the microinstruction word and its four classes with every field, functional sources and destinations, the output bus and Q controls, the ALU functions and the multiply and divide steps, byte modes and the mask rule, JUMP conditions and transfer types, DISPATCH and dispatch memory, POPJ, OA modification, the SPC stack, the PDL buffer, OPC, the instruction stream | Spec | S0.3 | Every fact cites a memo section, schematic sheet, release file, or usim file and line; Minitest covers the extractor; where usim and the documents disagree, the entry records it (engine 4.2); unverified entries name their H experiment and default |
 | S0.12b | `cadr.dl`, part 2: the microload file format, the map, memory cycles, the bus map, interrupt control. Device register addresses and layouts belong to `io.json` (S2.2) | Spec | S0.12a | Same; a fact whose only source is usim is marked oracle-only |
 | S0.13 | The PROM image and the `MCR1` control-store and dispatch-memory contents committed under `tests/fixtures` with the AGPL notice and their `sources.lock` digests (O2); the microload census over both (H12); `docs/build.md` says which tests need them | Spec | S0.12b | `make check` verifies the fixtures' digests; a sorted, diffable report of forms by count lists every word outside engine 3.3's forms by address |
 | S0.14a | `docs/state-contract.md` rewritten: the elements of engine 3.1 with their widths, the framing and reader rules stated in full, the version 3 sections and the CPU record (engine 6.2) | Spec | S0.12a, S0.12b, S2.0b | Reviewed against engine 3.1 and 6.2; every reader rule names the sample that S2.3a's readers must reject |
@@ -333,7 +333,7 @@ and S3.5i pair.
 | `profiles/100/sources.lock` | Artifact URL, digest, license, role | S0.1; the committed fixtures in S0.13 |
 | `docs/reference.md`, `docs/source-map.md` | Oracle build and use, the fork's changes; where evidence lives in the release | S0.2, S0.3; S0.14c, S2.10 |
 | `profiles/100/evidence/` | One note per E and H experiment, with its vectors | S0.8 to S0.10, S0.15, S0.16, S3.9, S4.8, S6.3a, S6.8 |
-| `profiles/100/cadr.dl` | Processor facts with citations: the microinstruction, the map, memory cycles, the bus map, interrupt control, the microload format | S0.12 |
+| `profiles/100/strata/cadr.dl` | Processor facts with citations: the microinstruction, the map, memory cycles, the bus map, interrupt control, the microload format | S0.12 |
 | `profiles/100/io.json` | Device register addresses and layouts, interrupt assignments, display geometry | S2.2 |
 | `docs/build.md` | Build, test, `check-seeded`, sanitizer and fuzz commands; which tests need the microload; the module build and its reproducibility check | S1.1, S0.13, S2.0a, S2.3a, S6.4a |
 | `docs/state-contract.md` | The elements of engine 3.1 with their widths; the framing, the version 3 sections and CPU record | S0.14a |

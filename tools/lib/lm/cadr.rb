@@ -2,15 +2,20 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 
 module LM
-  # The processor table, read from the facts profiles/100/cadr.dl and the
-  # documents it cites, profiles/100/documents.dl (docs/profile-datalog.md
-  # is the design). Loading runs rules/metadata.dl and rules/cadr.dl over
-  # them (LM::Datalog), whose declarations and constraints check the
-  # citations, the marks, the field and bit-field geometry, the code
-  # tables and the address ranges; those files list every check.
+  # The processor table, read with the vendored Strata from the facts
+  # profiles/100/strata/cadr.dl and the documents it cites,
+  # strata/documents.dl (docs/profile-datalog.md is the design). Loading
+  # checks them with strata/rules/metadata.dl and strata/rules/cadr.dl,
+  # whose declarations and constraints check the citations, the marks,
+  # the field and bit-field geometry, the code tables and the address
+  # ranges; those files list every check. Strata reads the files with its
+  # own parser and never evaluates their text as Ruby, and refuses a facts
+  # file holding anything but facts, or a row of a relation the rules
+  # derive or do not declare. A table with findings raises
+  # Strata::Rejected, which carries them.
   #
   # The model holds what the generators (tools/gen-cadr-tables), the
   # census (LM::MicroCensus), the assembler (LM::Uasm) and LM::Microload
@@ -18,10 +23,11 @@ module LM
   # functions, the byte modes and transfer types with their selecting
   # bits, the dispatch-memory word, the registers laid out in bit fields,
   # the address ranges and the sections' notes, each list in the table's
-  # order; every cited entry by id; and the exported citation and mark
-  # relations, which the census and the checks Datalog does not make read
-  # (the usim pin, TODO.md, docs/compatibility.md). The table's other
-  # relations (TABLE) are read with LM::Datalog.load and these files.
+  # order; every cited entry by id; and the citation and mark relations,
+  # which the census and the checks Strata does not make read (the usim
+  # pin, TODO.md, docs/compatibility.md). The rows reach the model as each
+  # row's to_h, so no column is listed here: the declarations of
+  # strata/rules/cadr.dl are the table's one list of columns.
   module Cadr
     # An internal memory: its number of words and their width.
     Memory = Data.define(:name, :words, :word_bits)
@@ -68,89 +74,40 @@ module LM
       def find_status(id) = metadata.fetch("status").find { _1[:fact] == id }&.fetch(:status)
     end
 
-    # The citation and mark relations, with the documents they cite, as
-    # the model's metadata holds them (rules/metadata.dl).
-    METADATA = {
-      "archive" => { name: String, sha256: String },
-      "document" => { doc: Symbol, title: String },
-      "release_file" => { doc: Symbol, file: String, sha256: String },
-      "commit" => { doc: Symbol, commit: String },
-      "pin" => { doc: Symbol, file: String },
-      "document_note" => { doc: Symbol, note: String },
-      "cites_by" => { doc: Symbol, form: Symbol },
-      "cite_lines" => { fact: Symbol, doc: Symbol, first: Integer, last: Integer },
-      "cite_section" => { fact: Symbol, doc: Symbol, section: String, first: Integer, last: Integer },
-      "cite_file" => { fact: Symbol, doc: Symbol, file: String, first: Integer, last: Integer },
-      "cite_bytes" => { fact: Symbol, doc: Symbol, first: Integer, last: Integer },
-      **Datalog::MARKS
-    }.freeze
-
-    # The relations of cadr.dl (rules/cadr.dl declares and explains each)
-    # with their columns.
-    TABLE = {
-      "cadr_word" => { id: Symbol, width: Integer, parity_bit: Integer, parity_note: String, bit_numbering: String },
-      "cadr_section_note" => { section: Symbol, text: String },
-      "cadr_entry" => { id: Symbol, section: Symbol, position: Integer, name: String },
-      "cadr_code" => { entry: Symbol, code: Integer },
-      "cadr_in_class" => { entry: Symbol, class: Symbol },
-      "cadr_field" => { entry: Symbol, high: Integer, low: Integer, default_value: Integer, meaning: String },
-      "cadr_field_class_default" => { field: Symbol, class: Symbol, value: Integer },
-      "cadr_default_note" => { entry: Symbol, text: String },
-      "cadr_field_codes" => { field: Symbol, table: Symbol },
-      "cadr_field_codes_when" => { field: Symbol, table: Symbol, selector: Symbol, value: Integer },
-      "cadr_field_shares" => { field: Symbol, other: Symbol },
-      "cadr_effect" => { entry: Symbol, text: String },
-      "cadr_selects" => { entry: Symbol, text: String },
-      "cadr_alu_function" => { entry: Symbol, kind: Symbol, result: String },
-      "cadr_alu_mode_bit" => { id: Symbol },
-      "cadr_byte_mode_bits" => { entry: Symbol, mr: Integer, sr: Integer },
-      "cadr_transfer_bits" => { entry: Symbol, r: Integer, p: Integer },
-      "cadr_memory_words" => { entry: Symbol, words: Integer, word_bits: Integer },
-      "cadr_dispatch_memory" => { id: Symbol, entries: Integer },
-      "cadr_dispatch_parity" => { id: Symbol, bit: Integer, covers_high: Integer, covers_low: Integer, sense: Symbol },
-      "cadr_register_width" => { entry: Symbol, width: Integer },
-      "cadr_bit_field" => { owner: Symbol, position: Integer, name: String, high: Integer, low: Integer },
-      "cadr_bit_field_meaning" => { owner: Symbol, name: String, meaning: String },
-      "cadr_address_range" => { entry: Symbol, first: Datalog::Octal, last: Datalog::Octal },
-      "cadr_range_owner" => { entry: Symbol, text: String },
-      "cadr_register_address" => { entry: Symbol, address: Datalog::Octal },
-      "cadr_spy_access" => { entry: Symbol, access: Symbol }
-    }.freeze
-
-    COLUMNS = { **TABLE, **METADATA }.freeze
-
-    # The relations documents.dl and cadr.dl state; every other relation is
-    # derived by the rules, so the facts cannot hold its rows.
-    STATED = %w[archive document release_file commit pin document_note cites_by
-                cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
-                discrepancy rule derived_from statement note].concat(TABLE.keys).freeze
-
     module_function
 
-    # The facts files of the table, cadr.dl with the documents it cites,
-    # and its rules files. A test passes edited copies.
-    def facts(profile_dir, cadr: File.join(profile_dir, "cadr.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, cadr]
+    def rules(profile_dir) = %w[metadata.dl cadr.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl cadr.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl cadr.dl].map { File.join(profile_dir, "strata", _1) }
+
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
 
     # The committed profile, profiles/100.
     PROFILE = File.expand_path("../../../profiles/100", __dir__)
 
     # The table of the profile in profile_dir, loaded once per process and
     # directory, so that LM::Microload's sizes and a tool or test reading
-    # the same profile share one awklog run. The model is deeply frozen.
+    # the same profile share one check. The model is deeply frozen.
     def profile(profile_dir = PROFILE) = (@profiles ||= {})[File.expand_path(profile_dir)] ||= load(profile_dir)
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: COLUMNS)
-      build(relations)
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked table, deeply frozen (a memoised model is
+    # shared by every reader in the process). The reader below indexes the
+    # rows itself (Listed), so every relation reaches it as a list of rows
+    # by column, keyed by the relation's name.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      model_of(model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] })
     end
 
-    # The model of the exported relations, deeply frozen (a memoised model
-    # is shared by every reader in the process).
-    def build(relations)
+    # The model of the relations by name, each a list of rows by column.
+    def model_of(relations)
       listed = Listed.new(relations)
       model = Model.new(archive: relations.fetch("archive").first, word_bits: relations.fetch("cadr_word").first[:width],
                 memories: memories(listed), fields: fields(listed), code_tables: code_tables(listed),
@@ -159,7 +116,7 @@ module LM
                 registers: registers(listed), address_ranges: address_ranges(listed),
                 section_notes: relations.fetch("cadr_section_note").to_h { [_1[:section].to_s, _1[:text]] },
                 entries: entries(relations),
-                metadata: METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+                metadata: StrataTable::METADATA.to_h { [_1, relations.fetch(_1)] })
       Ractor.make_shareable(model)
     end
 
@@ -186,7 +143,8 @@ module LM
       # The class names of an entry, in class-code order.
       def classes(id)
         codes = by("cadr_code")
-        grouped("cadr_in_class").fetch(id, []).map { _1[:class] }.sort_by { codes.fetch(_1)[:code] }.map { name(_1) }
+        grouped("cadr_in_class").fetch(id, []).map { _1[:instruction_class] }
+                                 .sort_by { codes.fetch(_1)[:code] }.map { name(_1) }
       end
 
       def bit_fields(owner) =
@@ -211,7 +169,8 @@ module LM
         field = geometry.fetch(id)
         Field.new(name: e[:name], high: field[:high], low: field[:low], classes: listed.classes(id),
                   default_value: field[:default_value],
-                  class_defaults: defaults.fetch(id, []).to_h { [listed.name(_1[:class]), _1[:value]] }.sort.to_h,
+                  class_defaults: defaults.fetch(id, []).to_h { [listed.name(_1[:instruction_class]), _1[:value]] }
+                                          .sort.to_h,
                   tables: links.fetch(id, []).map do |link|
                     selected = conditions.fetch(id, []).select { _1[:table] == link[:table] }
                     CodeLink.new(table: link[:table].to_s,
@@ -294,7 +253,7 @@ module LM
       (listed + single).sort_by(&:id).to_h { [_1.id, _1] }
     end
 
-    # The list sections in the table's order (rules/cadr.dl, cadr_section).
+    # The list sections in the table's order (strata/rules/cadr.dl, cadr_section).
     SECTIONS = %i[sizes classes fields misc_functions m_sources functional_destinations output_bus q_control
                   alu_functions conditional_alu byte_modes byte_mask jump_conditions transfer_types dispatch
                   sequencing spc_stack pdl_buffer opc instruction_stream memory_interface map bus_address_space
@@ -305,6 +264,6 @@ module LM
               %w[cadr_dispatch_parity dispatch_memory.parity]].freeze
 
     private_class_method :memories, :fields, :code_tables, :alu_functions, :byte_modes, :transfer_types,
-                         :dispatch_memory, :registers, :address_ranges, :entries
+                         :dispatch_memory, :registers, :address_ranges, :entries, :model_of
   end
 end

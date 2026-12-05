@@ -36,7 +36,7 @@ module LM
   module Microload
     class FormatError < Error; end
 
-    # The memory sizes of profiles/100/cadr.dl (its sizes section), by
+    # The memory sizes of profiles/100/strata/cadr.dl (its sizes section), by
     # name: words and word width of each memory a load fills.
     MEMORIES = Cadr.profile.memories.to_h { [_1.name, _1] }.freeze
 

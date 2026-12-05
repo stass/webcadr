@@ -135,6 +135,11 @@ GENERATED += web/cadet-keys.ts
 STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl layout.dl)
 
+# The cadr table with its rules (docs/strata-trial.md), which
+# tools/gen-cadr-tables and tools/ucode-census read.
+STRATA_CADR := profiles/100/strata/cadr.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl cadr.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -244,16 +249,14 @@ $(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100
 	AWK="$(AWK)" $(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/cadr_table.h: profiles/100/cadr.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
+$(BUILD)/gen/include/lm/cadr_table.h: $(STRATA_CADR) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables profiles/100 > $@.tmp
+	$(RUBY) tools/gen-cadr-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/cadr/alu_table.h: profiles/100/cadr.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
+$(BUILD)/gen/src/cadr/alu_table.h: $(STRATA_CADR) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables --alu-table profiles/100 > $@.tmp
+	$(RUBY) tools/gen-cadr-tables --alu-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/src/cadr/microload_table.h: FORCE
@@ -261,10 +264,9 @@ $(BUILD)/gen/src/cadr/microload_table.h: FORCE
 	$(RUBY) tools/gen-microload-table profiles/100/ucode.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/tests/unit/cadr_alu_vectors.h: profiles/100/cadr.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
+$(BUILD)/gen/tests/unit/cadr_alu_vectors.h: $(STRATA_CADR) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
+	$(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/profiles/100/catalog/catalog.json: profiles/100/isa.dl profiles/100/documents.dl \
@@ -286,10 +288,9 @@ $(BUILD)/gen/tools/lm/catalog_rows.h: $(BUILD)/gen/profiles/100/catalog/catalog.
 	$(RUBY) tools/gen-catalog-rows $< > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/evidence/H12-census.md: profiles/100/cadr.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
+$(BUILD)/gen/profiles/100/evidence/H12-census.md: $(STRATA_CADR) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
+	$(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json tools/gen-asset-manifest

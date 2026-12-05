@@ -9,7 +9,7 @@ require_relative "../../tools/lib/lm/gen/cadr_tables"
 # The processor-table generator (tools/lib/lm/gen/cadr_tables.rb): the
 # header's sizes, fields and codes, the ALU rows and their check against the
 # formulas, and the rejection of what it cannot emit. The checks of the
-# table itself are rules/cadr.dl's (tests/tools/test_cadr_rules.rb).
+# table itself are strata/rules/cadr.dl's (tests/tools/test_cadr_rules.rb).
 class TestGenCadrTables < Minitest::Test
   TABLE = LM::Cadr.profile
   GEN = LM::Gen::CadrTables

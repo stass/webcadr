@@ -3,7 +3,7 @@
 This contract states what one step of the CADR processor does, as the
 microinstruction emulator T0 performs it (`docs/microcode-engine.md`
 section 3, cited here as "engine 3.2"). It is the prose over
-`profiles/100/cadr.dl`, which holds every hardware fact with its
+`profiles/100/strata/cadr.dl`, which holds every hardware fact with its
 citations, its status and, for a disputed fact, its default and the basis
 of that default (engine 4.2). It is written for the implementer of the
 step function, who works from this document and the profile tables alone

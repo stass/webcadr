@@ -1,7 +1,7 @@
 # The microassembler
 
 `tools/uasm` assembles a CADR microprogram into a microload, the format
-`profiles/100/cadr.dl` records under `microload_format`, so an experiment
+`profiles/100/strata/cadr.dl` records under `microload_format`, so an experiment
 microprogram (engine 4.3) can be loaded by the PROM or the oracle.
 
 ```

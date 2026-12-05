@@ -5,7 +5,7 @@
 
 # Writes the microload census (H12) to standard output: every control-store
 # word the boot PROM and the MCR1 microload load, decoded with
-# profiles/100/cadr.dl and counted by form. The committed copy is
+# profiles/100/strata/cadr.dl and counted by form. The committed copy is
 # profiles/100/evidence/H12-census.md (make generate).
 #
 #   tools/ucode-census PROFILE_DIR FIXTURE_DIR
@@ -49,6 +49,6 @@ begin
   end
 
   print LM::MicroCensus.report(cadr, populations, dmem:, preamble: PREAMBLE)
-rescue LM::Error, KeyError, SystemCallError => e
+rescue LM::Error, Strata::Error, KeyError, SystemCallError => e
   abort "ucode-census: #{e.message}"
 end

@@ -9,7 +9,7 @@
  * (docs/machine-contract.md sections 1 to 7).
  *
  * Sizes, field positions and code numbers come from the generated
- * lm/cadr_table.h (profiles/100/cadr.dl). Each internal memory is
+ * lm/cadr_table.h (profiles/100/strata/cadr.dl). Each internal memory is
  * indexed through a mask exactly as wide as the memory is long, so no
  * value of any register or field reaches outside its array.
  *

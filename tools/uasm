@@ -47,6 +47,6 @@ begin
   args = parser.parse(ARGV)
   abort parser.banner unless args.size == 1 && (options[:read] || options[:output])
   options[:read] ? read(options, args.first) : write(options, args.first)
-rescue OptionParser::ParseError, LM::Error, SystemCallError => e
+rescue OptionParser::ParseError, LM::Error, Strata::Error, SystemCallError => e
   abort "uasm: #{e.message}"
 end

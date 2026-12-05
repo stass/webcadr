@@ -14,13 +14,13 @@ module LM
     class TableError < LM::Error; end
 
     # The microinstruction word as the processor table (LM::Cadr, from
-    # profiles/100/cadr.dl) records it: the classes and their codes, every
+    # profiles/100/strata/cadr.dl) records it: the classes and their codes, every
     # field's bit range, the classes it belongs to, its default in each
     # class and the code tables its values come from, the dispatch-memory
     # word's fields and parity, and the code tables. The assembler knows no
     # field, class, code or size of its own: all of them come from here.
     # The table's load has checked their geometry, defaults, links and
-    # parity (rules/cadr.dl); this class checks only what it relies on
+    # parity (strata/rules/cadr.dl); this class checks only what it relies on
     # beyond them: that the microload writer can hold its words and that
     # every class code fits the opcode field it fills.
     class InstructionSet

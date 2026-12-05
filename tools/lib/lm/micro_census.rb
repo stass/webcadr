@@ -8,7 +8,7 @@ require_relative "microload"
 module LM
   # The microload census (register entry H12 of docs/microcode-engine.md
   # 4.5): every control-store word of a population (the boot PROM, the MCR1
-  # microload) decoded with the field definitions of profiles/100/cadr.dl
+  # microload) decoded with the field definitions of profiles/100/strata/cadr.dl
   # and counted by form. Field positions, class codes and the names and
   # statuses of codes come only from the table; this module knows field and
   # entry names, never bit positions.

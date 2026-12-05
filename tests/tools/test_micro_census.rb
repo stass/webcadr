@@ -9,7 +9,7 @@ require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/micro_census"
 
 # The microload census (tools/lib/lm/micro_census.rb): decoding with
-# profiles/100/cadr.dl, the unverified-form checks and the report.
+# profiles/100/strata/cadr.dl, the unverified-form checks and the report.
 class TestMicroCensus < Minitest::Test
   CADR = LM::Cadr.profile
   Census = LM::MicroCensus

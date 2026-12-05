@@ -351,7 +351,7 @@ fails rather than write output from a malformed one. The set:
   reads.
 * `include/lm/cadr_table.h`, `src/cadr/alu_table.h` and
   `tests/unit/cadr_alu_vectors.h`, which `tools/gen-cadr-tables`
-  (`tools/lib/lm/gen/cadr_tables.rb`) writes from `profiles/100/cadr.dl`
+  (`tools/lib/lm/gen/cadr_tables.rb`) writes from `profiles/100/strata/cadr.dl`
   (the latter two with `--alu-table` and `--alu-vectors`): the sizes of
   the internal memories, the microinstruction fields and their decoder
   (`lm_cadr_decode`), every code table as named constants, the bit fields
@@ -412,7 +412,7 @@ word. Counts and region numbers are decimal, addresses and words octal.
 `tools/uasm -o OUT SOURCE` assembles a microprogram into a microload
 (`.mcr` file encoding, or partition encoding with `--partition`), and
 `tools/uasm --read MICROLOAD` lists the words a microload loads. It reads
-every field, class and code from `profiles/100/cadr.dl` at run time.
+every field, class and code from `profiles/100/strata/cadr.dl` at run time.
 [uasm.md](uasm.md) gives the syntax and the layout it writes; its tests
 are `tests/tools/test_uasm.rb`.
 

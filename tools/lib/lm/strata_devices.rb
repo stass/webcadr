@@ -24,11 +24,6 @@ module LM
   # (LANGUAGE.md R11), so devices come by name and a device's cadr ranges
   # and io devices sorted, as LM::Devices sorts them.
   module StrataDevices
-    # The relations the model's metadata holds (rules/metadata.dl).
-    METADATA = %w[archive document release_file commit pin document_note cites_by
-                  cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
-                  discrepancy rule derived_from statement note].freeze
-
     module_function
 
     def rules(profile_dir) = %w[metadata.dl devices.dl].map { File.join(profile_dir, "strata", "rules", _1) }
@@ -48,7 +43,7 @@ module LM
     def build(model)
       StrataTable.check_ids_are_facts(model)
       Devices::Model.new(archive: model.fetch(:archive).to_h, devices: devices(model), entries: entries(model),
-                         metadata: METADATA.to_h { [_1, model.rows(_1.to_sym).map(&:to_h)] })
+                         metadata: StrataTable::METADATA.to_h { [_1, model.rows(_1.to_sym).map(&:to_h)] })
     end
 
     # The devices by name, each with its registers in address order.

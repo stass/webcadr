@@ -29,6 +29,6 @@ mode = case ARGV
 profile = ARGV.last
 begin
   print LM::Gen::CadrTables.public_send(mode, LM::Cadr.profile(profile), profile: File.basename(File.expand_path(profile)))
-rescue LM::Error, KeyError, SystemCallError => e
+rescue LM::Error, Strata::Error, KeyError, SystemCallError => e
   abort "gen-cadr-tables: #{e.message}"
 end

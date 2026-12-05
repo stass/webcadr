@@ -595,7 +595,8 @@ An entry read directly from the source has no `status`. Otherwise:
 
 ## Processor table
 
-`cadr.dl` (hand-written, not produced by `extract`) holds the CADR
+`strata/cadr.dl` (hand-written, not produced by `extract`, and read with
+`strata/documents.dl`) holds the CADR
 processor facts the microinstruction emulator is built from
 (docs/microcode-engine.md 3.3 and 4.1): the 48-bit microinstruction word,
 its four classes and their fields, the M functional sources, the
@@ -686,8 +687,8 @@ register entry with a `cadr_register_width` fact lists every bit in
 `cadr_bit_field` facts, unused ones included, so its fields tile the
 register. The ranges of `bus_address_space` tile the 22-bit physical
 word addresses; device ranges lie inside their window and do not overlap.
-`rules/cadr.dl` and `rules/metadata.dl` check these rules, the citations
-and the marks; `tests/tools/test_profile_cadr.rb` checks the table
+`strata/rules/cadr.dl` and `strata/rules/metadata.dl` check these rules,
+the citations and the marks; `tests/tools/test_profile_cadr.rb` checks the table
 against the usim pin, TODO.md and docs/compatibility.md.
 
 ## Operation catalog

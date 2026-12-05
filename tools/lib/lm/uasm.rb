@@ -10,7 +10,7 @@ module LM
   # The CADR microassembler: turns a microprogram in the text syntax of
   # docs/uasm.md into a Microload::Image, which Microload.stream writes as a
   # microload. Every class, field and code comes from the InstructionSet
-  # (profiles/100/cadr.dl); the assembler adds only the syntax.
+  # (profiles/100/strata/cadr.dl); the assembler adds only the syntax.
   #
   # Assembly is two passes over the parsed lines: the first gives each
   # instruction its control-store address and binds the labels, the second
@@ -152,7 +152,7 @@ module LM
 
       # The default bits of class klass's fields that no given field
       # touches. Fields that share bits agree on their defaults there
-      # (rules/cadr.dl defaults_agree), so the order does not matter.
+      # (strata/rules/cadr.dl defaults_agree), so the order does not matter.
       def defaults(klass, given)
         taken = given.map(&:mask).reduce(0, :|)
         @set.class_fields(klass).reject { (_1.mask & taken).nonzero? }.map { _1.place(_1.defaults.fetch(klass)) }.reduce(0, :|)

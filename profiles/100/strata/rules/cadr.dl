@@ -1,0 +1,410 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/cadr.dl, the processor table: the declarations
+# type and key its relations, and the constraints state the checks of the
+# instruction fields, the code tables, the memories, the bit-field
+# layouts and the address ranges. strata/rules/metadata.dl checks the
+# citations and the marks; the table is hand-maintained, so its program
+# does not load strata/rules/extracted.dl. The design is
+# docs/profile-datalog.md; the loader is tools/lib/lm/cadr.rb, and
+# tests/tools/test_cadr_rules.rb has a case for each constraint.
+
+# ---- Vocabularies ----
+
+# The list sections of the table, in its order.
+relation cadr_section(name: symbol).
+cadr_section(name: :sizes).
+cadr_section(name: :classes).
+cadr_section(name: :fields).
+cadr_section(name: :misc_functions).
+cadr_section(name: :m_sources).
+cadr_section(name: :functional_destinations).
+cadr_section(name: :output_bus).
+cadr_section(name: :q_control).
+cadr_section(name: :alu_functions).
+cadr_section(name: :conditional_alu).
+cadr_section(name: :byte_modes).
+cadr_section(name: :byte_mask).
+cadr_section(name: :jump_conditions).
+cadr_section(name: :transfer_types).
+cadr_section(name: :dispatch).
+cadr_section(name: :sequencing).
+cadr_section(name: :spc_stack).
+cadr_section(name: :pdl_buffer).
+cadr_section(name: :opc).
+cadr_section(name: :instruction_stream).
+cadr_section(name: :memory_interface).
+cadr_section(name: :map).
+cadr_section(name: :bus_address_space).
+cadr_section(name: :bus_access).
+cadr_section(name: :unibus_map).
+cadr_section(name: :unibus_addresses).
+cadr_section(name: :xbus_io_devices).
+cadr_section(name: :spy_registers).
+cadr_section(name: :bus_interface_registers).
+cadr_section(name: :interrupt_control).
+cadr_section(name: :reset_and_boot).
+cadr_section(name: :microload_format).
+
+# The internal memories the runtime sizes (include/lm/cadr_table.h), each
+# of which sizes names once.
+relation cadr_memory_name(name: string).
+cadr_memory_name(name: "a_memory").
+cadr_memory_name(name: "control_store").
+cadr_memory_name(name: "dispatch_memory").
+cadr_memory_name(name: "m_memory").
+cadr_memory_name(name: "map_level_1").
+cadr_memory_name(name: "map_level_2").
+cadr_memory_name(name: "pdl_buffer").
+cadr_memory_name(name: "physical_memory").
+cadr_memory_name(name: "prom").
+cadr_memory_name(name: "spc_stack").
+
+relation cadr_alu_kind(name: symbol).
+cadr_alu_kind(name: :logical).
+cadr_alu_kind(name: :arithmetic).
+relation cadr_access(name: symbol).
+cadr_access(name: :read).
+cadr_access(name: :write).
+relation cadr_parity_sense(name: symbol).
+cadr_parity_sense(name: :odd).
+
+# The bytes other than letters (a letter is any byte whose case changes)
+# that a code-table name may hold after its first byte, a letter.
+relation cadr_name_byte(byte: string).
+cadr_name_byte(byte: "0").
+cadr_name_byte(byte: "1").
+cadr_name_byte(byte: "2").
+cadr_name_byte(byte: "3").
+cadr_name_byte(byte: "4").
+cadr_name_byte(byte: "5").
+cadr_name_byte(byte: "6").
+cadr_name_byte(byte: "7").
+cadr_name_byte(byte: "8").
+cadr_name_byte(byte: "9").
+cadr_name_byte(byte: "_").
+cadr_name_byte(byte: "+").
+cadr_name_byte(byte: "-").
+
+# cadr_power_of_two(power:): 2 to the 0th to the 32nd.
+relation cadr_power_of_two(power: 1..4294967296).
+cadr_power_of_two(power: 1).
+cadr_power_of_two(power: p * 2) if cadr_power_of_two(power: p), p < 4294967296.
+
+# cadr_five_bit_code(code:): the five-bit codes, 0 to 31.
+relation cadr_five_bit_code(code: 0..31).
+cadr_five_bit_code(code: 0).
+cadr_five_bit_code(code: k + 1) if cadr_five_bit_code(code: k), k < 31.
+
+# ---- The facts of strata/cadr.dl ----
+
+# The microinstruction word is width bits (at most 53, well inside the
+# 64-bit word and mask of include/lm/cadr.h), with the parity bit
+# parity_bit as parity_note says, its bits numbered as bit_numbering says.
+relation cadr_word(id: symbol, width: 1..53, parity_bit: 0..63, parity_note: string, bit_numbering: string) one.
+# A note on how to read the entries of section.
+relation cadr_section_note(section: cadr_section, text: string) lone per section.
+# name is entry position, from 0, of list section.
+relation cadr_entry(id: symbol, section: cadr_section, position: 0..1000, name: string)
+    lone per id, lone per (section, position), lone per (section, name).
+# entry has the code code in its section's code table.
+relation cadr_code(entry: cadr_entry, code: 0..31) lone per entry.
+# entry (a field, or a transfer type limited to some classes) belongs to
+# the instruction class instruction_class, an entry of classes.
+relation cadr_in_class(entry: cadr_entry, instruction_class: cadr_class).
+# Instruction field entry is bits high to low of the word, default_value
+# in a word that does not set it, and means meaning.
+relation cadr_field(entry: cadr_entry, high: 0..47, low: 0..47, default_value: 0..65535, meaning: string)
+    lone per entry.
+# field's default in a word of instruction_class is value instead.
+relation cadr_field_class_default(field: cadr_field, instruction_class: cadr_class, value: 0..65535)
+    lone per (field, instruction_class).
+# Why entry's default is what it is.
+relation cadr_default_note(entry: cadr_field, text: string) lone per entry.
+# field's values are codes of the code table table ...
+relation cadr_field_codes(field: cadr_field, table: cadr_section).
+# ... when field selector holds value.
+relation cadr_field_codes_when(field: cadr_field, table: cadr_section, selector: cadr_field, value: 0..65535)
+    lone per (field, table, selector).
+# field shares bits with other: in a class that has both, they overlap.
+relation cadr_field_shares(field: cadr_field, other: cadr_field).
+# What code-table entry does; for an M source, what it selects.
+relation cadr_effect(entry: cadr_entry, text: string) lone per entry.
+relation cadr_selects(entry: cadr_entry, text: string) lone per entry.
+# ALU function entry is kind and computes result (a formula over M, A and
+# the carry-in c that tools/gen-cadr-tables parses).
+relation cadr_alu_function(entry: cadr_entry, kind: cadr_alu_kind, result: string) lone per entry.
+# The ALU mode bit, a statement of its own.
+relation cadr_alu_mode_bit(id: symbol) one.
+# Byte mode entry is selected by the bits mr and sr; transfer type entry
+# by r and p.
+relation cadr_byte_mode_bits(entry: cadr_entry, mr: 0..1, sr: 0..1) lone per entry.
+relation cadr_transfer_bits(entry: cadr_entry, r: 0..1, p: 0..1) lone per entry.
+# Memory entry holds words words of word_bits bits.
+relation cadr_memory_words(entry: cadr_entry, words: 1..4294967296, word_bits: 1..64) lone per entry.
+# The dispatch memory has entries words, laid out in cadr_bit_field rows
+# of the memory's id, with a parity bit bit over bits covers_high to
+# covers_low.
+relation cadr_dispatch_memory(id: symbol, entries: 1..65536) one.
+relation cadr_dispatch_parity(id: symbol, bit: 0..63, covers_high: 0..63, covers_low: 0..63, sense: cadr_parity_sense)
+    one.
+# Register entry is width bits, laid out in bit fields.
+relation cadr_register_width(entry: cadr_entry, width: 1..32) lone per entry.
+# Bit field position, from 0, of owner is name, bits high to low.
+relation cadr_bit_field(owner: fact, position: 0..63, name: string, high: 0..31, low: 0..31)
+    lone per (owner, position), lone per (owner, name).
+relation cadr_bit_field_meaning(owner: fact, name: string, meaning: string) lone per (owner, name).
+# entry is the bus addresses first to last, and what owns them. Addresses
+# are written in octal.
+relation cadr_address_range(entry: cadr_entry, first: 0..0o77777777, last: 0..0o77777777) lone per entry.
+relation cadr_range_owner(entry: cadr_entry, text: string) lone per entry.
+# Register entry is at the Unibus address address; a spy register is read
+# or written there.
+relation cadr_register_address(entry: cadr_entry, address: 0..0o77777777) lone per entry.
+relation cadr_spy_access(entry: cadr_entry, access: cadr_access) lone per entry.
+
+# ---- Facts and texts, for strata/rules/metadata.dl ----
+
+relation cadr_fact(name: symbol, relation: symbol) lone per name.
+cadr_fact(name: i, relation: :cadr_word) if cadr_word(id: i).
+cadr_fact(name: i, relation: :cadr_entry) if cadr_entry(id: i).
+cadr_fact(name: i, relation: :cadr_alu_mode_bit) if cadr_alu_mode_bit(id: i).
+cadr_fact(name: i, relation: :cadr_dispatch_memory) if cadr_dispatch_memory(id: i).
+cadr_fact(name: i, relation: :cadr_dispatch_parity) if cadr_dispatch_parity(id: i).
+fact(name:, relation:) if cadr_fact(name:, relation:).
+hand_fact(name:) if cadr_fact(name:).
+text(owner: f, text: t) if cadr_default_note(entry: f, text: t).
+
+# ---- Derived relations ----
+
+# The instruction classes, and the classes an entry applies to: those it
+# names, or every class for a coded entry that names none.
+relation cadr_class(entry: cadr_entry).
+cadr_class(entry: i) if cadr_entry(id: i, section: :classes).
+relation cadr_classed(entry: cadr_entry).
+cadr_classed(entry: i) if cadr_in_class(entry: i).
+relation cadr_applies(entry: cadr_entry, instruction_class: cadr_class).
+cadr_applies(entry: i, instruction_class: c) if cadr_in_class(entry: i, instruction_class: c).
+cadr_applies(entry: i, instruction_class: c) if cadr_code(entry: i), not cadr_classed(entry: i), cadr_class(entry: c).
+
+# A section's coded entries; a section with one is a code table.
+relation cadr_coded(entry: cadr_entry, section: cadr_section, code: 0..31).
+cadr_coded(entry: i, section: s, code: k) if cadr_code(entry: i, code: k), cadr_entry(id: i, section: s).
+relation cadr_code_table(section: cadr_section).
+cadr_code_table(section: s) if cadr_coded(section: s).
+
+# A field's width, and its default in each of its classes.
+relation cadr_width(field: cadr_field, width: 1..48) lone per field.
+cadr_width(field: f, width: h - l + 1) if cadr_field(entry: f, high: h, low: l), l <= h.
+relation cadr_default_in(field: cadr_field, instruction_class: cadr_class, value: 0..65535)
+    lone per (field, instruction_class).
+cadr_default_in(field: f, instruction_class: c, value: v) if cadr_field_class_default(field: f, instruction_class: c, value: v).
+cadr_default_in(field: f, instruction_class: c, value: v) if cadr_in_class(entry: f, instruction_class: c),
+    cadr_field(entry: f, default_value: v), not cadr_field_class_default(field: f, instruction_class: c).
+
+# Fields a and b of class instruction_class share bits low to high.
+relation cadr_overlap(a: cadr_field, b: cadr_field, instruction_class: cadr_class, low: 0..47, high: 0..47).
+cadr_overlap(a:, b:, instruction_class: c, low: max(la, lb), high: min(ha, hb)) if
+    cadr_in_class(entry: a, instruction_class: c), cadr_in_class(entry: b, instruction_class: c), a != b,
+    cadr_field(entry: a, high: ha, low: la), cadr_field(entry: b, high: hb, low: lb), la <= hb, lb <= ha.
+
+# A memory's words by its name in sizes.
+relation cadr_memory(name: string, words: 1..4294967296, word_bits: 1..64) lone per name.
+cadr_memory(name: n, words: w, word_bits: b) if cadr_entry(id: i, section: :sizes, name: n),
+    cadr_memory_words(entry: i, words: w, word_bits: b).
+
+# The width of each layout of bit fields: a register's, and the dispatch
+# memory's word.
+relation cadr_layout_width(owner: fact, width: 1..64) lone per owner.
+cadr_layout_width(owner: i, width: w) if cadr_register_width(entry: i, width: w).
+cadr_layout_width(owner: i, width: b) if cadr_dispatch_memory(id: i), cadr_memory(name: "dispatch_memory", word_bits: b).
+relation cadr_layout_end(owner: fact, end: 1..64).
+cadr_layout_end(owner: o, end: h + 1) if cadr_bit_field(owner: o, high: h).
+
+# An address range of a section.
+relation cadr_range(entry: cadr_entry, section: cadr_section, first: 0..0o77777777, last: 0..0o77777777).
+cadr_range(entry: i, section: s, first: f, last: l) if cadr_address_range(entry: i, first: f, last: l),
+    cadr_entry(id: i, section: s).
+relation cadr_range_end(section: cadr_section, end: 1..0o100000000).
+cadr_range_end(section: s, end: l + 1) if cadr_range(section: s, last: l).
+# The range a named range of a section spans.
+relation cadr_named_range(section: cadr_section, name: string, first: 0..0o77777777, last: 0..0o77777777)
+    lone per (section, name).
+cadr_named_range(section: s, name: n, first: f, last: l) if cadr_range(entry: i, section: s, first: f, last: l),
+    cadr_entry(id: i, name: n).
+
+# ---- Constraints ----
+
+# Each list is in order from 0, so its positions are dense.
+forbid entry_dense if cadr_entry(section: s, position: p), p > 0, q = p - 1, not cadr_entry(section: s, position: q).
+forbid bit_field_dense if cadr_bit_field(owner: o, position: p), p > 0, q = p - 1,
+    not cadr_bit_field(owner: o, position: q).
+
+# Each relation of one kind of entry holds entries of that section.
+forbid field_section if cadr_field(entry: i), not cadr_entry(id: i, section: :fields).
+forbid field_geometry if cadr_entry(id: i, section: :fields), not cadr_field(entry: i).
+forbid field_classes if cadr_entry(id: i, section: :fields), not cadr_classed(entry: i).
+forbid alu_section if cadr_alu_function(entry: i), not cadr_entry(id: i, section: :alu_functions).
+forbid alu_formula if cadr_entry(id: i, section: :alu_functions), not cadr_alu_function(entry: i).
+forbid byte_mode_section if cadr_byte_mode_bits(entry: i), not cadr_entry(id: i, section: :byte_modes).
+forbid transfer_section if cadr_transfer_bits(entry: i), not cadr_entry(id: i, section: :transfer_types).
+forbid class_section if cadr_in_class(entry: i), not cadr_entry(id: i, section: :fields),
+    not cadr_entry(id: i, section: :transfer_types).
+forbid memory_section if cadr_entry(id: i, section: :sizes), not cadr_memory_words(entry: i).
+forbid spy_access if cadr_entry(id: i, section: :spy_registers), not cadr_spy_access(entry: i).
+forbid spy_section if cadr_spy_access(entry: i), not cadr_entry(id: i, section: :spy_registers).
+forbid spy_address if cadr_entry(id: i, section: :spy_registers), not cadr_register_address(entry: i).
+forbid bus_interface_address if cadr_entry(id: i, section: :bus_interface_registers), not cadr_register_address(entry: i).
+forbid bus_space_ranges if cadr_entry(id: i, section: :bus_address_space), not cadr_address_range(entry: i).
+forbid xbus_ranges if cadr_entry(id: i, section: :xbus_io_devices), not cadr_address_range(entry: i).
+forbid unibus_ranges if cadr_entry(id: i, section: :unibus_addresses), not cadr_address_range(entry: i).
+
+# A field lies in the word, high to low, at most 16 bits wide (the
+# decoder's uint32_t fields and the defaults' range).
+forbid cadr_field_order if cadr_field(entry: f, high: h, low: l), h < l.
+forbid cadr_field_in_word if cadr_field(entry: f, high: h), cadr_word(width: w), h >= w.
+forbid field_width if cadr_width(field: f, width: w), w > 16.
+
+# Fields of one class overlap only where both say they share bits.
+forbid unshared_overlap if cadr_overlap(a:, b:), not cadr_field_shares(field: a, other: b).
+forbid shares_both_ways if cadr_field_shares(field: a, other: b), not cadr_field_shares(field: b, other: a).
+
+# A field's default fits it in every class, and a class default is for a
+# class of the field; fields that share bits agree on their defaults
+# there, so a word gets the same bits whichever fills it.
+forbid default_fits if cadr_default_in(field: f, value: v), cadr_width(field: f, width: w), v >= shl(1, w).
+forbid class_default_class if cadr_field_class_default(field: f, instruction_class: c),
+    not cadr_in_class(entry: f, instruction_class: c).
+forbid defaults_agree if cadr_overlap(a:, b:, instruction_class: c, low: l, high: h),
+    cadr_field(entry: a, low: la), cadr_field(entry: b, low: lb),
+    cadr_default_in(field: a, instruction_class: c, value: da), cadr_default_in(field: b, instruction_class: c, value: db),
+    shr(da, l - la) mod shl(1, h - l + 1) != shr(db, l - lb) mod shl(1, h - l + 1).
+
+# A field's code table is a code table whose codes fit the field; the
+# selector it is chosen by is a field of each of the field's classes,
+# and the value selecting it fits the selector.
+forbid field_codes_table if cadr_field_codes(field: f, table: s), not cadr_code_table(section: s).
+forbid code_fits_field if cadr_field_codes(field: f, table: s), cadr_coded(section: s, code: k),
+    cadr_width(field: f, width: w), k >= shl(1, w).
+forbid selector_link if cadr_field_codes_when(field: f, table: s), not cadr_field_codes(field: f, table: s).
+forbid selector_classes if cadr_field_codes_when(field: f, selector: x), cadr_in_class(entry: f, instruction_class: c),
+    not cadr_in_class(entry: x, instruction_class: c).
+forbid selector_value_fits if cadr_field_codes_when(selector: x, value: v), cadr_width(field: x, width: w), v >= shl(1, w).
+
+# A code is given once within its code table among the entries of one
+# class (the transfer types give code 3 a meaning in JUMP and another in
+# DISPATCH).
+forbid code_once if cadr_coded(entry: a, section: s, code: k), cadr_coded(entry: b, section: s, code: k), a != b,
+    cadr_applies(entry: a, instruction_class: c), cadr_applies(entry: b, instruction_class: c).
+
+# A code-table name is a letter, then letters, digits, _, + and -.
+forbid code_name_start if cadr_coded(entry: i), cadr_entry(id: i, name: n), e = substr(n, 1, 1), lower(e) = upper(e).
+forbid code_name_byte if cadr_coded(entry: i), cadr_entry(id: i, name: n), byte_position(position: p), p <= length(n),
+    e = substr(n, p, 1), lower(e) = upper(e), not cadr_name_byte(byte: e).
+forbid code_name_length if cadr_coded(entry: i), cadr_entry(id: i, name: n), length(n) > 64.
+
+# The four classes have the two-bit codes 0 to 3.
+forbid class_coded if cadr_class(entry: i), not cadr_code(entry: i).
+forbid class_codes if cadr_five_bit_code(code: k), k < 4, not cadr_coded(section: :classes, code: k).
+forbid class_code_range if cadr_coded(section: :classes, code: k), k > 3.
+
+# The ALU functions are the 32 five-bit codes in order.
+forbid alu_codes if cadr_five_bit_code(code: k), not cadr_coded(section: :alu_functions, code: k).
+forbid alu_order if cadr_coded(entry: i, section: :alu_functions, code: k), cadr_entry(id: i, position: p), p != k.
+forbid alu_coded if cadr_entry(id: i, section: :alu_functions), not cadr_code(entry: i).
+
+# Each byte mode and transfer type has its two bits, which its code joins.
+forbid byte_mode_code if cadr_byte_mode_bits(entry: i, mr: m, sr: s), cadr_code(entry: i, code: k), k != m * 2 + s.
+forbid byte_mode_coded if cadr_byte_mode_bits(entry: i), not cadr_code(entry: i).
+forbid transfer_code if cadr_transfer_bits(entry: i, r:, p:), cadr_code(entry: i, code: k), k != r * 2 + p.
+forbid transfer_coded if cadr_transfer_bits(entry: i), not cadr_code(entry: i).
+forbid byte_mode_bits if cadr_entry(id: i, section: :byte_modes), not cadr_byte_mode_bits(entry: i).
+forbid transfer_bits if cadr_entry(id: i, section: :transfer_types), not cadr_transfer_bits(entry: i).
+
+# sizes names each memory the runtime sizes, once, with a power-of-two
+# number of words; the control store holds the word and is addressed by
+# the 14-bit micro-PC, the dispatch memory has its stated entries, and
+# the PROM is the geometry reset_and_boot gives.
+forbid memory_known if cadr_entry(section: :sizes, name: n), not cadr_memory_name(name: n).
+forbid memory_sized if cadr_memory_name(name: n), not cadr_memory(name: n).
+forbid memory_power if cadr_memory(name: n, words: w), not cadr_power_of_two(power: w).
+forbid control_store_word if cadr_memory(name: "control_store", word_bits: b), cadr_word(width: w), b != w.
+forbid control_store_words if cadr_memory(name: "control_store", words: w), w != 16384.
+forbid dispatch_memory_entries if cadr_memory(name: "dispatch_memory", words: w), cadr_dispatch_memory(entries: e), w != e.
+forbid prom_geometry_words if cadr_entry(id: i, section: :reset_and_boot, name: "prom_geometry"),
+    not cadr_memory_words(entry: i).
+forbid prom_geometry if not cadr_entry(section: :reset_and_boot, name: "prom_geometry").
+forbid prom_words if cadr_entry(id: i, section: :reset_and_boot, name: "prom_geometry"), cadr_memory_words(entry: i, words: w),
+    cadr_memory(name: "prom", words: pw), w != pw.
+forbid prom_word_bits if cadr_entry(id: i, section: :reset_and_boot, name: "prom_geometry"),
+    cadr_memory_words(entry: i, word_bits: b), cadr_memory(name: "prom", word_bits: pb), b != pb.
+
+# Bit fields tile their layout's width: each high to low, none
+# overlapping, the first at bit 0, each followed by one where it ends,
+# the last ending at the width. A register with a width is laid out.
+forbid bit_field_order if cadr_bit_field(owner: o, name: n, high: h, low: l), h < l.
+forbid bit_field_overlap if cadr_bit_field(owner: o, name: a, high: ha, low: la), cadr_bit_field(owner: o, name: b, low: lb),
+    a != b, la <= lb, lb <= ha.
+forbid bit_field_width if cadr_bit_field(owner: o), not cadr_layout_width(owner: o).
+forbid bit_field_start if cadr_layout_width(owner: o), not cadr_bit_field(owner: o, low: 0).
+forbid bit_field_gap if cadr_layout_end(owner: o, end: e), cadr_layout_width(owner: o, width: w), e < w,
+    not cadr_bit_field(owner: o, low: e).
+forbid bit_field_fills if cadr_layout_width(owner: o, width: w), m = max(e) { cadr_layout_end(owner: o, end: e) }, m != w.
+forbid bit_field_meaning if cadr_bit_field_meaning(owner: o, name: n), not cadr_bit_field(owner: o, name: n).
+
+# The dispatch word's parity bit is its field parity, odd over every
+# bit below it.
+forbid parity_field if cadr_dispatch_parity(bit: b), cadr_dispatch_memory(id: d),
+    not cadr_bit_field(owner: d, name: "parity", high: b, low: b).
+forbid parity_covers_below if cadr_dispatch_parity(bit: b, covers_high: h), h + 1 != b.
+forbid parity_covers_from_zero if cadr_dispatch_parity(covers_low: l), l != 0.
+
+# Address ranges run first to last. The bus address space tiles the
+# 22-bit word addresses; the Xbus I/O devices lie in its xbus_io window
+# and the Unibus addresses in the 18-bit Unibus space, neither
+# overlapping another of its section.
+forbid address_order if cadr_address_range(entry: i, first: f, last: l), f > l.
+forbid bus_space_start if not cadr_range(section: :bus_address_space, first: 0).
+forbid bus_space_gap if cadr_range_end(section: :bus_address_space, end: e), e < 0o20000000,
+    not cadr_range(section: :bus_address_space, first: e).
+# The bus address space's ranges are listed in address order.
+forbid bus_space_order if cadr_entry(id: i, section: :bus_address_space, position: p),
+    cadr_entry(id: j, section: :bus_address_space, position: q), p < q,
+    cadr_address_range(entry: i, first: f), cadr_address_range(entry: j, first: g), f > g.
+forbid bus_space_fills if m = max(e) { cadr_range_end(section: :bus_address_space, end: e) }, m != 0o20000000.
+forbid range_overlap if cadr_range(entry: a, section: s, first: fa, last: la), cadr_range(entry: b, section: s, first: fb),
+    a != b, fa <= fb, fb <= la.
+forbid xbus_window_first if cadr_range(section: :xbus_io_devices, first: f),
+    cadr_named_range(section: :bus_address_space, name: "xbus_io", first: wf), f < wf.
+forbid xbus_window_last if cadr_range(section: :xbus_io_devices, last: l),
+    cadr_named_range(section: :bus_address_space, name: "xbus_io", last: wl), l > wl.
+forbid xbus_window if cadr_range(section: :xbus_io_devices), not cadr_named_range(section: :bus_address_space, name: "xbus_io").
+forbid unibus_space if cadr_range(section: :unibus_addresses, last: l), l > 0o777777.
+
+# The spy registers are one per address and access, at even addresses
+# of the diagnostic interface; the bus-interface registers one per
+# address, at even addresses of the bus interface.
+forbid spy_once if cadr_spy_access(entry: a, access: x), cadr_spy_access(entry: b, access: x), a != b,
+    cadr_register_address(entry: a, address: r), cadr_register_address(entry: b, address: r).
+forbid spy_below if cadr_spy_access(entry: i), cadr_register_address(entry: i, address: r),
+    cadr_named_range(section: :unibus_addresses, name: "diagnostic_interface", first: f), r < f.
+forbid spy_above if cadr_spy_access(entry: i), cadr_register_address(entry: i, address: r),
+    cadr_named_range(section: :unibus_addresses, name: "diagnostic_interface", last: l), r > l.
+forbid diagnostic_interface if cadr_spy_access(),
+    not cadr_named_range(section: :unibus_addresses, name: "diagnostic_interface").
+forbid bus_interface_once if cadr_entry(id: a, section: :bus_interface_registers),
+    cadr_entry(id: b, section: :bus_interface_registers), a != b,
+    cadr_register_address(entry: a, address: r), cadr_register_address(entry: b, address: r).
+forbid bus_interface_below if cadr_entry(id: i, section: :bus_interface_registers), cadr_register_address(entry: i, address: r),
+    cadr_named_range(section: :unibus_addresses, name: "bus_interface", first: f), r < f.
+forbid bus_interface_above if cadr_entry(id: i, section: :bus_interface_registers), cadr_register_address(entry: i, address: r),
+    cadr_named_range(section: :unibus_addresses, name: "bus_interface", last: l), r > l.
+forbid bus_interface if cadr_entry(section: :bus_interface_registers),
+    not cadr_named_range(section: :unibus_addresses, name: "bus_interface").
+forbid register_even if cadr_register_address(entry: i, address: r), r mod 2 != 0.
+
+# The table adopts the devices' rule that a discrepancy is on an
+# unverified fact (strata/rules/metadata.dl, disputed); it has oracle-only
+# entries without a basis, so it does not require one of every unproven
+# entry as strata/rules/devices.dl does.

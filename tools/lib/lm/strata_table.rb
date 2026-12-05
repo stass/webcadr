@@ -12,6 +12,13 @@ module LM
   module StrataTable
     class Error < LM::Error; end
 
+    # The citation and mark relations, with the documents they cite, that a
+    # hand-maintained table's model holds as its metadata
+    # (strata/rules/metadata.dl).
+    METADATA = %w[archive document release_file commit pin document_note cites_by
+                  cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
+                  discrepancy rule derived_from statement note].freeze
+
     module_function
 
     # Every row of a relation whose first column is named id is a fact: it

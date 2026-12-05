@@ -86,8 +86,9 @@ awklog arrangement measured again there.
 | loads not slower | 0.92 s -> 0.22 s | 0.89 s -> 0.30 s |
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
-The migration's remaining tables, each in its own change (section 4),
-the hand-written ones first: `cadr`, `keyboard` and `state-image`
+The migration's remaining tables, each in its own change (section 4;
+section 7 lists those that have moved), the hand-written ones first:
+`keyboard` and `state-image`
 (which `LM::StateLayout` reads with the device table); then the
 extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
 the extractor in Strata's language as `layout` is; then step 4 for
@@ -433,3 +434,49 @@ writes each relation's rows sorted, one per line (R61): a table written
 by it would lose its sections, their comments and each entry's block of
 citations and marks, which the extractor's writer keeps. Nothing the
 port needs is missing from Strata.
+
+## 7. The migrated tables
+
+Each table that has moved (section 4, steps 1 to 4) lives only in
+Strata: its facts and rules are under `profiles/100/strata/`, its
+loader reads checked rows and lists no column, its negative cases are
+in-memory edits asserting the exact findings, and its awklog files,
+column lists and transitional test are deleted. The measures are taken as
+in sections 5 and 6 on one machine, the awklog side at the change's
+base: a load is the median of three runs, a suite one run.
+
+| Table | Models and headers | Negative cases | Load | Negative suite |
+|---|---|---|---|---|
+| `cadr` | equal (but the empty `conflicts_with`), and the same rows in every relation both programs declare; `cadr_table.h`, `alu_table.h`, `cadr_alu_vectors.h` and `H12-census.md` byte-identical | 101 cases, 82 drawing one finding and 19 a fixed list of several | 2.2 s -> 0.40 s | 17.9 s wall, 244 s CPU -> 8.8 s, 8.8 s |
+
+**`cadr`.** The facts are the one-off converter's output (section 4:
+comments, symbols with their colon, the column `class` named
+`instruction_class`); the restated fact the awklog run collapsed is the
+`archive` row, which `strata/documents.dl` states, so `strata/cadr.dl`
+does not. `strata/rules/cadr.dl` is the hand rewrite, label for label;
+`diagnostic_interface` binds no variable over the spy registers, so it
+draws one finding as awklog's `_` did. `LM::Cadr` keeps its model and
+reader and reads every relation's rows by name; the metadata relations
+it and `LM::StrataDevices` hold are `LM::StrataTable::METADATA`.
+
+Of the cases, 24 draw more than their label when restated:
+
+* six are narrowed to one finding: a field past a shortened word, with
+  the control store shortened too; a layout and the bus space overrunning
+  their end rather than stopping short; a list entry moved past the end;
+  a bit field removed with its meaning; the bit fields after a removed
+  one renumbered;
+* two are narrowed to their own label once per binding: both halves of a
+  share removed, and CALL given BRANCH's bits with its code;
+* eight assert what the rules imply: a range removed from the end of the
+  bus space, a derived entry, an overlapping or a reversed bit field, a
+  memory without words, a class code past two bits, a field wider than
+  16 bits, an ALU function without a code;
+* seven draw their own label once per binding: pairs that clash both
+  ways, and one finding per code or class;
+* one, an ALU function given another's code, is replaced by an edit that
+  removes the last ALU function with its rows and draws `alu_codes`
+  alone.
+
+A case is added for a word wider than 53 bits, which no case covered;
+`include/lm/cadr.h`'s 64-bit word mask relies on the bound.

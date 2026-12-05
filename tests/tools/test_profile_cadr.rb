@@ -10,7 +10,7 @@ require_relative "../../tools/lib/lm/cadr"
 # (docs/profile-datalog.md section 2): usim's commit against
 # reference/usim.pin, deviations against TODO.md, and oracle-only entries
 # and usim's defaults against docs/compatibility.md. They read the model
-# LM::Cadr loads, after rules/metadata.dl and rules/cadr.dl have checked
+# LM::Cadr loads, after strata/rules/metadata.dl and strata/rules/cadr.dl have checked
 # the facts; tests/tools/test_cadr_rules.rb breaks each of those rules.
 class TestProfileCadr < Minitest::Test
   MODEL = LM::Cadr.profile
@@ -37,7 +37,7 @@ class TestProfileCadr < Minitest::Test
   # entry whose default is usim's, in a table of its own kind with the
   # sheet that would confirm it, and lists nothing else there.
   def test_compatibility_lists_every_oracle_only_entry_with_its_sheet
-    assert_compatibility_rows("`profiles/100/cadr.dl`", status_of(:oracle_only))
+    assert_compatibility_rows("`profiles/100/strata/cadr.dl`", status_of(:oracle_only))
   end
 
   def test_compatibility_lists_every_usim_default_with_its_sheet

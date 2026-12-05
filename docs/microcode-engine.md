@@ -240,7 +240,7 @@ BYTE; bit 42 is POPJ; bits 41-32 the A source; bits 31-26 the M source, a
 scratchpad word or a functional source; bits 25-14 the destination of an
 ALU or BYTE instruction, an A-memory address or an M-memory address with a
 functional destination; bits 11-10 the miscellaneous function. The
-profile table `profiles/100/cadr.dl` holds every field, the functional
+profile table `profiles/100/strata/cadr.dl` holds every field, the functional
 source and destination numbers, the ALU function table, the byte mask
 rule, the jump conditions and the transfer types, each with its source.
 C tables are generated from it.
@@ -547,7 +547,7 @@ is imported.
 * **The specification role** reads the memo, the tumbleweed CADR manual,
   the schematics, the release's `sys/doc` files, the System 100 sources
   and usim's source (the fork repository). It writes fact tables
-  (`profiles/100/cadr.dl`, `io.json`) and prose contracts: field
+  (`profiles/100/strata/cadr.dl`, `io.json`) and prose contracts: field
   layouts, ALU function and carry behaviour, byte and dispatch edge cases,
   map and device register semantics, the microload file format. Every
   fact cites its source: a memo section, a schematic sheet, a release
@@ -1645,7 +1645,7 @@ boots to the Listener in the native build. G2w is the same in Wasm.
 
 | ID | Package | Done when |
 |---|---|---|
-| S0.12 | `profiles/100/cadr.dl` and its rules and tests: fields, sources, destinations, ALU table, conditions, map, bus map, microload format, each fact cited | Reviewed; unverified entries name their experiment |
+| S0.12 | `profiles/100/strata/cadr.dl` and its rules and tests: fields, sources, destinations, ALU table, conditions, map, bus map, microload format, each fact cited | Reviewed; unverified entries name their experiment |
 | S0.13 | Microload census over the PROM and `MCR1` (H12) | A sorted, diffable report of forms by count |
 | S0.14 | Fork: the four changes of 7.5; the S0.7 images exported again | Two runs give identical output; `tools/state-image` validates version 3 |
 | S0.15 | `tools/uasm`, the scratch-disk builder and experiments H2 to H8, H17 | One evidence note and one vector set for each experiment |

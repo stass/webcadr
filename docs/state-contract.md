@@ -11,7 +11,7 @@ fields belong to the [device contract](device-contract.md); this contract
 gives the record's framing and the rules every device field obeys.
 
 Numbers are decimal unless marked octal; bus addresses are octal. Bit 0
-is the least significant. Widths come from `profiles/100/cadr.dl`
+is the least significant. Widths come from `profiles/100/strata/cadr.dl`
 (cited as `cadr.dl` with the section and entry name); a width or behaviour that
 `cadr.dl` marks unverified is labelled provisional here with the
 default it gives. Version 2 of the image is specified by this document

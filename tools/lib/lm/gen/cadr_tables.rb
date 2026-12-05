@@ -8,9 +8,9 @@ require_relative "emit"
 module LM
   module Gen
     # Turns the processor table, the model LM::Cadr.load reads from
-    # profiles/100/cadr.dl, into the C the microinstruction emulator reads
+    # profiles/100/strata/cadr.dl, into the C the microinstruction emulator reads
     # (docs/microcode-engine.md 3.8). The load's rules have checked the
-    # table (rules/cadr.dl); this module checks only what it derives: that
+    # table (strata/rules/cadr.dl); this module checks only what it derives: that
     # C names do not collide, that the registers it picks exist, and that
     # each ALU formula parses into a row that agrees with it.
     #
@@ -87,7 +87,7 @@ module LM
          "} cadr_alu_vectors[#{rows.size}] = {", *rows, "};", ""].join("\n")
       end
 
-      # The rows of alu_functions (codes 0-31 in order, rules/cadr.dl
+      # The rows of alu_functions (codes 0-31 in order, strata/rules/cadr.dl
       # alu_order), each checked against the direct evaluation of its
       # formula over the edge operands.
       def alu_rows(cadr)
@@ -119,7 +119,7 @@ module LM
 
       def signed(value) = value >= 0x8000_0000 ? value - 0x1_0000_0000 : value
 
-      # Each memory's words are a power of two (rules/cadr.dl memory_power).
+      # Each memory's words are a power of two (strata/rules/cadr.dl memory_power).
       def sizes(cadr)
         cadr.memories.flat_map do |memory|
           base = "LM_CADR_#{c_ident(memory.name)}"
@@ -128,7 +128,7 @@ module LM
         end.then { [comment("Internal memories (sizes): words, index width, word width."), *_1] }
       end
 
-      # Each field lies in the word and is at most 16 bits wide (rules/cadr.dl
+      # Each field lies in the word and is at most 16 bits wide (strata/rules/cadr.dl
       # cadr_field_in_word, field_width), so it fits the decoder's uint32_t.
       def field_defines(fields) =
         [comment("Instruction fields (fields): bit position and width."),
@@ -163,7 +163,7 @@ module LM
         (cadr.registers.find { _1.section == section && _1.name == name } ||
          raise(LM::Error, "#{section}: no register #{name}")).bit_fields
 
-      # Each bit field lies in bits 31-0 (rules/cadr.dl, cadr_bit_field).
+      # Each bit field lies in bits 31-0 (strata/rules/cadr.dl, cadr_bit_field).
       def bit_field_defines(cadr)
         bit_field_tables(cadr).flat_map do |prefix, heading, list|
           [comment("#{heading}: bit position and width."),
@@ -174,7 +174,7 @@ module LM
         end
       end
 
-      # Each range, first to last (rules/cadr.dl address_order), as
+      # Each range, first to last (strata/rules/cadr.dl address_order), as
       # LM_CADR_<prefix>_<name>_FIRST and _LAST, octal C literals.
       def address_defines(cadr)
         ADDRESS_TABLES.flat_map do |key, prefix|
@@ -203,7 +203,7 @@ module LM
          "}"]
       end
 
-      # kind is :logical or :arithmetic (rules/cadr.dl, cadr_alu_kind).
+      # kind is :logical or :arithmetic (strata/rules/cadr.dl, cadr_alu_kind).
       def alu_row(function)
         summands = parse(function.result)
         case function.kind
