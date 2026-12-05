@@ -35,13 +35,14 @@ class FakeElement extends EventTarget {
   style = {};
   children = [];
   dataset = {};
-  attributes = new Set();
+  attributes = new Map();
   get firstElementChild() {
     return this.children.length === 0 ? null : { remove: () => this.children.shift() };
   }
   append(...children) { this.children.push(...children); }
   querySelectorAll() { return [...this.children]; }
-  setAttribute(name) { this.attributes.add(name); }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
   focus() {}
   setPointerCapture() {}
@@ -60,7 +61,8 @@ const RESTART = RESTART_HINT;
 function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined,
   login = { userName: "LISPM", autoLogin: true } } = {}) {
   const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
-    startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement() };
+    startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement(),
+    light: new FakeElement() };
   els.startButtons.forEach((button) => (button.disabled = true));
   els.exportButton.disabled = true;
   const pending = [];
@@ -286,6 +288,25 @@ test("a ready page waits for a disk choice, and a missing pick is a prompt, not 
   q.page.fail("page error: early");
   q.page.ready();
   assertFailed(q, "page error: early");
+});
+
+test("the run light is dark until the machine runs, lit while it runs and red once the page fails", async () => {
+  const p = fakePage();
+  const light = () => [p.els.light.className, p.els.light.title, p.els.light.getAttribute("aria-label")];
+  p.page.ready();
+  assert.deepEqual(light(), ["off", "Run light off: the machine is not running", "Run light off: the machine is not running"]);
+  await p.page.startRelease(true);
+  assert.equal(p.page.testHook().status().phase, "starting");
+  assert.equal(p.els.light.className, "off", "starting is not yet running");
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  assert.deepEqual(light(), ["on", "Run light on: the machine is running", "Run light on: the machine is running"]);
+  p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
+  assert.equal(p.page.testHook().status().phase, "failed");
+  assert.deepEqual(light(), ["failed", "Run light red: the machine has stopped or the page failed",
+    "Run light red: the machine has stopped or the page failed"]);
+  const q = fakePage();
+  q.page.fail("early");
+  assert.equal(q.els.light.className, "failed", "a page that fails before starting shows red");
 });
 
 test("the release disk and a picked disk are handed to the worker, the picked one's buffer transferred", async () => {
@@ -638,9 +659,9 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  */
 let loads = 0;
 async function loadMain({ search = "", context = {}, stored = [] } = {}) {
-  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
+  const ids = ["status", "tier", "notices", "start", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept"];
+    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -676,11 +697,39 @@ async function loadMain({ search = "", context = {}, stored = [] } = {}) {
   return { elements, window, workers, kept };
 }
 
-test("the page wires its worker, shows the assets and waits for a disk choice, with no hook unless asked", async () => {
+test("the page wires its worker and waits for a disk choice, with no hook unless asked", async () => {
   const { elements, window, workers } = await loadMain();
   assert.equal(workers.length, 1);
   assert.match(workers[0].url, /worker\.js$/);
   assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
+  assert.equal(elements.start.disabled, false);
+  assert.equal(elements["start-file"].disabled, false);
+  assert.equal(elements["run-light"].className, "off");
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
+  assert.equal(elements["run-light"].className, "on", "the document's run light is the page's");
+  assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
+  assert.equal(TEST_HOOK_GLOBAL in window, false);
+  window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "boom" }));
+  assert.equal(elements.status.textContent, "page error: boom" + RESTART);
+  workers[0].onerror(errorEvent("late"));
+  assert.equal(elements.notices.children.at(-1).textContent, "also failed: the worker failed: late");
+});
+
+/* Loads web/licenses.ts afresh over a fake document holding its #assets list; answers the list. */
+let licenceLoads = 0;
+async function loadLicenses() {
+  const assets = new FakeElement();
+  globalThis.document = {
+    getElementById: (id) => (id === "assets" ? assets : null),
+    createElement: () => new FakeElement(),
+  };
+  await import(`../../web/licenses.ts?load=${++licenceLoads}`);
+  return assets;
+}
+
+test("the licences page lists each asset's notice and corresponding source, and the source archive", async () => {
+  const assets = await loadLicenses();
+  const elements = { assets };
   const [disk, prom, checkpoint, pack, archive] = elements.assets.children;
   assert.equal(elements.assets.children.length, 5,
     "the release disk's, the boot PROM's, the Listener checkpoint's and the release pack's notices, and the source archive");
@@ -695,14 +744,6 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
   assert.deepEqual(hrefs(archive), [SOURCE_ARCHIVE.path, SOURCE_ARCHIVE.licenseText]);
   assert.ok(archive.children.some((child) => typeof child === "string" && child.includes(SOURCE_ARCHIVE.upstream)),
     "the upstream URL is shown as provenance");
-  assert.equal(elements.start.disabled, false);
-  assert.equal(elements["start-file"].disabled, false);
-  assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
-  assert.equal(TEST_HOOK_GLOBAL in window, false);
-  window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "boom" }));
-  assert.equal(elements.status.textContent, "page error: boom" + RESTART);
-  workers[0].onerror(errorEvent("late"));
-  assert.equal(elements.notices.children.at(-1).textContent, "also failed: the worker failed: late");
 });
 
 test("the page's export and reset buttons, a hidden page and pagehide reach the worker", async () => {
@@ -732,7 +773,7 @@ test("a page with no 2D canvas fails visibly and starts no worker", async () => 
   assert.equal(workers.length, 0);
 });
 
-test("About shows the stored login settings and keeps a valid change for the next start", async () => {
+test("Settings shows the stored login settings and keeps a valid change for the next start", async () => {
   const { elements, kept } = await loadMain({ stored: [["webcadr.user-name", "RMS"], ["webcadr.auto-login", "off"]] });
   assert.equal(elements["user-name"].value, "RMS");
   assert.equal(elements["auto-login"].checked, false);

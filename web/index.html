@@ -44,19 +44,24 @@
     </div>
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks">Keys</button>
+      <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
     </div>
   </nav>
   <div id="screen-area">
     <div id="rig">
       <div id="monitor">
+        <div id="maker" aria-hidden="true">MIT &middot; Artificial Intelligence Laboratory</div>
         <canvas id="screen" width="768" height="963" tabindex="0"
           aria-label="The machine's screen: click it, then type to the machine"></canvas>
         <!-- The soft keyboard's target: a touch on the screen focuses it (web/input.ts TextInput). -->
         <textarea id="text-sink" tabindex="-1" aria-label="Type to the machine" rows="1"
           autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
           inputmode="text" enterkeyhint="enter"></textarea>
-        <h1 id="badge">webcadr</h1>
+        <h1 id="badge"><span class="mark">webcadr<small>/ system 100</small></span></h1>
+        <!-- The run light: web/page.ts sets its class (off, on, failed) and its words from the page's phase. -->
+        <span id="run-light" class="off" role="img" aria-label="Run light off: the machine is not running"
+          title="Run light off: the machine is not running"><span class="lens"></span>Run</span>
       </div>
       <!-- Beside the monitor when the window has room; otherwise a pop-up menu the Keys command opens. -->
       <div id="keys-menu" class="window" hidden>
@@ -76,22 +81,31 @@
   </div>
 </main>
 <noscript><p>This page runs the machine with JavaScript, which is off.</p></noscript>
-<section id="about" class="window" aria-labelledby="about-title">
+<section id="about" class="window panel" aria-labelledby="about-title">
   <div class="label"><h2 id="about-title">About webcadr</h2><a class="close" href="#">Close</a></div>
   <div class="body">
-    <p>An MIT CADR Lisp Machine running System 100.0 in the browser, on a clean-room emulator of the CADR
-      processor that executes the original boot PROM and microcode.</p>
-    <p id="tier"></p>
-    <h3>Logging in</h3>
-    <p>System 100 opens no file before someone logs in. When the machine starts from the shipped Listener
-      checkpoint with the Chaosnet peer attached, the page types <code>(login 'name)</code> into the Listener
-      once, with the user name below.</p>
-    <p><label class="check"><input id="auto-login" type="checkbox"> Log in automatically</label>
-      <label>as <input id="user-name" type="text" maxlength="20" required autocomplete="off" spellcheck="false"
-        pattern="[A-Za-z][A-Za-z0-9\-]{0,19}" title="A letter, then letters, digits or hyphens; 20 characters at most"></label>
-      <span id="login-kept" role="status"></span></p>
-    <h3>The System 100.0 assets and their licences</h3>
-    <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
+    <p>The CADR was the Lisp Machine built at the MIT AI Lab in the late 1970s and 1980s: a microprogrammed
+      computer whose whole operating system, editor, window system and network software were written in Lisp.
+      Its microcode implements a 16-bit macroinstruction set and everything under it, from tagged memory and
+      paging to the Lisp function call.</p>
+    <p>This page runs System 100.0 with microcode 323, from the 2023 LM-3 release, unmodified: the original
+      boot PROM, the original microcode and the original disk, on a clean-room emulator of the CADR processor
+      that executes one microinstruction at a time, compiled to WebAssembly.</p>
+    <p>Start it and you reach the Lisp Listener, where you can type Zetalisp, edit in Zmacs and use the window
+      system. A small Chaosnet file server in the page stands in for the site's host MIT-OZ: it tells the
+      machine the time and serves the System 100 source tree under <code>/tree/</code> and the files you
+      upload under <code>/upload/</code>.</p>
+    <p>webcadr's source is at <a href="https://github.com/stass/webcadr">github.com/stass/webcadr</a>.</p>
+    <details>
+      <summary>Details</summary>
+      <p id="tier"></p>
+    </details>
+    <p class="fine"><a href="licenses.html">Licences</a></p>
+  </div>
+</section>
+<section id="settings" class="window panel" aria-labelledby="settings-title">
+  <div class="label"><h2 id="settings-title">Settings</h2><a class="close" href="#">Close</a></div>
+  <div class="body">
     <h3>The screen</h3>
     <div id="rendering" role="radiogroup" aria-label="How the screen is drawn">
       <p><label><input type="radio" name="rendering" value="smooth"> Smooth</label>: as large as the window
@@ -100,9 +114,14 @@
       <p><label><input type="radio" name="rendering" value="sharp"> Sharp</label>: the most whole device pixels
         a pixel that fit, every edge hard, though the screen may then not fill the window.</p>
     </div>
-    <h3>The page's typeface</h3>
-    <p>IBM Plex Mono, copyright 2017 IBM Corp., under the SIL Open Font License 1.1:
-      <a href="fonts/OFL-IBM-Plex-Mono.txt">its licence</a>.</p>
+    <h3>Logging in</h3>
+    <p>System 100 opens no file before someone logs in. When the machine starts from the shipped Listener
+      checkpoint with the Chaosnet peer attached, the page types <code>(login 'name)</code> into the Listener
+      once, with the user name below.</p>
+    <p><label class="check"><input id="auto-login" type="checkbox"> Log in automatically</label>
+      <label>as <input id="user-name" type="text" maxlength="20" required autocomplete="off" spellcheck="false"
+        pattern="[A-Za-z][A-Za-z0-9\-]{0,19}" title="A letter, then letters, digits or hyphens; 20 characters at most"></label>
+      <span id="login-kept" role="status"></span></p>
   </div>
 </section>
 <dialog id="download-question" class="window" aria-labelledby="download-title">

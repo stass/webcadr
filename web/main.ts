@@ -12,15 +12,12 @@
 // It takes uploads from the file picker and from files dropped anywhere on
 // the page, and asks each download's question in a modal dialog
 // (web/transfers.ts).
-// It also shows each
-// asset's licence notice and source link from the manifest
-// (web/asset-manifest.ts). It never runs the core: the worker fetches and
+// It never runs the core: the worker fetches and
 // runs it, and this module imports nothing that instantiates it
 // (tests/web/page.test.mjs checks the bundle). The page's failure
 // handlers are installed before anything else here can fail but finding
 // the elements, and web/index.html shows a failure before them.
 
-import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
@@ -41,7 +38,6 @@ const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
 const coldBoot = byId<HTMLInputElement>("cold-boot");
 const palette = byId<HTMLElement>("palette");
-const assets = byId<HTMLUListElement>("assets");
 const exportButton = byId<HTMLButtonElement>("export");
 const resetButton = byId<HTMLButtonElement>("reset");
 const uploadInput = byId<HTMLInputElement>("upload");
@@ -79,7 +75,7 @@ function saveFile(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string
 }
 
 /*
- * The login settings (web/login.ts): the About panel shows them as the
+ * The login settings (web/login.ts): the Settings panel shows them as the
  * page loads and changes them; the page reads them again when the machine
  * starts. A browser that refuses the
  * page storage throws on the property itself, and the page then logs in
@@ -105,6 +101,7 @@ const page = new Page({
   draw: (span) => paintRows(span.top, span.bottom),
   storage: byId<HTMLElement>("storage"),
   exportButton,
+  light: byId<HTMLElement>("run-light"),
   confirm: (text) => confirm(text),
   ask,
   save: saveFile,
@@ -160,30 +157,7 @@ if (testHookWanted(location.search)) {
   page.notice(`The test hook is exposed as ${TEST_HOOK_GLOBAL} (the ${TEST_HOOK_PARAMETER} query parameter).`);
 }
 
-/*
- * Each asset's name, file, size and digest, its licence notice, and links to
- * its licence and corresponding source; then the source archive those links
- * reach, with its digest and the upstream URL it was pinned from.
- */
-function showAssets(list: HTMLUListElement): void {
-  const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
-  const described = (file: { name: string; file: string; size: number; sha256: string }) =>
-    `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
-  for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack]) {
-    const item = document.createElement("li");
-    item.append(described(asset), `${asset.notice} `,
-      link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
-    list.append(item);
-  }
-  const archive = document.createElement("li");
-  archive.append(described(SOURCE_ARCHIVE), link(SOURCE_ARCHIVE.path, "download"), ", ",
-    link(SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.license), `; a copy of ${SOURCE_ARCHIVE.upstream}.`);
-  list.append(archive);
-}
-
-showAssets(assets);
-
-/* The About panel's login settings: each change is checked and kept for the next start, and the panel says whether it was. */
+/* The Settings panel's login settings: each change is checked and kept for the next start, and the panel says whether it was. */
 const userName = byId<HTMLInputElement>("user-name");
 const autoLogin = byId<HTMLInputElement>("auto-login");
 const loginKept = byId<HTMLElement>("login-kept");
@@ -215,7 +189,7 @@ let shownScale = 1;
 
 /*
  * The user's rendering, Smooth or Sharp (web/screen.ts screenScale), from
- * the About panel's choice, kept in the origin's local storage. Storage
+ * the Settings panel's choice, kept in the origin's local storage. Storage
  * the browser refuses (a SecurityError, a full quota) or lacks (null, as
  * in a WebView with it off) leaves the default and the choice unsaved.
  */

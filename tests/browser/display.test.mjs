@@ -4,7 +4,7 @@
 // The shown canvas against the page's screen, in a real browser: at the
 // harness's viewport (DPR 1, about 1.3 CSS pixels a screen pixel) the
 // Smooth rendering draws every screen pixel as a 2 by 2 block of canvas
-// pixels (web/screen.ts screenScale, web/main.ts); the About panel's Sharp
+// pixels (web/screen.ts screenScale, web/main.ts); the Settings panel's Sharp
 // choice draws it at one canvas pixel, pixelated, and is kept in local
 // storage. Either way every block is one colour and the blocks are the
 // screen's pixels: their digest equals the hook's rowsDigest of the whole
@@ -61,7 +61,7 @@ for (const name of BROWSERS) {
       const smooth = await settled(page);
       assert.deepEqual([smooth.backing, smooth.rendering, smooth.uneven], [2, "auto", 0]);
 
-      await page.click("#about-link");
+      await page.click("#settings-link");
       await page.check('input[name="rendering"][value="sharp"]');
       const sharp = await settled(page);
       assert.deepEqual([sharp.backing, sharp.rendering, sharp.uneven], [1, "pixelated", 0]);

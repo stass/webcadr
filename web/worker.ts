@@ -257,7 +257,7 @@ async function servePack(core: CoreExports, opened: ReturnType<typeof openPackIn
     attachPeer(core, index, ASSETS.pack.size);
     packFetcher = new PackFetcher(core, packHost, packUrl(), ASSETS.pack.size, validator, notice);
     peerCore = core;
-    notice(`the Chaosnet peer serves the release pack at MIT-OZ: /tree/ (its index, ${index.length} bytes, checked)`);
+    notice("MIT-OZ is ready: the System 100 sources are under /tree/");
   } catch (error) {
     notice(`no Chaosnet peer: ${error instanceof Error ? error.message : String(error)}; ` +
       "the machine cannot load LOCAL-FILE, and a cold boot asks for the date");

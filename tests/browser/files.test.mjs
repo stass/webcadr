@@ -45,7 +45,7 @@ for (const name of BROWSERS) {
       t.after(() => session.close());
       await startRelease(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
-        .find((text) => /Chaosnet peer serves/.test(text)));
+        .find((text) => /MIT-OZ is ready/.test(text)));
       await session.page.setInputFiles("#upload", { name: "notes.text", mimeType: "text/plain", buffer: NOTES });
       const uploaded = await waitFor("the upload", async () => (await hook(session.page, "status")).notices
         .find((text) => text.startsWith("upload notes.text")));

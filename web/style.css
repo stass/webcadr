@@ -10,7 +10,7 @@
  * commands in one bar, as the Lisp Machine's own menus draw them: black
  * ink on paper, each item boxed, inverse while pressed. Below it, the
  * who-line: the run state, the latest notice and the disk's storage in
- * one inverse strip. The About panel, the download question and, on a
+ * one inverse strip. The About and Settings panels, the download question and, on a
  * window with no room beside the screen, the keys open as the Lisp
  * Machine's pop-up windows: boxed in ink, an inverse label bar on top.
  */
@@ -41,6 +41,9 @@
   --label: #8a867c;
   --dim: #9b978c;
   --failed: #b3121a;
+  /* The enclosure's printing and grille: near-black ink with real contrast on the case. */
+  --ink-badge: #242820;
+  --grille: #6f7662;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   /* A keycap, 1.6 by 1.3 cm on a short window and larger on a tall one, beside a larger screen; a cluster is four to a row. */
   --key-width: clamp(60px, 6vh, 84px);
@@ -155,7 +158,7 @@ dialog button:hover {
 #menu .item:has(input:focus-visible),
 dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* ---- The pop-up windows: About, the download question, the keys on a narrow window ---- */
+/* ---- The pop-up windows: About, Settings, the download question, the keys on a narrow window ---- */
 
 .window {
   color: var(--ink);
@@ -181,8 +184,8 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .window .label a:hover,
 .window .label a:focus-visible { background: var(--paper); color: var(--ink); outline: none; }
 
-/* About the page and the licences: a pop-up window over the console while the address names it. */
-#about {
+/* About and Settings: pop-up windows over the console while the address names one. */
+.panel {
   display: none;
   position: fixed;
   z-index: 20;
@@ -196,10 +199,12 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   box-shadow: 5px 5px 0 rgba(20, 20, 20, 0.28), 0 0 0 100vmax rgba(60, 54, 40, 0.3);
 }
 
-#about:target { display: block; }
-#about .label { position: sticky; top: 0; }
-#about .body { padding: 4px 18px 16px; }
-#about h3 {
+.panel:target { display: block; }
+.panel .label { position: sticky; top: 0; }
+.panel .body,
+.licenses .body { padding: 4px 18px 16px; }
+.panel h3,
+.licenses .body h2 {
   margin: 1.4em 0 0.5em;
   padding-bottom: 3px;
   font-size: 11px;
@@ -208,12 +213,22 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   text-transform: uppercase;
   border-bottom: 1px solid var(--ink);
 }
-#about ul { padding-left: 1.4em; }
-#about li { margin: 0.4em 0; }
+.panel ul,
+.licenses ul { padding-left: 1.4em; }
+.panel li,
+.licenses li { margin: 0.4em 0; }
 #rendering label { cursor: pointer; font-weight: 600; }
 #rendering input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
-#about .body a { color: var(--ink); }
+.panel .body a,
+.licenses .body a { color: var(--ink); }
+.panel summary { cursor: pointer; color: var(--label); }
+.panel .fine { margin-top: 1.6em; font-size: 11px; }
 #tier:empty { display: none; }
+
+/* The licences page (web/licenses.html): one window, read as a document. */
+.licenses main { max-width: 52em; margin: 24px auto; overflow-wrap: anywhere; }
+.licenses .label h1 { margin: 0; font: inherit; }
+.licenses pre { white-space: pre-wrap; font-size: 12px; }
 
 /* A question the page asks in a modal dialog (a download's). */
 dialog.window { max-width: 36em; padding: 0; border: 2px solid var(--ink); }
@@ -236,16 +251,36 @@ dialog button { margin-right: 6px; }
 }
 
 /* The housing: light plastic with a soft bevel; the bezel is the canvas's own shadow ring, inside its padding. */
+/*
+ * Hard-edged bevels, as moulded plastic catches the light: a light inset
+ * on the top and left, a darker one on the bottom and right, no blur.
+ */
 #monitor {
-  padding: 30px 30px 0;
-  background: linear-gradient(#efece5, var(--case-face) 30%, #dcd8ce);
-  border-radius: 16px;
+  padding: 36px 30px 0;
+  background: var(--case-face);
+  border: 1px solid #a7a598;
+  border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.07),
-    0 0 0 1px #c3beb1,
+    inset 5px 2px 0 #f4f2ea,
+    inset -6px -6px 0 #c9c4b6,
     0 12px 28px rgba(70, 60, 40, 0.2);
 }
+
+/* The maker's strip above the screen: tiny engraved capitals and a short dark bar. */
+#maker {
+  position: absolute;
+  top: 11px;
+  left: 30px;
+  right: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 600 7px/1 var(--mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-badge);
+}
+#maker::after { content: ""; width: 34px; height: 4px; background: var(--ink-badge); }
 
 #screen {
   display: block;
@@ -253,8 +288,8 @@ dialog button { margin-right: 6px; }
   background: #e9e7e0;
   image-rendering: pixelated;
   border-radius: 4px;
-  /* The bezel: a ring that takes no layout room, so the canvas's box is the screen alone. */
-  box-shadow: 0 0 0 1px #000, 0 0 0 14px var(--bezel);
+  /* The bezel: a thick dark ring and a thin light one outside it, taking no layout room, so the canvas's box is the screen alone. */
+  box-shadow: 0 0 0 1px #000, 0 0 0 14px var(--bezel), 0 0 0 16px #f4f2ea, 0 0 0 17px #a7a598;
 }
 
 /* A finger on the screen is the mouse (web/input.ts TouchMouse), never a scroll or a zoom. */
@@ -268,7 +303,7 @@ dialog button { margin-right: 6px; }
 #monitor { position: relative; }
 #text-sink {
   position: absolute;
-  top: 30px;
+  top: 36px;
   left: 30px;
   width: 1px;
   height: 1px;
@@ -291,23 +326,69 @@ dialog button { margin-right: 6px; }
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   height: 18px;
   margin: 14px 0 0;
   padding: 12px 0;
-  font: 600 12px/18px var(--mono);
-  letter-spacing: 0.5em;
-  text-transform: uppercase;
-  color: var(--label);
+  font: 700 19px/18px var(--mono);
+  letter-spacing: -1px;
+  color: var(--ink-badge);
 }
+#badge .mark { display: flex; align-items: baseline; gap: 6px; }
+#badge small { font: 600 7px/1 var(--mono); letter-spacing: 0.08em; }
 
 #badge::before,
 #badge::after {
   content: "";
-  width: 72px;
-  height: 14px;
-  background: repeating-linear-gradient(#bcb7aa 0 2px, transparent 2px 5px);
-  border-radius: 1px;
+  width: 65px;
+  height: 17px;
+  background: repeating-linear-gradient(90deg, var(--grille) 0 2px, transparent 2px 5px);
+}
+
+/*
+ * The run light on the chin, right of the badge, as a panel indicator: a
+ * lens in a dark recessed ring with its engraved name beside it. Lit
+ * green while the machine runs, red once the page has failed, dark
+ * otherwise (web/page.ts showLight sets the class). It takes no layout
+ * room, so web/main.ts's measure of the housing is unchanged.
+ */
+#run-light {
+  position: absolute;
+  right: 30px;
+  bottom: 21px;
+  transform: translateY(50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 9px/1 var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+#run-light .lens {
+  order: 1;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6d6a62, #2c2b27 70%);
+  box-shadow: 0 0 0 2px #3a3833, 0 0 0 3px #b9b4a7, inset 0 1px 1px rgba(0, 0, 0, 0.6);
+  transition: box-shadow 0.2s;
+}
+#run-light.on .lens {
+  background: radial-gradient(circle at 35% 30%, #d9ffd0, #3fd13a 45%, #1f8a1c);
+  box-shadow: 0 0 0 2px #3a3833, 0 0 0 3px #b9b4a7, 0 0 7px 2px rgba(80, 220, 70, 0.55);
+}
+#run-light.failed .lens {
+  background: radial-gradient(circle at 35% 30%, #ffd2cc, #e0362b 45%, var(--failed));
+  box-shadow: 0 0 0 2px #3a3833, 0 0 0 3px #b9b4a7, 0 0 7px 2px rgba(225, 50, 40, 0.5);
+}
+@media (prefers-reduced-motion: reduce) {
+  #run-light .lens { transition: none; }
+}
+/* A phone-width monitor: the badge drops its vents, so the run light beside it has room. */
+@media (max-width: 560px) {
+  #badge::before,
+  #badge::after { display: none; }
 }
 
 /* ---- The Space Cadet keys ---- */

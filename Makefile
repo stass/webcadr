@@ -404,7 +404,7 @@ check-wasm: $(WASM_CORE) $(LM_BIN)
 WEB_DIR    := $(BUILD)/web
 WEB_TS     := $(wildcard web/*.ts)
 WEB_FONTS  := $(wildcard web/fonts/*.woff2) web/fonts/OFL-IBM-Plex-Mono.txt
-WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/style.css $(WEB_DIR)/main.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
+WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/licenses.html $(WEB_DIR)/style.css $(WEB_DIR)/main.js $(WEB_DIR)/licenses.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
 	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt \
 	$(patsubst web/fonts/%,$(WEB_DIR)/fonts/%,$(WEB_FONTS))
 
@@ -416,6 +416,10 @@ $(WEB_DIR)/main.js: $(WEB_TS) web/tsconfig.json
 	$(ESBUILD) web/main.ts --bundle --format=esm --target=es2022 --log-level=warning \
 		--metafile=$(WEB_DIR)/main.meta.json --outfile=$@
 
+# main.js's rule type-checks licenses.ts with the page (web/tsconfig.json).
+$(WEB_DIR)/licenses.js: $(WEB_DIR)/main.js
+	$(ESBUILD) web/licenses.ts --bundle --format=esm --target=es2022 --log-level=warning --outfile=$@
+
 $(WEB_DIR)/worker.js: $(WEB_TS) web/tsconfig.worker.json
 	@mkdir -p $(WEB_DIR)
 	$(TSC) -p web/tsconfig.worker.json
@@ -425,6 +429,10 @@ $(WEB_DIR)/worker.js: $(WEB_TS) web/tsconfig.worker.json
 $(WEB_DIR)/index.html: web/index.html
 	@mkdir -p $(WEB_DIR)
 	cp web/index.html $@
+
+$(WEB_DIR)/licenses.html: web/licenses.html
+	@mkdir -p $(WEB_DIR)
+	cp web/licenses.html $@
 
 $(WEB_DIR)/style.css: web/style.css
 	@mkdir -p $(WEB_DIR)

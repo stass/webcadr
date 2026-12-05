@@ -104,7 +104,7 @@ export async function openPage(name, origin, contextOptions = {}, { autoLogin = 
     });
     /*
      * The page's automatic login (web/login.ts) is turned off unless asked
-     * for, as the user can in About, so a test's keys and screens are the
+     * for, as the user can in Settings, so a test's keys and screens are the
      * reference session's alone.
      */
     if (!autoLogin) {

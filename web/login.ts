@@ -10,7 +10,7 @@
 // into the Listener once, as keys through the soft keyboard's text path
 // (web/input.ts Input.type), and the guest's LOGIN asks the peer for the
 // user's init file, whose absence it accepts. The user name and whether to
-// log in at all are page settings (About), kept in the browser's
+// log in at all are page settings (Settings), kept in the browser's
 // localStorage and read when the machine starts. A key the user types
 // before the form is typed cancels it, so the page never types into a
 // line the user has begun or a window the user has switched to.
@@ -152,7 +152,7 @@ export class AutoLogin {
     this.next = icount + SPACING;
     if (this.pieces.length === 0)
       this.notice(`logged in as ${this.userName}: the page typed ${loginForm(this.userName)} ` +
-        "into the Listener (the user name is set in About)");
+        "into the Listener (the user name is set in Settings)");
   }
 
   /* A key reached the page: unless it is the login's own, what is not yet typed is dropped and the guest asks for a login itself. */

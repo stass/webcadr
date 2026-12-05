@@ -66,6 +66,8 @@ export interface PageView {
   storage: Pick<HTMLElement, "textContent">;
   /* Enabled once the machine runs while no export is outstanding. */
   exportButton: Pick<HTMLButtonElement, "disabled">;
+  /* The run light on the monitor's chin: its class and words follow the page's phase (Page.showLight). */
+  light: Pick<HTMLElement, "className" | "title" | "setAttribute">;
   /* Asks the user a yes-or-no question (window.confirm). */
   confirm(question: string): boolean;
   /* Asks the user about a finished download (web/transfers.ts); closing the question answers discard. */
@@ -84,6 +86,14 @@ export type WorkerPort = Pick<Worker, "postMessage" | "onmessage" | "onmessageer
 /* Waiting: for the user to pick the images. Failed is final, derived from the page's first failure. */
 type Progress = "loading" | "waiting" | "starting" | "running";
 export type Phase = Progress | "failed";
+
+/* The run light's class and words in each phase: one entry a phase, so a new phase needs its own. */
+const OFF = { state: "off", words: "Run light off: the machine is not running" };
+const LIGHT: Record<Phase, { state: string; words: string }> = {
+  loading: OFF, waiting: OFF, starting: OFF,
+  running: { state: "on", words: "Run light on: the machine is running" },
+  failed: { state: "failed", words: "Run light red: the machine has stopped or the page failed" },
+};
 
 /* PointerEvent.buttons, which the hook's mouse takes: primary 1, secondary 2, auxiliary 4. */
 const POINTER_BUTTONS_MAX = 7;
@@ -195,6 +205,7 @@ export class Page {
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
+    this.showLight();
     this.input = makeInput((event) => this.send(event));
     this.transfers = new Transfers({
       post: (message, transfer) => this.postFile(message, transfer),
@@ -218,6 +229,7 @@ export class Page {
     this.view.status.textContent = text + RESTART_HINT;
     this.view.status.title = "";
     this.view.status.className = "failed";
+    this.showLight();
   }
 
   notice(text: string): void {
@@ -267,7 +279,7 @@ export class Page {
          */
         this.input.releaseAll();
         this.view.tier.textContent = T0_NOTICE;
-        this.progress = "running";
+        this.advance("running");
         this.setStatus("running");
         this.view.exportButton.disabled = false;
         return this.login.started(message.from, message.peer);
@@ -327,7 +339,7 @@ export class Page {
   /* The page is wired: it waits for the user to choose a disk, unless it has already failed. */
   ready(): void {
     if (this.failure !== null) return;
-    this.progress = "waiting";
+    this.advance("waiting");
     this.setStatus("start with the release disk, or pick a disk image");
     this.enableStart(true);
   }
@@ -360,7 +372,7 @@ export class Page {
   private async start(choose: () => Promise<DiskChoice>, coldBoot: boolean): Promise<void> {
     if (this.failure !== null) return;
     this.enableStart(false);
-    this.progress = "starting";
+    this.advance("starting");
     this.setStatus("loading");
     try {
       const disk = await choose();
@@ -456,6 +468,24 @@ export class Page {
     if (this.storage === null) return;
     const kept = this.storage.saved && this.persistence !== null ? `; ${this.persistence}` : "";
     this.view.storage.textContent = `Disk: ${this.storage.text}${kept}`;
+  }
+
+  /* The one way progress moves, so the run light always shows the phase. */
+  private advance(progress: Progress): void {
+    this.progress = progress;
+    this.showLight();
+  }
+
+  /*
+   * The run light: lit while the machine runs, red once the page has
+   * failed (a stop is a failure), dark before then. Its words are its
+   * accessible name and tooltip; the status line stays the live region.
+   */
+  private showLight(): void {
+    const { state, words } = LIGHT[this.phase];
+    this.view.light.className = state;
+    this.view.light.title = words;
+    this.view.light.setAttribute("aria-label", words);
   }
 
   /* Failed once the page has failed, whatever it was doing. */

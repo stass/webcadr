@@ -37,9 +37,9 @@ for (const name of BROWSERS) {
       t.after(() => session.close());
       await startRelease(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
-        .find((text) => /Chaosnet peer/.test(text)));
-      const peer = (await hook(session.page, "status")).notices.find((text) => /Chaosnet peer/.test(text));
-      assert.match(peer, /serves the release pack at MIT-OZ/);
+        .find((text) => /MIT-OZ is ready/.test(text)));
+      const peer = (await hook(session.page, "status")).notices.find((text) => /MIT-OZ is ready/.test(text));
+      assert.match(peer, /MIT-OZ is ready/);
       /* The session counts its boundaries from the checkpoint's, once the page has a status to read it from. */
       const start = Number(await waitFor("the run's status", async () => (await hook(session.page, "status")).run?.icount));
       const begin = Date.now();

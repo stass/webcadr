@@ -11,5 +11,5 @@
     "types": [],
     "lib": ["es2022", "dom"]
   },
-  "files": ["main.ts"]
+  "files": ["main.ts", "licenses.ts"]
 }
