@@ -292,8 +292,10 @@ saved_already(const boot_options_t *o, const char *path)
  * At least one of --steps and --boundaries, each a positive count; every
  * option at most once; --events only under deterministic time, which
  * delivers it. --load-state starts the run from a state image instead of
- * power-on; --boundaries counts from power-on either way, --steps from
- * the run's start. --save-state saves the machine where the run stopped.
+ * power-on, where a log given with it continues at the image's
+ * events_delivered; with --peer-pack as well the log is a continuation
+ * script read from its start (lm_micro_machine_continue). --boundaries
+ * counts from power-on either way, --steps from the run's start. --save-state saves the machine where the run stopped.
  * --save-state-at B:OUT, repeatable with B increasing and below
  * --boundaries (--save-state saves the stop itself), saves it at boundary
  * B on the way. --measure OUT writes the H18 count, total and by executing
@@ -478,8 +480,12 @@ lm_boot_main(int argc, char **argv)
 		return 2;
 	}
 	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
-	/* The log is replayed from power-on; a loaded image's event count says where it resumes. */
-	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error)) ||
+	/*
+	 * Without the peer the log is replayed before the load, which sets its
+	 * position to the image's count and refuses a log that does not fit it.
+	 */
+	if (vm == NULL ||
+	    (o.events != NULL && o.pack == NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error)) ||
 	    (o.load != NULL && !lm_micro_machine_load_state(vm, o.load, error, sizeof error))) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
@@ -494,6 +500,12 @@ lm_boot_main(int argc, char **argv)
 	/* After the replay and the time, which the peer's attachment checks and follows. */
 	if (o.pack != NULL &&
 	    !lm_micro_machine_attach_peer(vm, o.pack, o.has_start_time, o.start_time, error, sizeof error)) {
+		fprintf(stderr, "lm boot: %s\n", error);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	/* With the peer the log is a continuation script, read from its start after the load. */
+	if (o.events != NULL && o.pack != NULL && !lm_micro_machine_continue(vm, o.events, error, sizeof error)) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;

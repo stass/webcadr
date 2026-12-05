@@ -17,6 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "lm/cadr.h"
 #include "lm/cadr_chaos.h"
@@ -403,7 +404,7 @@ LM_TEST(cadr_boundary_skips_a_mouse_event_out_of_range_and_an_unknown_kind)
 	LM_CHECK(iob.state.mouse_x == 0 && iob.state.mouse_y == 5);
 }
 
-LM_TEST(cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event)
+LM_TEST(cadr_boundary_resumes_the_log_at_its_position_after_a_mouse_event)
 {
 	lm_cadr_t *m = at_boundary(true, NULL, 0);
 	static const lm_cadr_event_t log[] = {
@@ -411,13 +412,14 @@ LM_TEST(cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event)
 	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = -1, .dy = 2, .switches = 4}};
 	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 2};
 
-	/* As an image saved after the first event loads: its counters and the event count. */
+	/* As an image saved after the first event loads: its counters, the event count and the position. */
 	iob.state.mouse_x = 100;
 	iob.state.mouse_y = 070000;
 	m->counts.events_delivered = 1;
+	m->log_position = 1;
 	m->counts.icount = 1;
 	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
-	LM_CHECK(m->counts.events_delivered == 2);
+	LM_CHECK(m->counts.events_delivered == 2 && m->log_position == 2);
 	LM_CHECK(iob.state.mouse_x == 99 && iob.state.mouse_y == (2u | 040000u));
 }
 
@@ -598,7 +600,8 @@ LM_TEST(cadr_boundary_offers_the_peers_packet_after_the_logged_key)
 	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
 	m->counts.icount = 7;
 	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
-	LM_CHECK(m->counts.events_delivered == 1 && iob.state.keyboard_word == 0101);
+	/* Both inputs count; only the logged key moves the log's position. */
+	LM_CHECK(m->counts.events_delivered == 2 && m->log_position == 1 && iob.state.keyboard_word == 0101);
 	LM_CHECK((chaos.state.receive_buffer[0] >> 8) == 05); /* ANS */
 	LM_CHECK(reported.count == 2);
 	LM_CHECK(reported.events[0].kind == LM_CADR_EVENT_KEY && reported.events[0].word == 0101);
@@ -612,6 +615,26 @@ LM_TEST(cadr_boundary_offers_the_peers_packet_after_the_logged_key)
 	LM_CHECK(reported.count == 2);
 }
 
+/*
+ * A session at the boundary: the first key, then the peer's ANS though the
+ * second key waits on the busy board; the board read, the second key at
+ * the next boundary. with holds the log and, for the run, the peer.
+ */
+static void
+held_key_session(lm_cadr_t *m, const lm_cadr_run_t *with)
+{
+	iob.state.csr = LM_CADR_IOB_CSR_KEYBOARD_ENABLE;
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2 && iob.state.keyboard_word == 0101);
+
+	iob.state.csr &= ~LM_CADR_IOB_CSR_KEYBOARD_READY;
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 3 && iob.state.keyboard_word == 0102);
+}
+
 LM_TEST(cadr_boundary_reports_a_held_key_at_its_own_boundary_after_the_peers_packet)
 {
 	lm_cadr_t *m = at_boundary(true, NULL, 0);
@@ -619,20 +642,60 @@ LM_TEST(cadr_boundary_reports_a_held_key_at_its_own_boundary_after_the_peers_pac
 	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 2,
 	                      .peer = peer_with_answer(), .delivered = record_delivery};
 
-	/* The first key, then the peer's ANS though the second key waits on the busy board. */
-	iob.state.csr = LM_CADR_IOB_CSR_KEYBOARD_ENABLE;
-	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
-	m->counts.icount = 1;
-	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
-	LM_CHECK(m->counts.events_delivered == 1 && reported.count == 2);
+	held_key_session(m, &with);
+	LM_CHECK(m->log_position == 2 && reported.count == 3);
+	LM_CHECK(reported.events[0].word == 0101 && reported.events[0].count == 1);
 	LM_CHECK(reported.events[1].kind == LM_CADR_EVENT_CHAOS && reported.events[1].count == 1);
-
-	/* Read: the second key is reported at the boundary that takes it, as a replay delivers it. */
-	iob.state.csr &= ~LM_CADR_IOB_CSR_KEYBOARD_READY;
-	place(m, BOUNDARY_UPC, 0, false);
-	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
-	LM_CHECK(m->counts.events_delivered == 2 && reported.count == 3);
+	/* The second key is reported at the boundary that takes it, as a replay delivers it. */
 	LM_CHECK(reported.events[2].word == 0102 && reported.events[2].count == 2);
+}
+
+/*
+ * The record of the session replays without the peer to the same state
+ * (docs/chaosnet-peer.md 3.1): the counts, events_delivered included, and
+ * the devices' registers the inputs reached. Only the log's position,
+ * which is not machine state, differs: the replay's log holds the packet.
+ */
+LM_TEST(cadr_boundary_replays_the_record_of_a_held_key_and_the_peers_packet_to_the_same_state)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {{.count = 0, .word = 0101}, {.count = 0, .word = 0102}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .log = log, .log_count = 2,
+	                      .peer = peer_with_answer(), .delivered = record_delivery};
+	lm_cadr_counts_t counts;
+	uint32_t keyboard_word, receive_size, receive_buffer[LM_PEER_PACKET_WORDS];
+	lm_cadr_event_t record[4];
+
+	held_key_session(m, &with);
+	LM_CHECK(reported.count == 3 && chaos.state.receive_size <= LM_PEER_PACKET_WORDS);
+	if (reported.count != 3 || chaos.state.receive_size > LM_PEER_PACKET_WORDS)
+		return;
+	counts = m->counts;
+	keyboard_word = iob.state.keyboard_word;
+	receive_size = chaos.state.receive_size;
+	memcpy(receive_buffer, chaos.state.receive_buffer, receive_size * sizeof receive_buffer[0]);
+	memcpy(record, reported.events, sizeof record);
+
+	m = at_boundary(true, NULL, 0);
+	held_key_session(m, &(lm_cadr_run_t){.iob = &iob, .tv = &tv, .chaos = &chaos, .log = record, .log_count = 3});
+	LM_CHECK(memcmp(&m->counts, &counts, sizeof counts) == 0 && m->log_position == 3);
+	LM_CHECK(iob.state.keyboard_word == keyboard_word && chaos.state.receive_size == receive_size);
+	LM_CHECK(memcmp(chaos.state.receive_buffer, receive_buffer, receive_size * sizeof receive_buffer[0]) == 0);
+}
+
+/* A checkpoint resumed with a fresh peer and no log: the peer's packets count on from the image's. */
+LM_TEST(cadr_boundary_counts_a_fresh_peers_packet_on_from_a_loaded_count)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .chaos = &chaos, .peer = peer_with_answer()};
+
+	/* As a load leaves it: the position at the image's count. */
+	m->counts.events_delivered = 5;
+	m->log_position = 5;
+	chaos.state.flags = LM_CADR_CHAOS_RECEIVE_EMPTY;
+	m->counts.icount = 9;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 6 && m->log_position == 5);
 }
 
 LM_TEST(cadr_boundary_holds_the_peers_packet_while_a_packet_is_unread)
@@ -810,5 +873,84 @@ LM_TEST(cadr_run_to_folds_the_boundary_its_steps_end_at)
 	LM_CHECK(lm_cadr_take_record(m, &r) == LM_CADR_TAKE_RECORD);
 	LM_CHECK(d.records == 1 && d.value == lm_cadr_record_digest_fold(LM_CADR_RECORD_DIGEST_BASIS, &r));
 	LM_CHECK(m->counts.steps == 1 && m->counts.icount == 0);
+}
+
+/* --- The log's position (docs/chaosnet-peer.md 3.1) ------------------------- */
+
+LM_TEST(cadr_power_on_sets_the_log_position_to_0)
+{
+	lm_cadr_t *m = &machine;
+
+	m->log_position = 7;
+	m = at_boundary(true, NULL, 0);
+	LM_CHECK(m->log_position == 0);
+}
+
+/* A position past the log, which lm_cadr_log_fits() refuses, delivers nothing and reads nothing past it. */
+LM_TEST(cadr_boundary_delivers_nothing_from_a_position_past_the_log)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {{.count = 0, .word = 0101}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 1};
+
+	m->log_position = 2;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 0 && m->log_position == 2 && iob.state.keyboard_word == 0);
+}
+
+LM_TEST(cadr_log_fits_a_position_within_the_log_whose_event_before_is_due)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {{.count = 3, .word = 0101}, {.count = 10, .word = 0102}};
+	static const struct {
+		uint64_t position, icount;
+		bool fits;
+	} cases[] = {
+	    {0, 0, true},   /* power-on */
+	    {0, 50, true},  /* a position of 0 needs nothing before it */
+	    {1, 3, true},   /* the event before is due at icount */
+	    {1, 2, false},  /* the event before is not due yet: another run's log */
+	    {2, 10, true},  /* the whole log delivered */
+	    {3, 50, false}, /* past the log: a longer run's log */
+	};
+
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		m->log_position = cases[i].position;
+		m->counts.icount = cases[i].icount;
+		LM_CHECK(lm_cadr_log_fits(m, log, 2) == cases[i].fits);
+		LM_CHECK(m->log_position == cases[i].position);
+	}
+	m->log_position = 1;
+	LM_CHECK(!lm_cadr_log_fits(m, NULL, 0));
+}
+
+LM_TEST(cadr_log_continue_reads_a_script_from_its_start)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t script[] = {{.count = 20, .word = 0101}, {.count = 30, .word = 0102}};
+
+	m->counts.events_delivered = 12;
+	m->log_position = 12;
+	m->counts.icount = 20;
+	LM_CHECK(lm_cadr_log_continue(m, script, 2) == 2);
+	LM_CHECK(m->log_position == 0 && m->counts.events_delivered == 12);
+
+	/* Delivered at the next boundary, counting on from the image's count. */
+	LM_CHECK(run_with(m, &(lm_cadr_run_t){.iob = &iob, .tv = &tv, .log = script, .log_count = 2},
+	                  1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->log_position == 1 && m->counts.events_delivered == 13 && iob.state.keyboard_word == 0101);
+}
+
+LM_TEST(cadr_log_continue_refuses_a_script_with_an_event_due_before_icount)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t script[] = {
+	    {.count = 25, .word = 0101}, {.count = 19, .word = 0102}, {.count = 30, .word = 0103}};
+
+	m->log_position = 12;
+	m->counts.icount = 20;
+	LM_CHECK(lm_cadr_log_continue(m, script, 3) == 1);
+	LM_CHECK(m->log_position == 12);
+	LM_CHECK(lm_cadr_log_continue(m, NULL, 0) == 0 && m->log_position == 0);
 }
 

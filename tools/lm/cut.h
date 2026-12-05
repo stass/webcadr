@@ -33,7 +33,9 @@ typedef enum lm_cut_result {
  * must stop there with the same report and step count. At zero steps the
  * harness checks that the starting image loads and saves again unchanged.
  * *checked is the steps compared; on LM_CUT_DIFFER the step that differed
- * (from 0, the window's first) is *checked.
+ * (from 0, the window's first) is *checked. vm has no Chaosnet peer: each
+ * load puts the log's position at the image's events_delivered, the
+ * position only a run without the peer leaves (docs/chaosnet-peer.md 3.1).
  */
 lm_cut_result_t lm_cut_check(lm_micro_machine_t *vm, uint64_t steps, uint64_t *checked, char *error,
                              size_t size);

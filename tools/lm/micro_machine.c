@@ -249,8 +249,12 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 	free(vm);
 }
 
-bool
-lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+/*
+ * Reads the event log at path into the machine's log. An empty log still
+ * holds one zeroed slot, so vm->log marks a log read.
+ */
+static bool
+read_log(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 {
 	lm_file_bytes_t file;
 	lm_event_log_t log;
@@ -259,21 +263,13 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	uint64_t at;
 	const char *rule;
 
-	if (vm->log != NULL || vm->m.counts.steps != 0 || !vm->m.deterministic) {
-		snprintf(error, size, "an event log is replayed once, from power-on, in deterministic time");
-		return false;
-	}
-	if (vm->peer != NULL) {
-		snprintf(error, size, "an event log is replayed before the peer is attached");
-		return false;
-	}
 	if (!lm_read_file(path, LM_EVENTS_MAX_BYTES, &file)) {
 		snprintf(error, size, "cannot read the event log %s", path);
 		return false;
 	}
 	if ((rule = lm_event_log_parse(file.bytes, file.size, &log, &at)) != NULL)
 		snprintf(error, size, "%s line %" PRIu64 ": %s", path, at, rule);
-	else if ((log.events > 0 && (events = calloc((size_t)log.events, sizeof events[0])) == NULL) ||
+	else if ((events = calloc(log.events > 0 ? (size_t)log.events : 1u, sizeof events[0])) == NULL ||
 	         (log.chaos_words > 0 && (words = calloc((size_t)log.chaos_words, sizeof words[0])) == NULL)) {
 		rule = "out of memory";
 		snprintf(error, size, "%s", rule);
@@ -288,6 +284,97 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	vm->log = events;
 	vm->log_words = words;
 	vm->log_count = (size_t)log.events;
+	return true;
+}
+
+/* Undoes read_log, for a log refused after it was read. */
+static void
+drop_log(lm_micro_machine_t *vm)
+{
+	free(vm->log);
+	free(vm->log_words);
+	vm->log = NULL;
+	vm->log_words = NULL;
+	vm->log_count = 0;
+}
+
+/* True when the log holds a packet. */
+static bool
+log_holds_packets(const lm_micro_machine_t *vm)
+{
+	for (size_t i = 0; i < vm->log_count; i++)
+		if (vm->log[i].kind == LM_CADR_EVENT_CHAOS)
+			return true;
+	return false;
+}
+
+/*
+ * Whether the replayed log fits the machine's log position
+ * (lm_cadr_log_fits), with the reason in error when it does not.
+ */
+static bool
+log_fits(const lm_micro_machine_t *vm, char *error, size_t size)
+{
+	const lm_cadr_t *m = &vm->m;
+
+	if (lm_cadr_log_fits(m, vm->log, vm->log_count))
+		return true;
+	if (m->log_position > vm->log_count)
+		snprintf(error, size,
+		         "the event log does not fit the state image: it holds %zu events, the image delivered %" PRIu64,
+		         vm->log_count, m->log_position);
+	else
+		snprintf(error, size,
+		         "the event log does not fit the state image: its event %" PRIu64 " (from 0) is due at %" PRIu64
+		         ", after the image's icount %" PRIu64,
+		         m->log_position - 1u, vm->log[m->log_position - 1u].count, m->counts.icount);
+	return false;
+}
+
+bool
+lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	if (vm->log != NULL || vm->m.counts.steps != 0 || !vm->m.deterministic) {
+		snprintf(error, size, "an event log is replayed once, from power-on, in deterministic time");
+		return false;
+	}
+	if (vm->peer != NULL) {
+		snprintf(error, size, "with the peer attached the log is a continuation script, not a replay");
+		return false;
+	}
+	if (!read_log(vm, path, error, size))
+		return false;
+	if (!log_fits(vm, error, size)) {
+		drop_log(vm);
+		return false;
+	}
+	return true;
+}
+
+bool
+lm_micro_machine_continue(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	size_t late;
+
+	if (vm->log != NULL || vm->peer == NULL || !vm->m.deterministic) {
+		snprintf(error, size, "a continuation script is read once, after the peer is attached, in deterministic time");
+		return false;
+	}
+	if (!read_log(vm, path, error, size))
+		return false;
+	if (log_holds_packets(vm)) {
+		snprintf(error, size, "the event log holds packets: with the peer attached it is the only packet source");
+		drop_log(vm);
+		return false;
+	}
+	if ((late = lm_cadr_log_continue(&vm->m, vm->log, vm->log_count)) < vm->log_count) {
+		snprintf(error, size,
+		         "the continuation script's event %zu (from 0) is due at %" PRIu64
+		         ", before the state image's icount %" PRIu64,
+		         late, vm->log[late].count, vm->m.counts.icount);
+		drop_log(vm);
+		return false;
+	}
 	return true;
 }
 
@@ -308,16 +395,6 @@ transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
 	}
 }
 
-/* True when the replayed log holds a packet. */
-static bool
-log_holds_packets(const lm_micro_machine_t *vm)
-{
-	for (size_t i = 0; i < vm->log_count; i++)
-		if (vm->log[i].kind == LM_CADR_EVENT_CHAOS)
-			return true;
-	return false;
-}
-
 bool
 lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
                              uint64_t start_time, char *error, size_t size)
@@ -334,8 +411,8 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool
 		snprintf(error, size, "a start time needs deterministic time");
 		return false;
 	}
-	if (log_holds_packets(vm)) {
-		snprintf(error, size, "the event log holds packets: with the peer attached it is the only packet source");
+	if (vm->log != NULL) {
+		snprintf(error, size, "the peer is attached before a log is read: with it the log is a continuation script");
 		return false;
 	}
 	if (vm->m.deterministic) {
@@ -638,13 +715,18 @@ lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t
 
 	if (core == NULL)
 		return false;
+	if (vm->peer != NULL) {
+		snprintf(error, size, "%s: a state image is loaded before the peer is attached", name);
+		return false;
+	}
 	rule = lm_load_state(core, image, image_size, lm_micro_machine_state_limit(vm), vm->prom,
 	                     LM_CADR_PROM_IMAGE_BYTES, NULL, 0, NULL, 0);
 	if (rule != LM_STATE_OK) {
 		snprintf(error, size, "%s: the state image is refused: %s", name, lm_state_rule_name(rule));
 		return false;
 	}
-	return true;
+	/* The load set the log's position to the image's count, which a replayed log must fit. */
+	return vm->log == NULL || log_fits(vm, error, size);
 }
 
 void

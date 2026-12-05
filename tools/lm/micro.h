@@ -31,7 +31,7 @@
  *   steps, until it stands at boundary B (the reference's stop_at B), or
  *   until it stops; at least one of N and B is given, and N bounds a run
  *   to B that never gets there. Prints the stop, the counts (steps,
- *   icount, vtime, the logged events delivered) and the TV's mode
+ *   icount, vtime, the inputs delivered) and the TV's mode
  *   register, whose bit 2 says how the
  *   screen shows. With --screen it writes the screen's 963 lines to OUT,
  *   which must not exist, as the reference's usim.pbm (lm_cadr_tv_pbm),

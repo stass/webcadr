@@ -12,24 +12,27 @@ require "tmpdir"
 # time, a start time and the release pack. The boot takes the date from
 # the peer's TIME answer, so no date is typed; SCRIPT then loads the
 # LOCAL-FILE system from the peer and formats the FILE partition. The run
-# records every input it delivers, and a second run replays that log
-# without the peer, which must leave the same machine.
+# records every input it delivers and saves a checkpoint while LOCAL-FILE
+# loads; a second run replays that log without the peer, and a third
+# resumes the checkpoint from the log without the peer, and each must
+# leave the same machine (docs/chaosnet-peer.md 3.1).
 #
 # The checks: the recorded log's first packet is the TIME answer, with the
 # start time (the boot then shows no date prompt, so the typed forms reach
 # the Listener); the peer served the system's files (its trace); the
 # saved disk's label gives the FILE partition the comment
 # "LM File System" and the partition's first block is no longer zero; the
-# replay's screen, state image and record digest equal the run's. The
-# screen's text is not read: these facts say the same without a font.
+# replay's screen, state image and record digest equal the run's, and the
+# resumed run's screen and state image do. The screen's text is not read:
+# these facts say the same without a font.
 #
 # The keys come from tests/fixtures/100/cadet-keys.events: the events.log
 # of a reference run (start_time 2026-12-03 00:00:00) replaying
 # `175000000 type TYPED` and `175000000 key return`.
 #
 # Needs the release disk (RELEASE_DISK) and the pack `make pack` builds
-# (LM_PACK); skipped, with a message, without either. About 25 minutes:
-# two T0 runs of 330000000 boundaries.
+# (LM_PACK); skipped, with a message, without either. About 30 minutes:
+# two T0 runs of 330000000 boundaries and one of 90000000.
 class TestS4Peer < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
@@ -59,6 +62,8 @@ class TestS4Peer < Minitest::Test
     [270_000_000, "Yes\n"]
   ].freeze
   BOUNDARY = 330_000_000
+  # While LOCAL-FILE's files are read from the peer.
+  CHECKPOINT = 240_000_000
   STEPS = 4_000_000 + (BOUNDARY * 64)
 
   # The FILE partition (docs/chaosnet-peer.md 11; test_release_label.rb).
@@ -78,20 +83,26 @@ class TestS4Peer < Minitest::Test
     FileUtils.rm_rf(@dir) if @dir && passed?
   end
 
-  def test_the_session_loads_local_file_and_formats_file_and_replays_without_the_peer
+  def test_the_session_loads_local_file_and_formats_file_and_replays_and_resumes_without_the_peer
     script = File.join(@dir, "script.events")
+    recorded = File.join(@dir, "recorded.events")
+    checkpoint = File.join(@dir, "checkpoint.lmstate")
     File.write(script, script_log)
     run = boot("peer", "--events", script, "--peer-pack", @pack, "--start-time", START_TIME, "--peer-trace",
-               "--record", File.join(@dir, "recorded.events"), "--save-disk", File.join(@dir, "disk.img"))
+               "--record", recorded, "--save-state-at", "#{CHECKPOINT}:#{checkpoint}",
+               "--save-disk", File.join(@dir, "disk.img"))
 
-    assert_time_answer(File.join(@dir, "recorded.events"))
+    assert_time_answer(recorded)
     assert_files_served(File.join(@dir, "peer.err"))
     assert_file_system(File.join(@dir, "disk.img"))
 
-    replay = boot("replay", "--events", File.join(@dir, "recorded.events"))
+    replay = boot("replay", "--events", recorded)
     assert_equal run[:digest], replay[:digest]
-    assert File.binread(run[:screen]) == File.binread(replay[:screen]), "the screens differ: #{run[:screen]} and #{replay[:screen]}"
-    assert_same_machine(run[:image], replay[:image], File.join(@dir, "recorded.events"))
+    assert_same_machine(run, replay)
+
+    resumed = boot("resumed", "--load-state", checkpoint, "--events", recorded)
+    assert_same_machine(run, resumed)
+    assert_checkpoint_refuses_logs_not_its_own(checkpoint, script)
   end
 
   # The peer is the run's only packet source (docs/chaosnet-peer.md 3.1).
@@ -163,16 +174,26 @@ class TestS4Peer < Minitest::Test
     assert_operator seconds, :<, START_SECONDS + 3600
   end
 
-  # The replay leaves the run's machine (docs/chaosnet-peer.md 3.1): the
-  # images differ only in events_delivered, the log's cursor, which the
-  # peer's packets do not move in the run and the recorded packets move in
-  # the replay.
-  def assert_same_machine(run_image, replay_image, log)
-    out, err, status = Open3.capture3(ENV.fetch("LM"), "state-diff", run_image, replay_image)
-    assert_equal 1, status.exitstatus, err
-    packets = File.readlines(log).grep(/\A\d+ chaos /).size
-    events = File.readlines(log).grep_v(/\A#/).size
-    assert_equal ["CPU events_delivered #{events - packets} #{events}", "differences 1"], out.lines.map(&:chomp)
+  # A run without the peer leaves the peer run's machine and screen
+  # (docs/chaosnet-peer.md 3.1): the images are the same, events_delivered
+  # included, since it counts every input, logged or the peer's.
+  def assert_same_machine(run, other)
+    assert File.binread(run[:screen]) == File.binread(other[:screen]), "the screens differ: #{run[:screen]} and #{other[:screen]}"
+    out, err, status = Open3.capture3(ENV.fetch("LM"), "state-diff", run[:image], other[:image])
+    assert_equal [["differences 0"], 0], [out.lines(chomp: true), status.exitstatus], err
+  end
+
+  # A log that does not hold the checkpoint's inputs is refused before the
+  # run, and so is a continuation script with a line due before the
+  # checkpoint (docs/chaosnet-peer.md 3.1): the session's script types its
+  # first line at 170000000.
+  def assert_checkpoint_refuses_logs_not_its_own(checkpoint, script)
+    short = File.join(@dir, "short.events")
+    File.write(short, "0 key 0101\n")
+    _, err, status = lm_boot("--load-state", checkpoint, "--events", short)
+    assert_equal [2, true], [status.exitstatus, err.include?("the event log does not fit the state image")], err
+    _, err, status = lm_boot("--load-state", checkpoint, "--events", script, "--peer-pack", @pack)
+    assert_equal [2, true], [status.exitstatus, err.include?("the continuation script's event 0 (from 0) is due at")], err
   end
 
   # The guest opened each QFASL file of LOCAL-FILE for reading, in the

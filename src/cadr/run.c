@@ -208,19 +208,21 @@ report_delivery(const lm_cadr_t *m, const lm_cadr_run_t *run, lm_cadr_event_t e)
 }
 
 /*
- * The logged events that are due, in order, until one's device cannot
- * take it, which holds back every later event (device contract 7.2).
+ * The logged events that are due, in order from the log's position, until
+ * one's device cannot take it, which holds back every later event (device
+ * contract 7.2). Each moves the position and counts in events_delivered.
  */
 static void
 deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
 {
-	lm_cadr_counts_t *c = &m->counts;
+	while (m->log_position < run->log_count && run->log[m->log_position].count <= m->counts.icount) {
+		const lm_cadr_event_t *e = &run->log[m->log_position];
 
-	while (c->events_delivered < run->log_count && run->log[c->events_delivered].count <= c->icount) {
-		if (!offer_event(run, &run->log[c->events_delivered]))
+		if (!offer_event(run, e))
 			return;
-		report_delivery(m, run, run->log[c->events_delivered]);
-		c->events_delivered++;
+		report_delivery(m, run, *e);
+		m->log_position++;
+		m->counts.events_delivered++;
 	}
 }
 
@@ -228,11 +230,12 @@ deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
  * The peer's turn, after the logged input (docs/chaosnet-peer.md 3.1): it
  * consumes the packets the guest sent, then offers its oldest packet if
  * the interface can take one. Only a packet the interface took leaves the
- * peer's queue; the peer composes packets of 16-bit words that fit the
- * receive buffer (the assertion above), so the interface never refuses one.
+ * peer's queue and counts in events_delivered, as its replay counts it;
+ * the peer composes packets of 16-bit words that fit the receive buffer
+ * (the assertion above), so the interface never refuses one.
  */
 static void
-serve_peer(const lm_cadr_t *m, const lm_cadr_run_t *run)
+serve_peer(lm_cadr_t *m, const lm_cadr_run_t *run)
 {
 	const uint32_t *words;
 	uint32_t count;
@@ -246,6 +249,7 @@ serve_peer(const lm_cadr_t *m, const lm_cadr_run_t *run)
 	report_delivery(m, run,
 	                (lm_cadr_event_t){.kind = LM_CADR_EVENT_CHAOS, .words = words, .nwords = (uint16_t)count});
 	(void)lm_peer_taken(run->peer);
+	m->counts.events_delivered++;
 }
 
 /* The deterministic deliveries in their order, the peer's turn (lm_cadr_run), then icount. */
@@ -308,6 +312,26 @@ lm_cadr_advance_time(lm_cadr_t *m, const lm_cadr_run_t *run, uint64_t vtime)
 	if (run->iob != NULL)
 		lm_cadr_iob_timer(run->iob);
 	return true;
+}
+
+/* --- The log's position (docs/chaosnet-peer.md 3.1) ----------------------- */
+
+bool
+lm_cadr_log_fits(const lm_cadr_t *m, const lm_cadr_event_t *log, size_t count)
+{
+	if (m->log_position > count)
+		return false;
+	return m->log_position == 0 || log[m->log_position - 1u].count <= m->counts.icount;
+}
+
+size_t
+lm_cadr_log_continue(lm_cadr_t *m, const lm_cadr_event_t *log, size_t count)
+{
+	for (size_t i = 0; i < count; i++)
+		if (log[i].count < m->counts.icount)
+			return i;
+	m->log_position = 0;
+	return count;
 }
 
 /* --- The run loop (engine 9.3, 10) ---------------------------------------- */

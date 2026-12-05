@@ -143,11 +143,15 @@ that falls outside or between its packages.
   server is in E11 part 3. The peer and the fork changes it needs are
   `docs/chaosnet-peer.md` section 9; the fork changes (package P6b) are
   in the pinned fork, and packages P6a and P6c of its section 13 remain.
-- [Medium] docs/chaosnet-peer.md sections 3.1, 5.6 and 6.2-6.5: replay
-  counting (the peer's packets in `events_delivered`), pack version 2
-  with per-file digests and the pending store, uploads and the download
-  sink with the FILE write subset are designed and not built. Packages
-  P8, P9 and P10 of section 13 build them natively, P7 the browser side.
+- [Medium] docs/chaosnet-peer.md sections 5.6 and 6.2-6.5: pack
+  version 2 with per-file digests and the pending store, uploads and the
+  download sink with the FILE write subset are designed and not built.
+  Packages P9 and P10 of section 13 build them natively, P7 the browser
+  side.
+- [Low] src/host/wasm.c: the Wasm core has no checkpoint load. The one
+  it gains goes through `lm_load_state`, which sets the log's position,
+  and refuses a log that does not fit it (`lm_cadr_log_fits`), as
+  `lm_micro_machine_load_image` does (docs/chaosnet-peer.md 3.1).
 - [Low] docs/chaosnet-peer.md section 5.6: `COPY-FILE` from the peer with
   its default `:CHARACTERS :DEFAULT` first asks for the source's
   properties, which over the FILE protocol is a one-file `DIRECTORY`
@@ -812,8 +816,8 @@ that falls outside or between its packages.
 ### Run loop and lockstep
 
 - [Low] tests/unit/test_cadr_boundary.c
-  `cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event`
-  assigns the counters and the event index instead of saving and loading a
+  `cadr_boundary_resumes_the_log_at_its_position_after_a_mouse_event`
+  assigns the counters and the log's position instead of saving and loading a
   state image, so it cannot catch an image that loses the switch bits or
   replays a delivered mouse event. Save into a fresh machine, load, and
   compare the resumed delivery with an uninterrupted run.

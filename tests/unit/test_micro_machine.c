@@ -16,7 +16,10 @@
 
 #include "lm/disk_overlay.h"
 #include "lm/disk_layout.h"
+#include "lm/pack.h"
 #include "lm_test.h"
+#include "small_disk.h"
+#include "../../tools/lm/cut.h"
 #include "../../tools/lm/micro_machine.h"
 
 #define PROM "tests/fixtures/100/microload/promh.mcr"
@@ -193,4 +196,196 @@ LM_TEST(micro_machine_measure_counts_from_its_start)
 	LM_CHECK(measure.from == halted && measure.to == halted && measure.h18 == 0 && counted == 0);
 	LM_CHECK(measure.h18_by_address != NULL && h18_by_address_sum(&measure) == 0);
 	lm_micro_machine_free(vm);
+}
+
+/* Writes length bytes to a new temporary file and names it in path; NULL bytes leave no file, only the name. */
+static bool
+make_file(char *path, size_t size, const void *bytes, size_t length)
+{
+	const char *dir = getenv("TMPDIR");
+	int fd;
+	bool ok;
+
+	if (snprintf(path, size, "%s/lm-micro-machine.XXXXXX", dir != NULL && dir[0] != '\0' ? dir : "/tmp") >=
+	        (int)size ||
+	    (fd = mkstemp(path)) < 0)
+		return false;
+	ok = bytes == NULL || write(fd, bytes, length) == (ssize_t)length;
+	ok = close(fd) == 0 && ok;
+	if (!ok || bytes == NULL)
+		unlink(path);
+	return ok;
+}
+
+static bool
+make_text(char *path, size_t size, const char *text)
+{
+	return make_file(path, size, text, strlen(text));
+}
+
+/* An empty release pack (lm/pack.h): the header, no files. */
+static const uint8_t empty_pack[LM_PACK_HEADER_BYTES] = {'L', 'M', 'P', 'K', 1};
+
+/*
+ * The machine's state image as a run that delivered 3 inputs by icount 10
+ * would save it, at path in a new file. The small disk's label names the
+ * partitions the image's identity needs.
+ */
+static bool
+save_counted_image(const char *disk, char *image, size_t size)
+{
+	char error[256];
+	lm_micro_machine_t *vm;
+	lm_state_core_t *core;
+	bool ok = false;
+
+	if (!make_file(image, size, NULL, 0))
+		return false;
+	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	if (vm != NULL && (core = lm_micro_machine_core(vm, error, sizeof error)) != NULL) {
+		core->cpu->counts.events_delivered = 3;
+		core->cpu->counts.icount = 10;
+		ok = lm_micro_machine_save_state(vm, image, error, sizeof error);
+	}
+	lm_micro_machine_free(vm);
+	return ok;
+}
+
+/* A machine powered on and loaded from image; NULL with the failure checked. */
+static lm_micro_machine_t *
+loaded(const char *disk, const char *image)
+{
+	char error[256];
+	lm_micro_machine_t *vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+
+	LM_CHECK(vm != NULL && lm_micro_machine_load_state(vm, image, error, sizeof error));
+	return vm;
+}
+
+/*
+ * A log replayed into a loaded image (docs/chaosnet-peer.md 3.1): the load
+ * puts the log's position at the image's count, 3 with icount 10; a log
+ * shorter than that, or whose event before the position is not yet due,
+ * does not fit and the load is refused. lm cut refuses it the same way.
+ */
+LM_TEST(micro_machine_refuses_a_log_that_does_not_fit_the_loaded_image)
+{
+	static const struct {
+		const char *log;
+		bool fits;
+		const char *message;
+	} cases[] = {
+	    {"0 key 0101\n5 key 0102\n", false, "it holds 2 events, the image delivered 3"},
+	    {"0 key 0101\n5 key 0102\n11 key 0103\n", false, "event 2 (from 0) is due at 11, after the image's icount 10"},
+	    {"", false, "it holds 0 events, the image delivered 3"},
+	    {"0 key 0101\n5 key 0102\n10 key 0103\n20 key 0104\n", true, ""},
+	};
+	char disk[1024], image[1024], log[1024], error[256];
+	lm_micro_machine_t *vm;
+
+	if (!lm_test_small_disk(disk, sizeof disk) || !save_counted_image(disk, image, sizeof image)) {
+		LM_CHECK(false);
+		return;
+	}
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		char *cut[] = {"--steps", "1", "--events", log, "--load-state", image, PROM, disk};
+
+		error[0] = '\0';
+		LM_CHECK(make_text(log, sizeof log, cases[i].log));
+		vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+		LM_CHECK(vm != NULL && lm_micro_machine_replay(vm, log, error, sizeof error));
+		LM_CHECK(vm != NULL && lm_micro_machine_load_state(vm, image, error, sizeof error) == cases[i].fits);
+		LM_CHECK(strstr(error, cases[i].message) != NULL);
+		LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 3);
+		lm_micro_machine_free(vm);
+		if (!cases[i].fits)
+			LM_CHECK(lm_cut_main((int)(sizeof cut / sizeof cut[0]), cut) == 2);
+		unlink(log);
+	}
+	unlink(image);
+	unlink(disk);
+}
+
+/*
+ * A checkpoint resumed with a fresh peer and a continuation script
+ * (docs/chaosnet-peer.md 3.1): the script is read from its start, so the
+ * position is 0 while the count goes on from the image's; one with an
+ * event due before the image's icount, or holding a packet, is refused
+ * and leaves no log.
+ */
+LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
+{
+	char disk[1024], image[1024], pack[1024], log[1024], error[256];
+	lm_micro_machine_t *vm;
+
+	if (!lm_test_small_disk(disk, sizeof disk) || !save_counted_image(disk, image, sizeof image) ||
+	    !make_file(pack, sizeof pack, empty_pack, sizeof empty_pack)) {
+		LM_CHECK(false);
+		return;
+	}
+	vm = loaded(disk, image);
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	LM_CHECK(make_text(log, sizeof log, "9 key 0101\n12 key 0102\n"));
+	LM_CHECK(vm != NULL && !lm_micro_machine_continue(vm, log, error, sizeof error));
+	LM_CHECK(strstr(error, "event 0 (from 0) is due at 9, before the state image's icount 10") != NULL);
+	unlink(log);
+	LM_CHECK(make_text(log, sizeof log, "20 chaos 2400 0 3050 0 3060 0 0 0 3050 3060 0\n"));
+	LM_CHECK(vm != NULL && !lm_micro_machine_continue(vm, log, error, sizeof error));
+	LM_CHECK(strstr(error, "the event log holds packets") != NULL);
+	unlink(log);
+	LM_CHECK(make_text(log, sizeof log, "10 key 0101\n20 key 0102\n"));
+	LM_CHECK(vm != NULL && lm_micro_machine_continue(vm, log, error, sizeof error));
+	LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 0 &&
+	         lm_micro_machine_cadr(vm)->counts.events_delivered == 3);
+	unlink(log);
+	lm_micro_machine_free(vm);
+
+	/* Without the peer the log is the saving run's, not a script. */
+	vm = loaded(disk, image);
+	LM_CHECK(make_text(log, sizeof log, "10 key 0101\n"));
+	LM_CHECK(vm != NULL && !lm_micro_machine_continue(vm, log, error, sizeof error));
+	lm_micro_machine_free(vm);
+
+	/* The two orders the rule has no meaning for: a peer after a replay, a load after the peer. */
+	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	LM_CHECK(vm != NULL && lm_micro_machine_replay(vm, log, error, sizeof error));
+	LM_CHECK(vm != NULL && !lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	lm_micro_machine_free(vm);
+	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, true, 0, error, sizeof error));
+	LM_CHECK(vm != NULL && !lm_micro_machine_load_state(vm, image, error, sizeof error));
+	LM_CHECK(strstr(error, "loaded before the peer is attached") != NULL);
+	unlink(log);
+	lm_micro_machine_free(vm);
+	unlink(pack);
+	unlink(image);
+	unlink(disk);
+}
+
+/*
+ * A checkpoint resumed with a fresh peer and no log, in either time: the
+ * peer attaches to the loaded machine, whose count and position are the
+ * image's.
+ */
+LM_TEST(micro_machine_attaches_a_fresh_peer_to_a_loaded_image)
+{
+	char disk[1024], image[1024], pack[1024], error[256];
+
+	if (!lm_test_small_disk(disk, sizeof disk) || !save_counted_image(disk, image, sizeof image) ||
+	    !make_file(pack, sizeof pack, empty_pack, sizeof empty_pack)) {
+		LM_CHECK(false);
+		return;
+	}
+	for (int interactive = 0; interactive < 2; interactive++) {
+		lm_micro_machine_t *vm = loaded(disk, image);
+
+		LM_CHECK(vm != NULL && (!interactive || lm_micro_machine_set_interactive(vm)));
+		LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, pack, !interactive, 0, error, sizeof error));
+		LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 3 &&
+		         lm_micro_machine_cadr(vm)->counts.events_delivered == 3);
+		lm_micro_machine_free(vm);
+	}
+	unlink(pack);
+	unlink(image);
+	unlink(disk);
 }

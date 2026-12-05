@@ -55,7 +55,11 @@ lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *s
  * first boundary on. False with error set, nothing changed, when the
  * file or the log is refused, or when the machine already has a log, has
  * taken a step or runs interactive time (which delivers no log; do not
- * switch to it after this call).
+ * switch to it after this call). The log continues at the machine's log
+ * position, which a later load sets to its image's count, so it must
+ * hold every input the saving run delivered: this call and every load
+ * refuse a log that does not fit the position (lm_cadr_log_fits;
+ * docs/chaosnet-peer.md 3.1).
  */
 bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 
@@ -69,13 +73,26 @@ bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *err
  * no answer otherwise. The interface's transmit service then copies each
  * packet the guest sends to the peer, and the run loop gives the peer
  * its turn at each boundary. Attach after lm_micro_machine_set_interactive
- * and lm_micro_machine_replay. False with error set, nothing attached,
- * when the machine has a peer already, a start time is given under
- * interactive time, the pack is refused, or the replayed log holds
- * packets: the peer is the run's only packet source (3.1).
+ * and any load, and before any log: with the peer the log is a
+ * continuation script (lm_micro_machine_continue), which may hold no
+ * packets, since the peer is the run's only packet source (3.1). False
+ * with error set, nothing attached, when the machine has a peer or a log
+ * already, a start time is given under interactive time, or the pack is
+ * refused.
  */
 bool lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool has_start_time,
                                   uint64_t start_time, char *error, size_t size);
+/*
+ * Reads the event log at path, as lm_micro_machine_replay does, as a
+ * continuation script for a machine with the peer attached
+ * (docs/chaosnet-peer.md 3.1): new input read from its start, whatever
+ * the log's position was (lm_cadr_log_continue), from power-on or after
+ * a load. False with error set, nothing changed, when the machine has a
+ * log already, has no peer or runs interactive time, or when the file or
+ * the log is refused, holds packets or has an event due before the
+ * machine's icount.
+ */
+bool lm_micro_machine_continue(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 /*
  * Writes each input the run loop delivers from now on, logged or the
  * peer's, to out as an event log line at its delivery count, after the
@@ -153,7 +170,10 @@ lm_measure_t lm_micro_machine_measured(const lm_micro_machine_t *vm);
  * overlay empty (lm_micro_machine_discard_overlay); a partial image is
  * refused, since the tool supplies no control store or dispatch memory.
  * The first save or load hashes the disk image. False, with a message in
- * error, on any failure; a refused load changes nothing.
+ * error, on any failure; a refused image changes nothing, and so does a
+ * load into a machine with the peer attached, which is refused. A load whose
+ * image the replayed log does not fit (lm_micro_machine_replay) is
+ * refused too, after the image is loaded: the host discards the machine.
  */
 bool lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 bool lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);

@@ -404,6 +404,8 @@ lm_load_state(lm_state_core_t *c, const uint8_t *image, size_t size, uint64_t li
 	lm_cadr_init(c->cpu, fetch);
 	c->cpu->deterministic = deterministic;
 	lm_state_view_cpu(&v, c->cpu);
+	/* Not in the image: the position in a log of every input the saving run delivered. */
+	c->cpu->log_position = c->cpu->counts.events_delivered;
 	for (size_t i = 0; i < sizeof *c->measure; i++)
 		((uint8_t *)c->measure)[i] = 0;
 	lm_state_view_memory(&v, &c->memory->physical);

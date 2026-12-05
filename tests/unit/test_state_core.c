@@ -446,6 +446,53 @@ LM_TEST(state_load_presents_a_held_interrupt_request)
 	free(v.bytes);
 }
 
+/*
+ * The log's position is not in the image: the load sets it to the image's
+ * events_delivered (docs/chaosnet-peer.md 3.1), whatever the machine's was,
+ * and a save does not record it. A refused load changes nothing (check_load).
+ */
+LM_TEST(state_load_sets_the_log_position_to_the_images_events_delivered)
+{
+	lm_file_bytes_t v, counted;
+	uint8_t *again;
+	size_t written = 0;
+
+	LM_CHECK(read_named("V", &v));
+	if (v.bytes == NULL || !rig_power_on(4, DISK_BLOCKS, &v)) {
+		LM_CHECK(false);
+		return;
+	}
+	LM_CHECK(rig.cpu.log_position == 0);
+	check_load(&v, prom.bytes, NULL, NULL, LM_STATE_OK);
+	rig.cpu.counts.events_delivered = 7;
+	rig.cpu.log_position = 3;
+	counted.size = (size_t)lm_save_state_size(&rig.core);
+	counted.bytes = malloc(counted.size);
+	again = malloc(counted.size);
+	LM_CHECK(counted.bytes != NULL && again != NULL);
+	if (counted.bytes == NULL || again == NULL) {
+		free(again);
+		free(counted.bytes);
+		free(v.bytes);
+		return;
+	}
+	LM_CHECK(lm_save_state(&rig.core, counted.bytes, counted.size, &written) == LM_STATE_OK);
+	rig.cpu.log_position = 40;
+	LM_CHECK(lm_save_state(&rig.core, again, counted.size, &written) == LM_STATE_OK);
+	LM_CHECK(memcmp(again, counted.bytes, counted.size) == 0);
+
+	LM_CHECK(rig_power_on(4, DISK_BLOCKS, &v));
+	rig.cpu.log_position = 40;
+	check_load(&counted, prom.bytes, NULL, NULL, LM_STATE_OK);
+	LM_CHECK(rig.cpu.counts.events_delivered == 7 && rig.cpu.log_position == 7);
+	rig.cpu.log_position = 2;
+	check_load(&counted, NULL, NULL, NULL, LM_STATE_PROM_OTHER);
+	LM_CHECK(rig.cpu.log_position == 2);
+	free(again);
+	free(counted.bytes);
+	free(v.bytes);
+}
+
 LM_TEST(state_cut_at_every_step_agrees_from_power_on)
 {
 	char path[1024], error[256];

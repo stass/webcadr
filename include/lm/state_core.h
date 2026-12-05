@@ -90,7 +90,8 @@ typedef struct lm_state_core {
  * LM_STATE_OVERLAY_CAPACITY, LM_STATE_OVERLAY_NOT_EMPTY. On any of them
  * nothing has changed. On LM_STATE_OK the machine is the image's, as of
  * its last completed step: the fetch source's generation has grown, the
- * stop record and the measurement structure are clear, every slot's held
+ * stop record and the measurement structure are clear, the log's
+ * position is the image's events_delivered (lm_cadr_t), every slot's held
  * interrupt request has been presented, a partial image's unrecorded
  * frames are absent (lm/cadr_memory.h), and with a zero overlay
  * identifier the overlay holds exactly the image's blocks. The image's

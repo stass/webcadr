@@ -304,6 +304,16 @@ typedef struct lm_cadr {
 	 * offer; nothing else holds a copy.
 	 */
 	bool deterministic;
+
+	/*
+	 * Not machine state (docs/chaosnet-peer.md 3.1; state contract 1.4):
+	 * the index in the run's log of the next logged event. Power-on sets
+	 * it to 0 and lm_load_state() to the image's events_delivered; only
+	 * the run loop's logged delivery advances it, and only
+	 * lm_cadr_log_continue() sets it otherwise. A peer's packet counts in
+	 * events_delivered but not here.
+	 */
+	uint64_t log_position;
 } lm_cadr_t;
 
 /* Every byte 0, the fetch source attached. */
@@ -635,8 +645,9 @@ typedef struct lm_cadr_event {
  * iob, tv and chaos receive the deterministic deliveries; NULL is a device
  * not attached, which receives none, so a logged event for it holds back
  * the log. log holds log_count events in count order (NULL only when
- * log_count is 0); m->counts.events_delivered numbers the next, so the
- * log is the whole session's and every call is given the same one. With
+ * log_count is 0); m->log_position numbers the next, so every call is
+ * given the same log: the whole session's, or a continuation script
+ * (lm_cadr_log_continue) from its start. With
  * stop_at_boundary set the run returns BOUNDARY at each boundary but one
  * its call starts on.
  *
@@ -659,9 +670,13 @@ typedef struct lm_cadr_event {
  * count set to that boundary's icount and its words valid only during
  * the call; under deterministic time a log of these events replays the
  * run without the peer. A logged event the run skips is passed to
- * delivered too: a replay skips it again. The peer's packets are not
- * logged events, so they leave events_delivered alone: a replay's count
- * is the run's plus the packets the peer delivered.
+ * delivered too: a replay skips it again.
+ *
+ * Every input the boundary delivers, logged or the peer's, a skipped
+ * event included, adds one to events_delivered, so the count is the
+ * length of the run's record so far and a replay of the record ends with
+ * the run's count (docs/chaosnet-peer.md 3.1). Only logged delivery
+ * advances m->log_position.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;
@@ -743,6 +758,24 @@ lm_cadr_status_t lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_
  * deterministic time, whose run loop makes these deliveries itself.
  */
 bool lm_cadr_advance_time(lm_cadr_t *m, const lm_cadr_run_t *run, uint64_t vtime);
+
+/*
+ * Whether log, of count events, belongs to the machine as its position
+ * says (docs/chaosnet-peer.md 3.1): m->log_position is at most count and,
+ * when it is not 0, the event before it is due no later than icount. A
+ * host checks a log it runs from a loaded image this way and refuses one
+ * that does not fit; from power-on every log fits.
+ */
+bool lm_cadr_log_fits(const lm_cadr_t *m, const lm_cadr_event_t *log, size_t count);
+
+/*
+ * Starts log, of count events, as a continuation script for a machine
+ * that runs with a fresh peer (docs/chaosnet-peer.md 3.1): new input read
+ * from its start, not the saving run's log. Returns count, with
+ * m->log_position set to 0, when no event is due before icount; otherwise
+ * the index of the first event that is, with nothing changed.
+ */
+size_t lm_cadr_log_continue(lm_cadr_t *m, const lm_cadr_event_t *log, size_t count);
 
 /*
  * The boundary record (engine 7.1; docs/reference.md, State and digest),
