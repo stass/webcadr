@@ -44,7 +44,7 @@ that falls outside or between its packages.
   NAME` reads): `call` is 0o100, the Macro key's number (Call is 0o107,
   as its own `cadet.defs` says), `repeat` is 0o0 (Repeat is 0o115), and
   only the left key of each shifting pair has a name. Scripts press
-  those keys by their raw words (`profiles/100/keyboard.dl`, rule
+  those keys by their raw words (`profiles/100/strata/keyboard.dl`, rule
   `kbd_recording`); correcting the names and adding `right_shift` and
   the like would let a script name every key.
 - [Low] usim fork (`mouse.c`, `sdl2.c`): the X11 and SDL2 mouse backends
@@ -250,9 +250,10 @@ that falls outside or between its packages.
   (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr` lives only in Strata; the remaining tables move one
-  change at a time (section 4): `keyboard` and `state-image`, then `word`,
-  `isa`, `fef`, `disk` and `objects`, then the awklog paths of `devices` and `layout`, then
+  document) and `cadr` and `keyboard` live only in Strata; the remaining
+  tables move one change at a time (section 4): `state-image`, then
+  `word`, `isa`, `fef`, `disk` and `objects`, then the awklog paths of
+  `devices` and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
   have Strata copies under profiles/100/strata/ (the metadata rules split

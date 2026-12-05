@@ -27,7 +27,7 @@ const recording = (name) => readFileSync(new URL(`../fixtures/100/${name}`, impo
 /*
  * cadet-all-keys.events: the reference's recording of a press and a
  * release of every key of the keyboard table, in key-number order
- * (profiles/100/keyboard.dl's recording rule).
+ * (profiles/100/strata/keyboard.dl's recording rule).
  */
 const ALL_KEYS = recording("cadet-all-keys.events");
 

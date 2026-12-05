@@ -87,8 +87,8 @@ awklog arrangement measured again there.
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
 The migration's remaining tables, each in its own change (section 4;
-section 7 lists those that have moved), the hand-written ones first:
-`keyboard` and `state-image`
+section 7 lists those that have moved), the hand-written one first:
+`state-image`
 (which `LM::StateLayout` reads with the device table); then the
 extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
 the extractor in Strata's language as `layout` is; then step 4 for
@@ -448,6 +448,7 @@ base: a load is the median of three runs, a suite one run.
 | Table | Models and headers | Negative cases | Load | Negative suite |
 |---|---|---|---|---|
 | `cadr` | equal (but the empty `conflicts_with`), and the same rows in every relation both programs declare; `cadr_table.h`, `alu_table.h`, `cadr_alu_vectors.h` and `H12-census.md` byte-identical | 101 cases, 82 drawing one finding and 19 a fixed list of several | 2.2 s -> 0.40 s | 17.9 s wall, 244 s CPU -> 8.8 s, 8.8 s |
+| `keyboard` | both engines give every relation of the program, stated or derived, the same rows; the same constraint labels but `conflicted` and the same relations but the extracted ones; declarations and constraint bodies compared by reading; the entries of `web/cadet-keys.ts` byte-identical, its comment naming the new source | 29: every constraint, `lone per` key and interval of `strata/rules/keyboard.dl`, two references and `cited`; 28 draw one finding, `cadet_single` two (Repeat shares the Shift keys' bit with each); a press word of another key carries its release word, and a shifting key without a partner keeps a meaning as a named key, so that neither edit breaks a second check | `tools/gen-keymap` 0.55 s -> 0.18 s | `test_profile_keyboard.rb` 3.4 s wall, 3.2 s CPU -> 0.41 s, 0.40 s |
 
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named

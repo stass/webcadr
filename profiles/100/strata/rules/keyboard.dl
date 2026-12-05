@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/keyboard.dl, the Space Cadet keyboard table:
+# each key's number, the legend KBD-MAKE-NEW-TABLE gives it, its press and
+# release words, what it types, and which keys shift. The citations and
+# marks follow strata/rules/metadata.dl; the table is hand-maintained,
+# so its program does not load strata/rules/extracted.dl; the design is
+# docs/profile-datalog.md; the loader is tools/lib/lm/keyboard.rb. The
+# check of the table against the reference's recording of every key
+# (tests/fixtures/100/cadet-all-keys.events, made from
+# cadet-all-keys-input.events) is Ruby, in
+# tests/tools/test_profile_keyboard.rb.
+
+# ---- Closed vocabularies ----
+
+# Which of a pair of shifting keys a key is, or single for a key with no
+# pair (the locks and Repeat; KBD-NEW-TABLE counts a lock with the left
+# hand's keys).
+relation cadet_hand(name: symbol).
+cadet_hand(name: :left).
+cadet_hand(name: :right).
+cadet_hand(name: :single).
+
+# ---- The facts of strata/keyboard.dl ----
+
+# A rule of the keyboard as a whole (the word format, the release rule,
+# the recording), stated in prose and cited.
+relation keyboard_rule(id: symbol, name: symbol) lone per id, lone per name.
+
+# A key: its key number (bits 6-0 of its words), its legend as the
+# comment of its KBD-MAKE-NEW-TABLE row writes it, and the words the
+# keyboard sends when it goes down and when it comes up. Numbers and
+# words are written in octal.
+relation cadet_key(id: symbol, code: 0..0o177, label: string, press: 0..0o77777777, release: 0..0o77777777)
+    lone per id, lone per code.
+# What the key types unshifted, with Shift and with Top alike: the
+# character's name as its KBD-MAKE-NEW-TABLE row writes it (#/RUBOUT is
+# RUBOUT), or its code where the row writes the character itself (Alt
+# Mode). A key whose Greek rows differ says so in a note.
+relation cadet_key_name(key: cadet_key, name: string) lone per key.
+relation cadet_key_raw(key: cadet_key, char: 0..0o377) lone per key.
+# What a printing key types unshifted (shift 0) and with Shift (shift 1),
+# as a Lisp Machine character code; a shift the row leaves undefined has
+# no row.
+relation cadet_key_char(key: cadet_key, shift: 0..1, char: 0..0o377) lone per (key, shift).
+# A shifting or locking key: its bit in the all-keys-up word, and which
+# of its pair it is.
+relation cadet_shift_key(key: cadet_key, bit: 0..10, hand: cadet_hand) lone per key, lone per (bit, hand).
+# The name usim's event scripts press the key by (`key NAME`).
+relation cadet_key_usim(key: cadet_key, name: string) lone per key, lone per name.
+
+# ---- Facts and texts, for strata/rules/metadata.dl ----
+
+relation keyboard_fact(name: symbol, relation: symbol) lone per name.
+keyboard_fact(name: id, relation: :keyboard_rule) if keyboard_rule(id:).
+keyboard_fact(name: id, relation: :cadet_key) if cadet_key(id:).
+fact(name:, relation:) if keyboard_fact(name:, relation:).
+hand_fact(name:) if keyboard_fact(name:).
+
+# ---- Constraints ----
+
+# The words follow the new keyboard's up-down code: bits 23-19 all 1,
+# source 1 in bits 18-16, bit 15 0, bit 8 1 for key up, the key number in
+# bits 6-0.
+forbid cadet_press if cadet_key(id: i, code: c, press: p), p != 0o76200000 + c.
+forbid cadet_release if cadet_key(id: i, press: p, release: r), r != p + 0o400.
+# Every key has exactly one kind of meaning: a name, a raw character,
+# per-shift characters, or a shift.
+relation cadet_meaning(key: cadet_key, kind: symbol) lone per key.
+cadet_meaning(key: k, kind: :name) if cadet_key_name(key: k).
+cadet_meaning(key: k, kind: :raw) if cadet_key_raw(key: k).
+cadet_meaning(key: k, kind: :chars) if cadet_key_char(key: k).
+cadet_meaning(key: k, kind: :shift) if cadet_shift_key(key: k).
+forbid cadet_meaningless if cadet_key(id: k), not cadet_meaning(key: k).
+# A pair of shifting keys has a left and a right; a single key no pair.
+forbid cadet_pair_no_right if cadet_shift_key(key: k, bit: b, hand: :left), not cadet_shift_key(bit: b, hand: :right).
+forbid cadet_pair_no_left if cadet_shift_key(key: k, bit: b, hand: :right), not cadet_shift_key(bit: b, hand: :left).
+forbid cadet_single if cadet_shift_key(key: k, bit: b, hand: :single), cadet_shift_key(key: j, bit: b), j != k.

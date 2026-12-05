@@ -3,24 +3,28 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
-require "tmpdir"
 require_relative "../../tools/lib/lm/keyboard"
+require_relative "strata_findings"
 
-# The Space Cadet keyboard table (profiles/100/keyboard.dl) against the
-# reference's recording of every key (tests/fixtures/100/cadet-all-keys.events,
-# made from cadet-all-keys-input.events as the table's kbd_recording rule
-# says, each recorded word paired with the replay line that made it) and
-# the older recording of
-# the typed characters (cadet-keys.events), which cross-check usim's key
-# names and word format (the recording holds inputs only, not the
-# guest's response); and checks of rules/keyboard.dl, drawn by
-# hand-broken copies of the table.
+# The Space Cadet keyboard table (profiles/100/strata/keyboard.dl) against
+# the reference's recording of every key
+# (tests/fixtures/100/cadet-all-keys.events, made from
+# cadet-all-keys-input.events as the table's kbd_recording rule says, each
+# recorded word paired with the replay line that made it) and the older
+# recording of the typed characters (cadet-keys.events), which
+# cross-check usim's key names and word format (the recording holds
+# inputs only, not the guest's response); and the checks of
+# strata/rules/keyboard.dl, each drawn by an edit made in memory to the
+# table's database that names the complete list of findings it draws.
 class TestProfileKeyboard < Minitest::Test
+  include StrataFindings
+
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   FIXTURES = File.expand_path("../fixtures/100", __dir__)
-  def self.load(keyboard: File.join(PROFILE, "keyboard.dl")) = LM::Keyboard.load(PROFILE, keyboard:)
+  PROGRAM = LM::Keyboard.program(PROFILE)
+  DATABASE = LM::Keyboard.database(PROFILE, program: PROGRAM)
 
-  TABLE = load
+  TABLE = LM::Keyboard.load(PROFILE, database: DATABASE)
   KEYS = TABLE.fetch("cadet_key").sort_by { _1[:code] }.freeze
 
   # The argument of each `key` line of a usim event file.
@@ -45,12 +49,12 @@ class TestProfileKeyboard < Minitest::Test
   # A's and B's codes, press and release words swapped; their legends and
   # usim names kept.
   def test_two_keys_with_their_codes_and_words_swapped_disagree_with_the_replay
-    table = edited(["code: 0o114, label: \"B\",\n    press: 0o76200114, release: 0o76200514",
-                    "code: 0o123, label: \"B\",\n    press: 0o76200123, release: 0o76200523"],
-                   ["code: 0o123, label: \"A\",\n    press: 0o76200123, release: 0o76200523",
-                    "code: 0o114, label: \"A\",\n    press: 0o76200114, release: 0o76200514"]) { self.class.load(keyboard: _1) }
+    a = stated(:cadet_key, id: :key_a)
+    b = stated(:cadet_key, id: :key_b)
+    swap = %i[code press release]
+    database = DATABASE.replace(a, a.with(**b.to_h.slice(*swap))).replace(b, b.with(**a.to_h.slice(*swap)))
     assert_equal [%w[b press], %w[b release], %w[a press], %w[a release]],
-                 replay_mismatches(table).map { |(arg, part), _| [arg, part.to_s] }
+                 replay_mismatches(LM::Keyboard.load(PROFILE, database:)).map { |(arg, part), _| [arg, part.to_s] }
   end
 
   def test_the_recording_holds_each_keys_press_then_release_in_key_number_order
@@ -73,30 +77,113 @@ class TestProfileKeyboard < Minitest::Test
     assert_equal [[:single]] * 4, hands.values_at(3, 8, 9, 10)
   end
 
-  def test_a_release_word_without_bit_8_is_refused
-    assert_violates("cadet_release", ["release: 0o76200423", "release: 0o76200023"])
-  end
+  # ---- The checks of the rules ----
 
-  def test_a_press_word_of_another_key_is_refused
-    assert_violates("cadet_press", ["press: 0o76200023,", "press: 0o76200024,"])
-  end
+  def test_a_release_word_without_bit_8_is_refused = assert_finds [:cadet_release], changed(rubout, release: 0o76200023)
 
-  def test_a_shifting_key_with_no_partner_is_refused
-    assert_violates("cadet_pair_no_right", ["  cadet_shift_key(bit: 0, hand: right).\n", ""])
-  end
+  # Both words of the next key, so that the release rule still holds.
+  def test_a_press_word_of_another_key_is_refused =
+    assert_finds [:cadet_press], changed(rubout, press: 0o76200024, release: 0o76200424)
 
-def test_a_key_with_two_kinds_of_meaning_is_refused
-    assert_violates(/cadet_meaning.*lone per key/m, ["  cadet_key_raw(char: 0o33).\n", "  cadet_key_raw(char: 0o33).\n  cadet_key_char(shift: 0, char: 0o33).\n"])
-  end
+  # A key of the pair is given a name in place of its shift, so that it
+  # keeps one kind of meaning.
+  def test_a_left_shifting_key_with_no_partner_is_refused =
+    assert_finds [:cadet_pair_no_right], unshifted(:key_right_shift, "RIGHT-SHIFT")
 
-  def test_a_key_with_no_meaning_is_refused
-    assert_violates("cadet_meaningless", ["  cadet_key_raw(char: 0o33).\n", ""])
-  end
+  def test_a_right_shifting_key_with_no_partner_is_refused =
+    assert_finds [:cadet_pair_no_left], unshifted(:key_left_shift, "LEFT-SHIFT")
 
-  def test_an_uncited_key_is_refused
-    assert_violates("cited", ["  cite_lines(doc: kbd_cold, first: 796, last: 796).\n", ""],
-                    ["  cite_file(doc: usim, file: \"sdl3-keyboard-cadet-scancodes.defs\",\n      first: 77, last: 77).\n", ""])
-  end
+  # Repeat moved to the Shift keys' bit: it shares it with each of them.
+  def test_a_single_key_sharing_its_bit_is_refused =
+    assert_finds %i[cadet_single cadet_single], changed(repeat_shift, bit: 0)
+
+  # Repeat moved to Mode lock's bit.
+  def test_two_single_keys_on_one_bit_are_refused =
+    assert_finds [[:duplicate, :cadet_shift_key, { bit: 9, hand: :single }]], changed(repeat_shift, bit: 9)
+
+  def test_a_key_with_two_kinds_of_meaning_is_refused =
+    assert_finds [[:duplicate, :cadet_meaning, { key: :key_alt_mode }]],
+                 DATABASE.with(fresh(:cadet_key_char, key: :key_alt_mode, shift: 0, char: 0o33))
+
+  def test_a_key_with_no_meaning_is_refused =
+    assert_finds [:cadet_meaningless], DATABASE.without(stated(:cadet_key_raw, key: :key_alt_mode))
+
+  def test_an_uncited_key_is_refused =
+    assert_finds [:cited], uncited(:key_rubout)
+
+  def test_two_keys_with_one_id_are_refused =
+    assert_finds [[:duplicate, :cadet_key, { id: :key_rubout }]],
+                 DATABASE.with(rubout.with(code: 0o177, press: 0o76200177, release: 0o76200577))
+
+  # Left Shift given Rubout's number and words.
+  def test_two_keys_with_one_number_are_refused =
+    assert_finds [[:duplicate, :cadet_key, { code: 0o23 }]],
+                 changed(stated(:cadet_key, id: :key_left_shift), code: 0o23, press: 0o76200023, release: 0o76200423)
+
+  def test_two_keys_with_one_usim_name_are_refused =
+    assert_finds [[:duplicate, :cadet_key_usim, { name: "rubout" }]],
+                 changed(stated(:cadet_key_usim, key: :key_left_shift), name: "rubout")
+
+  def test_a_shift_of_no_hand_is_refused =
+    assert_finds [[:dangling, :cadet_shift_key, :hand]], changed(repeat_shift, hand: :middle)
+
+  def test_a_usim_name_of_no_key_is_refused =
+    assert_finds [[:dangling, :cadet_key_usim, :key]], changed(stated(:cadet_key_usim, key: :key_rubout), key: :key_none)
+
+  def test_a_key_number_past_seven_bits_is_refused =
+    assert_finds [[:misfit, :cadet_key, :code]], changed(rubout, code: 0o200, press: 0o76200200, release: 0o76200600)
+
+  def test_a_word_past_24_bits_is_refused =
+    assert_finds [[:misfit, :cadet_key, :press]], changed(rubout, press: 0o176200023)
+
+  def test_a_release_word_past_24_bits_is_refused =
+    assert_finds [[:misfit, :cadet_key, :release]], changed(rubout, release: 0o176200423)
+
+  def test_two_rules_with_one_id_are_refused =
+    assert_finds [[:duplicate, :keyboard_rule, { id: :kbd_word }]],
+                 DATABASE.with(fresh(:keyboard_rule, id: :kbd_word, name: :other))
+
+  def test_two_rules_with_one_name_are_refused =
+    assert_finds [[:duplicate, :keyboard_rule, { name: :word }]],
+                 DATABASE.with(fresh(:keyboard_rule, id: :kbd_other, name: :word))
+
+  # A rule with a key's id: two facts of one name.
+  def test_a_rule_and_a_key_with_one_id_are_refused =
+    assert_finds [[:duplicate, :keyboard_fact, { name: :key_rubout }]],
+                 DATABASE.with(fresh(:keyboard_rule, id: :key_rubout, name: :other))
+
+  def test_a_key_with_two_names_is_refused =
+    assert_finds [[:duplicate, :cadet_key_name, { key: :key_rubout }]],
+                 DATABASE.with(fresh(:cadet_key_name, key: :key_rubout, name: "DELETE"))
+
+  def test_a_key_with_two_raw_characters_is_refused =
+    assert_finds [[:duplicate, :cadet_key_raw, { key: :key_alt_mode }]],
+                 DATABASE.with(fresh(:cadet_key_raw, key: :key_alt_mode, char: 0o34))
+
+  def test_a_raw_character_past_eight_bits_is_refused =
+    assert_finds [[:misfit, :cadet_key_raw, :char]], changed(stated(:cadet_key_raw, key: :key_alt_mode), char: 0o400)
+
+  def test_a_key_with_two_characters_for_one_shift_is_refused =
+    assert_finds [[:duplicate, :cadet_key_char, { key: :key_four, shift: 0 }]],
+                 DATABASE.with(fresh(:cadet_key_char, key: :key_four, shift: 0, char: 0o65))
+
+  def test_a_character_for_a_third_shift_is_refused =
+    assert_finds [[:misfit, :cadet_key_char, :shift]], changed(four_unshifted, shift: 2)
+
+  def test_a_character_past_eight_bits_is_refused =
+    assert_finds [[:misfit, :cadet_key_char, :char]], changed(four_unshifted, char: 0o400)
+
+  # Repeat given a second shift, on a bit and hand no key holds.
+  def test_a_key_with_two_shifts_is_refused =
+    assert_finds [[:duplicate, :cadet_shift_key, { key: :key_repeat }]],
+                 DATABASE.with(fresh(:cadet_shift_key, key: :key_repeat, bit: 3, hand: :left))
+
+  def test_a_shift_bit_past_the_all_keys_up_word_is_refused =
+    assert_finds [[:misfit, :cadet_shift_key, :bit]], changed(repeat_shift, bit: 11)
+
+  def test_a_key_with_two_usim_names_is_refused =
+    assert_finds [[:duplicate, :cadet_key_usim, { key: :key_rubout }]],
+                 DATABASE.with(fresh(:cadet_key_usim, key: :key_rubout, name: "rubout2"))
 
   private
 
@@ -118,21 +205,22 @@ def test_a_key_with_two_kinds_of_meaning_is_refused
     end
   end
 
-  def assert_violates(label, *edits)
-    message = edited(*edits) { |path| assert_raises(LM::Datalog::Error) { self.class.load(keyboard: path) }.message }
-    assert_match(label.is_a?(Regexp) ? label : /constraint #{label} violated/, message)
-  end
+  # The one stated row of relation with the key's values.
+  def stated(relation, **key) = DATABASE.fetch(relation, **key)
 
-  # Yields the path of a copy of keyboard.dl with each [from, to] edit made.
-  def edited(*edits)
-    text = edits.reduce(File.read(File.join(PROFILE, "keyboard.dl"))) do |t, (from, to)|
-      assert_includes t, from
-      t.sub(from, to)
-    end
-    Dir.mktmpdir do |dir|
-      path = File.join(dir, "keyboard.dl")
-      File.write(path, text)
-      yield path
-    end
-  end
+  # A row of relation, built from Ruby values.
+  def fresh(relation, **values) = PROGRAM[relation].row.new(**values)
+
+  # The table with row's columns changed.
+  def changed(row, **columns) = DATABASE.replace(row, row.with(**columns))
+
+  def rubout = stated(:cadet_key, id: :key_rubout)
+  def repeat_shift = stated(:cadet_shift_key, key: :key_repeat)
+  def four_unshifted = stated(:cadet_key_char, key: :key_four, shift: 0)
+
+  # The table without fact's citations.
+  def uncited(fact) = DATABASE.without(*%i[cite_lines cite_file].flat_map { DATABASE.rows(_1, fact:).to_a })
+
+  # The table with key's shift replaced by the name name.
+  def unshifted(key, name) = DATABASE.replace(stated(:cadet_shift_key, key:), fresh(:cadet_key_name, key:, name:))
 end

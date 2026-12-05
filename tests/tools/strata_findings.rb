@@ -6,7 +6,10 @@ require_relative "../../vendor/strata/lib/strata"
 
 # The assertion the Strata rules tests share (docs/strata-trial.md): an
 # edited database's findings are exactly the expected list, so an edit
-# that also breaks something else fails its case.
+# that also breaks something else fails its case. A declaration's finding
+# (a duplicate, misfit or dangling row) skips the constraints that depend
+# on its relation (LANGUAGE.md R50), so such a case cannot show that its
+# edit breaks no constraint.
 module StrataFindings
   # Asserts that database's findings are exactly expected, in Strata's
   # order, each as `summary` gives it.

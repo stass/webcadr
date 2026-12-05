@@ -7,8 +7,9 @@
 // the character it types) to a Space Cadet key.
 //
 // The words are evidence, never guesses: CADET_KEYS is generated from the
-// keyboard table profiles/100/keyboard.dl (web/cadet-keys.ts), which gives
-// every key of the Space Cadet its legend and words with citations, and
+// keyboard table profiles/100/strata/keyboard.dl (web/cadet-keys.ts),
+// which gives every key of the Space Cadet its legend and words with
+// citations, and
 // tests/web/input.test.mjs checks every word against the reference's
 // recording of every key (tests/fixtures/100/cadet-all-keys.events). A
 // key is named here by its legend as the table writes it.

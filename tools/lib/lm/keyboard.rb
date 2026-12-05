@@ -2,40 +2,46 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 
 module LM
-  # The Space Cadet keyboard table, read from the facts
-  # profiles/100/keyboard.dl and the documents it cites,
-  # profiles/100/documents.dl. Loading runs rules/metadata.dl and
-  # rules/keyboard.dl over them (LM::Datalog), whose constraints check the
-  # citations, the word format, each key's one kind of meaning and the
-  # shifting pairs. The keymap generator (tools/gen-keymap) and the
-  # table's test read it.
+  # The Space Cadet keyboard table, read with the vendored Strata
+  # (docs/strata-trial.md): the facts profiles/100/strata/keyboard.dl and
+  # the documents it cites, strata/documents.dl, checked by
+  # strata/rules/metadata.dl and strata/rules/keyboard.dl, whose
+  # constraints check the citations, the word format, each key's one kind
+  # of meaning and the shifting pairs. The keymap generator
+  # (tools/gen-keymap) and the table's test read it.
+  #
+  # Strata reads the files with its own parser and never evaluates their
+  # text as Ruby, and refuses a facts file holding anything but facts, or
+  # a row of a relation the rules state or derive or do not declare. The
+  # rows come as each row's to_h, so no column is listed here: the
+  # declarations of strata/rules/keyboard.dl are the table's one list of
+  # columns.
   module Keyboard
     PROFILE = File.expand_path("../../../profiles/100", __dir__)
 
-    # The relations documents.dl and keyboard.dl state; every other
-    # relation is derived by the rules, so the facts cannot hold its rows.
-    STATED = %w[archive document release_file commit pin document_note cites_by
-                cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
-                discrepancy rule derived_from statement note
-                keyboard_rule cadet_key cadet_key_name cadet_key_raw cadet_key_char cadet_shift_key
-                cadet_key_usim].freeze
-
-    COLUMNS = {
-      "cadet_key" => { id: Symbol, code: Integer, label: String, press: Integer, release: Integer },
-      "cadet_shift_key" => { key: Symbol, bit: Integer, hand: Symbol },
-      "cadet_key_usim" => { key: Symbol, name: String }
-    }.freeze
-
     module_function
 
-    # The table's relations (COLUMNS) as rows of hashes. A test passes an
-    # edited copy of keyboard.dl.
-    def load(profile_dir = PROFILE, keyboard: File.join(profile_dir, "keyboard.dl")) =
-      Datalog.load(facts: [File.join(profile_dir, "documents.dl"), keyboard],
-                   rules: %w[metadata.dl keyboard.dl].map { File.join(profile_dir, "rules", _1) },
-                   stated: STATED, columns: COLUMNS)
+    def rules(profile_dir) = %w[metadata.dl keyboard.dl].map { File.join(profile_dir, "strata", "rules", _1) }
+
+    def facts(profile_dir) = %w[documents.dl keyboard.dl].map { File.join(profile_dir, "strata", _1) }
+
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # Every relation of the table, stated or derived, by name, as rows of
+    # hashes; a table with findings raises Strata::Rejected, which carries
+    # them. A test passes an edited database.
+    def load(profile_dir = PROFILE, database: database(profile_dir)) = build(database.check!)
+
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
+    end
   end
 end

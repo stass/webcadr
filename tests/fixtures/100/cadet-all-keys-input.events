@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 #
 # The replay input that made cadet-all-keys.events, as the kbd_recording
-# rule of profiles/100/keyboard.dl says: at count 175000000, a press and a
-# release of every Space Cadet key of KBD-MAKE-NEW-TABLE
+# rule of profiles/100/strata/keyboard.dl says: at count 175000000, a
+# press and a release of every Space Cadet key of KBD-MAKE-NEW-TABLE
 # (sys/window/cold.lisp) and Repeat (sys/io1/ukbd.lisp), in key-number
 # order. A key usim's scancode table names (sdl3-keyboard-cadet-scancodes.defs)
 # is one `key NAME` line, which usim replays as that key's press word and

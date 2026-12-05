@@ -298,12 +298,11 @@ $(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-check
 	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/web/cadet-keys.ts: profiles/100/keyboard.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/keyboard.dl tools/gen-keymap \
-		tools/lib/lm/keyboard.rb tools/lib/lm/datalog.rb tools/lib/lm/datalog/facts_text.rb \
-		tools/lib/lm/error.rb $(AWKLOG) vendor/awklog/awklog.awk
+$(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/strata/documents.dl \
+		$(addprefix profiles/100/strata/rules/,metadata.dl keyboard.dl) tools/gen-keymap \
+		tools/lib/lm/keyboard.rb tools/lib/lm/strata_table.rb tools/lib/lm/error.rb FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-keymap profiles/100 > $@.tmp
+	$(RUBY) tools/gen-keymap profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
