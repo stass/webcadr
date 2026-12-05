@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the seed corpus of build/fuzz/fuzz-pack (tests/fuzz/fuzz_pack.c)
+# into DIR: packs that tools/lib/lm/pack.rb builds from invented files, so
+# the fuzzer starts from valid headers, tables and names. One is empty, one
+# holds a single file, one names of every rule's edge (8 components, 255
+# bytes, case-folded order), one empty files.
+#
+#   tests/fuzz/pack-seeds DIR
+
+require "fileutils"
+require_relative "../../tools/lib/lm/pack"
+require_relative "../../tools/lib/lm/source_archive"
+
+def file(name, bytes, mtime: 1_000_000) =
+  LM::SourceArchive::Item.new(path: "sys/#{name}", type: :file, mtime:, bytes: bytes.b)
+
+SEEDS = {
+  "empty" => [],
+  "one" => [file("file/fs.lisp", "(defun f ()\n\t1)\n")],
+  "edges" => [file("a/b/c/d/e/f/g/h", "x"), file("n" * 255, "y" * 40, mtime: LM::Pack::MTIME_LIMIT - 1),
+              file("_", "\x08\x0c\r\x7f"), file("B.TEXT", "b"), file("a.lisp", "a", mtime: 0)],
+  "empty-files" => [file("x", ""), file("Y", ""), file("z/z", "")]
+}.freeze
+
+dir = ARGV.fetch(0) { abort "usage: tests/fuzz/pack-seeds DIR" }
+FileUtils.mkdir_p(dir)
+SEEDS.each { |name, items| File.binwrite(File.join(dir, "#{name}.lmpk"), LM::Pack.build(items).bytes) }

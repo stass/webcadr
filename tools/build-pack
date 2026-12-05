@@ -1,0 +1,58 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Builds the release pack (docs/chaosnet-peer.md section 6.2) from the
+# pinned sys-100-0.tar.gz, after checking it against
+# profiles/100/sources.lock. The pack is a build product: write it outside
+# the tree (make pack writes build/pack/). Prints what it wrote, every
+# member it dropped and the character census's summary; --census writes the
+# full census.
+#
+#   tools/build-pack [--sources DIR] --out FILE [--census FILE]
+#
+# DIR holds sys-100-0.tar.gz as tools/fetch leaves it (default
+# $LM_SOURCES, else ./var/sources).
+
+require "digest"
+require "optparse"
+require_relative "lib/lm/pack"
+require_relative "lib/lm/source_archive"
+
+ROOT = File.expand_path("..", __dir__)
+LOCK = File.join(ROOT, "profiles/100/sources.lock")
+ARCHIVE = "sys-100-0.tar.gz"
+
+def archive(sources)
+  lock = LM::Sources.parse_lock(File.read(LOCK))
+  artifact = lock.artifacts.find { _1.name == ARCHIVE } || raise(LM::Sources::LockError, "sources.lock does not pin #{ARCHIVE}")
+  LM::SourceArchive.open(artifact, dir: sources)
+end
+
+def report(built, out)
+  puts "wrote #{out}: #{built.entries.size} entries, #{built.bytes.bytesize} bytes, " \
+       "sha256 #{Digest::SHA256.hexdigest(built.bytes)}"
+  puts "dropped #{built.dropped.size}:"
+  built.dropped.each { puts "  #{_1.path.inspect} (#{_1.reason})" }
+end
+
+begin
+  options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")) }
+  OptionParser.new do |o|
+    o.banner = "usage: tools/build-pack [--sources DIR] --out FILE [--census FILE]"
+    o.on("--sources DIR", "directory holding #{ARCHIVE}") { options[:sources] = _1 }
+    o.on("--out FILE", "where to write the pack") { options[:out] = _1 }
+    o.on("--census FILE", "where to write the full character census") { options[:census] = _1 }
+  end.parse!
+  raise OptionParser::MissingArgument, "--out" unless options[:out]
+
+  built = LM::Pack.build(archive(options[:sources]).items)
+  LM::Sources.staged(options[:out]) { _1.write(built.bytes) }
+  report(built, options[:out])
+  census = LM::Pack.census_report(LM::Pack.census(built.entries))
+  LM::Sources.staged(options[:census]) { _1.write(census) } if options[:census]
+  puts census.lines.take_while { !_1.start_with?("name\t") }.join
+rescue LM::Error, OptionParser::ParseError, SystemCallError => e
+  abort "build-pack: #{e.message}"
+end

@@ -33,6 +33,8 @@ make check-repro
 | `check-seeded` | the seeded failures of the state image readers (`docs/state-contract.md` 7, Reader rules): builds the C reader with `LM_STATE_SEEDED` (`tests/seeded/state_image_seeded.c`) and, for each reader rule, leaves out that rule's check in it and in the Ruby validator (`tests/seeded/state_image_seeded.rb`) and requires the rule's sample test to fail; names every rule whose seed was not caught; and the cut-at-every-step harness (`docs/state-contract.md` 7, Resume after any step) built with a writer that leaves MD out (`tests/seeded/cut_seeded.c`), which must find the difference within the first 100 steps after power-on. Not part of `check` |
 | `check-microload-fixtures` | rebuilds the PROM and `MCR1` fixtures of `tests/fixtures/100/microload` from the pinned release artifacts in `LM_SOURCES` (`tools/extract-microload --check`) and fails unless the files and their `profiles/100/sources.lock` entries are byte-identical; prints a message and passes when the artifacts are absent. Not part of `check` |
 | `check-profile-tables` | extracts every profile table from the pinned source archive in `LM_SOURCES` (`profiles/100/extract --check`) and fails unless each committed table (`T.dl`, or `T.json` for a table still in JSON) is byte-identical to what the extractor writes; prints a message and passes when the archive is absent. Not part of `check` |
+| `pack` | builds the release pack the Chaosnet peer serves ([chaosnet-peer.md](chaosnet-peer.md) 6.2) from the pinned source archive in `LM_SOURCES` (`tools/build-pack`) into `build/pack/sys-100-0.lmpk`, with its character census in `build/pack/census.txt`, and prints the dropped members and the census summary; prints a message and passes when the archive is absent. The pack is a build product, never committed. Not part of `check` |
+| `check-pack` | runs `pack`, builds the pack a second time and fails unless the two are byte-identical, then opens it with the C reader (`LM_PACK=... lm-tests pack_release_opens`) and compares its `file/` entries with the archive (`tests/integration/test_release_pack.rb`); prints a message and passes when the archive is absent. Not part of `check` |
 | `check-micro-lockstep` | gate G1p: `tools/micro-lockstep` records the PROM's whole run from power-on on T0 and on the reference build in `LM_REF`, and fails unless the micro records are the same (`docs/micro-record.md` 5, `docs/lockstep.md` 5); the run directory is made under `LM_REF`. Prints a message and passes when `LM_REF` holds no build. Not part of `check` |
 | `check-boot-screen` | the cold boot's screen: the reference build in `LM_REF` runs to boundary 150,000,000 (`stop_at`, or `LM_BOOT_SCREEN_BOUNDARY`) and writes `usim.pbm`, `lm boot --boundaries` runs T0 to the same boundary with `--screen`, and the two files must be byte-identical (`tests/integration/test_boot_screen.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
 | `check-replay-screen` | a typed session: the reference build in `LM_REF` replays a script that types a date at the cold boot's prompt and `(expt 2 10)` at the Listener, records its keys to `events.log` and stops at boundary 250,000,000; `lm boot --events events.log` runs T0 to the same boundary, every logged key must be delivered and the screens must be byte-identical, and the reference's screen without the form's keys must differ (`tests/integration/test_replay_screen.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
@@ -78,7 +80,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
 | `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
-| `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures` and `check-profile-tables` read |
+| `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures`, `check-profile-tables`, `pack` and `check-pack` read |
 | `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `LM_MEASURE_DIR` | empty | an environment variable, not a make variable: the directory (outside the repository; created if missing) where `check-g2`, `check-s4-errors`, `check-s4-gc` and `check-s4-windows` copy the H18/H19 measurement file of their `lm boot` run once the session passes, as `NAME.measure` ([lockstep](lockstep.md) section 2); unset, nothing is kept. S4.8 collects the files |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
@@ -93,11 +95,12 @@ All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 
 | Path | Content |
 |---|---|
-| `build/VARIANT/liblm-core.a` | the core library (`src/core/`, `src/image/`, `src/isa/`) |
+| `build/VARIANT/liblm-core.a` | the core library (`src/core/`, `src/image/`, `src/isa/`, `src/dev/`, `src/cadr/`, `src/peer/`) |
 | `build/VARIANT/lm` | the command line tool (`tools/lm/`) |
 | `build/VARIANT/lm-tests` | the unit-test runner (`tests/unit/`) |
-| `build/wasm/lm-core.wasm` | the Wasm32 core (`src/core/`, `src/image/`, `src/isa/` and `src/host/wasm.c`) |
+| `build/wasm/lm-core.wasm` | the Wasm32 core (the core library's sources and `src/host/wasm.c`) |
 | `build/fuzz/` | the libFuzzer targets |
+| `build/pack/` | the release pack and its census (`make pack`) |
 | `build/gen/` | freshly generated copies of the committed generated files |
 
 ## The Wasm32 core
@@ -372,6 +375,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
 | `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired, in a machine of 4 frames and a disk of 8 blocks with a host limit of 1 MiB; an accepted image must read into a machine and be written back byte for byte (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, the base images and reader-rule samples of `docs/state-contract.md` 4, of about 340,000 bytes each, so a run needs `-max_len=1048576` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
+| `build/fuzz/fuzz-pack` | a release pack, for the pack reader (`tests/fuzz/fuzz_pack.c`); seeds from `tests/fuzz/pack-seeds DIR`; an accepted pack is read entry by entry, whole and in two pieces, and each entry looked up by its name; traps on a refused pack whose store has entries, an accepted entry outside the name rules or limits, names out of order, a read of the wrong length or a lookup that misses an entry |
 | `build/fuzz/fuzz-cadr-step` | flags (deterministic time, start in the PROM, a save and load mid-run), the first address, a register seed, dispatch-memory words and control-store words, for T0's run loop in four slices of 512 budget units, so a computed control-store digest costs a slice rather than the run, in a machine of 4 frames with every device model and a disk of 8 blocks reading as zeros (`tests/fuzz/fuzz_cadr_step.c`); every stop is a valid outcome; traps on a save refused to a machine that may be saved, a saved image that does not load, a loaded machine that differs from the machine saved, or a window of 16 steps after the load whose stops, image or architectural state (compared directly, also at a terminal stop) differ from the same steps before it; seeds from `tests/fuzz/cadr-step-seeds DIR`, from the committed microload fixture |
 
 Run a target with finite limits, for example
@@ -383,7 +387,8 @@ its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
 largest seed, or libFuzzer truncates it: the state image seeds are about
 340,000 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
--max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `fuzz-cadr-step`
+-max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `fuzz-pack`
+runs after `tests/fuzz/pack-seeds CORPUS_DIR` with `-max_len=4096`. `fuzz-cadr-step`
 reads the committed PROM fixture from `$LM_PROM` or, by default, the path
 relative to the repository root, so it runs from the root: after
 `tests/fuzz/cadr-step-seeds CORPUS_DIR`, `build/fuzz/fuzz-cadr-step
@@ -434,6 +439,7 @@ lands.
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/state-image.dl`, `profiles/100/rules/state-image.dl`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
+| `src/peer/pack.c`, `src/peer/store.c`, `tools/lib/lm/pack.rb`, `tools/build-pack` | `lm-tests pack_... store_...`, `ruby tests/tools/test_pack.rb`, `make check-pack` | `make check`, a `fuzz-pack` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |

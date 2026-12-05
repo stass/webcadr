@@ -690,7 +690,8 @@ this order with no padding:
 | Data | as the header gives | the files' bytes |
 
 The file's size is exactly the sum of the four areas. Entries are sorted
-by name; each entry's name starts where the previous one's ended, from
+by name, comparing bytes with ASCII letters folded to lower case, the
+peer's own comparison (section 6.1); each entry's name starts where the previous one's ended, from
 offset 0, and so does its data, so the areas have no gaps and no
 overlap and the builder's output is determined by the archive.
 
@@ -699,7 +700,8 @@ The reader, shared by every host, checks before use:
 * the header, against the file's size;
 * every offset and length, without overflow, inside its area;
 * every name, against the store's name rules;
-* that names are strictly ascending, so no two are equal;
+* that names are strictly ascending in that order, so no two are equal
+  under the peer's comparison;
 * the limits of section 10.
 
 It refuses the pack whole on any failure. The pack is untrusted input
@@ -711,7 +713,8 @@ run's configuration, so a recorded session names the files it read.
 anything the guest supplies.
 
 The release tree is 1,307 files, 40 MB unpacked (counted from the
-archive at this pin). The LOCAL-FILE load reads eight of them, under
+archive at this pin). The pack keeps 1,300 of them: seven names hold
+the byte 026, outside the name rules. The LOCAL-FILE load reads eight of them, under
 200 KB. Whether the browser page ships the pack as a fifth asset, ships
 only the files `LOCAL-FILE` needs, or ships a band with the file system
 already loaded is an owner decision (section 12). design.md section 15
@@ -756,7 +759,7 @@ The peer's C interface, in `include/lm/peer.h`:
 | `lm_peer_step` | Consumes the inbound queue at a boundary | |
 | `lm_peer_next` | The oldest packet not yet delivered, for the run loop to offer; `lm_peer_taken` after the interface took it | |
 | `lm_peer_resend` | Marks each connection's oldest unacknowledged packet for delivery again; the CHUDP front end's timer calls it | |
-| `lm_pack_open` | Validates a pack in caller memory and returns its store | any check of section 6.2 |
+| `lm_pack_open` (`include/lm/pack.h`; the store interface is `include/lm/store.h`) | Validates a pack in caller memory and returns its store | any check of section 6.2 |
 
 The peer allocates nothing after `lm_peer_init`. Its queues,
 connections, open files and the name table are sized from the limits.

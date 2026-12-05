@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * A store: the read-only table of files the Chaosnet peer serves under one
+ * mount (docs/chaosnet-peer.md section 6.1). The table is fixed when the
+ * store is made and every name in it obeys the name rules below, so a
+ * guest path reaches a file only by comparing equal to a table name;
+ * nothing is ever concatenated into a host path.
+ *
+ * Entries are in strictly ascending order of lm_store_name_compare, which
+ * compares bytes with ASCII letters folded to lower case. Strict order
+ * means no two names are equal under the peer's comparison, and lets
+ * lm_store_find search by bisection.
+ */
+
+#ifndef LM_STORE_H
+#define LM_STORE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* Name rules (section 10): at most 255 bytes and 8 components, each byte
+ * 041-176, components separated by single '/', none empty, "." or "..". */
+#define LM_STORE_NAME_MAX       255u
+#define LM_STORE_COMPONENTS_MAX 8u
+/* Table limits (section 10). */
+#define LM_STORE_ENTRIES_MAX    4096u
+#define LM_STORE_ENTRY_SIZE_MAX (UINT32_C(16) << 20)
+/* Modification times are below 2100-01-01 GMT, in seconds since 1970. */
+#define LM_STORE_MTIME_LIMIT    UINT64_C(4102444800)
+
+/* One entry. name is name_len bytes, not NUL-terminated, and lives as long
+ * as the store. */
+typedef struct lm_store_entry {
+	const char *name;
+	uint32_t name_len;
+	uint32_t length;  /* bytes, at most LM_STORE_ENTRY_SIZE_MAX */
+	uint64_t mtime;   /* seconds since 1970-01-01 GMT */
+} lm_store_entry_t;
+
+typedef struct lm_store lm_store_t;
+
+struct lm_store {
+	const void *ctx;  /* the implementation's own state */
+	uint32_t count;   /* entries, at most LM_STORE_ENTRIES_MAX */
+	/* The entry at index; an index at or past count gives an entry with
+	 * an empty name. */
+	lm_store_entry_t (*entry)(const lm_store_t *store, uint32_t index);
+	/* Copies the entry's bytes from offset, at most count of them, to dst
+	 * and returns how many it copied: fewer than count only at the end of
+	 * the entry, none at or past it. Returns -1 when the read fails, as a
+	 * host file changed since the store was made can (section 6.3), and
+	 * for an index at or past count. */
+	int32_t (*read)(const lm_store_t *store, uint32_t index,
+	    uint32_t offset, uint32_t count, uint8_t *dst);
+};
+
+/* Whether name, of len bytes, obeys the name rules. */
+bool lm_store_name_valid(const char *name, size_t len);
+
+/* Orders two names by their bytes with ASCII letters folded to lower case,
+ * a shorter name before any longer one it is a prefix of: negative, zero
+ * or positive as a sorts before, with or after b. */
+int lm_store_name_compare(const char *a, size_t alen, const char *b,
+    size_t blen);
+
+/* The index of the entry whose name equals name under
+ * lm_store_name_compare, or -1 when there is none. The match is exact
+ * apart from case: the peer turns a guest path into a name (collapsing
+ * runs of '/', section 6.1) before it calls this. name need not obey the
+ * name rules; one that does not is never found. */
+int32_t lm_store_find(const lm_store_t *store, const char *name, size_t len);
+
+#endif

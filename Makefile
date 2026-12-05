@@ -73,7 +73,8 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c src/cadr/*.c)
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c src/cadr/*.c \
+	src/peer/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
@@ -119,7 +120,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -501,6 +502,40 @@ check-microload-fixtures:
 		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi
 
+# tools/build-pack: builds the release pack the Chaosnet peer serves
+# (docs/chaosnet-peer.md 6.2) from the pinned archive in LM_SOURCES into
+# $(PACK_DIR), with its character census. check-pack builds it a second
+# time and requires the two to be byte-identical, opens it with the C
+# reader (lm-tests pack_release_opens) and compares its file/ entries with
+# the archive (tests/integration/test_release_pack.rb). Not part of check:
+# the archive is not in the repository. Skipped, with a message, when it
+# is absent. The pack is a build product and is never committed.
+PACK_DIR := $(BUILD)/pack
+PACK     := $(PACK_DIR)/sys-100-0.lmpk
+
+pack:
+	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" \
+			--census "$(PACK_DIR)/census.txt"; \
+	else \
+		echo "pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	fi
+
+check-pack: $(TEST_BIN)
+	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		$(MAKE) pack && \
+		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" \
+			--out "$(PACK_DIR)/again.lmpk" > /dev/null && \
+		cmp "$(PACK)" "$(PACK_DIR)/again.lmpk" && \
+		rm "$(PACK_DIR)/again.lmpk" && \
+		echo "check-pack: two builds are byte-identical" && \
+		LM_PACK="$(PACK)" $(TEST_BIN) pack_release_opens && \
+		LM_PACK="$(PACK)" LM_SOURCES="$(LM_SOURCES)" \
+			$(RUBY) tests/integration/test_release_pack.rb; \
+	else \
+		echo "check-pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+	fi
+
 # profiles/100/extract --check: extracts every profile table from the
 # pinned source archive in LM_SOURCES and requires the committed tables to
 # match byte for byte. Not part of check: the archive is not in the
@@ -519,7 +554,7 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -559,6 +594,12 @@ $(F)/fuzz-events: tests/fuzz/fuzz_events.c src/core/events.c \
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_events.c \
 		src/core/events.c
+
+$(F)/fuzz-pack: tests/fuzz/fuzz_pack.c src/peer/pack.c src/peer/store.c \
+		include/lm/pack.h include/lm/store.h
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_pack.c src/peer/pack.c \
+		src/peer/store.c
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

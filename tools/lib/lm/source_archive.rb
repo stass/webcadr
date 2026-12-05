@@ -23,6 +23,9 @@ module LM
 
     # A member's bytes and their digest, which profile citations carry.
     Member = Data.define(:path, :bytes, :sha256)
+    # One archive member as listed: its path, :file or :other, its recorded
+    # modification time (seconds since 1970) and a file's bytes.
+    Item = Data.define(:path, :type, :mtime, :bytes)
 
     attr_reader :name, :sha256
 
@@ -67,7 +70,34 @@ module LM
       raise ArchiveError, "#{@name}: #{e.class}: #{e.message}"
     end
 
+    # Every member of the archive, in archive order. A regular file carries
+    # its bytes; any other member (a directory, link or device) has type
+    # :other and no bytes.
+    def items
+      Zlib::GzipReader.wrap(StringIO.new(@bytes)) do |gzip|
+        listed = Gem::Package::TarReader.new(gzip).map { item(_1) }
+        drain(gzip)
+        listed
+      end
+    rescue Zlib::Error, Gem::Package::TarInvalidError, EOFError => e
+      raise ArchiveError, "#{@name}: #{e.class}: #{e.message}"
+    end
+
     private
+
+    # Tar extension headers (GNU long names, PAX) that TarReader does not
+    # apply: a member behind one would be listed under a wrong name.
+    EXTENSION_TYPES = %w[L K x g].freeze
+
+    def item(entry)
+      path = entry.full_name.b
+      raise ArchiveError, "#{@name}: #{path}: tar extension header (type #{entry.header.typeflag}) is not supported" if EXTENSION_TYPES.include?(entry.header.typeflag)
+
+      mtime = entry.header.mtime
+      return Item.new(path:, type: :other, mtime:, bytes: nil) unless entry.file?
+
+      Item.new(path:, type: :file, mtime:, bytes: member(entry, path).bytes)
+    end
 
     # Reads the rest of the stream, so that it ends complete (its trailer and
     # CRC checked) instead of being abandoned midway.

@@ -55,7 +55,7 @@
       "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d",
       "size": 11191991,
       "license": "AGPL-3.0-or-later",
-      "role": "System 100.0 sources and microcode: evidence for the specification role only"
+      "role": "System 100.0 sources and microcode: evidence for the specification role; the release pack is built from its files as data (tools/build-pack)"
     },
     {
       "name": "usim-2023-03-24.tar.gz",

@@ -3,3 +3,5 @@
 /build/
 # Worktrees of delegated agents.
 /.claude/worktrees/
+# Release packs (tools/build-pack) are build products.
+*.lmpk
