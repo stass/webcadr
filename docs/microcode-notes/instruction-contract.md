@@ -1132,7 +1132,7 @@ any second halfword is read, so its report carries no `ext`.
 The CADR adds the displacement to the location counter without a bound:
 a target outside the function's code runs whatever halfwords lie there.
 The runtime runs instructions only from the FEF's start PC up to its
-limit PC (`fef.dl` `fef_start_pc`, `fef_limit_pc`; design.md section 4.5, code
+limit PC (`strata/fef.dl` `fef_start_pc`, `fef_limit_pc`; design.md section 4.5, code
 fetch). A taken branch whose target `P + branch_target` is negative,
 below the start PC, or at or above the limit PC stops with a report
 naming the FEF, `P` and the target; `pc`, `sp` and `t` stay as the
@@ -2430,7 +2430,7 @@ decimal):
 | `f - 1` | `%LP-ENTRY-STATE` | `%%LP-ENS-MACRO-LOCAL-BLOCK-ORIGIN` (0, 8), `%%LP-ENS-NUM-ARGS-SUPPLIED` (8, 6), `%%LP-ENS-NUM-ARGS-AND-UNSAFE-FLAG` (8, 8), `%%LP-ENS-ENVIRONMENT-POINTER-POINTS-HERE` (14, 1), `%%LP-ENS-UNSAFE-REST-ARG` (15, 1), `%%LP-ENS-LCTYP` (16, 1) |
 | `f` | `%LP-FEF` | the function, a whole word |
 
-The arguments are at `f + 1` on. FEF words and fields are `fef.dl`
+The arguments are at `f + 1` on. FEF words and fields are `strata/fef.dl`
 `fef_code` of section `fef_header_words` and `fef_constant` of lists
 `fef_header_fields`, `fef_header_word_fields`, `fef_argument_descriptor`
 and `fef_adl_fields`. `M-FLAGS` is the Lisp-visible word `%MODE-FLAGS`
@@ -2572,7 +2572,7 @@ to that block (14.8 step 7).
 
 `QLENTR-NOT-METHOD` to `QFL1A`, `QLFOA1` to `QLFSA2` (uc-call-return
 2164-2197, 2224-2261). `w` := the word `%FEFHI-FAST-ARG-OPT` of the FEF,
-read raw (`fef.dl` `fef_fast_option`); `max` :=
+read raw (`strata/fef.dl` `fef_fast_option`); `max` :=
 `%%FEFHI-FSO-MAX-ARGS` and `min` := `%%FEFHI-FSO-MIN-ARGS` of `w`;
 `nloc` := `%%FEFHI-MS-LOCAL-BLOCK-LENGTH` of the word `%FEFHI-MISC`,
 read raw. `count` is `r mod 100`: the microcode deposits `r` into the
@@ -2624,7 +2624,7 @@ counts the local pushes down in `M-T`, and the count ends at zero
 ### 14.6 Entry by the ADL
 
 `QRENT` to `QBD2` (uc-call-return 2387-2626); the dispatch tables are
-`fef.dl` `fef_adl_dispatch`. The walk keeps these cursors:
+`strata/fef.dl` `fef_adl_dispatch`. The walk keeps these cursors:
 
 * `d` := `ap + 1`, the next argument or local slot;
 * `i` := `pointer(fn)` plus `%%FEFHI-MS-ARG-DESC-ORG` of the word
@@ -3389,7 +3389,7 @@ instruction, once the slot to bind holds its value (after the whole
 frame is set up on fast entry, as each descriptor is processed on
 descriptor entry), in the
 order of the slots, each special taking the next S-V slot: `s` starts at
-`FEF + 6` (`%FEFHI-SPECIAL-VALUE-CELL-PNTRS`, `fef.dl`) and advances
+`FEF + 6` (`%FEFHI-SPECIAL-VALUE-CELL-PNTRS`, `strata/fef.dl`) and advances
 by one per S-V slot consumed.
 
 * Fast entry, when the FEF header has `%%FEFH-SV-BIND` (bit 16) set
@@ -6195,7 +6195,7 @@ data type of `g`:
   `A-V-MICRO-CODE-ENTRY-ARGS-INFO-AREA + pointer(g)` returns; end.
 * `DTP-FEF-POINTER` (`XAGM1`): `t` := the typed pointer of the word the
   `TRANSPORT` read at `pointer(g) + 3` (`%FEFHI-FAST-ARG-OPT`,
-  `fef.dl`) returns; end.
+  `strata/fef.dl`) returns; end.
 * `DTP-ARRAY-POINTER` (`XAGAR1`): `TRANSPORT-HEADER` read at
   `pointer(g)` giving `h` (its data type is not checked); `r` := its
   rank (bits 12-14); `t` := `FIX (r + 64 r)`, the rank in both

@@ -165,6 +165,11 @@ STRATA_DISK := profiles/100/strata/disk.dl profiles/100/strata/documents.dl \
 STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl objects.dl)
 
+# The fef table with its rules (docs/strata-trial.md), which
+# tools/gen-fef-layout and tools/gen-address-layout read.
+STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -245,16 +250,14 @@ $(BUILD)/gen/src/isa/decode_tables.h: $(STRATA_ISA) profiles/100/misc.json FORCE
 	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) profiles/100/fef.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/fef.dl profiles/100/io.json FORCE
+$(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) $(STRATA_FEF) profiles/100/io.json FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
+	$(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/fef_layout.h: profiles/100/fef.dl profiles/100/documents.dl \
-		profiles/100/rules/fef.dl profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/include/lm/fef_layout.h: $(STRATA_FEF) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-fef-layout profiles/100 > $@.tmp
+	$(RUBY) tools/gen-fef-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/objects_table.h: $(STRATA_OBJECTS) $(STRATA_LAYOUT) FORCE

@@ -256,10 +256,10 @@ that falls outside or between its packages.
   still read with awklog move to Strata (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk`, `isa`
-  and `objects` live only in Strata; the remaining tables move one change
-  at a time (section 4): `fef`, then the awklog paths of `devices` and
-  `layout`, then awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
+  document) and `cadr`, `keyboard`, `state-image`, `word`, `disk`, `isa`,
+  `objects` and `fef` live only in Strata; what remains (section 4) is
+  step 4 for `devices` and `layout`, which deletes their awklog paths,
+  then awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
   have Strata copies under profiles/100/strata/ (the metadata rules split
   into metadata.dl and extracted.dl) that every edit must also make, and
@@ -275,11 +275,14 @@ that falls outside or between its packages.
   include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
   and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
   include/lm/state_layout.h names profiles/100/state-image.dl and
-  include/lm/disk_layout.h profiles/100/disk.dl, which are
-  profiles/100/strata/cadr.dl, strata/state-image.dl and strata/disk.dl:
+  include/lm/disk_layout.h profiles/100/disk.dl, and include/lm/fef_layout.h
+  and address_layout.h profiles/100/fef.dl, which are
+  profiles/100/strata/cadr.dl, strata/state-image.dl, strata/disk.dl and
+  strata/fef.dl:
   change the source text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census,
-  tools/lib/lm/gen/state_layout.rb and tools/gen-disk-layout write, and
-  regenerate, in one change.
+  tools/lib/lm/gen/state_layout.rb, tools/gen-disk-layout,
+  tools/lib/lm/gen/fef_layout.rb and tools/lib/lm/gen/address_layout.rb
+  write, and regenerate, in one change.
   include/lm/word_table.h names profiles/100/word.dl, which is
   profiles/100/strata/word.dl: change the text
   tools/lib/lm/gen/word_table.rb writes with them.
@@ -321,13 +324,13 @@ that falls outside or between its packages.
   of a record's `derived_from` and `conflicts_with` elements is carried
   only by their ids' `from<k>` and `conflict<k>` suffixes; give them an
   ordinal if a reader comes to depend on it.
-- [Medium] profiles/100/rules/fef.dl: an accessor of a field the fef
+- [Medium] profiles/100/strata/rules/fef.dl: an accessor of a field the fef
   table does not define (`FEF-LENGTH` reads `%%Q-POINTER`, from the word
   table) has its byte checked only to fit the word, so a wrong position or
   size passes and reaches `LM_FEF_LENGTH_POS`/`_MASK`. Check it against
   word.dl's field (load word.dl's facts beside fef.dl, or have
   gen-fef-layout compare it with LM::Word).
-- [Medium] profiles/100/rules/fef.dl (`fef_anchor`),
+- [Medium] profiles/100/strata/rules/fef.dl (`fef_anchor`),
   tools/lib/lm/profile/fef.rb: the names the extractor looks up are kept
   by hand in step with its constants, in `fef_anchor`, `fef_anchored` and
   test_fef_rules' `NAMED`; nothing checks the lists against the
@@ -341,7 +344,7 @@ that falls outside or between its packages.
   witnesses' `source` names (`FAST_OPTION_FIELDS`, the walkers and
   emitters); the generator reads none of them. `HEADER_TYPES` and
   `FAST_FEF_FIELDS` are not stated as facts at all.
-- [Low] profiles/100/rules/fef.dl: annotation rows are not tied to the
+- [Low] profiles/100/strata/rules/fef.dl: annotation rows are not tied to the
   records they annotate (`fef_init_option_holds` to an init option,
   `fef_source_label`/`_role`/`_syntax` to a derived_from source,
   `fef_conflict_option` to a conflict), and a mark on an id the loader

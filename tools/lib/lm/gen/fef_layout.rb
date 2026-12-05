@@ -16,7 +16,7 @@ module LM
     # The header also gives the start PC, halfword fetch, limit PC, fast
     # argument option and ADL-bounds facts under LM_FEF_ names.
     #
-    # rules/fef.dl has checked the table itself: its words and fields agree
+    # strata/rules/fef.dl has checked the table itself: its words and fields agree
     # between sections, and its masks, accessors, PCs and boxed layout hold.
     # The C reader implements the table's rules, not its prose, so the
     # generator refuses a table that is not the one the reader implements:
@@ -240,7 +240,7 @@ module LM
                           Define.new(name: "LM_FEF_ADL_INIT_OPTIONS", value: code_set(:options, init[:options]), note: nil)])
       end
 
-      # Codes below 32 as the bits of a C unsigned constant; rules/fef.dl
+      # Codes below 32 as the bits of a C unsigned constant; strata/rules/fef.dl
       # has checked that no code is listed twice.
       def code_set(key, entries)
         codes = entries.map do |entry|

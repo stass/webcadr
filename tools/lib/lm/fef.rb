@@ -2,18 +2,24 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 require_relative "profile/facts"
 
 module LM
-  # The FEF table, read from the facts profiles/100/fef.dl with the
-  # documents of the release, profiles/100/documents.dl. Loading runs
-  # rules/metadata.dl and rules/fef.dl over them (LM::Datalog): their
-  # declarations and constraints check the citations and marks and the
-  # table's structure (header word indexes, byte specifiers and their
-  # masks, codes in place, the accessors, start and limit PC, the ADL
-  # location, entry words and dispatches, the boxed layout and the
-  # fast-FEF evidence), so the readers take the table as checked.
+  # The FEF table, read with the vendored Strata from the facts
+  # profiles/100/strata/fef.dl, which profiles/100/extract writes, and the
+  # documents its archive is checked against, strata/documents.dl.
+  # strata/rules/metadata.dl, extracted.dl and fef.dl check them: the
+  # citations and marks and the table's structure (header word indexes,
+  # byte specifiers and their masks, codes in place, the accessors, start
+  # and limit PC, the ADL location, entry words and dispatches, the boxed
+  # layout and the fast-FEF evidence), so the readers take the table as
+  # checked. A table with findings raises Strata::Rejected, which carries
+  # them. Strata reads the files with its own parser and never evaluates
+  # their text as Ruby. The rows reach the reader as each row's to_h, so
+  # no column is listed here: the declarations of strata/rules/fef.dl are
+  # the table's one list of columns, and the extractor writes the facts by
+  # them (StrataTable.schema).
   #
   # The model's table is the table as one nested Hash with String keys:
   # the record the extractor (LM::Profile::Fef) builds from the release and
@@ -24,8 +30,8 @@ module LM
   # list comes back in its ordinal order. metadata holds the exported
   # metadata relations, as every loaded table's model does.
   #
-  # Callers build a model through load: Model and Reader are private and
-  # Model has no public with. A loaded model is deeply frozen, so no
+  # Callers build a model through load or build: Model and Reader are
+  # private and Model has no public with. A model is deeply frozen, so no
   # reader changes the table the rules checked.
   module Fef
     Model = Data.define(:table, :metadata) do
@@ -46,11 +52,6 @@ module LM
     end
     private_constant :Model
 
-    I = Integer
-    O = Datalog::Octal
-    S = String
-    Y = Symbol
-
     # The ADL fields' enumerations, in the extractor's order.
     ADL_CODE_LISTS = %w[adl_name_present adl_specialness adl_functional adl_data_types adl_quote_status
                         adl_arg_syntax adl_init_options].freeze
@@ -61,84 +62,31 @@ module LM
     # The alternating lists of constants.
     FIELD_LISTS = %w[header_fields header_word_fields argument_descriptor adl_fields].freeze
 
-    # The table's relations and their columns, in declaration order; the
-    # writer's schema (with Facts::METADATA) and the loader's. An integer
-    # column of bit patterns (a value in place, a byte specifier, a mask)
-    # is octal.
-    TABLE = {
-      "fef_list_field" => { section: Y, field: S },
-      "fef_assignment" => { id: Y, section: Y, shift: I, init: I, delta: I },
-      "fef_code" => { id: Y, section: Y, ordinal: I, name: S, code: I, value: O },
-      "fef_constant" => { id: Y, list: Y, ordinal: I, name: S, value: O },
-      "fef_byte" => { constant: Y, position: I, size: I },
-      "fef_mask_of" => { constant: Y, field: S },
-      "fef_accessor_form" => { form: S },
-      "fef_accessor" => { id: Y, ordinal: I, name: S, word: I, word_name: S, field: S },
-      "fef_accessor_byte" => { accessor: Y, position: I, size: I },
-      "fef_header_length" => { id: Y, words: I },
-      "fef_header_length_name" => { header_length: Y, ordinal: I, name: S },
-      "fef_start_pc" => { id: Y, word: I, word_name: S, field: S, position: I, size: I, in_words_field: S },
-      "fef_instruction_fetch" => { id: Y, function: S, halfwords_per_word: I, rule: S },
-      "fef_fetch_half" => { fetch: Y, half: Y, name: S, position: I, size: I },
-      "fef_limit_pc" => { id: Y, function: S, halfwords_per_word: I, rule: S },
-      "fef_limit_length" => { limit: Y, name: S, word: I, word_name: S, field: S },
-      "fef_fast_option" => { id: Y, word: I, word_name: S, format: S, flag: S },
-      "fef_adl_location" => { id: Y, word_name: S },
-      "fef_adl_bound" => { location: Y, bound: Y, name: S, position: I, size: I, unit: S },
-      "fef_adl_origin_from" => { location: Y, from: S },
-      "fef_adl_entry_words" => { id: Y },
-      "fef_entry_order" => { entry_words: Y, ordinal: I, word: S },
-      "fef_name_word" => { id: Y, entry_words: Y, field: S, code: I, value_name: S },
-      "fef_compiler_mention" => { id: Y, name_word: Y, ordinal: I },
-      "fef_init_word" => { entry_words: Y, field: S, syntax_field: S },
-      "fef_init_syntax" => { id: Y, entry_words: Y, ordinal: I, name: S, code: I },
-      "fef_init_option" => { entry_words: Y, ordinal: I, name: S, code: I },
-      "fef_init_option_holds" => { entry_words: Y, ordinal: I, holds: S },
-      "fef_adl_dispatch" => { id: Y },
-      "fef_dispatch_flag" => { adl_dispatch: Y, ordinal: I, flag: S },
-      "fef_dispatch_table" => { table: Y, adl_dispatch: Y, ordinal: I, field: S, when: S, bits: I },
-      "fef_dispatch_default" => { table: Y, ordinal: I, flag: S },
-      "fef_dispatched_at" => { table: Y, ordinal: I, at: Y },
-      "fef_dispatch_entry" => { id: Y, table: Y, ordinal: I, value: I, handler: S },
-      "fef_dispatch_value_name" => { entry: Y, name: S },
-      "fef_dispatch_entry_flag" => { entry: Y, ordinal: I, flag: S },
-      "fef_boxed_layout" => { id: Y, function: S },
-      "fef_boxed_part" => { id: Y, ordinal: I, pseudo_op: S, part: S, contents: S, conditional: Y },
-      "fef_boxed_part_words" => { part: Y, words: I },
-      "fef_fast_fef" => { id: Y, use: Y, field: S },
-      "fef_fast_type" => { id: Y, ordinal: I, name: S, code: I },
-      "fef_header_dispatch" => { table: Y, ordinal: I },
-      "fef_header_dispatched_at" => { id: Y, table: Y },
-      "fef_header_dispatch_entry" => { id: Y, table: Y, ordinal: I, value: I },
-      "fef_header_dispatch_item" => { entry: Y, ordinal: I, item: S },
-      "fef_compiler_header_type" => { fast_fef: Y, ordinal: I, type: Y },
-      "fef_reference" => { id: Y, list: Y, ordinal: I, name: S },
-      "fef_reference_label" => { reference: Y, label: S },
-      "fef_source_label" => { source: Y, label: S },
-      "fef_source_role" => { source: Y, role: S },
-      "fef_source_syntax" => { source: Y, ordinal: I, syntax: S },
-      "fef_conflict_option" => { source: Y, ordinal: I, option: S }
-    }.freeze
-
-    SCHEMA = { **TABLE, **Profile::Facts::METADATA }.freeze
-
-    # The relations documents.dl and fef.dl state; every other relation is
-    # derived by the rules, so the facts cannot hold its rows.
-    STATED = [*%w[document release_file commit pin document_note cites_by cite_lines cite_section cite_file
-                  cite_bytes], *SCHEMA.keys].freeze
+    # The header of strata/fef.dl.
+    ABOUT = ["The fef table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/fef.dl, extracted.dl and metadata.dl",
+             "say what must hold of these facts; docs/profile-datalog.md is the design."].freeze
 
     module_function
 
-    # The facts files of the table, fef.dl with the documents file, and its
-    # rules files. A test passes edited copies.
-    def facts(profile_dir, fef: File.join(profile_dir, "fef.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, fef]
+    def rules(profile_dir) = %w[metadata.dl extracted.dl fef.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl fef.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl fef.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: SCHEMA)
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked table. The reader takes every relation as a
+    # list of rows by column, keyed by the relation's name.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      relations = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
       Ractor.make_shareable(
         Model.new(table: Reader.new(relations).table,
                   metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })

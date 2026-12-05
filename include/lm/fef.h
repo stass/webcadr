@@ -8,7 +8,7 @@
  * builds freestanding.
  *
  * Every word read is untrusted. lm_fef_open checks a FEF's header against
- * the fef table (include/lm/fef_layout.h, from profiles/100/fef.dl)
+ * the fef table (include/lm/fef_layout.h, from profiles/100/strata/fef.dl)
  * before anything else may use it, and the other functions take only an
  * lm_fef_t that lm_fef_open accepted. A FEF is read in place: nothing is
  * copied out of it but the header facts in lm_fef_t, and every later word

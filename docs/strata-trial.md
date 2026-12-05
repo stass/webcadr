@@ -86,11 +86,10 @@ awklog arrangement measured again there.
 | loads not slower | 0.92 s -> 0.22 s | 0.89 s -> 0.30 s |
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
-The migration's remaining table, in its own change (section 4; section
-7 lists those that have moved), is the extracted `fef`, written by the
-extractor in Strata's language as `layout` is; then step 4 for
-`devices` and `layout`, whose awklog paths and transitional tests are
-deleted, and the removal of awklog itself.
+What remains of the migration (section 4; section 7 lists the tables
+that have moved) is step 4 for `devices` and `layout`, whose awklog
+paths and transitional tests are deleted, and the removal of awklog
+itself.
 
 ## 3. What lispm relies on from Strata
 
@@ -451,6 +450,7 @@ base: a load is the median of three runs, a suite one run.
 | `disk` | equal, and the same rows in every relation both programs declare; the same relations and constraint labels but `extracted_from` and `foreign_archive`; `disk_layout.h` byte-identical | 172: every constraint, every `lone` or `one` key and domain column of the relations the facts state, and an interval bound of each; 155 edits draw one finding and 14 a fixed list of several | 2.08 s -> 0.24 s | 13.4 s wall, 251 s CPU -> 2.7 s, 2.7 s |
 | `isa` | equal, and the same rows in all 141 relations both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `decode_tables.h` and `frequency.txt` byte-identical, `catalog.json` but its input record | 136 cases: 61 drawing one finding, 7 their own label once per binding, 66 a fixed list of several, 2 declarations; and 346 edits, one per declaration check, each drawing exactly its finding | 1.21 s -> 0.38 s | 19.1 s wall, 184 s CPU -> 11.2 s, 11.2 s |
 | `objects` | equal, and the same rows in every relation both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `objects_table.h` byte-identical, its text naming the old source | 62 cases: 53 drawing one finding, 6 their own label once per binding, 3 a fixed list of several; and 119 edits, one per declaration check, each drawing exactly its finding | 0.72 s -> 0.25 s | 3.2 s wall, 39 s CPU -> 3.3 s, 3.3 s |
+| `fef` | equal, and the same rows in every relation both programs declare (all but `extracted_from`), and the same constraint labels but `foreign_archive`; `fef_layout.h` and `address_layout.h` byte-identical | 112 cases: 87 drawing one finding, 5 their own label once per binding, 19 a fixed list of several, each with the rule that implies the rest, 1 the table's none; and 261 edits, one per declaration check, each drawing exactly its finding | 0.97 s -> 0.19 s | 24.6 s wall, 149 s CPU -> 5.8 s, 5.8 s |
 
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named

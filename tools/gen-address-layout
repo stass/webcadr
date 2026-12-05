@@ -13,7 +13,7 @@
 #
 # It reads PROFILE-DIR/strata/layout.dl (LM::StrataLayout, which checks it
 # with the vendored Strata: docs/strata-trial.md),
-# PROFILE-DIR/fef.dl (LM::Fef, which runs the vendored awklog with $AWK)
+# PROFILE-DIR/strata/fef.dl (LM::Fef, with the vendored Strata)
 # and PROFILE-DIR/io.json.
 #
 # The header is committed; `make generate` rewrites it and `make check`

@@ -7,7 +7,6 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/fef_facts"
-require_relative "fact_text"
 
 # Runs the fef extractor on invented miniatures of the files it reads:
 # the list, function and label names are the ones the extractor looks for or
@@ -603,20 +602,23 @@ class TestProfileFef < Minitest::Test
 
   # ---- The record written as facts ----
 
-  # The extractor writes its record as facts fef.dl (profiles/100/extract,
+  # The extractor writes its record as facts strata/fef.dl (profiles/100/extract,
   # LM::Profile::FefFacts), reading the record as its JSON text holds it:
   # plain values.
   def written_record(**) = JSON.parse(P.dump(P.document(table: "fef", archive: ARCHIVE, sections: table(**))))
 
-  # The declared columns, to read written facts one per line (FactText).
-  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+  # The Strata program the written facts are read by, and the columns it
+  # declares, which the writer takes (profiles/100/extract).
+  PROGRAM = LM::Fef.program(File.expand_path("../../profiles/100", __dir__))
+  SCHEMA = LM::StrataTable.schema(PROGRAM)
+  FORMAT = { schema: SCHEMA, about: LM::Fef::ABOUT, syntax: LM::Profile::Facts::STRATA }.freeze
 
-  def write(record) = FactText.flatten(LM::Profile::FefFacts.write(record), columns: COLUMNS)
+  def write(record) = LM::Profile::FefFacts.write(record, **FORMAT)
 
   def test_the_record_is_written_as_facts
-    facts = write(written_record)
-    assert_includes facts, "archive(\"a.tar.gz\", \"#{"0" * 64}\").\n"
-    assert_match(/^fef_header_length\(fef_header_length, \d+\)\.$/, facts)
+    facts = PROGRAM.database(text: write(written_record))
+    assert_equal [{ name: "a.tar.gz", sha256: "0" * 64 }], facts.rows(:extracted_from).map(&:to_h)
+    assert_equal [:fef_header_length], facts.rows(:fef_header_length).map(&:id)
   end
 
   def test_a_key_no_mapping_names_fails_the_write

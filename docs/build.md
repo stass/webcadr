@@ -290,7 +290,7 @@ fails rather than write output from a malformed one. The set:
   from `profiles/100/layout.dl` (through `LM::Layout`, whose rules
   `profiles/100/rules/layout.dl` check the table), the `windows` aliases of
   `profiles/100/io.json` and the `instruction_fetch` rule of
-  `profiles/100/fef.dl` (through `LM::Fef`): the page geometry, the paged space, the gap,
+  `profiles/100/strata/fef.dl` (through `LM::Fef`): the page geometry, the paged space, the gap,
   the direct windows and their 24-bit forms, the M-memory size, the page hash table
   entry size, and the halfword a code fetch selects. The rules refuse
   windows whose constant and microcode addresses disagree, windows that
@@ -303,9 +303,9 @@ fails rather than write output from a malformed one. The set:
   with bit `mapped_bits` clear, and a halfword rule other than the two
   16-bit halves of a word.
 * `include/lm/fef_layout.h`, which `tools/gen-fef-layout`
-  (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.dl`
-  (through `LM::Fef`, whose rules `profiles/100/rules/fef.dl` check the
-  table): the FEF header word indexes and fields, the start PC, halfword
+  (`tools/lib/lm/gen/fef_layout.rb`) writes from
+  `profiles/100/strata/fef.dl` (through `LM::Fef`, whose rules
+  `profiles/100/strata/rules/fef.dl` check the table): the FEF header word indexes and fields, the start PC, halfword
   fetch and limit PC, the fast argument option, the ADL bounds, and the
   ADL entry fields and codes of the ADL walk that the FEF reader
   (`src/isa/fef.c`) uses. The generator refuses a table that is not the

@@ -9,8 +9,8 @@
 #
 #   tools/gen-fef-layout profiles/100 > include/lm/fef_layout.h
 #
-# It reads PROFILE-DIR/fef.dl (LM::Fef, which runs the vendored awklog with
-# $AWK); rules/fef.dl has checked the table, so the generator checks only
+# It reads PROFILE-DIR/strata/fef.dl (LM::Fef, with the vendored Strata);
+# strata/rules/fef.dl has checked the table, so the generator checks only
 # that it is the table src/isa/fef.c implements.
 #
 # The header is committed; `make generate` rewrites it and `make check`
@@ -24,6 +24,6 @@ profile_dir = ARGV.first
 begin
   print LM::Gen::FefLayout.call(LM::Fef.load(profile_dir).symbolized_table,
                                 profile: File.basename(File.expand_path(profile_dir)))
-rescue LM::Error, SystemCallError => e
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-fef-layout: #{e.message}"
 end

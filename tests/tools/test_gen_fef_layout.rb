@@ -8,7 +8,7 @@ require_relative "../../tools/lib/lm/gen/fef_layout"
 
 # Runs the FEF layout generator on the profile's fef table and on copies of
 # it that are not the table src/isa/fef.c implements. Each test takes a
-# fresh copy, so a test may edit its own. What rules/fef.dl checks of the
+# fresh copy, so a test may edit its own. What strata/rules/fef.dl checks of the
 # table has its cases in test_fef_rules.rb.
 class TestGenFefLayout < Minitest::Test
   MODEL = LM::Fef.load(File.expand_path("../../profiles/100", __dir__))

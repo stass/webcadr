@@ -1,0 +1,642 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/fef.dl, the FEF table: the header word
+# indexes, the byte specifiers and their masks, the enumerations' codes
+# in place, the accessors, the start and limit PC, the ADL's location,
+# entry words and dispatches, the boxed layout and the fast-FEF evidence
+# (profiles/100/README.md). The table is extracted, so its program loads
+# strata/rules/metadata.dl and strata/rules/extracted.dl; the design of
+# facts and rules is docs/profile-datalog.md; the loader is
+# tools/lib/lm/fef.rb, and tools/gen-fef-layout, tools/gen-address-layout
+# and LM::Objects read what it loads.
+#
+# PCs count halfwords from a FEF's first word. A byte specifier %%X is
+# position * 64 + size within a 32-bit word; %X beside it is its mask. An
+# enumeration's codes are ASSIGN-VALUES codes, each with its value in
+# place (the code shifted left by the assignment's shift). Names the
+# release spells are strings.
+
+# ---- Closed vocabularies ----
+
+# The enumerations (ASSIGN-VALUES lists) and the alternating lists of
+# constants, by the id of their cited header.
+relation fef_code_section(section: symbol).
+fef_code_section(section: :fef_header_words).
+fef_code_section(section: :fef_adl_name_present).
+fef_code_section(section: :fef_adl_specialness).
+fef_code_section(section: :fef_adl_functional).
+fef_code_section(section: :fef_adl_data_types).
+fef_code_section(section: :fef_adl_quote_status).
+fef_code_section(section: :fef_adl_arg_syntax).
+fef_code_section(section: :fef_adl_init_options).
+
+relation fef_field_section(section: symbol).
+fef_field_section(section: :fef_header_fields).
+fef_field_section(section: :fef_header_word_fields).
+fef_field_section(section: :fef_argument_descriptor).
+fef_field_section(section: :fef_adl_fields).
+
+relation fef_half(name: symbol).
+fef_half(name: :even_pc).
+fef_half(name: :odd_pc).
+
+relation fef_bound(name: symbol).
+fef_bound(name: :origin).
+fef_bound(name: :length).
+
+relation fef_boolean(name: symbol).
+fef_boolean(name: :true).
+fef_boolean(name: :false).
+
+# What a fast-FEF header type is used for: nothing (derived), or what the
+# sources do not settle (unverified).
+relation fef_use(name: symbol).
+fef_use(name: :none).
+fef_use(name: :unknown).
+
+# The words of an ADL entry, in the order the walk reads them.
+relation fef_entry_word(word: string).
+fef_entry_word(word: "entry").
+fef_entry_word(word: "name").
+fef_entry_word(word: "init").
+
+# The flags the call microcode's dispatch entries set beside their
+# handler; every one is stated, none other.
+relation fef_flag_name(flag: string).
+fef_flag_name(flag: "P-BIT").
+fef_flag_name(flag: "R-BIT").
+fef_flag_name(flag: "INHIBIT-XCT-NEXT-BIT").
+
+# The functions whose syntax lists decide which syntaxes take an init
+# word: the assembler's, which emits init data, and the compiler's, which
+# allows an init form.
+relation fef_syntax_witness(name: string).
+fef_syntax_witness(name: "LAP-ARGP").
+fef_syntax_witness(name: "VAR-COMPUTE-INIT").
+
+# The names the extractor looks up rather than finds (the constants of
+# tools/lib/lm/profile/fef.rb), by the role of the part read from each: a
+# section's list, the header word, field, function or form a part is read
+# from. No source datum stands behind such a name, so a fact stating
+# another would pass every other check; `anchored` holds each fact to its
+# role's names (fef_anchored). start_accessor is the one role no fact
+# states: fef_read_by joins it.
+relation fef_anchor(role: symbol, name: string).
+fef_anchor(role: :fef_header_words, name: "FEFHI-INDEXES").
+fef_anchor(role: :fef_header_fields, name: "FEFH-CONSTANT-VALUES").
+fef_anchor(role: :fef_header_word_fields, name: "FEFHI-VALUES").
+fef_anchor(role: :fef_argument_descriptor, name: "NUMERIC-ARG-DESC-INFO").
+fef_anchor(role: :fef_adl_fields, name: "ARG-DESC-FIELD-VALUES").
+fef_anchor(role: :fef_adl_name_present, name: "FEF-NAME-PRESENT").
+fef_anchor(role: :fef_adl_specialness, name: "FEF-SPECIALNESS").
+fef_anchor(role: :fef_adl_functional, name: "FEF-FUNCTIONAL").
+fef_anchor(role: :fef_adl_data_types, name: "FEF-DES-DT").
+fef_anchor(role: :fef_adl_quote_status, name: "FEF-QUOTE-STATUS").
+fef_anchor(role: :fef_adl_arg_syntax, name: "FEF-ARG-SYNTAX").
+fef_anchor(role: :fef_adl_init_options, name: "FEF-INIT-OPTION").
+fef_anchor(role: :accessor_form, name: "DEFINE-OFFSET-BYTE-MACROS").
+fef_anchor(role: :header_length, name: "IFEFOFF").
+fef_anchor(role: :header_length, name: "%FEF-HEADER-LENGTH").
+fef_anchor(role: :start_accessor, name: "FEF-INITIAL-PC").
+fef_anchor(role: :start_in_words, name: "%%FEFH-PC-IN-WORDS").
+fef_anchor(role: :instruction_fetch, name: "FEF-INSTRUCTION").
+fef_anchor(role: :limit_pc, name: "FEF-LIMIT-PC").
+fef_anchor(role: :fast_option_word, name: "%FEFHI-FAST-ARG-OPT").
+fef_anchor(role: :fast_option_flag, name: "%%FEFH-FAST-ARG").
+fef_anchor(role: :adl_word, name: "%FEFHI-MISC").
+fef_anchor(role: :adl_origin, name: "%%FEFHI-MS-ARG-DESC-ORG").
+fef_anchor(role: :adl_length, name: "%%FEFHI-MS-BIND-DESC-LENGTH").
+fef_anchor(role: :name_field, name: "%%FEF-NAME-PRESENT").
+fef_anchor(role: :init_field, name: "%%FEF-INIT-OPTION").
+fef_anchor(role: :syntax_field, name: "%%FEF-ARG-SYNTAX").
+fef_anchor(role: :boxed_layout, name: "QCOMPILE0").
+fef_anchor(role: :header_type_field, name: "%%HEADER-TYPE-FIELD").
+
+# The parts the compiler places after the fixed header, each by the
+# pseudo-op that places it.
+relation fef_boxed_known(pseudo_op: string, part: string).
+fef_boxed_known(pseudo_op: "S-V-BLOCK", part: "value_cell_pointers").
+fef_boxed_known(pseudo_op: "SELF-FLAVOR", part: "self_flavor_name").
+fef_boxed_known(pseudo_op: "A-D-L", part: "adl").
+fef_boxed_known(pseudo_op: "QTAG QUOTE-BASE", part: "literals").
+fef_boxed_known(pseudo_op: "VARIABLES-USED-IN-LEXICAL-CLOSURES", part: "lexical_closure_codes").
+fef_boxed_known(pseudo_op: "DEBUG-INFO", part: "debugging_info").
+fef_boxed_known(pseudo_op: "PROGSA", part: "instructions").
+
+# The lists of microcode references: every symbolic use of a name the
+# table defines in the call microcode, and its reads of the header type.
+relation fef_reference_list(name: symbol).
+fef_reference_list(name: :microcode_references).
+fef_reference_list(name: :call_microcode_header_type_reads).
+
+# ---- The table ----
+
+# Enumerations: the field an ADL list's codes belong in, the
+# ASSIGN-VALUES form, and each code with its value in place, a 32-bit
+# pattern written in octal.
+relation fef_list_field(section: fef_code_section, field: string) lone per section.
+relation fef_assignment(id: symbol, section: fef_code_section, shift: 0..31, init: 0..65535, delta: 1..65535)
+    lone per id, one per section.
+relation fef_code(id: symbol, section: fef_code_section, ordinal: 0..255, name: string, code: 0..65535,
+                  value: 0..0o37777777777)
+    lone per id, lone per (section, ordinal), lone per (section, name), lone per (section, code).
+
+# Alternating lists of constants (and fast_fef's fields): a byte
+# specifier has its position and size, a mask names its field. A value is
+# a 32-bit pattern written in octal.
+relation fef_constant(id: symbol, list: fact, ordinal: 0..255, name: string, value: 0..0o37777777777)
+    lone per id, lone per (list, ordinal), lone per (list, name).
+relation fef_byte(constant: fef_constant, position: 0..31, size: 1..32) lone per constant.
+relation fef_mask_of(constant: fef_constant, field: string) lone per constant.
+
+# The guest's header accessors; a defined field's position and size.
+relation fef_accessor_form(form: string) one.
+relation fef_accessor(id: symbol, ordinal: 0..255, name: string, word: 0..255, word_name: string, field: string)
+    lone per id, lone per ordinal, lone per name.
+relation fef_accessor_byte(accessor: fef_accessor, position: 0..31, size: 1..32) lone per accessor.
+
+relation fef_header_length(id: symbol, words: 0..255) one.
+relation fef_header_length_name(header_length: fef_header_length, ordinal: 0..15, name: string)
+    lone per (header_length, ordinal), lone per (header_length, name).
+
+relation fef_start_pc(id: symbol, word: 0..255, word_name: string, field: string, position: 0..31, size: 1..32,
+                      in_words_field: string) one.
+relation fef_instruction_fetch(id: symbol, function: string, halfwords_per_word: 1..32, rule: string) one.
+relation fef_fetch_half(fetch: fef_instruction_fetch, half: fef_half, name: string, position: 0..31, size: 1..32)
+    one per half.
+relation fef_limit_pc(id: symbol, function: string, halfwords_per_word: 1..32, rule: string) one.
+relation fef_limit_length(limit: fef_limit_pc, name: string, word: 0..255, word_name: string, field: string) one.
+relation fef_fast_option(id: symbol, word: 0..255, word_name: string, format: string, flag: string) one.
+
+# The ADL: where it is, and the words after each entry.
+relation fef_adl_location(id: symbol, word_name: string) one.
+relation fef_adl_bound(location: fef_adl_location, bound: fef_bound, name: string, position: 0..31, size: 1..32,
+                       unit: string) one per bound.
+relation fef_adl_origin_from(location: fef_adl_location, from: string) one.
+relation fef_adl_entry_words(id: symbol) one.
+relation fef_entry_order(entry_words: fef_adl_entry_words, ordinal: 0..15, word: fef_entry_word)
+    lone per (entry_words, ordinal), one per word.
+relation fef_name_word(id: symbol, entry_words: fef_adl_entry_words, field: string, code: 0..65535,
+                       value_name: string) one.
+relation fef_compiler_mention(id: symbol, name_word: fef_name_word, ordinal: 0..1023) lone per id, lone per ordinal.
+relation fef_init_word(entry_words: fef_adl_entry_words, field: string, syntax_field: string) one.
+relation fef_init_syntax(id: symbol, entry_words: fef_adl_entry_words, ordinal: 0..255, name: string,
+                         code: 0..65535)
+    lone per id, lone per ordinal, lone per code.
+relation fef_init_option(entry_words: fef_adl_entry_words, ordinal: 0..255, name: string, code: 0..65535)
+    lone per ordinal, lone per code.
+relation fef_init_option_holds(entry_words: fef_adl_entry_words, ordinal: 0..255, holds: string) lone per ordinal.
+
+# The call microcode's dispatch tables on ADL fields.
+relation fef_adl_dispatch(id: symbol) one.
+relation fef_dispatch_flag(adl_dispatch: fef_adl_dispatch, ordinal: 0..255, flag: fef_flag_name)
+    lone per ordinal, lone per flag.
+relation fef_dispatch_table(table: source, adl_dispatch: fef_adl_dispatch, ordinal: 0..255, field: string,
+                            when: string, bits: 1..16)
+    lone per table, lone per ordinal.
+relation fef_dispatch_default(table: fef_dispatch_table, ordinal: 0..15, flag: string)
+    lone per (table, ordinal), lone per (table, flag).
+relation fef_dispatched_at(table: fef_dispatch_table, ordinal: 0..255, at: source)
+    lone per (table, ordinal), lone per at.
+relation fef_dispatch_entry(id: symbol, table: fef_dispatch_table, ordinal: 0..65535, value: 0..65535,
+                            handler: string)
+    lone per id, lone per (table, ordinal), lone per (table, value).
+relation fef_dispatch_value_name(entry: fef_dispatch_entry, name: string) lone per entry.
+relation fef_dispatch_entry_flag(entry: fef_dispatch_entry, ordinal: 0..15, flag: string)
+    lone per (entry, ordinal), lone per (entry, flag).
+
+# The parts the compiler places after the fixed header.
+relation fef_boxed_layout(id: symbol, function: string) one.
+relation fef_boxed_part(id: symbol, ordinal: 0..255, pseudo_op: string, part: string, contents: string,
+                        conditional: fef_boolean)
+    lone per id, lone per ordinal, lone per part.
+relation fef_boxed_part_words(part: fef_boxed_part, words: 1..65535) lone per part.
+
+# The fast-FEF header types and the evidence of their use.
+relation fef_fast_fef(id: symbol, use: fef_use, field: string) one.
+relation fef_fast_type(id: symbol, ordinal: 0..255, name: string, code: 0..65535)
+    lone per id, lone per ordinal, lone per name, lone per code.
+relation fef_header_dispatch(table: source, ordinal: 0..255) lone per table, lone per ordinal.
+relation fef_header_dispatched_at(id: symbol, table: fef_header_dispatch) lone per id, one per table.
+relation fef_header_dispatch_entry(id: symbol, table: fef_header_dispatch, ordinal: 0..255, value: 0..65535)
+    lone per id, lone per (table, ordinal), lone per (table, value).
+relation fef_header_dispatch_item(entry: fef_header_dispatch_entry, ordinal: 0..15, item: string)
+    lone per (entry, ordinal).
+relation fef_compiler_header_type(fast_fef: fef_fast_fef, ordinal: 0..255, type: source)
+    lone per ordinal, lone per type.
+
+# Microcode references; a reference before the file's first label has no
+# label row.
+relation fef_reference(id: symbol, list: fef_reference_list, ordinal: 0..1023, name: string)
+    lone per id, lone per (list, ordinal).
+relation fef_reference_label(reference: fef_reference, label: string) lone per reference.
+
+# Annotations of named sources: the label a microcode witness is under,
+# the role a witness plays, the syntaxes a compiler list names, the
+# options a conflicting walker pops.
+relation fef_source_label(source: source, label: string) lone per source.
+relation fef_source_role(source: source, role: string) lone per source.
+relation fef_source_syntax(source: source, ordinal: 0..255, syntax: string) lone per (source, ordinal).
+relation fef_conflict_option(source: source, ordinal: 0..255, option: string) lone per (source, ordinal).
+
+# ---- Facts and metadata ----
+
+relation fef_fact(name: symbol, relation: symbol) lone per name.
+fef_fact(name: i, relation: :fef_assignment) if fef_assignment(id: i).
+fef_fact(name: i, relation: :fef_code) if fef_code(id: i).
+fef_fact(name: i, relation: :fef_constant) if fef_constant(id: i).
+fef_fact(name: i, relation: :fef_accessor) if fef_accessor(id: i).
+fef_fact(name: i, relation: :fef_header_length) if fef_header_length(id: i).
+fef_fact(name: i, relation: :fef_start_pc) if fef_start_pc(id: i).
+fef_fact(name: i, relation: :fef_instruction_fetch) if fef_instruction_fetch(id: i).
+fef_fact(name: i, relation: :fef_limit_pc) if fef_limit_pc(id: i).
+fef_fact(name: i, relation: :fef_fast_option) if fef_fast_option(id: i).
+fef_fact(name: i, relation: :fef_adl_location) if fef_adl_location(id: i).
+fef_fact(name: i, relation: :fef_adl_entry_words) if fef_adl_entry_words(id: i).
+fef_fact(name: i, relation: :fef_name_word) if fef_name_word(id: i).
+fef_fact(name: i, relation: :fef_compiler_mention) if fef_compiler_mention(id: i).
+fef_fact(name: i, relation: :fef_init_syntax) if fef_init_syntax(id: i).
+fef_fact(name: i, relation: :fef_adl_dispatch) if fef_adl_dispatch(id: i).
+fef_fact(name: i, relation: :fef_dispatch_entry) if fef_dispatch_entry(id: i).
+fef_fact(name: i, relation: :fef_boxed_layout) if fef_boxed_layout(id: i).
+fef_fact(name: i, relation: :fef_boxed_part) if fef_boxed_part(id: i).
+fef_fact(name: i, relation: :fef_fast_fef) if fef_fast_fef(id: i).
+fef_fact(name: i, relation: :fef_fast_type) if fef_fast_type(id: i).
+fef_fact(name: i, relation: :fef_header_dispatched_at) if fef_header_dispatched_at(id: i).
+fef_fact(name: i, relation: :fef_header_dispatch_entry) if fef_header_dispatch_entry(id: i).
+fef_fact(name: i, relation: :fef_reference) if fef_reference(id: i).
+fact(name:, relation:) if fef_fact(name:, relation:).
+
+# Every list header is a cited source of its kind.
+forbid code_section_header if fef_code_section(section: s), not source(id: s, kind: :list).
+forbid field_section_header if fef_field_section(section: s), not source(id: s, kind: :list).
+forbid dispatch_header if fef_dispatch_table(table: t), not source(id: t, kind: :dispatch).
+forbid header_dispatch_header if fef_header_dispatch(table: t), not source(id: t, kind: :dispatch).
+forbid dispatched_at_label if fef_dispatched_at(at: a), not source(id: a, kind: :label).
+
+# The ids the table marks: its facts and its section and table headers.
+relation fef_marked(name: fact).
+fef_marked(name: i) if fef_fact(name: i).
+fef_marked(name: i) if fef_code_section(section: i).
+fef_marked(name: i) if fef_dispatch_table(table: i).
+
+# An extracted table guesses no value, and no source here is the oracle.
+forbid no_default if default(fact: i), fef_marked(name: i).
+forbid no_oracle_only if status(fact: i, status: :oracle_only), fef_marked(name: i).
+
+# An unverified fact or the name word rests on the sources it names; the
+# dispatch section, whose confirm covers every table, on its tables.
+evidenced(fact: i) if status(fact: i, status: :unverified), fef_fact(name: i), derived_from(fact: i, source: s),
+    evidenced(fact: s).
+evidenced(fact: i) if fef_name_word(id: i), derived_from(fact: i, source: s), evidenced(fact: s).
+evidenced(fact: i) if fef_adl_dispatch(id: i), fef_dispatch_table(table: t, adl_dispatch: i), evidenced(fact: t).
+
+# The texts a record states beside its marks are not blank.
+text(owner: i, text: t) if fef_instruction_fetch(id: i, rule: t).
+text(owner: i, text: t) if fef_limit_pc(id: i, rule: t).
+text(owner: t, text: w) if fef_dispatch_table(table: t, when: w).
+text(owner: i, text: t) if fef_boxed_part(id: i, contents: t).
+text(owner: s, text: t) if fef_source_role(source: s, role: t).
+text(owner: e, text: t) if fef_init_option_holds(entry_words: e, holds: t).
+text(owner: i, text: t) if fef_boxed_part(id: i, part: t).
+text(owner: l, text: t) if fef_adl_origin_from(location: l, from: t).
+text(owner: e, text: h) if fef_dispatch_entry(id: e, handler: h).
+
+# ---- Lists ----
+
+# Every list's ordinals run from 0 without a gap.
+relation fef_ordinal(relation: symbol, owner: symbol, ordinal: 0..65535).
+fef_ordinal(relation: :fef_code, owner: s, ordinal: k) if fef_code(section: s, ordinal: k).
+fef_ordinal(relation: :fef_constant, owner: l, ordinal: k) if fef_constant(list: l, ordinal: k).
+fef_ordinal(relation: :fef_accessor, owner: :fef_accessors, ordinal: k) if fef_accessor(ordinal: k).
+fef_ordinal(relation: :fef_header_length_name, owner: h, ordinal: k) if
+    fef_header_length_name(header_length: h, ordinal: k).
+fef_ordinal(relation: :fef_entry_order, owner: e, ordinal: k) if fef_entry_order(entry_words: e, ordinal: k).
+fef_ordinal(relation: :fef_compiler_mention, owner: n, ordinal: k) if fef_compiler_mention(name_word: n, ordinal: k).
+fef_ordinal(relation: :fef_init_syntax, owner: e, ordinal: k) if fef_init_syntax(entry_words: e, ordinal: k).
+fef_ordinal(relation: :fef_init_option, owner: e, ordinal: k) if fef_init_option(entry_words: e, ordinal: k).
+fef_ordinal(relation: :fef_dispatch_flag, owner: d, ordinal: k) if fef_dispatch_flag(adl_dispatch: d, ordinal: k).
+fef_ordinal(relation: :fef_dispatch_table, owner: d, ordinal: k) if fef_dispatch_table(adl_dispatch: d, ordinal: k).
+fef_ordinal(relation: :fef_dispatch_default, owner: t, ordinal: k) if fef_dispatch_default(table: t, ordinal: k).
+fef_ordinal(relation: :fef_dispatched_at, owner: t, ordinal: k) if fef_dispatched_at(table: t, ordinal: k).
+fef_ordinal(relation: :fef_dispatch_entry, owner: t, ordinal: k) if fef_dispatch_entry(table: t, ordinal: k).
+fef_ordinal(relation: :fef_dispatch_entry_flag, owner: e, ordinal: k) if fef_dispatch_entry_flag(entry: e, ordinal: k).
+fef_ordinal(relation: :fef_boxed_part, owner: :fef_boxed_layout, ordinal: k) if fef_boxed_part(ordinal: k).
+fef_ordinal(relation: :fef_fast_type, owner: :fef_fast_fef, ordinal: k) if fef_fast_type(ordinal: k).
+fef_ordinal(relation: :fef_header_dispatch, owner: :fef_fast_fef, ordinal: k) if fef_header_dispatch(ordinal: k).
+fef_ordinal(relation: :fef_header_dispatch_entry, owner: t, ordinal: k) if
+    fef_header_dispatch_entry(table: t, ordinal: k).
+fef_ordinal(relation: :fef_header_dispatch_item, owner: e, ordinal: k) if fef_header_dispatch_item(entry: e, ordinal: k).
+fef_ordinal(relation: :fef_compiler_header_type, owner: f, ordinal: k) if
+    fef_compiler_header_type(fast_fef: f, ordinal: k).
+fef_ordinal(relation: :fef_reference, owner: l, ordinal: k) if fef_reference(list: l, ordinal: k).
+fef_ordinal(relation: :fef_source_syntax, owner: s, ordinal: k) if fef_source_syntax(source: s, ordinal: k).
+fef_ordinal(relation: :fef_conflict_option, owner: s, ordinal: k) if fef_conflict_option(source: s, ordinal: k).
+forbid ordinal_dense if fef_ordinal(relation: r, owner: o, ordinal: k), k > 0, j = k - 1,
+    not fef_ordinal(relation: r, owner: o, ordinal: j).
+
+# ---- Enumerations ----
+
+# ASSIGN-VALUES numbers a list's entries from init by delta and places
+# each code at shift.
+forbid code_assigned if fef_code(section: s, ordinal: k, code: c), fef_assignment(section: s, init: i, delta: d),
+    c != i + k * d.
+forbid code_in_place if fef_code(section: s, code: c, value: v), fef_assignment(section: s, shift: h),
+    v != shl(c, h).
+
+# header_words gives each fixed header word's index: codes from 0 by 1,
+# in place at bit 0, so a word's code and value are its ordinal.
+forbid header_words_shift if fef_assignment(section: :fef_header_words, shift: h), h != 0.
+forbid header_words_init if fef_assignment(section: :fef_header_words, init: i), i != 0.
+forbid header_words_step if fef_assignment(section: :fef_header_words, delta: d), d != 1.
+
+relation fef_header_word(name: string, index: 0..255) lone per name.
+fef_header_word(name: n, index: w) if fef_code(section: :fef_header_words, name: n, code: w).
+
+# header_length is the number of fixed header words: the last index.
+forbid header_length_last if fef_header_length(words: w), not fef_code(section: :fef_header_words, ordinal: w).
+forbid header_length_beyond if fef_header_length(words: w), fef_code(section: :fef_header_words, ordinal: k), k > w.
+
+# An ADL list FEF-X holds the values of the ADL field %%FEF-X: they fit
+# it, and a list whose shift is not the field's position is unverified,
+# in conflict with the field.
+relation fef_list_code(field: string, code: 0..65535, name: string).
+fef_list_code(field: f, code: c, name: n) if fef_list_field(section: s, field: f), fef_code(section: s, name: n, code: c).
+
+forbid adl_list_field if fef_code_section(section: s), s != :fef_header_words, not fef_list_field(section: s).
+forbid list_field_name if fef_list_field(section: s, field: f), source(id: s, kind: :list, name: l), f != cat("%%", l).
+forbid list_field_defined if fef_list_field(field: f), not fef_list_byte(list: :fef_adl_fields, name: f).
+forbid code_fits if fef_list_field(section: s, field: f), fef_field(name: f, size: z), fef_code(section: s, code: c),
+    c > shl(1, z) - 1.
+forbid shift_off_field if fef_list_field(section: s, field: f), fef_field(name: f, position: p),
+    fef_assignment(section: s, shift: h), h != p, not status(fact: s, status: :unverified).
+forbid shift_on_field if status(fact: s, status: :unverified), fef_list_field(section: s, field: f),
+    fef_field(name: f, position: p), fef_assignment(section: s, shift: p).
+forbid shift_conflict if status(fact: s, status: :unverified), fef_list_field(section: s, field: f),
+    not fef_conflict_name(fact: s, name: f).
+
+relation fef_conflict_name(fact: fact, name: string).
+fef_conflict_name(fact: f, name: n) if conflicts_with(fact: f, other: c), source(id: c, name: n).
+
+# ---- Constants ----
+
+# A constant list is a field list, or fast_fef's fields.
+forbid constant_list if fef_constant(list: l), not fef_field_section(section: l), not fef_fast_fef(id: l).
+
+relation fef_list_byte(list: fact, name: string, position: 0..31, size: 1..32).
+fef_list_byte(list: l, name: n, position: p, size: z) if fef_constant(id: c, list: l, name: n),
+    fef_byte(constant: c, position: p, size: z).
+
+# The byte specifiers of the field lists, each defined once.
+relation fef_field(name: string, position: 0..31, size: 1..32).
+fef_field(name: n, position: p, size: z) if fef_list_byte(list: l, name: n, position: p, size: z),
+    fef_field_section(section: l).
+forbid field_once if fef_constant(id: a, list: l, name: n), fef_constant(id: b, list: m, name: n),
+    fef_field_section(section: l), fef_field_section(section: m), a != b.
+
+# %%X is a byte specifier, position * 64 + size, within the word; a
+# plain value is a mask.
+forbid byte_named if fef_byte(constant: c), fef_constant(id: c, name: n), substr(n, 1, 2) != "%%".
+forbid byte_needed if fef_constant(id: c, name: n), substr(n, 1, 2) = "%%", not fef_byte(constant: c).
+forbid byte_value if fef_constant(id: c, value: v), fef_byte(constant: c, position: p, size: z), v != p * 64 + z.
+forbid byte_fits if fef_byte(position: p, size: z), p + z > 32.
+
+# %X beside %%X is that field's mask: mask_of names it when the value is
+# the field's bits set in place; otherwise %X is unverified, in conflict
+# with the field. Every other plain value is unverified.
+forbid mask_named if fef_mask_of(constant: c, field: f), fef_constant(id: c, name: n), f != cat("%", n).
+forbid mask_field if fef_mask_of(constant: c, field: f), fef_constant(id: c, list: l),
+    not fef_list_byte(list: l, name: f).
+forbid mask_value if fef_mask_of(constant: c, field: f), fef_constant(id: c, list: l, value: v),
+    fef_list_byte(list: l, name: f, position: p, size: z), v != shl(shl(1, z) - 1, p).
+forbid mask_conflict if fef_constant(id: c, list: l, name: n), f = cat("%", n), fef_list_byte(list: l, name: f),
+    not fef_mask_of(constant: c), not fef_conflict_name(fact: c, name: f).
+forbid mask_unverified if status(fact: c, status: :unverified), fef_constant(id: c, list: l, name: n, value: v),
+    f = cat("%", n), fef_list_byte(list: l, name: f, position: p, size: z), v = shl(shl(1, z) - 1, p).
+forbid plain_value if fef_constant(id: c, name: n), substr(n, 1, 2) != "%%", not fef_mask_of(constant: c),
+    not status(fact: c, status: :unverified).
+
+# ---- Named parts ----
+
+# Each named part states the names the extractor looked it up by
+# (fef_anchor), every one of them where a role has two.
+relation fef_anchored(role: symbol, name: string).
+fef_anchored(role: s, name: n) if source(id: s, kind: :list, name: n), fef_code_section(section: s).
+fef_anchored(role: s, name: n) if source(id: s, kind: :list, name: n), fef_field_section(section: s).
+fef_anchored(role: :accessor_form, name: f) if fef_accessor_form(form: f).
+fef_anchored(role: :header_length, name: n) if fef_header_length_name(name: n).
+fef_anchored(role: :start_in_words, name: n) if fef_start_pc(in_words_field: n).
+fef_anchored(role: :instruction_fetch, name: n) if fef_instruction_fetch(function: n).
+fef_anchored(role: :limit_pc, name: n) if fef_limit_pc(function: n).
+fef_anchored(role: :fast_option_word, name: n) if fef_fast_option(word_name: n).
+fef_anchored(role: :fast_option_flag, name: n) if fef_fast_option(flag: n).
+fef_anchored(role: :adl_word, name: n) if fef_adl_location(word_name: n).
+fef_anchored(role: :adl_origin, name: n) if fef_adl_bound(bound: :origin, name: n).
+fef_anchored(role: :adl_length, name: n) if fef_adl_bound(bound: :length, name: n).
+fef_anchored(role: :name_field, name: n) if fef_name_word(field: n).
+fef_anchored(role: :init_field, name: n) if fef_init_word(field: n).
+fef_anchored(role: :syntax_field, name: n) if fef_init_word(syntax_field: n).
+fef_anchored(role: :boxed_layout, name: n) if fef_boxed_layout(function: n).
+fef_anchored(role: :header_type_field, name: n) if fef_fast_fef(field: n).
+forbid anchored if fef_anchored(role: r, name: n), not fef_anchor(role: r, name: n).
+# A role is stated where a fact states a name of it, and the header
+# length always (its names are a list that could be empty).
+relation fef_stated_role(role: symbol).
+fef_stated_role(role: r) if fef_anchored(role: r).
+fef_stated_role(role: :header_length) if fef_header_length().
+forbid anchor_stated if fef_anchor(role: r, name: n), fef_stated_role(role: r), not fef_anchored(role: r, name: n).
+
+# Each header word a fact locates (an accessor's, the start PC's, the
+# limit length's and the fast option's) is that word's index, and each
+# field it locates is the one its accessor reads there: FEF-INITIAL-PC's
+# for the start PC, the named accessor's for the limit length.
+relation fef_located(name: string, word: 0..255).
+fef_located(name: n, word: w) if fef_accessor(word: w, word_name: n).
+fef_located(name: n, word: w) if fef_start_pc(word: w, word_name: n).
+fef_located(name: n, word: w) if fef_limit_length(word: w, word_name: n).
+fef_located(name: n, word: w) if fef_fast_option(word: w, word_name: n).
+forbid located_word if fef_located(name: n, word: w), not fef_header_word(name: n, index: w).
+
+relation fef_read_by(accessor: string, word: 0..255, field: string).
+fef_read_by(accessor: a, word: w, field: f) if fef_start_pc(word: w, field: f), fef_anchor(role: :start_accessor, name: a).
+fef_read_by(accessor: a, word: w, field: f) if fef_limit_length(name: a, word: w, field: f).
+forbid read_by_accessor if fef_read_by(accessor: a, word: w, field: f), not fef_accessor(name: a, word: w, field: f).
+
+# ---- Header words, accessors and PCs ----
+
+# An accessor reads a field of its header word; it has a defined field's
+# position and size, and is unverified otherwise.
+forbid accessor_position if fef_accessor_byte(accessor: a, position: p), fef_accessor(id: a, field: f),
+    fef_field(name: f, position: q), p != q.
+forbid accessor_size if fef_accessor_byte(accessor: a, size: z), fef_accessor(id: a, field: f),
+    fef_field(name: f, size: y), z != y.
+forbid accessor_undefined if fef_accessor(id: a), not fef_accessor_byte(accessor: a),
+    not status(fact: a, status: :unverified).
+forbid accessor_defined if fef_accessor(id: a, field: f), fef_field(name: f), not fef_accessor_byte(accessor: a).
+forbid accessor_unverified if status(fact: a, status: :unverified), fef_accessor_byte(accessor: a).
+forbid accessor_fits if fef_accessor_byte(position: p, size: z), p + z > 32.
+
+# The start PC is a defined field (the one FEF-INITIAL-PC reads); the
+# start PC in words is that field without its low bit.
+forbid start_field if fef_start_pc(field: f, position: p, size: z), not fef_field(name: f, position: p, size: z).
+forbid start_in_words if fef_start_pc(in_words_field: f), not fef_field(name: f).
+forbid start_in_words_byte if fef_start_pc(position: p, size: z, in_words_field: f), fef_field(name: f),
+    q = p + 1, y = z - 1, not fef_field(name: f, position: q, size: y).
+
+# A word's two halfwords: the even PC's from bit 0, the odd PC's above
+# it, together the word.
+forbid fetch_halves if fef_instruction_fetch(halfwords_per_word: h), h != 2.
+forbid fetch_even if fef_fetch_half(half: :even_pc, position: p), p != 0.
+forbid fetch_odd if fef_fetch_half(half: :even_pc, size: z), fef_fetch_half(half: :odd_pc, position: p), p != z.
+forbid fetch_word if fef_instruction_fetch(halfwords_per_word: h), fef_fetch_half(size: z), h * z != 32.
+
+# The limit PC counts the halfwords of the length an accessor reads (the
+# accessor FEF-LIMIT-PC calls, read_by_accessor).
+forbid limit_halfwords if fef_limit_pc(halfwords_per_word: h), fef_instruction_fetch(halfwords_per_word: g), h != g.
+forbid limit_accessor_byte if fef_limit_length(name: a), fef_accessor(id: i, name: a),
+    not fef_accessor_byte(accessor: i).
+
+# The fast argument option is a header word in the argument descriptor's
+# format, present when a defined flag is set.
+forbid fast_option_format if fef_fast_option(format: f),
+    not source(id: :fef_argument_descriptor, kind: :list, name: f).
+forbid fast_option_flag if fef_fast_option(flag: f), not fef_field(name: f).
+
+# ---- The ADL ----
+
+# Two defined fields of a header word locate the ADL: the origin in
+# words from the FEF's first word, the length in entries.
+forbid adl_word if fef_adl_location(word_name: n), not fef_header_word(name: n).
+forbid adl_bound_field if fef_adl_bound(name: n, position: p, size: z), not fef_field(name: n, position: p, size: z).
+forbid adl_origin_unit if fef_adl_bound(bound: :origin, unit: u), u != "words".
+forbid adl_length_unit if fef_adl_bound(bound: :length, unit: u), u != "entries".
+
+# The name word follows when its field holds a code of that field's
+# list; the init word when the syntax and the init option are codes of
+# theirs, at least one each.
+forbid name_word_value if fef_name_word(field: f, code: c, value_name: n), not fef_list_code(field: f, code: c, name: n).
+forbid init_field if fef_init_word(field: f), not fef_list_field(field: f).
+forbid init_syntax_field if fef_init_word(syntax_field: f), not fef_list_field(field: f).
+forbid init_syntax_code if fef_init_syntax(entry_words: e, name: n, code: c), fef_init_word(entry_words: e, syntax_field: f),
+    not fef_list_code(field: f, code: c, name: n).
+forbid init_option_code if fef_init_option(entry_words: e, name: n, code: c), fef_init_word(entry_words: e, field: f),
+    not fef_list_code(field: f, code: c, name: n).
+forbid init_syntaxes if fef_init_word(entry_words: e), not fef_init_syntax(entry_words: e).
+forbid init_options if fef_init_word(entry_words: e), not fef_init_option(entry_words: e).
+
+# The syntaxes that take an init word are those both witnesses' syntax
+# lists among the entry words' sources name, and no other; each witness
+# names at least one.
+relation fef_witness_syntax(source: source, syntax: string).
+fef_witness_syntax(source: s, syntax: n) if derived_from(fact: e, source: s), fef_adl_entry_words(id: e),
+    fef_source_syntax(source: s, syntax: n).
+relation fef_witness_listed(name: string).
+fef_witness_listed(name: w) if fef_witness_syntax(source: s), source(id: s, name: w).
+forbid init_witness if fef_syntax_witness(name: w), not fef_witness_listed(name: w).
+forbid init_witness_known if fef_witness_listed(name: w), not fef_syntax_witness(name: w).
+forbid init_witness_syntax if fef_witness_syntax(syntax: n), fef_init_word(syntax_field: f),
+    not fef_list_code(field: f, name: n).
+relation fef_witness_misses(syntax: string).
+fef_witness_misses(syntax: n) if fef_witness_syntax(syntax: n), fef_witness_syntax(source: s),
+    not fef_witness_syntax(source: s, syntax: n).
+relation fef_witnessed(syntax: string).
+fef_witnessed(syntax: n) if fef_witness_syntax(syntax: n), not fef_witness_misses(syntax: n).
+forbid init_syntax_witnessed if fef_init_syntax(name: n), not fef_witnessed(syntax: n).
+forbid init_syntax_selected if fef_witnessed(syntax: n), not fef_init_syntax(name: n).
+
+# The entry words are unverified exactly when the other walker pops a
+# word for other options, which it names as a conflict.
+forbid entry_words_conflict if status(fact: e, status: :unverified), fef_adl_entry_words(id: e),
+    not conflicts_with(fact: e).
+forbid entry_words_settled if conflicts_with(fact: e), fef_adl_entry_words(id: e),
+    not status(fact: e, status: :unverified).
+
+# A dispatch table on an ADL field is dispatched from at least one place
+# and has an entry for each value of its bits, in order, covering every
+# named value of the field with its name; one narrower than its field is
+# unverified, in conflict with the field.
+forbid dispatch_sites if fef_dispatch_table(table: t), not fef_dispatched_at(table: t).
+forbid dispatch_field if fef_dispatch_table(field: f), not fef_list_field(field: f).
+forbid dispatch_wide if fef_dispatch_table(field: f, bits: b), fef_field(name: f, size: z), b > z.
+forbid dispatch_narrow if fef_dispatch_table(table: t, field: f, bits: b), fef_field(name: f, size: z), b < z,
+    not status(fact: t, status: :unverified).
+forbid dispatch_full if status(fact: t, status: :unverified), fef_dispatch_table(table: t, field: f, bits: b),
+    fef_field(name: f, size: b).
+forbid dispatch_conflict if status(fact: t, status: :unverified), fef_dispatch_table(table: t, field: f),
+    not fef_conflict_name(fact: t, name: f).
+forbid handler_flag if fef_dispatch_entry(handler: h), fef_flag_name(flag: h).
+forbid dispatch_flags if fef_flag_name(flag: f), not fef_dispatch_flag(flag: f).
+forbid entry_in_order if fef_dispatch_entry(ordinal: k, value: v), k != v.
+forbid entry_range if fef_dispatch_entry(table: t, value: v), fef_dispatch_table(table: t, bits: b), v > shl(1, b) - 1.
+forbid entry_count if fef_dispatch_table(table: t, bits: b), m = shl(1, b) - 1, not fef_dispatch_entry(table: t, value: m).
+forbid dispatch_covers if fef_dispatch_table(table: t, field: f), fef_list_code(field: f, code: c),
+    not fef_dispatch_entry(table: t, value: c).
+forbid value_name if fef_dispatch_value_name(entry: e, name: n), fef_dispatch_entry(id: e, table: t, value: c),
+    fef_dispatch_table(table: t, field: f), not fef_list_code(field: f, code: c, name: n).
+forbid value_name_needed if fef_dispatch_entry(id: e, table: t, value: c), fef_dispatch_table(table: t, field: f),
+    fef_list_code(field: f, code: c), not fef_dispatch_value_name(entry: e).
+forbid entry_flag_known if fef_dispatch_entry_flag(flag: g), not fef_dispatch_flag(flag: g).
+forbid default_flag_known if fef_dispatch_default(flag: g), not fef_dispatch_flag(flag: g).
+
+# ---- The boxed layout ----
+
+# The last part is the code, always emitted; every known part is placed,
+# by its own pseudo-op, and no other.
+relation fef_boxed_ordinal(ordinal: 0..255).
+fef_boxed_ordinal(ordinal: k) if fef_boxed_part(ordinal: k).
+relation fef_boxed_last(part: fef_boxed_part).
+fef_boxed_last(part: i) if fef_boxed_part(id: i, ordinal: k), j = k + 1, not fef_boxed_ordinal(ordinal: j).
+forbid boxed_parts if fef_boxed_layout(), not fef_boxed_ordinal(ordinal: 0).
+forbid boxed_code_last if fef_boxed_last(part: i), fef_boxed_part(id: i, part: p), p != "instructions".
+forbid boxed_code_always if fef_boxed_last(part: i), fef_boxed_part(id: i, conditional: :true).
+forbid boxed_known if fef_boxed_part(pseudo_op: o, part: p), not fef_boxed_known(pseudo_op: o, part: p).
+forbid boxed_complete if fef_boxed_known(part: p), not fef_boxed_part(part: p).
+
+# ---- Fast FEFs ----
+
+# The types are the header types named FAST-FEF, at least one; each header-type
+# dispatch has an entry for each of their codes and no other.
+forbid fast_types if fef_fast_fef(), not fef_fast_type(ordinal: 0).
+forbid fast_type_name if fef_fast_type(name: n), index(n, "FAST-FEF") = 0.
+forbid fast_dispatch_codes if fef_header_dispatch(table: t), fef_fast_type(code: c),
+    not fef_header_dispatch_entry(table: t, value: c).
+forbid fast_dispatch_types if fef_header_dispatch_entry(value: c), not fef_fast_type(code: c).
+forbid fast_entry_items if fef_header_dispatch_entry(id: e), not fef_header_dispatch_item(entry: e, ordinal: 0).
+forbid fast_reads_field if fef_reference(list: :call_microcode_header_type_reads, name: n), fef_fast_fef(field: f),
+    n != f.
+
+# The types are unused (derived) only when the storage microcode's
+# D-FSHSH and D-SINFSH dispatches are stated and every entry for them
+# ends in ILLOP, the call microcode reads no header type and the
+# compiler's header emitter names a header type, none but
+# HEADER-TYPE-FEF; otherwise their use is unknown (unverified).
+relation fef_item_at(entry: fef_header_dispatch_entry, ordinal: 0..15).
+fef_item_at(entry: e, ordinal: k) if fef_header_dispatch_item(entry: e, ordinal: k).
+relation fef_last_item(entry: fef_header_dispatch_entry, item: string).
+fef_last_item(entry: e, item: x) if fef_header_dispatch_item(entry: e, ordinal: k, item: x), j = k + 1,
+    not fef_item_at(entry: e, ordinal: j).
+relation fef_unused_evidence(dispatch: string).
+fef_unused_evidence(dispatch: "D-FSHSH").
+fef_unused_evidence(dispatch: "D-SINFSH").
+relation fef_header_dispatch_name(name: string).
+fef_header_dispatch_name(name: n) if fef_header_dispatch(table: t), source(id: t, kind: :dispatch, name: n).
+forbid fast_none_dispatched if fef_fast_fef(use: :none), fef_unused_evidence(dispatch: n),
+    not fef_header_dispatch_name(name: n).
+forbid fast_none_compiled if fef_fast_fef(use: :none), not fef_compiler_header_type(ordinal: 0).
+forbid fast_none_derived if fef_fast_fef(id: i, use: :none), not status(fact: i, status: :derived).
+forbid fast_unknown_unverified if fef_fast_fef(id: i, use: :unknown), not status(fact: i, status: :unverified).
+forbid fast_none_illop if fef_fast_fef(use: :none), fef_last_item(item: x), x != "ILLOP".
+forbid fast_none_reads if fef_fast_fef(use: :none), fef_reference(list: :call_microcode_header_type_reads).
+forbid fast_none_emitted if fef_fast_fef(use: :none), fef_compiler_header_type(type: s), source(id: s, name: n),
+    n != "HEADER-TYPE-FEF".
+
+# ---- Microcode references ----
+
+# A reference names something the table defines.
+relation fef_defined(name: string).
+fef_defined(name: n) if fef_code(name: n).
+fef_defined(name: n) if fef_constant(name: n).
+fef_defined(name: n) if fef_accessor(name: n).
+fef_defined(name: n) if fef_header_length_name(name: n).
+forbid reference_defined if fef_reference(list: :microcode_references, name: n), not fef_defined(name: n).

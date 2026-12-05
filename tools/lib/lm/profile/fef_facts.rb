@@ -7,8 +7,9 @@ require_relative "../fef"
 
 module LM
   module Profile
-    # The fef table as Datalog facts, fef.dl: the record LM::Profile::Fef
-    # extracts, mapped to the relations of rules/fef.dl by
+    # The fef table as Strata facts, strata/fef.dl: the record
+    # LM::Profile::Fef extracts, mapped to the relations of
+    # strata/rules/fef.dl by
     # docs/profile-datalog.md section 2 ("Extracted tables") and written by
     # LM::Profile::Facts. Every key of every record is named by one mapping
     # below, as required or optional; a key none names fails the write, so
@@ -40,14 +41,18 @@ module LM
 
       module_function
 
-      # The text of fef.dl for document, the record as plain values.
-      def write(document) = Mapping.new(document).call
+      # The text of strata/fef.dl for document, the record as plain values,
+      # with the columns schema gives, under the header about, in the
+      # language syntax names (Facts.write).
+      def write(document, schema:, about:, syntax:) =
+        Mapping.new(document, format: { schema:, about:, syntax: }).call
 
       # One walk of one document: the facts in section order and the digest
       # of every file a citation names.
       class Mapping
-        def initialize(document)
+        def initialize(document, format:)
           @document = document
+          @format = format
           @files = {}
           # A conflict names its source by name and line only, so its file is
           # found here: the one file where the table cites that name at that
@@ -63,7 +68,7 @@ module LM
           sections = SECTIONS.map do |key, mapping|
             Facts::Section.new(comment: key, facts: send(mapping, key, @document.fetch(key)))
           end
-          Facts.write(table: "fef", archive:, files: @files, schema: LM::Fef::SCHEMA, sections:)
+          Facts.write(table: "fef", archive:, files: @files, sections:, **@format)
         end
 
         private

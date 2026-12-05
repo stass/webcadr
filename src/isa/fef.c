@@ -4,7 +4,7 @@
 /*
  * The FEF reader and disassembler (include/lm/fef.h). Every fact about the
  * layout comes from include/lm/fef_layout.h, which tools/gen-fef-layout
- * generates from profiles/100/fef.dl and refuses to write when the
+ * generates from profiles/100/strata/fef.dl and refuses to write when the
  * table's start PC, fetch or limit rule differs from the one implemented
  * here. Every address and PC computation is checked before it is made:
  * the FEF lies inside the virtual address space, so word addr + i for
