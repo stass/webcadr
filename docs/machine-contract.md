@@ -1435,8 +1435,8 @@ source, since no fetch depends on them until they are stored.
 
 The generation is a 64-bit count that never decreases. **Every function
 of the module that changes what some address fetches increments it**,
-and anything derived from fetched words (the decode cache, a digest, an
-installed compiled module) records the generation it was derived at and
+and anything derived from fetched words (a digest, an installed compiled
+module) records the generation it was derived at and
 is used only while the two are equal (engine 3.6). The functions are:
 
 | Function | When | Increments |
@@ -1703,7 +1703,7 @@ the test must fail under it.
 | 10.4 | H8: the request raised by a device with interrupt-control bit 27 clear and set, and bit 26 set with bit 27 clear, tested by conditions 4, 5 and 6 | The request seen without the enable; the sequence break gated by the enable |
 | 10.5 | Destination 2 with O bit 28 set after an unclaimed access, twice running, then with it clear: the error status is cleared by each of the first two, the interrupt status and the mode register are kept, bit 28 reads back in source 11 | The reset made on the change from 1 to 0; the reset clearing the mode register or the interrupt status |
 | 11.3 | The PROM's exit: the mode-register write's step, the next step from the PROM, the one after from the control store; a write that leaves bit 5 as it is; two writes in consecutive steps; a state image saved and loaded after each step | The change made at the write; the change made two steps late; `due` not cleared when the second write restores the bit |
-| 11.5 | Each function of the table increments the generation, and a mode-register write, a reset, a dispatch-memory write and a fetch do not (engine section 12 removes each increment in turn) | An increment made at the mode-register write, inside its step; a decode-cache entry used across a completed PROM-disable change |
+| 11.5 | Each function of the table increments the generation, and a mode-register write, a reset, a dispatch-memory write and a fetch do not (engine section 12 removes each increment in turn) | An increment made at the mode-register write, inside its step; the increment omitted when a PROM-disable change completes |
 | 12.1 | A write of 177777 to 766012: the register holds 377, the machine neither boots nor resets, and the step after the next fetches from the control store | Bit 7 raising the boot signal; bit 6 resetting; bits 15-8 kept |
 | 12.3, 12.5 | Power-on: step 0 is inhibited with `upc` 0, `unpc` 1 and the page-fault flag set, and step 1 executes PROM word 0. A boot signal on a machine running with the PROM disabled, raised after a step that wrote OA and pushed nothing: the next step is inhibited and fetched from the control store, the one after executes PROM word 0 unmodified, and the SPC stack and pointer are unchanged | A boot signal without the inhibited step; a boot signal that pushes a return address; `oa` kept, so PROM word 0 executes modified; reset clearing `due`, so the inhibited step's fetch is from the PROM |
 | 12.4 | A halted machine: `lm_run` executes no step and stops `HALT`; after a boot signal it runs; an image of it loads halted | Reset leaving the halt flag set; the flag not saved |

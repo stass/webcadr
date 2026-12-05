@@ -1034,6 +1034,11 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Low] src/cadr/step.c (engine 11.2): T0 decodes all 43 fields of each
+  word and its census forms before executing it, about a sixth of a
+  step on the boot (the S6.2 cache's gain). Extracting only the fields a
+  word's class reads, with no cache, may recover part of it; measure on
+  the boot workload before and after.
 - [Medium] web/worker.ts (design 8.2, engine 9.2): an idle guest takes a
   full browser core, since the default is no throttling. The trace the
   policy waited for exists: S6.1 (engine 11.5, H13) shows the idle

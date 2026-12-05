@@ -437,7 +437,7 @@ from it and a write to it changes no generation.
 
 The OA register is ORed into the next word that executes and cleared; an
 inhibited step leaves it (3.2). A word so modified is executed by T0 and
-is never cached or compiled.
+is never compiled.
 
 Loading other microcode, including microcompiled functions, needs no
 support: it is a sequence of control-store writes. It changes the digest,
@@ -517,8 +517,8 @@ cannot be seen at this exit, because both sources hold the loop's words
 ### 3.8 Language and generated code
 
 The emulator and every faster tier are C, like the rest of the runtime:
-the step function, the bus access, the device registers, the decode cache
-and the dispatcher. The Wasm emitter is C too, and is a build tool: it is
+the step function, the bus access, the device registers and the
+dispatcher. The Wasm emitter is C too, and is a build tool: it is
 linked into `lm` and into no core library or deployed module (11.3). No
 Zig and no other language enters the core. Generators and tools are Ruby.
 
@@ -529,9 +529,9 @@ from its table. `check-generated` rebuilds them and fails on a difference.
 
 T0's executor is hand-written C that decodes the fields of each word as it
 executes it. It is the specification. If measurement calls for specialised
-handlers, such as one executor per instruction class and operand shape for
-the decode cache, they come from a reproducible generator over the same
-tables and are committed as generated files under the same check. They are
+handlers, such as one executor per instruction class and operand shape,
+they come from a reproducible generator over the same tables and are
+committed as generated files under the same check. They are
 not written by hand and not produced by C macro expansion. A variant is
 then a function of the tables that anyone can regenerate and diff, a
 correction to a table reaches every variant at once, and each variant is
@@ -783,7 +783,7 @@ load. `icount` counts macroinstruction boundaries and is the time base of
 section 9.
 
 Not machine state, and not in an image: the fetch source's generation and
-its current digest, the decode cache, an installed module, the slice
+its current digest, an installed module, the slice
 budget, the stop record, and input the host has queued but no device has
 taken.
 
@@ -1235,14 +1235,21 @@ Single-stepping, micro tracing and comparison at an exact step run T0.
 
 ### 11.2 The decode cache
 
-Decode is a pure function of a 48-bit word. The cache holds its result for
-each address, with the generation it was decoded at; a step uses an entry
-only if that generation is the current one, and decodes otherwise. An
-OA-modified word is decoded and not cached. There is one decoder, so the
-cache is memoisation and not a second implementation. Executors
-specialised by decoded shape are generated (3.8). The cache lands only if
-it gains at least 1.3 times over decoding at each step (provisional);
-otherwise the tree is simpler without it.
+T0 decodes each word as it executes it, and there is no decode cache. A
+cache earns its place only by gaining at least 1.3 times over decoding at
+each step on both native and Wasm; below that its entries, their
+invalidation and their tests cost more than they buy.
+
+A straightforward cache, memoising the one decoder per address with the
+fetch source's generation and bypassed by OA-modified words, gains 1.22
+times natively and 1.26 times in Wasm under Node on the deterministic
+boot to boundary 50,000,000: medians of three interleaved rounds, 15.99
+to 19.54 and 14.17 to 17.88 M steps/s with the cache's patch applied, no
+round above 1.28 (`webcadr-results/2026-12-05-s6.2-decode-cache/README.md`,
+results commit `3a05c79`, which includes the measured patch and names
+the variants not tried). Executors specialised by decoded shape (3.8)
+would build on such a cache and are not generated. A change to T0 that
+makes decoding a larger share of a step is a reason to measure again.
 
 ### 11.3 T1: the microload compiled to Wasm
 
@@ -1269,8 +1276,8 @@ the runtime only decides whether to enter the shipped module.
   (3.6) returns it, and enters it while the fetch source's generation is
   the one it was bound at (11.1). After any change to the control store,
   compiled code runs again only from the next boundary whose lookup
-  returns the module. Otherwise, and while the PROM is enabled, T0 runs
-  with the decode cache. Nothing is compiled or awaited at run time.
+  returns the module. Otherwise, and while the PROM is enabled, T0 runs.
+  Nothing is compiled or awaited at run time.
   Whether each engine instantiates the module within the worker's
   start-up allowance is H16: the spike's modules of this shape
   instantiate in tens of milliseconds in V8, SpiderMonkey and
@@ -1357,9 +1364,8 @@ Every figure is a provisional target, not a measurement of this engine.
 
 | Tier | Target in Wasm under V8 | In macroinstructions at 36.9 steps each | Basis | If missed |
 |---|---|---|---|---|
-| T0, no cache | none | | It is the specification | Reported |
-| T0 with decode cache | 36 M steps/s (native 40 M) | about 1.0 M/s | Parity with usim's measured 36.0 and 39.9 | The cache is dropped below 1.3 times; the shortfall is reported |
-| T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 with the cache on two workloads; below that it stays off and the result is reported |
+| T0 | none | | It is the specification | Reported |
+| T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 on two workloads; below that it stays off and the result is reported |
 | T2 | 10 M macroinstructions/s on macrocode-bound workloads | | An estimate | T2 lands at 2 times T1 on two workloads; below that it is not extended |
 
 For scale, a CADR runs at most 5.56 M steps/s, about 0.15 M
@@ -1376,9 +1382,12 @@ repository and are cited by path and commit. A profile of micro-PCs by
 phase (H13) comes first, because a boot that mostly waits on virtual time
 is shortened by a checkpoint, not by a faster tier.
 
-At T0's target the measured boot window takes about 205 s in a browser.
+The boot window (about 7.4 G steps) takes about 205 s in a browser at
+usim's 36 M steps/s, and about 580 s at T0's 12.7 M (the S6.1 baseline
+below). With no decode cache, T0 has no speed target of its own, and T1's
+bar is twice T0 as it stands.
 
-The T0 baseline without the cache (S6.1, `make measure-boot`, `webcadr-results/2026-12-05-s6.1-boot-baseline/README.md`, results commit `e303ce3`) on
+The T0 baseline (S6.1, `make measure-boot`, `webcadr-results/2026-12-05-s6.1-boot-baseline/README.md`, results commit `e303ce3`) on
 the host of 1.2, every run stopping at the same step count and digest:
 usim 31.6 M steps/s, T0 native 14.4 and T0 in Wasm under Node 12.7
 (medians of three interleaved runs, 0.86, 0.39 and 0.34 M
@@ -1401,7 +1410,7 @@ under its seed.
 | Memory and map | H6 and H7 microprograms: mapped read and write, both faults, map write and read-back, LC stepping across a word | The level-2 index built without the level-1 entry; a faulted write performed; need-fetch never set |
 | Delayed effects | H17 and H18 microprograms: the advance at the end of the step after a main-loop return, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made in the return's own step; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
 | Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
-| Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were; the step after a write that disables the PROM decodes PROM location 6, and after the change completes location 6 executes the control store's word | The generation increment removed from each mutator in turn; the increment moved from the completion of a PROM-disable change to the write; a bus reset that clears PROM-disable |
+| Fetch source | A word fetched while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were; the step after a write that disables the PROM decodes PROM location 6, and after the change completes location 6 executes the control store's word | The generation increment removed from each mutator in turn; the increment moved from the completion of a PROM-disable change to the write; a bus reset that clears PROM-disable |
 | Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary address and registers are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
 | Experiment vectors ran | Each microprogram reaches its end address after the recorded number of steps | A vector with one result word changed; a program cut short, whose run must fail on the step count |
 | Census | Every control-store word of the PROM and `MCR1` has a handler | A microload with one word changed to a reserved functional source is reported at that address |
@@ -1410,7 +1419,6 @@ under its seed.
 | Boundary stop | A run asked to stop at boundaries returns `BOUNDARY` before each boundary's work, and the call that resumes executes the DISPATCH: from power-on the Nth such stop has `icount` N - 1. An inhibited step, a word fetched from the PROM, a dispatch-memory write and a DISPATCH through another address are not boundaries; a word that OA modification turns into the boundary's DISPATCH is one | The stop taken at the first step of a call, so the run never advances; the budget tested before the boundary, so a boundary is passed unreported; the word tested before OA modification; the deliveries made before the stop, so the image differs from the export |
 | Fixtures | Each window runs from entry to exit; the whole exit image and every boundary record are equal | An exit image with one register, one map entry and one memory word changed, each caught; a run that executes no steps fails on the boundary count |
 | Boot | From power-on: the image at boundary 1 equals the oracle's; digests agree to the Listener; full images agree at checkpoints; a boot signal on a running machine reaches the Listener again; one on a machine stopped `FAULT` is refused | A seeded wrong step is located to its step by `lm compare` and the micro record; the `FAULT` refusal removed |
-| Decode cache and generated executors | Boot and fixtures give equal state with the cache on and off; the hit counter is nonzero; every generated variant has run at least once, by its own counter | An entry used without its generation check. One table entry changed before generation: the variant built from it must differ from the hand-written executor on its vector |
 | T1 | T0 and T1 state equal at every boundary on the boot, the fixtures and generated microprograms; the test fails unless the steps under test were retired in compiled code; a block that writes the control store ahead of itself, and one that changes PROM-disable, complete that instruction and exit before the changed word; a dispatch-memory write followed by a dispatch; an OA-modified successor; budget overrun bounded by one block. A module offered to a machine whose control store differs in one word, or with another ABI version, retires no step. Two builds give identical bytes | Emitter faults, one per construct: a wrong ALU function, a register not written back before an exit, the status test omitted after one operation call, an exit taken before the instruction's sequencing is complete. A module entered at another generation; the key comparison removed, so the mismatched module retires steps |
 | T2 | For every path, a state that passes its guards and one that fails each guard, both equal to T0's state at the next boundary; a dispatch-memory word changed under an installed path; the path counter proves the path ran | A path with one register write removed; a guard removed |
 | Hostile input | T0 from random control-store contents and state for a bounded number of steps under ASan and UBSan; the emitter over random contents emits a module that validates or refuses | A bus bound removed: the fuzz corpus's out-of-range address must be reported by the sanitizer |
@@ -1706,7 +1714,7 @@ S5.7. **Gate G4.**
 | ID | Package | Done when |
 |---|---|---|
 | S6.1 | Measurement harness and the T0 baseline beside usim; H13's profile | Report in the results repository |
-| S6.2 | Decode cache, with its tests | Lands or is dropped by 11.2's rule |
+| S6.2 | Decode cache, measured against 11.2's bar | Lands or is dropped by 11.2's rule; the report in the results repository |
 | S6.3 | H14 and H16; `docs/design-ucode-compiler.md` | Reviewed; referenced from `design.md` |
 | S6.4 | Emitter in `lm compile`; the module build and its size bound | `MCR1` emits within the bound; two builds give identical bytes |
 | S6.5 | Dispatcher, the key check, operation statuses | The fetch-source and microload-record tests pass with T1 on |

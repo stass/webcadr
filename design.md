@@ -85,7 +85,7 @@ flowchart TD
     W[System 100 world: Listener, Zmacs, compiler, scheduler, window system]
     U[Fetch source: boot PROM, then microload MCR1]
     S[T0: lm_step, one microinstruction]
-    T[Faster tiers: decode cache, T1 module, T2 paths]
+    T[Faster tiers: T1 module, T2 paths]
     R[Processor state: registers, scratchpads, PDL buffer, SPC stack, maps]
     B[Bus access]
     M[Physical memory]
@@ -108,10 +108,11 @@ framebuffer sink, packet transport and Wasm instantiation. They implement
 no Lisp semantics.
 
 **Tiers.** T0 executes one microinstruction per step and is supported at
-every stage (`--tier=0`). A decode cache memoises T0's decoder. T1 is the
-release microload compiled to one Wasm module at build time. T2 is
-microcode paths specialised for frequent macroinstructions. Each faster
-tier lands only on measurement (section 13.3).
+every stage (`--tier=0`); it decodes each word as it executes it, with no
+decode cache (section 9.2). T1 is the release microload compiled to one
+Wasm module at build time. T2 is microcode paths specialised for
+frequent macroinstructions. Each faster tier lands only on measurement
+(section 13.3).
 
 **Reference.** The oracle is the original microcode running in the
 project's fork of `usim`, a separate repository pinned by
@@ -262,7 +263,7 @@ address fetches ([engine](docs/microcode-engine.md) 3.6).
   executes and the facts it is judged by come from the same store.
 * **Dispatch memory** is read at run time for each DISPATCH by every tier,
   so nothing is derived from it.
-* **An OA-modified word** is executed by T0 and never cached or compiled.
+* **An OA-modified word** is executed by T0 and never compiled.
 
 ### 4.3 The mode register, reset and the boot signal
 
@@ -369,7 +370,7 @@ time fields, and `steps`, the steps executed since power-on, inhibited
 ones included, which no step reads.
 
 Not machine state, and not in an image: the fetch source's generation and
-digest, the decode cache, an installed module, the slice budget, the stop
+digest, an installed module, the slice budget, the stop
 record, and input the host has queued but no device has taken.
 
 That an image taken after any step loads back to the same machine holds by
@@ -570,10 +571,10 @@ Single-stepping, micro tracing and comparison at an exact step run T0.
 
 ### 9.2 The decode cache
 
-Decode is a pure function of a 48-bit word. The cache holds each address's
-decode with the generation it was decoded at, so it is memoisation of the
-one decoder and not a second implementation. It lands only if it gains at
-least 1.3 times over decoding at each step (provisional; engine 11.2).
+T0 decodes each word as it executes it; there is no decode cache. A cache
+memoising the one decoder, keyed by address and the fetch source's
+generation, gains 1.22 times natively and 1.26 times in Wasm on the boot,
+below the 1.3 times a cache must gain to be kept (engine 11.2).
 
 ### 9.3 T1: the microload compiled to Wasm
 
@@ -972,7 +973,7 @@ so the hidden page's path is tested under Node.
 ### 13.3 Performance
 
 Measured on the same recorded workloads, interleaved, medians reported,
-native and Wasm: usim, T0, T0 with the decode cache, T1 and T2. Reported:
+native and Wasm: usim, T0, T1 and T2. Reported:
 steps and macroinstructions per second, time to the Listener, memory,
 input latency, and for T1 and T2 the build time, module size and time to
 instantiate. Reports go to the results repository and are cited by path
@@ -983,11 +984,10 @@ macroinstructions per second on the boot workload. usim, a plain C
 microinstruction interpreter, ran the deterministic boot to boundary
 200,000,000 at 39.9 M steps per second natively and 36.0 M in Wasm under
 V8, about 1.0 M macroinstructions per second at 36.9 steps each, on one
-host ([engine](docs/microcode-engine.md) 1.2). The provisional targets,
-T0 with the cache at usim's speed, T1 at about 150 M steps per second and
-T2 at about 10 M macroinstructions per second on macrocode-bound
-workloads, and the rule by which each tier lands or stays off, are engine
-section 11.5. A micro-PC profile of the boot by phase (H13) comes first,
+host ([engine](docs/microcode-engine.md) 1.2). Engine section 11.5 gives
+the provisional targets, about 150 M steps per second for T1 and about
+10 M macroinstructions per second for T2 on macrocode-bound workloads,
+and the rule by which each tier lands or stays off. A micro-PC profile of the boot by phase (H13) comes first,
 because a boot that mostly waits on virtual time is shortened by a
 checkpoint, not by a faster tier.
 

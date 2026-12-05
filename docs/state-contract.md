@@ -691,7 +691,7 @@ None of the following is machine state, and none is in an image:
 * the fetch source's generation and its current control-store digest
   (engine 3.6); a load increments the one and recomputes the other on
   demand;
-* the decode cache and any installed compiled module;
+* any installed compiled module;
 * the slice budget and the stop record; whether the machine halted is
   state (`bits` bit 2), the report of the stop that ended a slice is
   not;
