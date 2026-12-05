@@ -726,18 +726,9 @@ that falls outside or between its packages.
   added to the layout and to only one list fails only that test.
 - [Low] tools/lib/lm/state_layout.rb: the model does not check that a
   device field with `bounds` has count 1; nothing breaks today.
-- [Low] docs/microcode-engine.md (kept-code list),
-  profiles/100/README.md (the `state.json` description),
-  docs/microcode-notes/*.md: still name src/image/load.c, save.c,
+- [Low] docs/microcode-notes/*.md: still name src/image/load.c, save.c,
   load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
-  image code replaced (spec role). Appendix A.2 of microcode-engine.md
-  also lists as kept or to be rewritten code that is deleted: the TV,
-  mouse and clock registers of src/dev/devices.c, src/dev/chaos.c,
-  src/core/mem.c and src/core/pht.c (the engine's are in src/cadr); and
-  design.md's source tree puts the physical store and bus access in
-  src/core and the device registers in src/dev, where src/cadr holds
-  them and src/dev only the disk layer. Decide the layout and make the
-  two agree.
+  image code replaced (spec role).
 
 - [Medium] profiles/100/devices.dl `devs_fields`, src/image/state_image.c
   `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and
@@ -954,7 +945,7 @@ that falls outside or between its packages.
   `timer_due` 0, which means disarmed, so vector 274 is lost; the usim
   fork fires it at the next boundary. Reachable only before the first
   boundary; settle in device contract 7.4 (`interval_timer`).
-- [Low] src/dev/disk.c `lm_disk_attach` accepts a base image shorter
+- [Low] src/image/disk_overlay.c `lm_disk_attach` accepts a base image shorter
   than the label, which device contract 6.1 says the attach refuses. The
   disk controller refuses it when the host passes the image's real block
   count as the store's `blocks` (tools/lm/micro_machine.c does); a host
@@ -970,7 +961,7 @@ that falls outside or between its packages.
   the constants.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
-- [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
+- [Medium] src/image/disk_overlay.c, docs/device-contract.md 9: design 10.2's
   write-behind persistence needs the overlay blocks written since the
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer

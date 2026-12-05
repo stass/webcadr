@@ -96,7 +96,7 @@ All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 
 | Path | Content |
 |---|---|
-| `build/VARIANT/liblm-core.a` | the core library (`src/core/`, `src/image/`, `src/isa/`, `src/dev/`, `src/cadr/`, `src/peer/`) |
+| `build/VARIANT/liblm-core.a` | the core library (`src/core/`, `src/image/`, `src/isa/`, `src/cadr/`, `src/peer/`) |
 | `build/VARIANT/lm` | the command line tool (`tools/lm/`) |
 | `build/VARIANT/lm-tests` | the unit-test runner (`tests/unit/`) |
 | `build/wasm/lm-core.wasm` | the Wasm32 core (the core library's sources and `src/host/wasm.c`) |
@@ -431,7 +431,7 @@ lands.
 | Change in | While developing | Before landing |
 |---|---|---|
 | `src/core/`, `include/lm/` | `make check-unit` (or `lm-tests NAME...`), `make check-wasm` | `make check` |
-| `src/isa/`, `src/prim/`, `src/image/`, `src/dev/` | `make check-unit` with the affected tests | `make check` |
+| `src/isa/`, `src/image/` | `make check-unit` with the affected tests | `make check` |
 | `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run |
 | `src/peer/`, `include/lm/peer.h` | `lm-tests` with the affected `peer_...` tests | `make check`, a `fuzz-peer` run |
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |

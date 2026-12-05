@@ -73,7 +73,7 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c src/cadr/*.c \
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/cadr/*.c \
 	src/peer/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)

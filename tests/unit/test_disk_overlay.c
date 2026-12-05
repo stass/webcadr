@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The disk layer (src/dev/disk.c; docs/device-contract.md 6.6):
+ * The disk layer (src/image/disk_overlay.c; docs/device-contract.md 6.6):
  * whole-block writes into the overlay.
  */
 
@@ -42,7 +42,7 @@ attach_label(const lm_disk_label_t *l, const lm_disk_t *base)
 	});
 }
 
-LM_TEST(dev_disk_attach_refuses_an_inconsistent_geometry_or_a_larger_base)
+LM_TEST(disk_overlay_attach_refuses_an_inconsistent_geometry_or_a_larger_base)
 {
 	lm_disk_label_t l = label;
 	lm_disk_t base = {.blocks = BLOCKS + 1u};
@@ -63,7 +63,7 @@ LM_TEST(dev_disk_attach_refuses_an_inconsistent_geometry_or_a_larger_base)
 	lm_disk_detach();
 }
 
-LM_TEST(dev_disk_writes_blocks_into_the_overlay_until_it_is_full)
+LM_TEST(disk_overlay_writes_blocks_into_the_overlay_until_it_is_full)
 {
 	uint8_t bytes[LM_DISK_BLOCK_BYTES];
 	uint8_t got[LM_DISK_BLOCK_BYTES];

@@ -1510,30 +1510,31 @@ names its files. The design removes from it:
 
 Kept:
 
-* `src/image/disk.c` for the disk attach and `lm label`; `band.c` and
-  `src/isa` as tool code (`lm band`, `census`, `disasm`, the divergence
-  report);
-* `src/dev/disk.c`'s transfer and overlay; TV memory, control register
-  and dump; mouse and clock registers; `src/image/load_disk.c`;
-* `sha256`, `word`; `tools/lm`'s commands and the lockstep loop; the Ruby
-  tools and extractors; the fuzz and seed harnesses.
+* `src/image/disk.c` (the disk label reader), `src/image/band.c` and
+  `src/isa` as tool code (`lm label`, `lm band`, `census`, `disasm`, the
+  divergence report);
+* `src/image/disk_overlay.c`, the attached disk's whole-block reads and
+  writes and its copy-on-write overlay;
+* `src/core`: `sha256.c`, `word.c`, `objects.c`, `events.c`, `version.c`;
+* `tools/lm`'s commands and the lockstep loop; the Ruby tools and
+  extractors; the fuzz and seed harnesses.
 
-Rewritten:
+Written for the engine:
 
-* `src/core/mem.c` as the store and the bus access;
-* `src/image/state_image.c`, `load.c`, `save.c` for version 3;
-* `src/dev/devices.c`, `keyboard.c`, `chaos.c` at register level;
-* `src/host/wasm.c`'s exports; `lm boot`, `lm state`, `lm fixture`,
-  `lm compile`; the fixtures.
+* the processor, the physical store and the bus access, and the device
+  models (disk controller, TV, I/O board, Chaosnet, bus interface) in
+  `src/cadr`;
+* the version 3 state image in `src/image/state_core.c` and
+  `state_image.c`;
+* the Chaosnet peer in `src/peer`;
+* `src/host/wasm.c`'s exports; `lm boot`, `lm state`; the fixtures;
+* the emitter in `src/jit`, linked into `lm` only;
+* `tools/uasm`; under `tests/fixtures`, the PROM and the `MCR1`
+  control-store and dispatch-memory contents with their AGPL notice (O2).
 
-Removed first, under a tag (decision O1): `src/core/interp.c`,
-`op_*.c`, `numbers.c`, `alloc.c`, `pager.c`, `pager_disk.c`, `pht.c`,
-`region.c`, `boot_entry.c`, `a_memory.c`; `src/image/boot.c`; their unit
-tests.
-
-Added: the processor in `src/cadr`; the emitter in `src/jit`, linked into
-`lm` only; `tools/uasm`; under `tests/fixtures`, the PROM and the `MCR1`
-control-store and dispatch-memory contents with their AGPL notice (O2).
+The macroinstruction interpreter and its memory layer are not part of the
+tree (decision O1; the git tag `macro-interpreter` names their last
+commit).
 
 ### A.3 Documents and rules
 

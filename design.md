@@ -775,11 +775,17 @@ cold boot is the way to a correct time of day.
 
 ```
 include/lm/      public headers
-src/cadr/        the processor: step, fetch source, decode cache
-src/core/        physical store and bus access, word utilities, sha256
+src/cadr/        the emulated machine: processor step, fetch source, decode
+                 cache, ALU and functional units, physical store and bus
+                 access, the device models (disk controller, TV, I/O board,
+                 Chaosnet, bus interface), power-on and the run loop
+src/core/        word utilities, sha256, the event log, the object walker,
+                 version
 src/jit/         Wasm emitter (linked into lm only)
-src/image/       disk label, band reader, state image
-src/dev/         device registers: disk controller, TV, IOB, Chaosnet, bus interface
+src/image/       disk label, band reader, state image, the attached disk
+                 image's whole-block access and copy-on-write overlay
+src/peer/        the Chaosnet peer and the release pack's store
+                 (docs/chaosnet-peer.md)
 src/isa/         macroinstruction decoder and disassembler (tool code)
 src/host/        native host; wasm exports
 profiles/100/    sources.lock, extractors, tables, evidence notes
