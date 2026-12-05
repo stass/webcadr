@@ -50,6 +50,11 @@ export interface CoreExports {
   lm_disk_write_generation(): bigint;
   lm_disk_take_dirty(from: number): number;
   lm_disk_overlay_block(block: number): number;
+  lm_save_state(): number;
+  lm_saved_size(): number;
+  lm_declare_base(sha256: number): number;
+  lm_set_overlay(id: number): number;
+  lm_load_state(image: number, size: number): number;
 }
 
 /* A refusal by the core or a host-side check, with the reason as text. */
@@ -60,6 +65,11 @@ export function readCString(memory: WebAssembly.Memory, address: number): string
   const bytes = new Uint8Array(memory.buffer);
   const end = bytes.indexOf(0, address);
   return new TextDecoder("ascii").decode(bytes.subarray(address, end < 0 ? address : end));
+}
+
+/* The core's reason for its last refusal (lm_error) as a CoreError. */
+export function refusal(core: Pick<CoreExports, "memory" | "lm_error">): CoreError {
+  return new CoreError(readCString(core.memory, core.lm_error() >>> 0));
 }
 
 /* Copies bytes into a buffer the core allocates and returns its address; throws when memory is out. */
@@ -114,7 +124,7 @@ export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: U
   });
   const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read } });
   core = instance.exports as unknown as CoreExports;
-  const refused = () => new CoreError(readCString(core!.memory, core!.lm_error() >>> 0));
+  const refused = () => refusal(core!);
   if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration)) throw refused();
   if (!core.lm_set_interactive()) throw refused();
   return core;
@@ -139,4 +149,35 @@ export function coreDisk(core: CoreExports, base: Uint8Array): DiskSource {
         : new Uint8Array(core.memory.buffer, copy, BLOCK_BYTES));
     },
   };
+}
+
+/*
+ * The state images of the machine (docs/state-contract.md; src/host/wasm.c),
+ * each called between slices. declareBase names the base disk by the
+ * SHA-256 of its bytes before any saved overlay is applied; setOverlay
+ * names the persistent overlay the disk's writes go to (a nonzero
+ * 16-byte identifier), after which an image records the overlay's
+ * identifier and write generation instead of its blocks; loadState loads
+ * an image, changing nothing when it is refused; saveState copies out an
+ * image of the machine now. Each throws CoreError with the core's reason
+ * on a refusal.
+ */
+export function declareBase(core: CoreExports, sha256: Uint8Array): void {
+  if (sha256.length !== 32) throw new CoreError("a base digest is 32 bytes");
+  if (!core.lm_declare_base(place(core, sha256))) throw refusal(core);
+}
+
+export function setOverlay(core: CoreExports, id: Uint8Array): void {
+  if (id.length !== 16) throw new CoreError("an overlay identifier is 16 bytes");
+  if (!core.lm_set_overlay(place(core, id))) throw refusal(core);
+}
+
+export function loadState(core: CoreExports, image: Uint8Array): void {
+  if (!core.lm_load_state(place(core, image), image.length)) throw refusal(core);
+}
+
+export function saveState(core: CoreExports): Uint8Array<ArrayBuffer> {
+  const address = core.lm_save_state() >>> 0;
+  if (address === 0) throw refusal(core);
+  return new Uint8Array(core.memory.buffer, address, core.lm_saved_size() >>> 0).slice();
 }

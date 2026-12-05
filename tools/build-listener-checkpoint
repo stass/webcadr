@@ -1,0 +1,110 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Builds the page's Listener checkpoint (design.md 11.2, decision O8): the
+# state image of the release disk booted headlessly to an idle Listener.
+# `lm boot` runs T0 under deterministic time with no Chaosnet peer from
+# power-on to the pin's boundary, replaying the pin's event log (the date
+# the cold boot asks for, typed as the reference recorded it), and saves
+# the image and the screen there. It runs twice, in parallel, and the two
+# images and screens must be byte-identical, so the build is reproducible
+# from its inputs; then both must match the pin.
+#
+# The pin, web/listener-checkpoint.json, holds the checkpoint's file name,
+# boundary and event log, and the size and SHA-256 of the image and the
+# SHA-256 of the screen (the PBM `lm boot --screen` writes). The screen's
+# digest is how the build checks that the screen shows the Listener: a
+# person looked at the screen when the pin was written (--repin writes
+# the pin; tools/pbm2png shows the screen it leaves in the work
+# directory), and every later build must reproduce it. A change to the engine that changes the
+# image fails the build until the checkpoint is pinned again.
+#
+#   tools/build-listener-checkpoint --lm LM --prom PROM --disk DISK \
+#     --pin web/listener-checkpoint.json --work DIR --out OUT [--repin]
+
+require "digest"
+require "fileutils"
+require "json"
+require "optparse"
+require_relative "lib/lm/error"
+
+module BuildListenerCheckpoint
+  Pin = Data.define(:file, :boundary, :events, :size, :sha256, :screen_sha256)
+  Build = Data.define(:image, :screen)
+  Run = Data.define(:build, :pid, :command)
+
+  module_function
+
+  def call(lm:, prom:, disk:, pin_path:, work:, out:, repin: false)
+    pin = read_pin(pin_path)
+    raise LM::Error, "#{out} is not the pin's file #{pin.file}" unless File.basename(out) == pin.file
+
+    FileUtils.mkdir_p(work)
+    # Both runs start before either is awaited, so they run in parallel.
+    runs = %w[a b].map { |name| start(lm:, prom:, disk:, pin:, work:, name:) }
+    first, second = runs.map { finish(_1) }
+    unless File.binread(first.image) == File.binread(second.image) &&
+           File.binread(first.screen) == File.binread(second.screen)
+      raise LM::Error, "two builds differ: #{first.image} and #{second.image} (lm state-diff shows how)"
+    end
+
+    built = pin.with(size: File.size(first.image), sha256: Digest::SHA256.file(first.image).hexdigest,
+                     screen_sha256: Digest::SHA256.file(first.screen).hexdigest)
+    if repin
+      File.write(pin_path, "#{JSON.pretty_generate(built.to_h)}\n")
+    elsif built != pin
+      raise LM::Error, "the checkpoint is not its pin #{pin_path}: built #{describe(built)}, pinned #{describe(pin)}; " \
+                       "look at the screen (#{first.screen}) and pin it again with --repin (make pin-web-checkpoint)"
+    end
+    # Through a temporary name, so an interrupted copy never leaves a file make takes as built.
+    FileUtils.cp(first.image, "#{out}.tmp")
+    File.rename("#{out}.tmp", out)
+  end
+
+  def read_pin(path)
+    JSON.parse(File.read(path), symbolize_names: true) => {file: String => file, boundary: Integer => boundary,
+                                                           events: String => events, **rest}
+    raise LM::Error, "#{path}: the boundary is not positive" unless boundary.positive?
+
+    Pin.new(file:, boundary:, events:, size: rest[:size], sha256: rest[:sha256], screen_sha256: rest[:screen_sha256])
+  rescue NoMatchingPatternError, NoMatchingPatternKeyError
+    raise LM::Error, "#{path}: a pin names its file, boundary and event log"
+  end
+
+  # One `lm boot` run, started: its image and screen under work, its output in a log beside them.
+  def start(lm:, prom:, disk:, pin:, work:, name:)
+    build = Build.new(image: File.join(work, "#{name}.state"), screen: File.join(work, "#{name}.pbm"))
+    # lm boot refuses to overwrite a state image; an earlier build left its own here.
+    FileUtils.rm_f([build.image, build.screen])
+    command = [lm, "boot", "--boundaries", pin.boundary.to_s, "--events", pin.events,
+               "--save-state", build.image, "--screen", build.screen, prom, disk]
+    Run.new(build:, pid: Process.spawn(*command, %i[out err] => [File.join(work, "#{name}.log"), "w"]), command:)
+  end
+
+  def finish(run)
+    _, status = Process.wait2(run.pid)
+    log = run.build.image.sub(/\.state\z/, ".log")
+    raise LM::Error, "#{run.command.join(' ')} failed (#{status}); see #{log}" unless status.success?
+
+    run.build
+  end
+
+  def describe(pin) = "#{pin.size} bytes, SHA-256 #{pin.sha256}, screen #{pin.screen_sha256}"
+end
+
+begin
+  options = {}
+  OptionParser.new do |o|
+    o.banner = "usage: #{$PROGRAM_NAME} --lm LM --prom PROM --disk DISK --pin PIN --work DIR --out OUT [--repin]"
+    %i[lm prom disk pin work out].each { |key| o.on("--#{key} PATH") { options[key] = _1 } }
+    o.on("--repin") { options[:repin] = true }
+  end.parse!
+  missing = %i[lm prom disk pin work out] - options.keys
+  abort "build-listener-checkpoint: missing --#{missing.join(', --')}" unless missing.empty? && ARGV.empty?
+  BuildListenerCheckpoint.call(lm: options[:lm], prom: options[:prom], disk: options[:disk], pin_path: options[:pin],
+                               work: options[:work], out: options[:out], repin: options.fetch(:repin, false))
+rescue LM::Error, OptionParser::ParseError, JSON::ParserError, Errno::ENOENT => e
+  abort "build-listener-checkpoint: #{e.message}"
+end

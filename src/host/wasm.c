@@ -78,6 +78,9 @@ LM_WASM_EXPORT("lm_stop_upc") uint32_t lm_wasm_stop_upc(void);
 LM_WASM_EXPORT("lm_stop_word") uint64_t lm_wasm_stop_word(void);
 LM_WASM_EXPORT("lm_save_state") const uint8_t *lm_wasm_save_state(void);
 LM_WASM_EXPORT("lm_saved_size") size_t lm_wasm_saved_size(void);
+LM_WASM_EXPORT("lm_declare_base") bool lm_wasm_declare_base(const uint8_t *sha256);
+LM_WASM_EXPORT("lm_set_overlay") bool lm_wasm_set_overlay(const uint8_t *id);
+LM_WASM_EXPORT("lm_load_state") bool lm_wasm_load_state(const uint8_t *image, size_t size);
 LM_WASM_EXPORT("lm_screen") const char *lm_wasm_screen(void);
 LM_WASM_EXPORT("lm_screen_size") size_t lm_wasm_screen_size(void);
 LM_WASM_EXPORT("lm_set_interactive") bool lm_wasm_set_interactive(void);
@@ -134,6 +137,8 @@ static wasm_machine_t *vm;
 static bool created;
 static char error_text[192];
 static uint64_t prom_words[LM_CADR_PROM_WORDS];
+/* The PROM image lm_create checked, which a load installs again (lm_load_state). */
+static uint8_t prom_image[LM_CADR_PROM_IMAGE_BYTES];
 
 /* The linear memory's size in bytes; at most 4 GiB, so 64 bits hold it. */
 static uint64_t
@@ -410,8 +415,10 @@ lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, cons
 	created = true;
 	if (!in_memory(prom, prom_size) || !in_memory(log, log_size))
 		return fail("a buffer lies outside the memory", "");
-	if (!lm_cadr_prom_read(prom, prom_size, prom_words, &count))
+	if (!lm_cadr_prom_read(prom, prom_size, prom_words, &count) || prom_size != sizeof prom_image)
 		return fail("not the profile's PROM image (size or SHA-256)", "");
+	for (size_t i = 0; i < prom_size; i++)
+		prom_image[i] = prom[i];
 	if ((v = heap_alloc(sizeof *v, 16u)) == NULL)
 		return fail("out of memory for the machine", "");
 	v->digest = LM_CADR_RECORD_DIGEST_INIT;
@@ -522,11 +529,30 @@ lm_wasm_stop_word(void)
 }
 
 /*
+ * The machine's identity for IDNT (lm_state_core_t identity), computed
+ * once: the one lm_declare_base or a load set, else the whole base image
+ * hashed as lm_host.disk_read serves it. False, with the reason set, when
+ * it cannot be computed.
+ */
+static bool
+identify(wasm_machine_t *v)
+{
+	if (v->identified)
+		return true;
+	if (!lm_state_identify(&v->base, &v->label, &v->core.identity))
+		return fail("cannot hash the disk image, or its label's current band or microload names no partition", "");
+	v->identified = true;
+	return true;
+}
+
+/*
  * Saves the machine as a state image (lm_save_state) and returns its
  * address, lm_saved_size bytes long, valid until the next save. NULL,
  * with the reason in lm_error, when there is no machine or the save is
- * refused. The first save computes the identity, reading the whole base
- * image.
+ * refused. With no base declared and no image loaded, the first save
+ * computes the identity, reading the whole base image. With an overlay
+ * set (lm_set_overlay) the image names it and its write generation and
+ * records no blocks (docs/state-contract.md 3.7).
  */
 const uint8_t *
 lm_wasm_save_state(void)
@@ -538,15 +564,8 @@ lm_wasm_save_state(void)
 		return NULL;
 	}
 	vm->image_size = 0;
-	if (!vm->identified) {
-		if (!lm_state_identify(&vm->base, &vm->label, &vm->core.identity)) {
-			fail("cannot hash the disk image, or its label's current band or microload names no "
-			     "partition",
-			     "");
-			return NULL;
-		}
-		vm->identified = true;
-	}
+	if (!identify(vm))
+		return NULL;
 	if ((rule = lm_save_state(&vm->core, vm->image, vm->image_capacity, &vm->image_size)) !=
 	    LM_STATE_OK) {
 		vm->image_size = 0;
@@ -560,6 +579,93 @@ size_t
 lm_wasm_saved_size(void)
 {
 	return vm != NULL ? vm->image_size : 0;
+}
+
+/*
+ * Declares the base disk image the host serves: sha256, LM_SHA256_BYTES
+ * bytes, is the SHA-256 of the base before any persistent overlay is
+ * applied, which a load compares with IDNT's and a save records there
+ * (lm_state_identify_declared). For a host that serves the base with its
+ * saved overlay applied, so the core cannot hash it; it reads the label's
+ * current band and microload partitions to name them. False, with the
+ * reason in lm_error, with no machine or when they cannot be read.
+ */
+bool
+lm_wasm_declare_base(const uint8_t *sha256)
+{
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (!in_memory(sha256, LM_SHA256_BYTES))
+		return fail("a buffer lies outside the memory", "");
+	if (!lm_state_identify_declared(&vm->base, &vm->label, sha256, &vm->core.identity))
+		return fail("the disk's label names no current band or microload partition it holds", "");
+	vm->identified = true;
+	return true;
+}
+
+/*
+ * Names the host's persistent overlay the disk's writes go to: id, the
+ * LM_STATE_OVERLAY_BYTES bytes of its identifier, nonzero (state contract
+ * 3.7). From then on a save records the identifier and the write
+ * generation instead of the blocks, and a load accepts only an image of
+ * that overlay at the disk's write generation. The host sets it after
+ * loading an image that records its own blocks, which a load refuses
+ * once it is set. False, with the reason in lm_error, with no machine or
+ * a zero identifier.
+ */
+bool
+lm_wasm_set_overlay(const uint8_t *id)
+{
+	bool zero = true;
+
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (!in_memory(id, LM_STATE_OVERLAY_BYTES))
+		return fail("a buffer lies outside the memory", "");
+	for (size_t i = 0; i < LM_STATE_OVERLAY_BYTES; i++)
+		zero = zero && id[i] == 0;
+	if (zero)
+		return fail("the overlay identifier is zero, which names no overlay", "");
+	for (size_t i = 0; i < LM_STATE_OVERLAY_BYTES; i++)
+		vm->core.overlay_id[i] = id[i];
+	return true;
+}
+
+/*
+ * Loads the state image image[0, size) into the machine (lm_load_state;
+ * docs/state-contract.md 5) with the PROM image lm_create checked and the
+ * largest image the overlay allows as the bound of rule F2. Without a
+ * declared base the identity is computed first, reading the whole base.
+ * The machine keeps its time mode, and continues from the image's vtime.
+ * A refused image changes nothing. An accepted one sets the log's
+ * position to the image's events delivered, which a replayed log must
+ * fit (lm_cadr_log_fits); one that does not leaves the instance with no
+ * machine. The record digest restarts, folding the records from the load.
+ * False, with the reason in lm_error, on any refusal.
+ */
+bool
+lm_wasm_load_state(const uint8_t *image, size_t size)
+{
+	lm_state_rule_t rule;
+
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (!in_memory(image, size))
+		return fail("a buffer lies outside the memory", "");
+	if (!identify(vm))
+		return false;
+	rule = lm_load_state(&vm->core, image, size, vm->image_capacity, prom_image, sizeof prom_image, NULL, 0,
+	                     NULL, 0);
+	if (rule != LM_STATE_OK)
+		return fail("the state image is refused: ", lm_state_rule_name(rule));
+	vm->digest = LM_CADR_RECORD_DIGEST_INIT;
+	vm->stop = (lm_cadr_stop_t){0};
+	if (vm->log_count != 0 && !lm_cadr_log_fits(&vm->m, vm->log, vm->log_count)) {
+		vm = NULL;
+		return fail("the event log does not fit the state image, so the instance holds no machine", "");
+	}
+	error_text[0] = '\0';
+	return true;
 }
 
 /*

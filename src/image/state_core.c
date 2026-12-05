@@ -259,15 +259,30 @@ current_partition(const lm_disk_t *base, const lm_disk_label_t *label, lm_disk_s
 	return false;
 }
 
-bool
-lm_state_identify(const lm_disk_t *base, const lm_disk_label_t *label, lm_state_identity_t *id)
+/* The identity but the base digest: the disk blocks, the PROM digest and the current partitions. */
+static bool
+identify_partitions(const lm_disk_t *base, const lm_disk_label_t *label, lm_state_identity_t *id)
 {
 	id->disk_blocks = label->blocks;
 	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
 		id->prom_sha256[i] = lm_cadr_prom_sha256[i];
-	return lm_disk_sha256(base, 0, base->blocks, id->disk_sha256) &&
-	       current_partition(base, label, label->current_band, &id->band) &&
+	return current_partition(base, label, label->current_band, &id->band) &&
 	       current_partition(base, label, label->current_microload, &id->microload);
+}
+
+bool
+lm_state_identify(const lm_disk_t *base, const lm_disk_label_t *label, lm_state_identity_t *id)
+{
+	return lm_disk_sha256(base, 0, base->blocks, id->disk_sha256) && identify_partitions(base, label, id);
+}
+
+bool
+lm_state_identify_declared(const lm_disk_t *base, const lm_disk_label_t *label,
+    const uint8_t disk_sha256[LM_SHA256_BYTES], lm_state_identity_t *id)
+{
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		id->disk_sha256[i] = disk_sha256[i];
+	return identify_partitions(base, label, id);
 }
 
 uint64_t

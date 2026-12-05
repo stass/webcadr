@@ -814,8 +814,11 @@ shortcut and satisfies no gate. Without it every start is a cold boot,
 about 205 s at T0's target.
 
 Since saved time does not pass for the guest (8.2), a resumed image's time
-of day is behind by the time it spent saved, for the shipped checkpoint
-its age since the build, unless the guest asks the time server again.
+of day is behind by the time it spent saved, unless the guest asks the
+time server again. The shipped checkpoint is built with no peer, so its
+time of day is the date its build types at the cold boot's prompt (the
+reference's recorded session, 2 December 1986 at noon) plus its few
+minutes of virtual time.
 Whether System 100 asks again is unverified; resuming the checkpoint with
 the time peer attached settles it. Until then, and if it does not ask, a
 cold boot is the way to a correct time of day.
@@ -1043,7 +1046,8 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 - The public page ships five separate, digest-verified assets, each with
   the AGPL notice and corresponding source: the release disk, the boot
   PROM, the T1 module (with the emitter at the commit that built it), the
-  Listener checkpoint and the release pack (with `sys-100-0.tar.gz` and
+  Listener checkpoint (with `tools/build-listener-checkpoint` and its
+  event log at the commit that built it) and the release pack (with `sys-100-0.tar.gz` and
   the pack builder at the commit that built it). The pack is the release
   tree the file peer serves; the page fetches it on demand and verifies
   it file by file. Nothing else is bundled without review. The MIT
@@ -1053,13 +1057,15 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   archive `sys-100-0.tar.gz`, the pinned file unchanged (11191991 bytes,
   SHA-256 `349e5fc0...1b7a2d`, `sources.lock`), at `assets/sys-100-0.tar.gz`
   beside the assets. The asset manifest (`tools/gen-asset-manifest`) gives
-  its size and digest, and the release disk's and the boot PROM's
-  corresponding-source links are that relative path; the upstream URL it
+  its size and digest, and the release disk's, the boot PROM's and the
+  Listener checkpoint's corresponding-source links are that relative path; the upstream URL it
   was pinned from is shown as provenance only, so the page's compliance
-  does not depend on a third-party host. The T1 module's and the release
-  pack's corresponding source is the archive with the emitter or the pack
-  builder at the commit that built them, as above. The published tree is
-  `make web-release`'s, which checks the archive and the disk it serves
+  does not depend on a third-party host. The Listener
+  checkpoint's, the T1 module's and the release pack's corresponding
+  source is the archive with the checkpoint builder, the emitter or the
+  pack builder at the commit that built them, as above; the checkpoint's
+  notice on the page says so. The published tree is
+  `make web-release`'s, which checks the archive, the disk and the checkpoint it serves
   against the manifest; the tree of `make web` lacks them and is for
   development only. The archive holds the source of what the page ships:
   - The boot PROM: `sys/ubin/promh.mcr` is the committed fixture byte for

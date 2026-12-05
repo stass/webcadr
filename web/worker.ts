@@ -18,12 +18,19 @@
 // is hidden and when the machine stops. The page may also export the disk
 // as it stands and reset the saved overlay, and the worker tells it, by
 // storage messages, whether the disk's changes are saved.
+//
+// The machine starts from a checkpoint when one applies (web/checkpoint.ts
+// resume): the one saved with the disk's overlay, or for the release disk
+// with no saved changes the shipped Listener checkpoint; else, or when the
+// page asks for a cold boot, from power-on. While a saved disk runs, the
+// worker checkpoints the machine when the page is hidden and periodically.
 
 import { ASSETS } from "./asset-manifest.ts";
-import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadImages, pruneCache } from "./assets.ts";
+import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
 import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
   WriteBehind } from "./block-store.ts";
-import { coreDisk, createInteractive } from "./core.ts";
+import { CheckpointSlots, Checkpointer, resume, type StartPoint } from "./checkpoint.ts";
+import { type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState, setOverlay } from "./core.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
 import { opfsRoot } from "./opfs.ts";
 import { checkPageMessage, type StartMessage, type WorkerMessage } from "./protocol.ts";
@@ -59,9 +66,13 @@ const host: RunHost = {
   notice,
   stop: (report) => {
     writer?.tick();
+    void checkpointer?.close();
     post({ type: "stop", report });
   },
-  sliceEnded: () => writer?.sliceEnded(performance.now()),
+  sliceEnded: () => {
+    writer?.sliceEnded(performance.now());
+    checkpointer?.sliceEnded(performance.now());
+  },
 };
 
 /* The core beside this worker, which the page never handles; its digest is not verified. */
@@ -109,6 +120,8 @@ let overlayDirectory: string | undefined;
  * stopped after a failed pass, which it reported.
  */
 let writer: WriteBehind | undefined;
+/* The running machine's checkpoints, beside its saved disk; undefined when there is none or a reset closed it. */
+let checkpointer: Checkpointer | undefined;
 
 /* The Cache API's asset cache; undefined, with the page told why, where the browser offers none. */
 async function assetCache(): Promise<AssetCache | undefined> {
@@ -156,11 +169,18 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     overlayDirectory = images.overlay;
     store = await openSavedDisk(claim, images);
     const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation);
+    const slots = store !== undefined && claim.root !== null
+      ? new CheckpointSlots(await claim.root.directory(images.overlay)) : undefined;
+    const started = await startPoint(core, images, store, slots, message.coldBoot, assets);
+    notice(STARTED[started ?? "power-on"]);
     const source = coreDisk(core, images.disk);
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
     machineDisk = source;
     if (store !== undefined) {
       writer = new WriteBehind(store, source, (text) => storageState(false, text));
+      if (started !== null && slots !== undefined)
+        checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: notice,
+          now: performance.now() });
       storageState(true, "changes are saved in this browser");
     }
     post({ type: "started" });
@@ -171,6 +191,35 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     post({ type: "stop", report: { kind: "error", message: `the machine did not start: ${String(error)}`, steps: 0n } });
     if (loop === undefined) await store?.close();
   }
+}
+
+const STARTED: Record<StartPoint, string> = {
+  "checkpoint": "the machine resumes from the checkpoint saved with the disk",
+  "listener": "the machine starts from the shipped Listener checkpoint; a cold boot is offered beside Start",
+  "power-on": "the machine cold boots from power-on",
+};
+
+/*
+ * Declares the disk to the core and starts the machine from a checkpoint
+ * when one applies (web/checkpoint.ts resume); returns what it started
+ * from. null, with the page told why, when the core cannot name the disk
+ * in a state image: the machine then cold boots and takes no checkpoints.
+ */
+async function startPoint(core: CoreExports, images: BootImages, store: BlockStore | undefined,
+  slots: CheckpointSlots | undefined, coldBoot: boolean, assets: AssetHost): Promise<StartPoint | null> {
+  try {
+    declareBase(core, images.base);
+  } catch (error) {
+    notice(`checkpoints are off for this disk: ${String(error)}`);
+    return null;
+  }
+  return resume({
+    core: { setOverlay: (id) => setOverlay(core, id), loadState: (image) => loadState(core, image) },
+    saved: store !== undefined && slots !== undefined ? { id: store.id, generation: store.generation, slots } : undefined,
+    listener: images.release ? () => loadAsset(ASSETS.checkpoint, assets) : undefined,
+    coldBoot,
+    notice,
+  });
 }
 
 /*
@@ -188,10 +237,10 @@ async function reset(claim: StorageClaim): Promise<void> {
     notice("reset refused: no disk has started, so the page has not said whose saved changes to discard");
     return;
   }
-  const closing = writer?.close();
-  writer = undefined;
+  const closing = [checkpointer?.close(), writer?.close()];
+  [checkpointer, writer] = [undefined, undefined];
   try {
-    await closing;
+    await Promise.all(closing);
     await resetOverlay(claim.root, overlayDirectory);
     storageState(false, memoryOnly("the saved changes are discarded, and the unchanged disk returns when the page reloads"));
   } catch (error) {
@@ -232,6 +281,7 @@ scope.onmessage = (event: MessageEvent) => {
       return;
     case "hidden":
       writer?.tick();
+      void checkpointer?.take();
       return;
     case "export":
       exportDisk();

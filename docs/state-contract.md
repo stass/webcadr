@@ -318,6 +318,13 @@ a size or an index. A length of 0 is accepted; its digest is the
 SHA-256 of no bytes. The microcode's version is not in IDNT: it is the
 A-memory word `A-VERSION`, in AMEM.
 
+A host that serves the base with its persistent overlay applied (the
+browser, design.md 10.2) cannot hash the base from what it serves: it
+declares the base image's SHA-256, taken before the overlay was applied
+(`lm_state_identify_declared`), and the partitions' digests are then of
+their blocks as served, which differ from the base's only where the guest
+wrote them.
+
 The PROM digest is the SHA-256 of the PROM image file, which the
 profile pins (`profiles/100/sources.lock`, `promh.mcr`, 20,480 bytes).
 The control-store digest is the SHA-256 of IMEM's payload: 16,384 u64

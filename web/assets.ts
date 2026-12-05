@@ -36,7 +36,8 @@ export type Asset = {
   source: string; /* where the page serves its corresponding source, relative to the page */
 };
 
-export type AssetManifest = { disk: Asset; prom: Asset };
+/* The release disk, the boot PROM and the Listener checkpoint (design.md 11.2), which the release disk starts from. */
+export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset };
 
 /* The release's source archive, served beside the assets as their corresponding source; never loaded. */
 export type SourceArchive = {
@@ -77,6 +78,10 @@ export type BootImages = {
   disk: Uint8Array<ArrayBuffer>;
   /* The SHA-256 that names the disk's base in its overlay's header. */
   digest: Uint8Array<ArrayBuffer>;
+  /* The SHA-256 of the disk's bytes as loaded, before any overlay: the base a state image names. */
+  base: Uint8Array<ArrayBuffer>;
+  /* The disk is the release disk, which the Listener checkpoint was taken on. */
+  release: boolean;
   /* The directory of the disk's overlay. */
   overlay: string;
 };
@@ -90,11 +95,13 @@ export async function loadImages(choice: DiskChoice, host: AssetHost): Promise<B
   if (choice.kind === "user") {
     const disk = new Uint8Array(choice.bytes);
     if (disk.length % BLOCK_BYTES !== 0) throw new AssetError(`the disk file is not whole ${BLOCK_BYTES}-byte blocks`);
-    return { prom, disk, digest: await sha256(disk), overlay: USER_OVERLAY_DIRECTORY };
+    const digest = await sha256(disk);
+    return { prom, disk, digest, base: digest, release: false, overlay: USER_OVERLAY_DIRECTORY };
   }
   const packed = await loadAsset(host.manifest.disk, host);
   const disk = await gunzipDisk(packed, DISK_MAX_BYTES);
-  return { prom, disk, digest: hexBytes(host.manifest.disk.sha256), overlay: OVERLAY_DIRECTORY };
+  return { prom, disk, digest: hexBytes(host.manifest.disk.sha256), base: await sha256(disk), release: true,
+    overlay: OVERLAY_DIRECTORY };
 }
 
 /*
@@ -134,7 +141,7 @@ export async function loadAsset(asset: Asset, host: AssetHost): Promise<Uint8Arr
  * another asset's or another deployment's on this origin, are left alone.
  */
 export async function pruneCache(host: AssetHost): Promise<void> {
-  const current = new Map([host.manifest.disk, host.manifest.prom].map((asset) =>
+  const current = new Map([host.manifest.disk, host.manifest.prom, host.manifest.checkpoint].map((asset) =>
     [new URL(asset.path, host.base).href, cacheKey(asset, host.base)]));
   const keys = await tryCache(host, "the asset cache could not be listed", (c) => c.keys());
   for (const { url } of keys ?? []) {

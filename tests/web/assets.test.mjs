@@ -77,7 +77,8 @@ const prom = new Uint8Array(512).map((_, i) => i * 7);
 const blocks = 3;
 const disk = new Uint8Array(blocks * BLOCK_BYTES).map((_, i) => (i >> 10) + 1);
 const packed = new Uint8Array(gzipSync(disk));
-const manifest = { disk: asset("disk.img.gz", packed), prom: asset("prom.mcr", prom) };
+const manifest = { disk: asset("disk.img.gz", packed), prom: asset("prom.mcr", prom),
+  checkpoint: asset("listener.state", Uint8Array.of(1, 2, 3)) };
 const served = () => new Map([["assets/prom.mcr", prom], ["assets/disk.img.gz", packed]]);
 
 test("a checked asset is cached, and a later load with the network gone uses the cached copy", async () => {
@@ -204,12 +205,16 @@ test("the release disk decompresses to exactly the gzip trailer's size, whole bl
 test("the release disk is named by its manifest digest, a user's disk by its own, each in its own overlay", async () => {
   const release = await loadImages({ kind: "release" }, host(manifest, served()));
   assert.equal(Buffer.from(release.digest).toString("hex"), manifest.disk.sha256);
+  assert.equal(Buffer.from(release.base).toString("hex"), sha256(disk), "a state image names the decompressed disk");
+  assert.equal(release.release, true);
   assert.equal(release.overlay, OVERLAY_DIRECTORY);
 
   const mine = disk.map((b) => b ^ 0x5a);
   const user = await loadImages({ kind: "user", bytes: mine.slice().buffer }, host(manifest, served()));
   assert.deepEqual(user.disk, mine);
   assert.equal(Buffer.from(user.digest).toString("hex"), sha256(mine));
+  assert.deepEqual(user.base, user.digest);
+  assert.equal(user.release, false);
   assert.equal(user.overlay, USER_OVERLAY_DIRECTORY);
   assert.notEqual(USER_OVERLAY_DIRECTORY, OVERLAY_DIRECTORY);
   await assert.rejects(loadImages({ kind: "user", bytes: new ArrayBuffer(BLOCK_BYTES + 1) }, host(manifest, served())),
@@ -241,9 +246,11 @@ test("the release disk is named by its manifest digest, a user's disk by its own
   assert.deepEqual(await reopened(user), { id: userId, first: 0xb2 });
 });
 
-const gen = (lock) => execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock], { encoding: "utf8" });
+const PIN = "web/listener-checkpoint.json";
+const gen = (lock, pin = PIN) =>
+  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin], { encoding: "utf8" });
 
-test("the manifest is generated reproducibly from sources.lock, and the committed one is its output", () => {
+test("the manifest is generated reproducibly from sources.lock and the checkpoint's pin, and the committed one is its output", () => {
   const first = gen("profiles/100/sources.lock");
   assert.equal(gen("profiles/100/sources.lock"), first);
   assert.equal(readFileSync("web/asset-manifest.ts", "utf8"), first);
@@ -255,11 +262,27 @@ test("the manifest is generated reproducibly from sources.lock, and the committe
   assert.deepEqual(SOURCE_ARCHIVE, { name: "source archive", file: archive.name, path: `assets/${archive.name}`,
     size: archive.size, sha256: archive.sha256, license: "AGPL-3.0-or-later", licenseText: ASSETS.prom.licenseText,
     upstream: archive.url });
-  for (const a of [ASSETS.disk, ASSETS.prom]) {
+  const pin = JSON.parse(readFileSync(PIN, "utf8"));
+  assert.deepEqual([ASSETS.checkpoint.file, ASSETS.checkpoint.size, ASSETS.checkpoint.sha256], [pin.file, pin.size, pin.sha256]);
+  assert.match(ASSETS.checkpoint.notice, /Listener/);
+  assert.match(ASSETS.checkpoint.notice, /tools\/build-listener-checkpoint and its event log, .*, at the commit that built it/);
+  for (const a of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint]) {
     assert.equal(a.license, "AGPL-3.0-or-later");
     assert.match(a.notice, /GNU Affero General Public License/);
     assert.equal(a.source, SOURCE_ARCHIVE.path, `${a.file}: its corresponding source is the copy served beside it`);
   }
+});
+
+test("the generator refuses a checkpoint pin that names a licence", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pin.json");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PIN, "utf8")), license: "MIT" }));
+  assert.throws(() => gen("profiles/100/sources.lock", path), /its licence is the release's, not pinned/);
+});
+
+test("the generator refuses a checkpoint pin with no size and SHA-256", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pin.json");
+  writeFileSync(path, JSON.stringify({ file: "x.state", boundary: 1, events: "e" }));
+  assert.throws(() => gen("profiles/100/sources.lock", path), /x\.state: its pin has no/);
 });
 
 for (const [name, pattern] of [["disk-sys-100-0.img.gz", /no artifact disk-sys-100-0\.img\.gz/],
@@ -279,7 +302,7 @@ test("the built page serves the PROM and the licence text the manifest names, an
   assert.equal(prom.length, ASSETS.prom.size);
   assert.equal(sha256(prom), ASSETS.prom.sha256);
   assert.deepEqual(readFileSync(join(dir, ASSETS.prom.licenseText)), readFileSync("tests/fixtures/COPYING.AGPL-3.0"));
-  for (const pinned of [ASSETS.disk, SOURCE_ARCHIVE]) {
+  for (const pinned of [ASSETS.disk, ASSETS.checkpoint, SOURCE_ARCHIVE]) {
     if (existsSync(join(dir, pinned.path))) assert.equal(sha256(readFileSync(join(dir, pinned.path))), pinned.sha256);
   }
 });
@@ -293,11 +316,14 @@ const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => exi
  * files; web-release itself runs this test by its name's start, so a
  * published tree is always checked.
  */
-test("the release build serves the release disk and, at every asset's source link, the pinned source archive",
+test("the release build serves the release disk, the Listener checkpoint and, at every asset's source link, the pinned source archive",
   { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
     const dir = process.env.WEB_BUILD ?? "build/web";
     assert.equal(sha256(readFileSync(join(dir, ASSETS.disk.path))), ASSETS.disk.sha256);
-    for (const asset of [ASSETS.disk, ASSETS.prom]) {
+    // web-release builds the checkpoint first; check-web's run checks it only once built.
+    const checkpoint = join(dir, ASSETS.checkpoint.path);
+    if (existsSync(checkpoint)) assert.equal(sha256(readFileSync(checkpoint)), ASSETS.checkpoint.sha256);
+    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint]) {
       const served = readFileSync(join(dir, asset.source));
       assert.equal(served.length, SOURCE_ARCHIVE.size, `${asset.file}: ${asset.source}`);
       assert.equal(sha256(served), SOURCE_ARCHIVE.sha256, `${asset.file}: ${asset.source}`);

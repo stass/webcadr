@@ -285,8 +285,8 @@ test("a ready page waits for a disk choice, and a missing pick is a prompt, not 
 test("the release disk and a picked disk are handed to the worker, the picked one's buffer transferred", async () => {
   const p = fakePage();
   p.page.ready();
-  await p.page.startRelease();
-  assert.deepEqual(p.posted, [{ type: "start", disk: { kind: "release" }, stepLimit: 0 }]);
+  await p.page.startRelease(true);
+  assert.deepEqual(p.posted, [{ type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: true }]);
   assert.equal(p.els.status.textContent, "loading the assets and starting");
   assert.ok(p.els.startButtons.every((button) => button.disabled));
   assert.equal(p.page.testHook().status().phase, "starting");
@@ -617,7 +617,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  */
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
-  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "palette", "screen", "storage", "export",
+  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "storage", "export",
     "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
@@ -651,10 +651,16 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
   assert.equal(workers.length, 1);
   assert.match(workers[0].url, /worker\.js$/);
   assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
-  const [disk, prom, archive] = elements.assets.children;
-  assert.equal(elements.assets.children.length, 3, "the release disk's and the boot PROM's notices, and the source archive");
+  const [disk, prom, checkpoint, archive] = elements.assets.children;
+  assert.equal(elements.assets.children.length, 4,
+    "the release disk's, the boot PROM's and the Listener checkpoint's notices, and the source archive");
   const hrefs = (item) => item.children.filter((child) => typeof child !== "string").map((child) => child.href);
-  for (const item of [disk, prom]) assert.ok(hrefs(item).includes(SOURCE_ARCHIVE.path), "the corresponding source is the served copy");
+  for (const item of [disk, prom, checkpoint]) {
+    assert.ok(hrefs(item).includes(SOURCE_ARCHIVE.path), "the corresponding source is the served copy");
+  }
+  assert.ok(checkpoint.children.some((child) => typeof child === "string" &&
+    child.includes("tools/build-listener-checkpoint") && child.includes("at the commit that built it")),
+    "the checkpoint's source names its build tool beside the archive");
   assert.deepEqual(hrefs(archive), [SOURCE_ARCHIVE.path, SOURCE_ARCHIVE.licenseText]);
   assert.ok(archive.children.some((child) => typeof child === "string" && child.includes(SOURCE_ARCHIVE.upstream)),
     "the upstream URL is shown as provenance");

@@ -34,6 +34,7 @@ const canvas = byId<HTMLCanvasElement>("screen");
 const startButton = byId<HTMLButtonElement>("start");
 const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
+const coldBoot = byId<HTMLInputElement>("cold-boot");
 const palette = byId<HTMLElement>("palette");
 const assets = byId<HTMLUListElement>("assets");
 const exportButton = byId<HTMLButtonElement>("export");
@@ -96,7 +97,7 @@ function showAssets(list: HTMLUListElement): void {
   const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
   const described = (file: { name: string; file: string; size: number; sha256: string }) =>
     `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
-  for (const asset of [ASSETS.disk, ASSETS.prom]) {
+  for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint]) {
     const item = document.createElement("li");
     item.append(described(asset), `${asset.notice} `,
       link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
@@ -124,8 +125,8 @@ addEventListener("resize", fit);
 
 if (context !== null) {
   page.connect(new Worker(new URL("worker.js", import.meta.url), { type: "module" }));
-  startButton.onclick = () => void page.startRelease();
-  startFileButton.onclick = () => void page.startPicked(diskInput.files?.[0]);
+  startButton.onclick = () => void page.startRelease(coldBoot.checked);
+  startFileButton.onclick = () => void page.startPicked(diskInput.files?.[0], coldBoot.checked);
   exportButton.onclick = () => page.exportDisk();
   resetButton.onclick = () => page.resetDisk();
   document.addEventListener("visibilitychange", () => {

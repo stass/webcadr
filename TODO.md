@@ -147,10 +147,6 @@ that falls outside or between its packages.
   built, nor is `lm boot` printing the pack's index digest (6.2).
   Package P10 of section 13 builds them natively; P7 the browser side,
   including the lazy pack's fetch over the store P9 built.
-- [Low] src/host/wasm.c: the Wasm core has no checkpoint load. The one
-  it gains goes through `lm_load_state`, which sets the log's position,
-  and refuses a log that does not fit it (`lm_cadr_log_fits`), as
-  `lm_micro_machine_load_image` does (docs/chaosnet-peer.md 3.1).
 - [Medium] tests/fuzz/fuzz_pack.c, fuzz_peer.c: the lazy store's fuzzing
   reads every entry before taking any fetch, so read-ahead is never
   fuzzed, and completes fetches in order; `fuzz_peer` mounts only a whole
@@ -1081,11 +1077,11 @@ that falls outside or between its packages.
   needs a trace of the idle Listener: which slices change the TV memory
   (a blinking cursor, the clock in the who-line), how far apart those
   changes are, and whether disk or Chaosnet activity continues while no
-  input arrives. The page's machine cannot reach the Listener yet: with
-  no Chaosnet peer it waits at the date prompt (the item below), and the
-  Wasm core loads no state image, so it cannot start from the Listener
-  checkpoint (S5.6). Once either lands, run `tools/web-loop.mjs` at the
-  idle Listener for some minutes and choose `quietSlices` (quiet slices
+  input arrives. The page's machine reaches the idle Listener by starting
+  from the Listener checkpoint (`make web-checkpoint`), which the Wasm
+  core loads (`lm_load_state`): give `tools/web-loop.mjs` a way to start
+  from it, run it at the idle Listener for some minutes and choose
+  `quietSlices` (quiet slices
   before throttling, longer than the longest gap between cursor blinks)
   and `stepsPerSecond` (a rate at which the 60 Hz handler and the cursor
   still run on time); edit engine 9.2 to state them as measured. Until
@@ -1201,6 +1197,29 @@ that falls outside or between its packages.
   after the first call in each engine, which E13 did not.
   The spike lives outside the repository in
   `/Volumes/Optaine/lispm/spike-e13`; `src/safari-run.mjs` drives Safari.
+- [Low] `web/assets.ts`, Listener checkpoint: the asset ships
+  uncompressed, 23.9 MB, where `gzip -9n` makes it 7.7 MB. Serve it
+  gzip-compressed as the release disk is, with a bounded decompression
+  that, unlike `gunzipDisk`, does not require whole disk blocks.
+- [Medium] web/main.ts, tools/gen-asset-manifest: the Listener
+  checkpoint's notice names `tools/build-listener-checkpoint` and its event
+  log at the commit that built it as part of its corresponding source, but
+  the page names neither that commit nor where the emulator's source is.
+  Have the release build stamp its commit into the page and link the
+  repository at it, or serve the builder, its pin and the event log beside
+  the assets.
+- [Medium] web/worker.ts, web/checkpoint.ts: a checkpoint taken on hide
+  can hold keys the guest still sees pressed, when the focus-loss releases
+  queued in `RunLoop` have not reached the guest yet; a reload resumes
+  with them held and the new page's `releaseAll()` does not know them.
+  Have hide checkpoint only after the queued input is delivered, or
+  release every key in the guest after a resume.
+- [Low] web/checkpoint.ts: a host checkpoint pairs with the saved disk's
+  write generation, so any write the guest makes after it (and the
+  write-behind saves within a second) leaves it unloadable, and a reload
+  cold boots. Measure how often an idle Listener writes the disk; if it
+  does, checkpoint after each write-behind pass that follows a quiet
+  period rather than only on hide and every two minutes.
 - [Low] browser host, Listener checkpoint (design 11.2,
   docs/microcode-engine.md 5.1): resume the shipped checkpoint with the
   time peer attached and record whether System 100 asks the time server

@@ -288,18 +288,22 @@ export class Page {
     this.enableStart(true);
   }
 
-  /* The user's Start with the release disk, which the worker fetches and checks with the boot PROM. */
-  startRelease(): Promise<void> {
-    return this.start(async () => ({ kind: "release" }));
+  /*
+   * The user's Start with the release disk, which the worker fetches and
+   * checks with the boot PROM. coldBoot starts it from power-on rather
+   * than from a checkpoint (web/checkpoint.ts); so for each start.
+   */
+  startRelease(coldBoot = false): Promise<void> {
+    return this.start(async () => ({ kind: "release" }), coldBoot);
   }
 
   /* The user's Start with a picked disk file, read here (bounded by its size first), or a prompt to pick one. */
-  startPicked(file: Pick<File, "name" | "size" | "arrayBuffer"> | undefined): Promise<void> {
+  startPicked(file: Pick<File, "name" | "size" | "arrayBuffer"> | undefined, coldBoot = false): Promise<void> {
     if (file === undefined) {
       this.setStatus("pick a disk image first");
       return Promise.resolve();
     }
-    return this.start(async () => ({ kind: "user", bytes: await fileBytes(file, DISK_MAX_BYTES) }));
+    return this.start(async () => ({ kind: "user", bytes: await fileBytes(file, DISK_MAX_BYTES) }), coldBoot);
   }
 
   /*
@@ -309,14 +313,14 @@ export class Page {
    * page. Any failure to read or post the choice fails the page as not
    * started.
    */
-  private async start(choose: () => Promise<DiskChoice>): Promise<void> {
+  private async start(choose: () => Promise<DiskChoice>, coldBoot: boolean): Promise<void> {
     if (this.failure !== null) return;
     this.enableStart(false);
     this.progress = "starting";
     this.setStatus("loading");
     try {
       const disk = await choose();
-      this.post({ type: "start", disk, stepLimit: 0 }, disk.kind === "user" ? [disk.bytes] : []);
+      this.post({ type: "start", disk, stepLimit: 0, coldBoot }, disk.kind === "user" ? [disk.bytes] : []);
     } catch (error) {
       return this.fail(`not started: ${describe(error)}`);
     }

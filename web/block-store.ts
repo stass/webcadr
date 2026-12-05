@@ -342,6 +342,11 @@ export class BlockStore {
     return this.pass !== undefined;
   }
 
+/* Resolves once the running pass, if any, has ended either way. */
+idle(): Promise<void> {
+  return this.pass ?? Promise.resolve();
+}
+
   /* A pass has failed or close() was called: the store saves nothing more this session. */
   get stopped(): boolean {
     return this.failure !== undefined || this.closing !== undefined;
@@ -482,7 +487,7 @@ export class BlockStore {
 /*
  * The least time, in ms, between two passes that slices start: while the
  * machine runs, a write is saved within about this long. A pass that ends
- * with the disk changed again, and the page being hidden, start one
+ * with the disk changed again, and a checkpoint (web/checkpoint.ts), start one
  * sooner.
  */
 export const WRITE_BEHIND_MS = 1000;
@@ -490,19 +495,21 @@ export const WRITE_BEHIND_MS = 1000;
 /*
  * The write-behind (design.md 10.2). tick() starts a pass when the disk's
  * generation is not the saved one, the store runs no pass and still saves;
- * the worker calls it when the page is hidden and when the machine stops,
- * and after each slice through sliceEnded, which ticks at most once every
- * WRITE_BEHIND_MS. A pass that ends with the disk changed again ticks once
- * more, so writes made during a pass are saved even when no slice
- * follows. A failure is reported once through report, so the page always
- * knows the disk is no longer saved. close() stops it as BlockStore.close
- * does.
+ * the worker calls it when the machine stops, and after each slice
+ * through sliceEnded, which ticks at most once every WRITE_BEHIND_MS. A
+ * pass that ends with the disk changed again ticks once more, so writes
+ * made during a pass are saved even when no slice follows. saveWith runs
+ * a pass at once for a state image that must pair with the saved disk
+ * (web/checkpoint.ts). A failure is reported once through report, so the
+ * page always knows the disk is no longer saved. close() stops it as
+ * BlockStore.close does.
  */
 export class WriteBehind {
   private readonly store: BlockStore;
   private readonly source: DiskSource;
   private readonly report: (text: string) => void;
   private lastSliceTick = -Infinity;
+  private reported = false;
 
   constructor(store: BlockStore, source: DiskSource, report: (text: string) => void) {
     this.store = store;
@@ -518,14 +525,47 @@ export class WriteBehind {
 
   tick(): void {
     if (this.store.busy || this.store.stopped || this.source.generation() === this.store.generation) return;
-    this.store.save(this.source).then(() => this.tick(), (error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.report(`changes are no longer saved, and those since the last save are lost when this tab closes: ${reason}`);
-    });
+    this.store.save(this.source).then(() => this.tick(), (error: unknown) => this.failed(error));
+  }
+
+  /*
+   * Calls snapshot and saves the disk as it stands at that moment: waits
+   * for the running pass to end, then, between slices and with nothing in
+   * between, calls snapshot and starts a pass that copies the disk and its
+   * write generation. Resolves to snapshot's value once the saved overlay
+   * holds the generation snapshot saw, so the two name one machine state;
+   * then ticks, as a pass tick starts does.
+   * Rejects when snapshot throws, or with StoreError when the pass fails
+   * (reported as tick reports it) or the store saves nothing more.
+   */
+  async saveWith<T>(snapshot: () => T): Promise<T> {
+    while (this.store.busy) await this.store.idle();
+    /* Stopped by a failure already reported, or closed for a reset: nothing new to tell the page. */
+    if (this.store.stopped) throw new StoreError("the saved disk saves nothing more this session");
+    const value = snapshot();
+    const generation = this.source.generation();
+    try {
+      await this.store.save(this.source);
+    } catch (error) {
+      this.failed(error);
+      throw error;
+    }
+    /* As after tick's passes: writes made during the pass are saved even when no slice follows. */
+    this.tick();
+    if (this.store.generation !== generation)
+      throw new StoreError("the saved disk is not at the generation the snapshot saw");
+    return value;
   }
 
   close(): Promise<void> {
     return this.store.close();
+  }
+
+  private failed(error: unknown): void {
+    if (this.reported) return;
+    this.reported = true;
+    const reason = error instanceof Error ? error.message : String(error);
+    this.report(`changes are no longer saved, and those since the last save are lost when this tab closes: ${reason}`);
   }
 }
 

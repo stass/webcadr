@@ -114,6 +114,16 @@ lm_state_rule_t lm_load_state(lm_state_core_t *core, const uint8_t *image, size_
 bool lm_state_identify(const lm_disk_t *base, const lm_disk_label_t *label,
     lm_state_identity_t *id);
 
+/*
+ * As lm_state_identify(), with the base image's SHA-256 declared by the
+ * host instead of computed: for a host that serves the base with its
+ * persistent overlay applied (design.md 10.2), whose blocks are then not
+ * the base's. The partitions' digests are of their blocks as base serves
+ * them; nothing but a person reads them (docs/state-contract.md 3.1).
+ */
+bool lm_state_identify_declared(const lm_disk_t *base, const lm_disk_label_t *label,
+    const uint8_t disk_sha256[LM_SHA256_BYTES], lm_state_identity_t *id);
+
 /* The size of the image lm_save_state() writes of core now. */
 uint64_t lm_save_state_size(lm_state_core_t *core);
 

@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 import { checkPageMessage, DISK_MAX_BYTES } from "../../web/protocol.ts";
 
 const start = (more = {}) => ({
-  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, ...more,
+  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, ...more,
 });
 const refused = (data, reason) => {
   const checked = checkPageMessage(data);
@@ -27,7 +27,13 @@ test("well-formed messages are accepted with only their own fields", () => {
   assert.equal(checked.ok, true);
   assert.equal(checked.message.stepLimit, 5);
   assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", bytes: new ArrayBuffer(8) } })),
-    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0 } });
+    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false } });
+  assert.equal(checkPageMessage(start({ coldBoot: true })).message.coldBoot, true);
+});
+
+test("a start without a boolean cold boot choice is refused", () => {
+  refused(start({ coldBoot: undefined }), /cold boot/);
+  refused(start({ coldBoot: 1 }), /cold boot/);
 });
 
 test("the saved disk's messages, page hidden, export and reset, are accepted with only their type", () => {

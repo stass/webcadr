@@ -5,16 +5,21 @@
 
 # Writes to standard output the page's asset manifest (design.md 10.3, 15),
 # a TypeScript module both the page and the machine's worker import: for
-# the release disk and the boot PROM, the file the page serves under
-# assets/, its size and SHA-256, its licence, its notice and the link to
-# its corresponding source, all taken from sources.lock. The release disk
-# is the pinned release file unchanged (gzip-compressed); the PROM is the
-# committed fixture, whose source is the archive its entry names. That
-# archive, sys-100-0.tar.gz unchanged, is served under assets/ too, and
-# every source link is its relative path there; the manifest also gives
-# its size, SHA-256 and the upstream URL it was pinned from.
+# the release disk, the boot PROM and the Listener checkpoint, the file the
+# page serves under assets/, its size and SHA-256, its licence, its notice
+# and the link to its corresponding source. The release disk is the pinned
+# release file unchanged (gzip-compressed) and the PROM the committed
+# fixture, whose source is the archive its entry names, both taken from
+# sources.lock. The Listener checkpoint (design.md 11.2) is built, not
+# fetched: its size and SHA-256 come from its pin,
+# web/listener-checkpoint.json, which tools/build-listener-checkpoint
+# reproduces and checks at every build. The release's source archive,
+# sys-100-0.tar.gz unchanged, is served under assets/ too, and every source
+# link is its relative path there; the manifest also gives its size,
+# SHA-256 and the upstream URL it was pinned from.
 #
-#   tools/gen-asset-manifest profiles/100/sources.lock > web/asset-manifest.ts
+#   tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json \
+#     > web/asset-manifest.ts
 #
 # The module is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
@@ -29,11 +34,27 @@ module GenAssetManifest
   LICENSE = "AGPL-3.0-or-later"
   # Served beside the assets; a byte-identical copy of the pinned agpl-3.0.txt.
   LICENSE_TEXT = "assets/COPYING.AGPL-3.0.txt"
+  RELEASE_NOTICE =
+    "The %<name>s (%<file>s) is part of the System 100.0 release, licensed under the GNU Affero " \
+    "General Public License, version 3 or later. It is distributed beside this MIT-licensed " \
+    "emulator as a separate work; its corresponding source is the release's source archive, " \
+    "served beside it."
+  CHECKPOINT_NOTICE =
+    "The %<name>s (%<file>s) is a state image of the System 100.0 release disk booted to an " \
+    "idle Listener, which this emulator makes from the release disk and the boot PROM (make " \
+    "web-checkpoint). It holds the release's world, licensed under the GNU Affero General " \
+    "Public License, version 3 or later, and is distributed beside this MIT-licensed emulator " \
+    "as a separate work; its corresponding source is the release's source archive, served " \
+    "beside it, with this emulator's tools/build-listener-checkpoint and its event log, " \
+    "tests/fixtures/100/typed-session.events, at the commit that built it."
 
   module_function
 
-  def call(path)
-    lock = JSON.parse(File.read(path), symbolize_names: true)
+  def call(lock_path, pin_path)
+    lock = JSON.parse(File.read(lock_path), symbolize_names: true)
+    pin = JSON.parse(File.read(pin_path), symbolize_names: true)
+    # The checkpoint holds the release's world, so its licence is the release's: supplied here, never pinned.
+    raise LM::Error, "#{pin_path}: its licence is the release's, not pinned" if pin.key?(:license)
     source = fetch_artifact(lock, SOURCE_ARTIFACT)
     disk = fetch_artifact(lock, DISK_ARTIFACT)
     prom = fetch_fixture(lock, PROM_FIXTURE)
@@ -44,6 +65,8 @@ module GenAssetManifest
     module_text(
       disk: entry(name: "release disk", file: disk[:name], pin: disk, source: archive[:path]),
       prom: entry(name: "boot PROM", file: File.basename(prom[:path]), pin: prom, source: archive[:path]),
+      checkpoint: entry(name: "Listener checkpoint", file: pin.fetch(:file), pin: pin.merge(license: LICENSE),
+                        source: archive[:path], notice: CHECKPOINT_NOTICE),
       archive: archive.merge(licenseText: LICENSE_TEXT, upstream: source[:url])
     )
   end
@@ -56,42 +79,37 @@ module GenAssetManifest
 
   # One asset's entry: the file served under assets/, its notice, and the
   # links to its licence's text and to its corresponding source.
-  def entry(name:, file:, pin:, source:) =
-    served_file(name:, file:, pin:).merge(notice: notice(name:, file:), licenseText: LICENSE_TEXT, source:)
+  def entry(name:, file:, pin:, source:, notice: RELEASE_NOTICE) =
+    served_file(name:, file:, pin:).merge(notice: format(notice, name:, file:), licenseText: LICENSE_TEXT, source:)
 
   # A file the page serves under assets/, checked: a plain file name, a
-  # positive size, a SHA-256, the release's licence.
+  # positive size, a lower-case SHA-256 (as the checkpoint's builder
+  # compares it), the release's licence.
   def served_file(name:, file:, pin:)
     case pin
-    in {sha256: /\A\h{64}\z/ => sha256, size: Integer => size, license: LICENSE} if size.positive?
+    in {sha256: /\A[0-9a-f]{64}\z/ => sha256, size: Integer => size, license: LICENSE} if size.positive?
       raise LM::Error, "bad asset file name #{file.inspect}" unless file.match?(/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/)
 
-      {name:, file:, path: "assets/#{file}", size:, sha256: sha256.downcase, license: LICENSE}
+      {name:, file:, path: "assets/#{file}", size:, sha256:, license: LICENSE}
     else
-      raise LM::Error, "#{file}: sources.lock pins no #{LICENSE} file with a size and SHA-256"
+      raise LM::Error, "#{file}: its pin has no #{LICENSE} licence, size and SHA-256"
     end
   end
 
-  def notice(name:, file:) =
-    "The #{name} (#{file}) is part of the System 100.0 release, licensed under the GNU Affero " \
-      "General Public License, version 3 or later. It is distributed beside this MIT-licensed " \
-      "emulator as a separate work; its corresponding source is the release's source archive, " \
-      "served beside it."
-
-  def module_text(disk:, prom:, archive:)
+  def module_text(disk:, prom:, checkpoint:, archive:)
     <<~TS
       // SPDX-License-Identifier: MIT
       // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
       // The page's asset manifest, generated by tools/gen-asset-manifest from
-      // profiles/100/sources.lock; do not edit. web/assets.ts checks every
-      // asset against it before use. SOURCE_ARCHIVE is the release's source
-      // archive, served beside the assets as their corresponding source; the
-      // worker never loads it.
+      // profiles/100/sources.lock and web/listener-checkpoint.json; do not
+      // edit. web/assets.ts checks every asset against it before use.
+      // SOURCE_ARCHIVE is the release's source archive, served beside the
+      // assets as their corresponding source; the worker never loads it.
 
       import type { AssetManifest, SourceArchive } from "./assets.ts";
 
-      export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:})};
+      export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:, checkpoint:})};
 
       export const SOURCE_ARCHIVE: SourceArchive = #{JSON.pretty_generate(archive)};
     TS
@@ -99,8 +117,8 @@ module GenAssetManifest
 end
 
 begin
-  abort "usage: #{$PROGRAM_NAME} SOURCES_LOCK" unless ARGV.length == 1
-  $stdout.write(GenAssetManifest.call(ARGV.fetch(0)))
+  abort "usage: #{$PROGRAM_NAME} SOURCES_LOCK CHECKPOINT_PIN" unless ARGV.length == 2
+  $stdout.write(GenAssetManifest.call(*ARGV))
 rescue LM::Error, KeyError, JSON::ParserError, Errno::ENOENT => e
   abort "gen-asset-manifest: #{e.message}"
 end

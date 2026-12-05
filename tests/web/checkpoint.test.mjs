@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// Host checkpoints (web/checkpoint.ts) over the in-memory storage and a
+// scripted machine whose image names the overlay and write generation it
+// was saved at, and whose load refuses another, as the core's does: the
+// slots' alternation and their refusal of a torn or foreign slot after a
+// crash at every step; a checkpoint pairs with the write-behind pass it
+// starts, and one whose pass fails is reported and leaves the machine
+// running; the start point resume chooses; and kill-and-reload, which
+// resumes the checkpoint over the saved disk, or cold boots once the disk
+// has moved past it. tests/web/checkpoint-core.test.mjs runs the real core.
+//
+//   node --test tests/web/
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BlockStore, crc32, EXTENT_BLOCKS, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-store.ts";
+import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, resume,
+  SLOT_HEADER_BYTES } from "../../web/checkpoint.ts";
+import { BLOCK_BYTES } from "../../web/core.ts";
+import { CRASH_MODES, MemoryStorage } from "./memory-storage.mjs";
+
+const BLOCKS = 2 * EXTENT_BLOCKS;
+const DIGEST = new Uint8Array(32).fill(3);
+
+/* A disk the scripted machine writes: its write generation counts block writes, as the core's does. */
+class Disk {
+  constructor(bytes, generation) {
+    this.bytes = bytes;
+    this.gen = generation;
+    this.dirty = new Set();
+    this.blocks = bytes.length / BLOCK_BYTES;
+  }
+
+  write(block, value) {
+    this.bytes.fill(value, block * BLOCK_BYTES, (block + 1) * BLOCK_BYTES);
+    this.dirty.add(block);
+    this.gen++;
+  }
+
+  generation() {
+    return this.gen;
+  }
+
+  takeDirty(from) {
+    const next = Math.min(...[...this.dirty].filter((b) => b >= from), this.blocks);
+    this.dirty.delete(next);
+    return next;
+  }
+
+  read(block, into) {
+    into.set(this.bytes.subarray(block * BLOCK_BYTES, (block + 1) * BLOCK_BYTES));
+  }
+}
+
+/*
+ * The machine: its state is a counter. An image records the counter, the
+ * overlay named and the disk's generation, or the blocks themselves when
+ * no overlay is named; a load refuses an image of another overlay or
+ * generation, and one with blocks once an overlay is named, as
+ * lm_load_state does.
+ */
+class Machine {
+  state = 0;
+  overlay = null;
+  calls = [];
+
+  constructor(disk) {
+    this.disk = disk;
+  }
+
+  setOverlay(id) {
+    this.calls.push("overlay");
+    this.overlay = Buffer.from(id).toString("hex");
+  }
+
+  save() {
+    return new TextEncoder().encode(JSON.stringify({ state: this.state, overlay: this.overlay,
+      generation: String(this.disk.generation()) }));
+  }
+
+  loadState(image) {
+    const saved = JSON.parse(new TextDecoder().decode(image));
+    if (saved.overlay !== this.overlay || (saved.overlay !== null && BigInt(saved.generation) !== this.disk.generation()))
+      throw new Error("the state image is refused: overlay-generation");
+    this.calls.push("load");
+    this.state = saved.state;
+  }
+}
+
+const bytesOf = (text) => new TextEncoder().encode(text);
+
+test("the newer whole slot is current, and slots are written alternately", async () => {
+  const storage = new MemoryStorage();
+  const dir = await storage.directory(OVERLAY_DIRECTORY);
+  const slots = new CheckpointSlots(dir);
+  assert.equal(await slots.read(), null);
+  await slots.write(bytesOf("one"));
+  await slots.write(bytesOf("two"));
+  assert.deepEqual(await new CheckpointSlots(dir).read(), bytesOf("two"));
+  const again = new CheckpointSlots(dir);
+  await again.read();
+  await again.write(bytesOf("three"));
+  assert.deepEqual(await new CheckpointSlots(dir).read(), bytesOf("three"));
+  assert.deepEqual([...storage.dirs.get(OVERLAY_DIRECTORY).keys()].sort(), [...CHECKPOINT_FILES].sort());
+});
+
+test("a write cut short at any step, in any crash mode, leaves the previous checkpoint or the new one whole", async () => {
+  for (const mode of CRASH_MODES) {
+    for (let k = 1; ; k++) {
+      const storage = new MemoryStorage();
+      const slots = new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY));
+      await slots.write(bytesOf("previous checkpoint"));
+      storage.steps = 0;
+      storage.crashAt = k;
+      let crashed = false;
+      await slots.write(bytesOf("the next checkpoint, longer")).catch(() => (crashed = true));
+      storage.restart(mode);
+      const read = new TextDecoder().decode(await new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY)).read());
+      if (!crashed) {
+        assert.equal(read, "the next checkpoint, longer");
+        break;
+      }
+      assert.ok(["previous checkpoint", "the next checkpoint, longer"].includes(read), `${mode} at step ${k}: ${read}`);
+    }
+  }
+});
+
+test("a slot that is torn, foreign, oversized or of another size than its header says is refused", async () => {
+  const storage = new MemoryStorage();
+  const dir = await storage.directory(OVERLAY_DIRECTORY);
+  const slots = new CheckpointSlots(dir);
+  await slots.write(bytesOf("an image"));
+  const good = storage.dirs.get(OVERLAY_DIRECTORY).get(CHECKPOINT_FILES[1]).bytes;
+  const variants = {
+    magic: (b) => { b[0] ^= 1; },
+    "header CRC": (b) => { b[9] ^= 1; },
+    "image CRC": (b) => { b[SLOT_HEADER_BYTES] ^= 1; },
+    "short file": (b) => b.subarray(0, b.length - 1),
+    "long file": (b) => Uint8Array.of(...b, 0),
+    "oversized header": (b) => {
+      const view = new DataView(b.buffer, b.byteOffset);
+      view.setUint32(16, CHECKPOINT_MAX_BYTES + 1, true);
+      view.setUint32(28, crc32(b.subarray(0, 28)), true);
+    },
+  };
+  for (const [name, change] of Object.entries(variants)) {
+    const bytes = good.slice();
+    const changed = change(bytes) ?? bytes;
+    const fresh = new MemoryStorage();
+    const freshDir = await fresh.directory(OVERLAY_DIRECTORY);
+    fresh.put(OVERLAY_DIRECTORY, CHECKPOINT_FILES[1], changed);
+    assert.equal(await new CheckpointSlots(freshDir).read(), null, name);
+  }
+  await assert.rejects(slots.write(new Uint8Array(0)), /is not from 1/);
+});
+
+/* A session over storage: the saved disk opened over a fresh base, the machine at the saved generation, a checkpointer. */
+async function session(storage, { reports = [] } = {}) {
+  storage.endSession();
+  const store = await BlockStore.open(storage, new Uint8Array(BLOCKS * BLOCK_BYTES), DIGEST);
+  const disk = new Disk(new Uint8Array(BLOCKS * BLOCK_BYTES), store.generation);
+  const machine = new Machine(disk);
+  const slots = new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY));
+  const writer = new WriteBehind(store, disk, (text) => reports.push(text));
+  const checkpointer = new Checkpointer({ writer, slots, save: () => machine.save(), report: (text) => reports.push(text),
+    now: 0 });
+  return { store, disk, machine, slots, writer, checkpointer, reports };
+}
+
+test("a checkpoint lands only after the pass that saves its disk, so the two name one state", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  s.disk.write(1, 0x11);
+  s.disk.write(EXTENT_BLOCKS + 2, 0x22);
+  s.machine.state = 41;
+  await s.checkpointer.take();
+  assert.equal(s.store.generation, 2n);
+  const image = JSON.parse(new TextDecoder().decode(await new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY)).read()));
+  assert.deepEqual(image, { state: 41, overlay: Buffer.from(s.store.id).toString("hex"), generation: "2" });
+  assert.deepEqual(s.reports, []);
+});
+
+test("a checkpoint whose pass fails is reported once, writes no slot and leaves the machine running", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  storage.failWrite = (name) => name.startsWith("e");
+  s.disk.write(3, 0x33);
+  await s.checkpointer.take();
+  assert.equal(await s.slots.read(), null);
+  assert.equal(s.reports.length, 2);
+  assert.match(s.reports[0], /changes are no longer saved/);
+  assert.match(s.reports[1], /not checkpointed/);
+  await s.checkpointer.take();
+  assert.equal(s.reports.length, 3, "the writer reports its failure once");
+  s.machine.state++;
+});
+
+test("a refused save is reported and the disk is still saved", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, now: 0,
+    save: () => { throw new Error("the state is not saved: stopped"); }, report: (text) => s.reports.push(text) });
+  s.disk.write(3, 0x33);
+  await checkpointer.take();
+  assert.match(s.reports[0], /not checkpointed.*stopped/);
+  assert.equal(await s.slots.read(), null);
+});
+
+test("checkpoints are taken every CHECKPOINT_MS of slices, one at a time, those asked for meanwhile once after, and none after close", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  let saves = 0;
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, now: 1000, report: (text) => s.reports.push(text),
+    save: () => { saves++; return s.machine.save(); } });
+  checkpointer.sliceEnded(1000 + CHECKPOINT_MS - 1);
+  assert.equal(saves, 0);
+  const first = checkpointer.take();
+  const next = checkpointer.take();
+  assert.equal(checkpointer.take(), next, "the callers meanwhile share one next checkpoint");
+  assert.equal(saves, 1, "one runs");
+  await Promise.all([first, next]);
+  assert.equal(saves, 2);
+  checkpointer.sliceEnded(1000 + CHECKPOINT_MS);
+  assert.equal(saves, 3, "the slice took one");
+  await checkpointer.take();
+  assert.equal(saves, 4, "and one after it for the caller");
+  await checkpointer.close();
+  await checkpointer.take();
+  assert.equal(saves, 4);
+});
+
+/* The resume options for a machine, with the notices kept. */
+function options(machine, more) {
+  const notices = [];
+  return { notices, options: { core: machine, saved: undefined, listener: undefined, coldBoot: false,
+    notice: (text) => notices.push(text), ...more } };
+}
+
+test("resume chooses the saved checkpoint, then the Listener for a disk with no saved overlay, then power-on", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  s.disk.write(0, 1);
+  s.machine.state = 7;
+  await s.checkpointer.take();
+
+  const resumed = new Machine(new Disk(new Uint8Array(0), 1n));
+  const saved = { id: s.store.id, generation: 1n, slots: s.slots };
+  const listener = async () => { throw new Error("not to be fetched"); };
+  let r = options(resumed, { saved, listener });
+  assert.equal(await resume(r.options), "checkpoint");
+  assert.equal(resumed.state, 7);
+  assert.deepEqual(resumed.calls, ["overlay", "load", "overlay"]);
+  assert.deepEqual(r.notices, []);
+
+  const cold = new Machine(new Disk(new Uint8Array(0), 1n));
+  r = options(cold, { saved, listener, coldBoot: true });
+  assert.equal(await resume(r.options), "power-on");
+  assert.deepEqual(cold.calls, ["overlay"]);
+
+  const fresh = new Machine(new Disk(new Uint8Array(0), 0n));
+  const shipped = new Machine(new Disk(new Uint8Array(0), 0n));
+  shipped.state = 99;
+  r = options(fresh, { saved: { ...saved, generation: 0n }, listener: async () => shipped.save() });
+  assert.equal(await resume(r.options), "listener");
+  assert.equal(fresh.state, 99);
+  assert.deepEqual(fresh.calls, ["load", "overlay"], "the Listener loads before the overlay is named");
+
+  const memoryOnly = new Machine(new Disk(new Uint8Array(0), 0n));
+  r = options(memoryOnly, { listener: async () => shipped.save() });
+  assert.equal(await resume(r.options), "listener");
+  assert.deepEqual(memoryOnly.calls, ["load"]);
+
+  r = options(new Machine(new Disk(new Uint8Array(0), 0n)), {});
+  assert.equal(await resume(r.options), "power-on");
+  assert.deepEqual(r.notices, []);
+});
+
+test("a refused, missing or unreadable checkpoint, or a Listener that does not load, cold boots with a notice", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  s.disk.write(0, 1);
+  await s.checkpointer.take();
+
+  const moved = new Machine(new Disk(new Uint8Array(0), 2n));
+  let r = options(moved, { saved: { id: s.store.id, generation: 2n, slots: s.slots } });
+  assert.equal(await resume(r.options), "power-on");
+  assert.match(r.notices[0], /not resumed \(the state image is refused: overlay-generation\), so the machine cold boots/);
+  assert.equal(moved.state, 0);
+
+  const empty = new CheckpointSlots(await new MemoryStorage().directory(OVERLAY_DIRECTORY));
+  r = options(new Machine(new Disk(new Uint8Array(0), 1n)), { saved: { id: s.store.id, generation: 1n, slots: empty } });
+  assert.equal(await resume(r.options), "power-on");
+  assert.match(r.notices[0], /has no checkpoint/);
+
+  const broken = { read: async () => { throw new DOMException("gone", "NotReadableError"); } };
+  r = options(new Machine(new Disk(new Uint8Array(0), 1n)), { saved: { id: s.store.id, generation: 1n, slots: broken } });
+  assert.equal(await resume(r.options), "power-on");
+  assert.match(r.notices[0], /not resumed \(gone\)/);
+
+  r = options(new Machine(new Disk(new Uint8Array(0), 0n)), { listener: async () => { throw new Error("404 Not Found"); } });
+  assert.equal(await resume(r.options), "power-on");
+  assert.match(r.notices[0], /Listener checkpoint is not used \(404 Not Found\)/);
+});
+
+test("kill-and-reload resumes the checkpoint, and cold boots once the saved disk has moved past it", async () => {
+  const storage = new MemoryStorage();
+  const first = await session(storage);
+  first.machine.setOverlay(first.store.id);
+  first.disk.write(5, 0x55);
+  first.machine.state = 1234;
+  await first.checkpointer.take();
+  /* Killed: nothing is closed. */
+  storage.restart("keep");
+
+  let second = await session(storage);
+  let r = options(second.machine, { saved: { id: second.store.id, generation: second.store.generation, slots: second.slots } });
+  assert.equal(await resume(r.options), "checkpoint");
+  assert.equal(second.machine.state, 1234);
+  assert.deepEqual(r.notices, []);
+
+  /* The guest writes, the write-behind saves it, and the tab is killed before the next checkpoint. */
+  second.disk.write(6, 0x66);
+  await second.writer.saveWith(() => undefined);
+  storage.restart("keep");
+  const third = await session(storage);
+  r = options(third.machine, { saved: { id: third.store.id, generation: third.store.generation, slots: third.slots } });
+  assert.equal(await resume(r.options), "power-on");
+  assert.match(r.notices[0], /overlay-generation/);
+  assert.equal(third.machine.state, 0);
+});
+
+test("writes the guest makes during a checkpoint's pass are saved after it, with no slice to tick", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  s.disk.write(1, 0x11);
+  const taking = s.checkpointer.take();
+  /* The pass has copied the disk at generation 1; the guest writes once more and stops. */
+  await Promise.resolve();
+  s.disk.write(2, 0x22);
+  await taking;
+  for (let i = 0; i < 10 && (s.store.busy || s.store.generation !== 2n); i++) await s.store.idle();
+  assert.equal(s.store.generation, 2n);
+});
+
+test("a session that wrote no slot before its first checkpoint still writes the newest one", async () => {
+  const storage = new MemoryStorage();
+  const first = await session(storage);
+  for (const state of [1, 2, 3]) {
+    first.machine.state = state;
+    await first.checkpointer.take();
+  }
+  const cold = await session(storage);
+  cold.machine.state = 4;
+  await cold.checkpointer.take();
+  storage.endSession();
+  const image = await new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY)).read();
+  assert.equal(JSON.parse(new TextDecoder().decode(image)).state, 4);
+});
+
+test("a slot whose sequence number belongs to the other file is refused", async () => {
+  const storage = new MemoryStorage();
+  const dir = await storage.directory(OVERLAY_DIRECTORY);
+  await new CheckpointSlots(dir).write(bytesOf("one"));
+  const files = storage.dirs.get(OVERLAY_DIRECTORY);
+  files.set(CHECKPOINT_FILES[0], files.get(CHECKPOINT_FILES[1]));
+  files.delete(CHECKPOINT_FILES[1]);
+  assert.equal(await new CheckpointSlots(dir).read(), null);
+});
+
+test("a checkpoint asked for while one runs is taken after it, so a hide after a write is not left with the older one", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  s.disk.write(1, 0x11);
+  const periodic = s.checkpointer.take();
+  /* The periodic pass has copied the disk at generation 1; the guest writes, then the page is hidden. */
+  await Promise.resolve();
+  s.disk.write(2, 0x22);
+  s.machine.state = 7;
+  await s.checkpointer.take();
+  await periodic;
+  const image = JSON.parse(new TextDecoder().decode(await s.slots.read()));
+  assert.equal(image.generation, String(s.store.generation));
+  assert.equal(image.generation, "2");
+  assert.equal(image.state, 7);
+});

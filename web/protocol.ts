@@ -50,6 +50,7 @@ export type StartMessage = {
   type: "start";
   disk: DiskChoice;
   stepLimit: number; /* 0 for none */
+  coldBoot: boolean; /* from power-on, whatever checkpoint applies (web/checkpoint.ts) */
 };
 /* Page to worker: frame serial is painted, so the worker may post the next. */
 export type ShownMessage = { type: "shown"; serial: number };
@@ -106,7 +107,8 @@ export function checkPageMessage(data: unknown): Checked {
       const disk = checkDiskChoice(data.disk);
       if (typeof disk === "string") return refuse(disk);
       if (!intIn(data.stepLimit, 0, Number.MAX_SAFE_INTEGER)) return refuse("the step limit is not a count");
-      return { ok: true, message: { type: "start", disk, stepLimit: data.stepLimit } };
+      if (typeof data.coldBoot !== "boolean") return refuse("the cold boot choice is not a boolean");
+      return { ok: true, message: { type: "start", disk, stepLimit: data.stepLimit, coldBoot: data.coldBoot } };
     }
     case "key":
       if (!intIn(data.word, 0, KEY_WORD_MAX)) return refuse("a key event's word is not a 24-bit count");

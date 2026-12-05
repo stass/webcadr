@@ -135,7 +135,7 @@ GENERATED += web/cadet-keys.ts
 STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl layout.dl)
 
-.PHONY: all native wasm web web-release generate clean serve-web
+.PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
@@ -292,9 +292,9 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: profiles/100/cadr.dl profiles/
 	AWK="$(AWK)" $(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock tools/gen-asset-manifest
+$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json tools/gen-asset-manifest
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock > $@.tmp
+	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/cadet-keys.ts: profiles/100/keyboard.dl profiles/100/documents.dl \
@@ -395,14 +395,21 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 
 # The page with the release files beside it, the tree that is published
 # (design.md 15): the release disk and the release's source archive, the
-# corresponding source of the disk and the boot PROM, copied unchanged
-# from LM_SOURCES (they are not in the repository). The copies are then
-# checked against the manifest's sizes and digests, which the page shows,
-# so a tree serving another revision of either file is refused here. (The
-# worker checks the disk again before use; nothing loads the archive.)
+# corresponding source of every asset, copied unchanged from LM_SOURCES
+# (they are not in the repository), and the Listener checkpoint built from
+# the disk. The copies and the checkpoint are then checked against the
+# manifest's sizes and digests, which the page shows, so a tree serving
+# another revision of any of them is refused here. (The worker checks the
+# disk and the checkpoint again before use; nothing loads the archive.)
+# web-release-files copies and checks the release files alone, and the
+# checkpoint only if it is built: check-web runs it, so a check never
+# starts the checkpoint's 9-minute build or links lm beside check-native.
 RELEASE_FILES := disk-sys-100-0.img.gz sys-100-0.tar.gz
 
-web-release: web
+web-release: web web-checkpoint
+	$(MAKE) --no-print-directory web-release-files
+
+web-release-files: web
 	@for f in $(RELEASE_FILES); do \
 		if [ ! -f "$(LM_SOURCES)/$$f" ]; then echo "web-release: no $(LM_SOURCES)/$$f (set LM_SOURCES)" >&2; exit 2; fi; \
 		cp "$(LM_SOURCES)/$$f" $(WEB_DIR)/assets/ || exit 2; \
@@ -410,12 +417,47 @@ web-release: web
 	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test \
 		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs
 
+# The Listener checkpoint (design.md 11.2, decision O8), built headlessly:
+# lm boot runs the release disk from LM_SOURCES (decompressed under
+# BUILD) to the pin's boundary twice, in parallel; the two images and
+# screens must be byte-identical and match web/listener-checkpoint.json
+# (tools/build-listener-checkpoint). About 9 minutes. lm is a
+# prerequisite, so the checkpoint a release serves was built, and checked
+# against its pin, by the lm of the commit that publishes it; the page
+# names that commit's builder as part of the checkpoint's source. A build
+# after an engine change that changes the image fails until
+# pin-web-checkpoint pins it again, after a person has looked at the
+# screen the build leaves in its work directory.
+# The pin's file name; tools/build-listener-checkpoint refuses another.
+LISTENER_CHECKPOINT := $(WEB_DIR)/assets/listener-sys-100-0.state
+LISTENER_WORK       := $(BUILD)/listener-checkpoint
+LISTENER_INPUTS     := web/listener-checkpoint.json tools/build-listener-checkpoint \
+	tests/fixtures/100/typed-session.events tests/fixtures/100/microload/promh.mcr
+
+web-checkpoint: $(LISTENER_CHECKPOINT)
+
+$(LISTENER_CHECKPOINT): $(LISTENER_INPUTS) $(LM_BIN)
+	$(MAKE) --no-print-directory listener-checkpoint-build LISTENER_REPIN=
+
+pin-web-checkpoint: | $(LM_BIN)
+	$(MAKE) --no-print-directory listener-checkpoint-build LISTENER_REPIN=--repin
+
+listener-checkpoint-build:
+	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
+		echo "web-checkpoint: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
+	@mkdir -p $(LISTENER_WORK) $(WEB_DIR)/assets
+	gzip -dc "$(LM_SOURCES)/disk-sys-100-0.img.gz" > $(LISTENER_WORK)/disk.img
+	$(RUBY) tools/build-listener-checkpoint --lm $(LM_BIN) --prom tests/fixtures/100/microload/promh.mcr \
+		--disk $(LISTENER_WORK)/disk.img --pin web/listener-checkpoint.json --work $(LISTENER_WORK) \
+		--out $(LISTENER_CHECKPOINT) $(LISTENER_REPIN)
+	rm -f $(LISTENER_WORK)/disk.img
+
 # The worker's run loop and message checks under Node, over a scripted
 # core, and the bundles' check that the page never runs the core. The page
-# checked is web-release's when every release file is in LM_SOURCES.
+# checked has web-release's files when every one is in LM_SOURCES.
 check-web: web
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
-	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release; fi
+	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
 	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
 
 # Serves the page with the release files (web-release) on
