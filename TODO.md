@@ -1033,13 +1033,14 @@ that falls outside or between its packages.
   UNIMPLEMENTED, and boot words arrive as keyboard words
   (`lm_offer_key`). When the page forwards keys, let a boot word through
   after a stop other than FAULT and resume the loop.
-- [Medium] tools/gen-asset-manifest, design 15: each asset's
-  corresponding-source link points to the release's archive on
-  tumbleweed.nu, a third party; if that host drops the file the public
-  page is out of compliance with no check noticing. Owner decision:
-  serve the pinned `sys-100-0.tar.gz` beside the assets, the source links
-  pointing at that copy. Specification role: confirm the archive holds
-  the boot PROM's source (the lock names it only as the binary's origin).
+- [Low] design 15 (corresponding source): that the served
+  `sys-100-0.tar.gz` assembles to the shipped PROM and microcode is
+  provisional. Specification role: in the release world under usim,
+  assemble `sys/ucadr/promh.text` and the `UCODE` system
+  (`sys/ucadr/ucode.lisp`) with the `CADR-MICRO-ASSEMBLER` system
+  (`sys/sys/sysdcl.lisp`), and compare the
+  outputs byte for byte with `sys/ubin/promh.mcr` and `ucadr.mcr`; record
+  the result in design 15.
 - [Medium] web/worker.ts (design 10.2): the worker's storage coordination
   has no test: the hidden message ticking the write-behind, start and
   reset serialised by `withStorage` (a reset waiting for a start that is

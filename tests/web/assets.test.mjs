@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { ASSETS } from "../../web/asset-manifest.ts";
+import { ASSETS, SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { AssetError, gunzipDisk, loadAsset, loadImages, pruneCache } from "../../web/assets.ts";
 import { BlockStore, OVERLAY_DIRECTORY, USER_OVERLAY_DIRECTORY } from "../../web/block-store.ts";
 import { BLOCK_BYTES, createInteractive, Status } from "../../web/core.ts";
@@ -251,32 +251,58 @@ test("the manifest is generated reproducibly from sources.lock, and the committe
   const pinned = lock.artifacts.find((a) => a.name === "disk-sys-100-0.img.gz");
   assert.equal(ASSETS.disk.sha256, pinned.sha256);
   assert.equal(ASSETS.disk.size, pinned.size);
-  assert.equal(ASSETS.prom.source, lock.artifacts.find((a) => a.name === "sys-100-0.tar.gz").url);
+  const archive = lock.artifacts.find((a) => a.name === "sys-100-0.tar.gz");
+  assert.deepEqual(SOURCE_ARCHIVE, { name: "source archive", file: archive.name, path: `assets/${archive.name}`,
+    size: archive.size, sha256: archive.sha256, license: "AGPL-3.0-or-later", licenseText: ASSETS.prom.licenseText,
+    upstream: archive.url });
   for (const a of [ASSETS.disk, ASSETS.prom]) {
     assert.equal(a.license, "AGPL-3.0-or-later");
     assert.match(a.notice, /GNU Affero General Public License/);
+    assert.equal(a.source, SOURCE_ARCHIVE.path, `${a.file}: its corresponding source is the copy served beside it`);
   }
 });
 
-test("the generator refuses a lock that pins no release disk", () => {
-  const lock = JSON.parse(readFileSync("profiles/100/sources.lock", "utf8"));
-  lock.artifacts = lock.artifacts.filter((a) => a.name !== "disk-sys-100-0.img.gz");
-  const path = join(mkdtempSync(join(tmpdir(), "assets-")), "sources.lock");
-  writeFileSync(path, JSON.stringify(lock));
-  assert.throws(() => gen(path), /no artifact disk-sys-100-0\.img\.gz/);
-});
+for (const [name, pattern] of [["disk-sys-100-0.img.gz", /no artifact disk-sys-100-0\.img\.gz/],
+  ["sys-100-0.tar.gz", /no artifact sys-100-0\.tar\.gz/]]) {
+  test(`the generator refuses a lock that pins no ${name}`, () => {
+    const lock = JSON.parse(readFileSync("profiles/100/sources.lock", "utf8"));
+    lock.artifacts = lock.artifacts.filter((a) => a.name !== name);
+    const path = join(mkdtempSync(join(tmpdir(), "assets-")), "sources.lock");
+    writeFileSync(path, JSON.stringify(lock));
+    assert.throws(() => gen(path), pattern);
+  });
+}
 
-test("the built page serves the PROM and the licence text the manifest names, and the release disk if present", () => {
+test("the built page serves the PROM and the licence text the manifest names, and the release files if present", () => {
   const dir = process.env.WEB_BUILD ?? "build/web";
   const prom = readFileSync(join(dir, ASSETS.prom.path));
   assert.equal(prom.length, ASSETS.prom.size);
   assert.equal(sha256(prom), ASSETS.prom.sha256);
   assert.deepEqual(readFileSync(join(dir, ASSETS.prom.licenseText)), readFileSync("tests/fixtures/COPYING.AGPL-3.0"));
-  if (existsSync(join(dir, ASSETS.disk.path))) assert.equal(sha256(readFileSync(join(dir, ASSETS.disk.path))), ASSETS.disk.sha256);
+  for (const pinned of [ASSETS.disk, SOURCE_ARCHIVE]) {
+    if (existsSync(join(dir, pinned.path))) assert.equal(sha256(readFileSync(join(dir, pinned.path))), pinned.sha256);
+  }
 });
 
 const sources = process.env.LM_SOURCES ?? "var/sources";
 const releaseSkip = existsSync(join(sources, ASSETS.disk.file)) ? false : "LM_SOURCES holds no release disk";
+const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => existsSync(join(sources, file)));
+
+/*
+ * check-web builds web-release first when LM_SOURCES holds both release
+ * files; web-release itself runs this test by its name's start, so a
+ * published tree is always checked.
+ */
+test("the release build serves the release disk and, at every asset's source link, the pinned source archive",
+  { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
+    const dir = process.env.WEB_BUILD ?? "build/web";
+    assert.equal(sha256(readFileSync(join(dir, ASSETS.disk.path))), ASSETS.disk.sha256);
+    for (const asset of [ASSETS.disk, ASSETS.prom]) {
+      const served = readFileSync(join(dir, asset.source));
+      assert.equal(served.length, SOURCE_ARCHIVE.size, `${asset.file}: ${asset.source}`);
+      assert.equal(sha256(served), SOURCE_ARCHIVE.sha256, `${asset.file}: ${asset.source}`);
+    }
+  });
 
 test("a clean origin powers on from the real release disk and PROM, and again with the network gone",
   { skip: releaseSkip }, async () => {

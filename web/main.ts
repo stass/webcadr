@@ -17,7 +17,7 @@
 // handlers are installed before anything else here can fail but finding
 // the elements, and web/index.html shows a failure before them.
 
-import { ASSETS } from "./asset-manifest.ts";
+import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
@@ -87,15 +87,25 @@ if (testHookWanted(location.search)) {
   page.notice(`The test hook is exposed as ${TEST_HOOK_GLOBAL} (the ${TEST_HOOK_PARAMETER} query parameter).`);
 }
 
-/* Each asset's name, file, size and digest, its licence notice, and links to its licence and corresponding source. */
+/*
+ * Each asset's name, file, size and digest, its licence notice, and links to
+ * its licence and corresponding source; then the source archive those links
+ * reach, with its digest and the upstream URL it was pinned from.
+ */
 function showAssets(list: HTMLUListElement): void {
+  const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
+  const described = (file: { name: string; file: string; size: number; sha256: string }) =>
+    `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
   for (const asset of [ASSETS.disk, ASSETS.prom]) {
     const item = document.createElement("li");
-    const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
-    item.append(`${asset.name}: ${asset.file}, ${asset.size} bytes, SHA-256 ${asset.sha256}. ${asset.notice} `,
+    item.append(described(asset), `${asset.notice} `,
       link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
     list.append(item);
   }
+  const archive = document.createElement("li");
+  archive.append(described(SOURCE_ARCHIVE), link(SOURCE_ARCHIVE.path, "download"), ", ",
+    link(SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.license), `; a copy of ${SOURCE_ARCHIVE.upstream}.`);
+  list.append(archive);
 }
 
 showAssets(assets);

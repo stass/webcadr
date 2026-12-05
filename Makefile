@@ -24,6 +24,9 @@ PYTHON     ?= python3
 # libFuzzer ships with Homebrew LLVM, not with Apple clang.
 FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
+# The pinned release artifacts (profiles/100/sources.lock), fetched by
+# tools/fetch; never committed.
+LM_SOURCES ?= var/sources
 NM         ?= nm
 AWK        ?= awk
 # The vendored Datalog interpreter (vendor/awklog/README), run with $(AWK).
@@ -386,20 +389,32 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 	@mkdir -p $(@D)
 	cp $< $@
 
-# The page with the release disk beside it: the pinned release file,
-# copied unchanged from LM_SOURCES (it is not in the repository). The
-# worker checks it against the manifest before use.
+# The page with the release files beside it, the tree that is published
+# (design.md 15): the release disk and the release's source archive, the
+# corresponding source of the disk and the boot PROM, copied unchanged
+# from LM_SOURCES (they are not in the repository). The copies are then
+# checked against the manifest's sizes and digests, which the page shows,
+# so a tree serving another revision of either file is refused here. (The
+# worker checks the disk again before use; nothing loads the archive.)
+RELEASE_FILES := disk-sys-100-0.img.gz sys-100-0.tar.gz
+
 web-release: web
-	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
-		echo "web-release: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
-	cp "$(LM_SOURCES)/disk-sys-100-0.img.gz" $(WEB_DIR)/assets/disk-sys-100-0.img.gz
+	@for f in $(RELEASE_FILES); do \
+		if [ ! -f "$(LM_SOURCES)/$$f" ]; then echo "web-release: no $(LM_SOURCES)/$$f (set LM_SOURCES)" >&2; exit 2; fi; \
+		cp "$(LM_SOURCES)/$$f" $(WEB_DIR)/assets/ || exit 2; \
+	done
+	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test \
+		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs
 
 # The worker's run loop and message checks under Node, over a scripted
-# core, and the bundles' check that the page never runs the core.
+# core, and the bundles' check that the page never runs the core. The page
+# checked is web-release's when every release file is in LM_SOURCES.
 check-web: web
-	WEB_BUILD=$(WEB_DIR) LM_SOURCES=$(LM_SOURCES) $(NODE) --test tests/web/
+	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
+	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release; fi
+	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
 
-# Serves the page with the release disk (web-release) on
+# Serves the page with the release files (web-release) on
 # 127.0.0.1:$(WEB_PORT) from a plain static server, for a manual smoke test.
 WEB_PORT   ?= 8000
 
@@ -613,7 +628,6 @@ measure-boot: $(LM_BIN) $(WASM_CORE)
 # LM_SOURCES and requires them and their sources.lock entries to match the
 # committed copies byte for byte. Not part of check: the artifacts are not
 # in the repository. Skipped, with a message, when either is absent.
-LM_SOURCES ?= var/sources
 
 check-microload-fixtures:
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ] && \

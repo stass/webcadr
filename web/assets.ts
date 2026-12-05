@@ -33,10 +33,22 @@ export type Asset = {
   license: string; /* an SPDX expression */
   notice: string; /* the notice the page shows beside it */
   licenseText: string; /* where the page serves the licence's text, relative to the page */
-  source: string; /* the URL of its corresponding source */
+  source: string; /* where the page serves its corresponding source, relative to the page */
 };
 
 export type AssetManifest = { disk: Asset; prom: Asset };
+
+/* The release's source archive, served beside the assets as their corresponding source; never loaded. */
+export type SourceArchive = {
+  name: string; /* for people: "source archive" */
+  file: string;
+  path: string; /* where the page serves it, relative to the page */
+  size: number;
+  sha256: string; /* lower-case hex */
+  license: string; /* an SPDX expression */
+  licenseText: string; /* where the page serves the licence's text, relative to the page */
+  upstream: string; /* the URL it was pinned from, shown as provenance */
+};
 
 /* A fetch or check of an asset failed; the machine does not start. */
 export class AssetError extends Error {}

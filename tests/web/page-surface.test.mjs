@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { Keyboard, Mouse } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
+import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { AssetError } from "../../web/assets.ts";
 import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, T0_NOTICE, TEST_HOOK_GLOBAL, testHookWanted }
   from "../../web/page.ts";
@@ -37,7 +38,7 @@ class FakeElement extends EventTarget {
   get firstElementChild() {
     return this.children.length === 0 ? null : { remove: () => this.children.shift() };
   }
-  append(child) { this.children.push(child); }
+  append(...children) { this.children.push(...children); }
   setAttribute(name) { this.attributes.add(name); }
   hasAttribute(name) { return this.attributes.has(name); }
   focus() {}
@@ -650,7 +651,13 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
   assert.equal(workers.length, 1);
   assert.match(workers[0].url, /worker\.js$/);
   assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
-  assert.equal(elements.assets.children.length, 2, "the release disk's and the boot PROM's notices");
+  const [disk, prom, archive] = elements.assets.children;
+  assert.equal(elements.assets.children.length, 3, "the release disk's and the boot PROM's notices, and the source archive");
+  const hrefs = (item) => item.children.filter((child) => typeof child !== "string").map((child) => child.href);
+  for (const item of [disk, prom]) assert.ok(hrefs(item).includes(SOURCE_ARCHIVE.path), "the corresponding source is the served copy");
+  assert.deepEqual(hrefs(archive), [SOURCE_ARCHIVE.path, SOURCE_ARCHIVE.licenseText]);
+  assert.ok(archive.children.some((child) => typeof child === "string" && child.includes(SOURCE_ARCHIVE.upstream)),
+    "the upstream URL is shown as provenance");
   assert.equal(elements.start.disabled, false);
   assert.equal(elements["start-file"].disabled, false);
   assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");

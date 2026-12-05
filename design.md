@@ -1049,6 +1049,58 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   it file by file. Nothing else is bundled without review. The MIT
   runtime and the AGPL world are distributed side by side as separate
   works. A user-supplied disk is also accepted.
+- The page serves the corresponding source itself: the release's source
+  archive `sys-100-0.tar.gz`, the pinned file unchanged (11191991 bytes,
+  SHA-256 `349e5fc0...1b7a2d`, `sources.lock`), at `assets/sys-100-0.tar.gz`
+  beside the assets. The asset manifest (`tools/gen-asset-manifest`) gives
+  its size and digest, and the release disk's and the boot PROM's
+  corresponding-source links are that relative path; the upstream URL it
+  was pinned from is shown as provenance only, so the page's compliance
+  does not depend on a third-party host. The T1 module's and the release
+  pack's corresponding source is the archive with the emitter or the pack
+  builder at the commit that built them, as above. The published tree is
+  `make web-release`'s, which checks the archive and the disk it serves
+  against the manifest; the tree of `make web` lacks them and is for
+  development only. The archive holds the source of what the page ships:
+  - The boot PROM: `sys/ubin/promh.mcr` is the committed fixture byte for
+    byte (SHA-256 `2c667f99...4ff3e6`). Its source is
+    `sys/ucadr/promh.text`, headed "CADR PROM Microcode" (26750 bytes,
+    SHA-256 `305d367e...187072`). The assembler's other outputs
+    `promh.sym`, `promh.tbl` and `promh.locs` lie beside the binary in
+    `sys/ubin/`, and `sys/io1/promp.lisp` writes PROM-programmer files from
+    an assembled PROM.
+  - Microcode 323: the release disk's `MCR1` partition (blocks 17-164), from
+    which the microload fixtures and the T1 module derive, is
+    `sys/ubin/ucadr.mcr` (116736 bytes, SHA-256 `c62169b8...57466e`) with
+    the two 16-bit halves of every 32-bit word exchanged, followed by zero
+    bytes to the partition's end. Its source is the `UCODE` system of
+    `sys/ucadr/ucode.lisp` (SHA-256 `9c971c0f...985aa9`): the 23
+    `sys/ucadr/uc-*.lisp` files its `:MICRO-ASSEMBLE` list names
+    (`uc-pup` is commented out there; `uc-array-cache.lisp` is not listed).
+    The version number 323 is not in these files: assembling a system makes
+    the output one version past the existing `SYS: UBIN; UCADR` microcode
+    file, or asks for it (`sys/sys/cadrlp.lisp` 457-475).
+  - The assembler for both is the `CADR-MICRO-ASSEMBLER` system
+    (`sys/sys/sysdcl.lisp` 395-408): `sys/sys/cadrlp.lisp` (SHA-256
+    `1e4373d9...b0b848`), `cdmp`, `qwmcr` (which writes the `.mcr` file),
+    `io/fread` and `sys2/usymld`, reading `cold/qcom`, `cold/defmic` and
+    `sys/cadsym`, all in the archive.
+  - The release disk's LOD bands hold System 100.0 worlds; the archive
+    holds the world's Lisp sources beside their compiled QFASL files (for
+    example `sys/sys/cadrlp.lisp` and `sys/sys/cadrlp.qfasl`).
+
+  That these sources rebuild the shipped binaries is provisional: no run
+  has assembled `promh.text` or the `UCODE` system, and which tool and
+  inputs built each band on the release disk is not established. The
+  experiment that closes the microcode part assembles `promh.text` and the
+  `UCODE` system with the `CADR-MICRO-ASSEMBLER` in the release world under
+  usim, then compares the outputs byte for byte with the archive's
+  binaries. Until it runs, and if it cannot, the archive is the
+  corresponding source: it is the release's own source distribution, which
+  publishes these sources beside these binaries. The bands have no such
+  experiment: a world is a saved, running Lisp image, not a build output
+  that a fixed command reproduces, so the archive is their corresponding
+  source on the same ground.
 - unkernel code is reused only file by file after verifying an
   MIT-compatible licence.
 
