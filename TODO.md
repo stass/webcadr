@@ -1006,7 +1006,26 @@ that falls outside or between its packages.
   the loader and the tools use), include/lm/interp.h, include/lm/state.h,
   tools/lm/lockstep.c and their unit tests still include it. Delete
   src/core/mem.c and include/lm/mem.h with the rewrite that removes the
-  last of these, so the tree has one physical store.
+  last of these, so the tree has one physical store. Removal plan, one
+  commit each, nothing the engine runs changing:
+  1. Delete the kept device models (src/dev/devices.c, chaos.c,
+     dev_internal.h, include/lm/device_record.h, their half of
+     include/lm/devices.h, tests/unit/test_dev_devices.c and
+     test_dev_chaos.c): nothing outside them calls them; src/cadr has
+     the register-level models and the version 3 DEVS section.
+  2. Move the disk overlay's declarations from include/lm/devices.h to
+     include/lm/disk_overlay.h, without include/lm/interp.h, and delete
+     its paging partition (`lm_disk_set_paging`, `lm_disk_paging`),
+     which only the deleted pager read.
+  3. Delete `lm_record_take` from tools/lm/lockstep.c (the
+     macroinstruction boundary record, no caller; the micro lockstep
+     uses tools/lm/micro_record.c), move the event types to
+     include/lm/events.h, and delete include/lm/interp.h and
+     include/lm/state.h.
+  4. Delete src/core/mem.c, include/lm/mem.h, src/core/pht.c,
+     include/lm/pht.h, tests/unit/test_mem.c, test_resident.c,
+     test_transport.c and test_pht.h, and the transport table only
+     mem.c reads (include/lm/transport_table.h and its generator).
 - [Medium] src/core/mem.c `lm_mem_set_device`, src/dev/devices.c: a device
   installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
   the funnel does not stop a handler that writes from inside such a read.
