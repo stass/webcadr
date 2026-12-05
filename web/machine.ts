@@ -3,12 +3,15 @@
 
 // The worker's run loop (design.md 10.3; engine 9.2, 10): runs the core in
 // slices bounded by steps and by elapsed time, delivers the host's time
-// and the queued input between calls of lm_run, notices framebuffer
-// changes, applies the idle policy and reports stops. It owns no platform
-// API: the clock, the scheduler and the outgoing messages come from a
-// RunHost, so the browser worker and the Node tests run the same loop.
+// and the queued input between calls of lm_run, posts the screen's
+// changed rows (web/display.ts), applies the idle policy and reports
+// stops. It owns no platform API: the clock, the scheduler and the
+// outgoing messages come from a RunHost, so the browser worker and the
+// Node tests run the same loop.
 
 import { KeyOffer, Status, type CoreExports } from "./core.ts";
+import { ScreenRows } from "./display.ts";
+import { SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
 
 /* One input event from the page, already checked (web/protocol.ts). */
 export type InputEvent =
@@ -44,7 +47,8 @@ export interface SliceRecord {
 
 /*
  * Engine 9.2's idle policy: after quietSlices consecutive slices with no
- * input taken and no framebuffer change, run at most stepsPerSecond steps
+ * input taken and no change to the screen (its rows or its polarity),
+ * run at most stepsPerSecond steps
  * per host second until input is taken or the screen changes. The core
  * models no device output the host can see (src/host/wasm.c attaches no
  * Chaosnet transmit or audio), so input and the screen are the whole
@@ -65,8 +69,8 @@ export interface RunHost {
   /* Runs fn once after delayMs; 0 yields to the event loop and runs fn next (a MessageChannel in the worker). */
   schedule(delayMs: number, fn: () => void): void;
   status(status: RunStatus): void;
-  /* A copy of the TV memory, the loop's to give away. */
-  frame(words: Uint32Array): void;
+  /* The screen's changed rows, the frame's buffers the host's to give away (web/protocol.ts FrameMessage). */
+  frame(frame: FrameMessage): void;
   /* Something the loop refused or dropped, said instead of done silently. */
   notice(text: string): void;
   stop(report: StopReport): void;
@@ -78,7 +82,11 @@ export interface RunOptions {
   chunkSteps: number;
   /* A slice ends at its first chunk boundary after this much host time, then the loop yields. */
   sliceMs: number;
-  /* The least host time between two frames posted, and between two status reports. */
+  /*
+   * The least host time between two frames posted, and between two
+   * status reports. A frame also waits for the page's acknowledgement of
+   * the last (web/display.ts).
+   */
   frameMs: number;
   statusMs: number;
   /* The steps after which the run stops with a budget report; 0n for none. */
@@ -119,10 +127,10 @@ export class RunLoop {
   private stopped = false;
   private sleeping = false;
   private quietSlices = 0;
-  /* The frame state: the TV memory as last seen, whether the page has not had it yet, and when it last had one. */
-  private screen: Uint32Array;
-  private screenPending = true;
+  /* The screen's rows the page has not had yet, and when the last frame was posted. */
+  private readonly rows = new ScreenRows();
   private lastFrame = -Infinity;
+  private frameArmed = false;
   private lastStatus: number;
   private stepsAtStatus: bigint;
 
@@ -131,12 +139,14 @@ export class RunLoop {
     if (idle !== null && !(Number.isInteger(idle.quietSlices) && idle.quietSlices >= 1 &&
         Number.isFinite(idle.stepsPerSecond) && idle.stepsPerSecond >= 1))
       throw new RangeError("an idle policy needs at least one quiet slice and one step a second");
+    if ((core.lm_framebuffer_words() >>> 0) < SCREEN_WORDS)
+      throw new RangeError(`the core's TV memory holds fewer than the screen's ${SCREEN_WORDS} words`);
     this.core = core;
     this.host = host;
     this.options = options;
     this.startTime = host.now();
     this.startVtime = core.lm_vtime();
-    this.screen = this.framebuffer().slice();
+    this.noteFramebuffer();
     this.lastStatus = this.startTime;
     this.stepsAtStatus = core.lm_steps();
   }
@@ -156,6 +166,20 @@ export class RunLoop {
     }
     this.queue.push(event);
     if (this.sleeping) this.scheduleSlice(0);
+  }
+
+  /*
+   * The page has painted frame serial: the credit returns, and rows that
+   * waited for it are posted as postFrame has it, at once after a stop.
+   * An acknowledgement of any other frame is refused with a notice and
+   * changes nothing.
+   */
+  shown(serial: number): void {
+    if (!this.rows.acknowledge(serial)) {
+      this.host.notice(`frame ${serial} is not the frame awaiting acknowledgement: ignored`);
+      return;
+    }
+    this.postFrame(this.stopped);
   }
 
   private scheduleSlice(delayMs: number): void {
@@ -231,9 +255,7 @@ export class RunLoop {
   private sleepAfter(ran: bigint, begin: number): number {
     const now = this.host.now();
     const due = (Number(ran) * 1000) / this.options.idle!.stepsPerSecond - (now - begin);
-    /* A screen still pending is posted when its frame interval ends, not after the whole sleep. */
-    const frameDue = this.screenPending ? this.lastFrame + this.options.frameMs - now : Infinity;
-    return Math.max(1, Math.min(due, frameDue));
+    return Math.max(1, due);
   }
 
   /*
@@ -280,7 +302,10 @@ export class RunLoop {
     return this.error(`${name}, cause ${this.core.lm_stop_cause()}, at micro-PC ${upc.toString(8)}, word ${word}`);
   }
 
-  /* Ends the loop: the screen as the stop left it, a last status, then the report. */
+  /*
+   * Ends the loop: the screen as the stop left it (now, or when the page
+   * acknowledges the frame it has not yet), a last status, then the report.
+   */
   private halt(report: StopReport): void {
     this.stopped = true;
     this.queue.length = 0;
@@ -299,22 +324,34 @@ export class RunLoop {
       this.core.lm_framebuffer_words() >>> 0);
   }
 
-  /* Whether the TV memory changed since it was last seen; a change is pending for the page. */
+  /* Whether the screen changed since it was last noted; its changed rows wait for the page. */
   private noteFramebuffer(): boolean {
-    const current = this.framebuffer();
-    if (sameWords(current, this.screen)) return false;
-    this.screen = current.slice();
-    this.screenPending = true;
-    return true;
+    return this.rows.note(this.framebuffer(), this.core.lm_tv_mode() >>> 0);
   }
 
-  /* Posts the pending screen when frameMs has passed since the last, or at once when forced. */
+  /*
+   * Posts the changed rows when the page holds no frame unacknowledged:
+   * at once when forced or when frameMs has passed since the last frame,
+   * else from a callback armed for when it has, which runs whether the
+   * loop runs slices or sleeps. Called after each slice, at the stop and
+   * on every acknowledgement, so rows are never left waiting on a slice.
+   */
   private postFrame(force: boolean): void {
-    const now = this.host.now();
-    if (!this.screenPending || (!force && now - this.lastFrame < this.options.frameMs)) return;
-    this.host.frame(this.screen.slice());
-    this.screenPending = false;
-    this.lastFrame = now;
+    if (!this.rows.pending || !this.rows.credit) return;
+    const wait = force ? 0 : this.lastFrame + this.options.frameMs - this.host.now();
+    if (wait > 0) return this.armFrame(wait);
+    this.host.frame(this.rows.take()!);
+    this.lastFrame = this.host.now();
+  }
+
+  /* Arms postFrame's callback after wait ms, once: an armed callback serves every later request. */
+  private armFrame(wait: number): void {
+    if (this.frameArmed) return;
+    this.frameArmed = true;
+    this.host.schedule(wait, () => {
+      this.frameArmed = false;
+      if (!this.stopped) this.postFrame(false);
+    });
   }
 
   /* Posts the status when statusMs has passed since the last, or at once when forced. */
@@ -333,10 +370,4 @@ export class RunLoop {
     this.lastStatus = now;
     this.stepsAtStatus = steps;
   }
-}
-
-function sameWords(a: Uint32Array, b: Uint32Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
 }

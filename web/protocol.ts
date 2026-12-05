@@ -23,6 +23,26 @@ export const MOUSE_SWITCHES_MAX = 7;
  */
 export const SCREEN_WIDTH = 768;
 export const SCREEN_HEIGHT = 963;
+export const LINE_WORDS = SCREEN_WIDTH / 32;
+export const SCREEN_WORDS = SCREEN_HEIGHT * LINE_WORDS;
+/* The TV mode bit that shows a 1 bit black on white; clear, white on black (device contract 8.3). */
+export const MODE_BLACK_ON_WHITE = 0o4;
+
+/*
+ * A frame: the screen's rows that changed since the frame before, as
+ * ascending row numbers below SCREEN_HEIGHT, and their words, LINE_WORDS
+ * a row in the order of rows; and the polarity, TV mode bit 2. Frames are
+ * numbered from 1 by serial, and the worker posts the next only once the
+ * page has acknowledged this one with a shown message: one frame of
+ * credit (design.md 10.3). The first frame carries every row.
+ */
+export type FrameMessage = {
+  type: "frame";
+  serial: number;
+  blackOnWhite: boolean;
+  rows: Uint16Array<ArrayBuffer>;
+  words: Uint32Array<ArrayBuffer>;
+};
 
 /* Page to worker: power the machine on from the PROM and disk images, then input. */
 export type StartMessage = {
@@ -31,13 +51,15 @@ export type StartMessage = {
   disk: ArrayBuffer;
   stepLimit: number; /* 0 for none */
 };
-export type PageMessage = StartMessage | InputEvent;
+/* Page to worker: frame serial is painted, so the worker may post the next. */
+export type ShownMessage = { type: "shown"; serial: number };
+export type PageMessage = StartMessage | InputEvent | ShownMessage;
 
 /* Worker to page. */
 export type WorkerMessage =
   | { type: "started" }
   | { type: "status"; status: RunStatus }
-  | { type: "frame"; words: Uint32Array }
+  | FrameMessage
   | { type: "notice"; text: string }
   | { type: "stop"; report: StopReport };
 
@@ -74,7 +96,39 @@ export function checkPageMessage(data: unknown): Checked {
         return refuse(`a mouse event's counts are not integers from ${MOUSE_COUNT_MIN} to ${MOUSE_COUNT_MAX}`);
       if (!intIn(data.switches, 0, MOUSE_SWITCHES_MAX)) return refuse("a mouse event's switches are not 0 to 7");
       return { ok: true, message: { type: "mouse", dx: data.dx, dy: data.dy, switches: data.switches } };
+    case "shown":
+      if (!intIn(data.serial, 1, Number.MAX_SAFE_INTEGER)) return refuse("a shown message's serial is not a frame number");
+      return { ok: true, message: { type: "shown", serial: data.serial } };
     default:
       return refuse("a message of unknown type");
   }
+}
+
+/* The checked frame, or the reason it is refused. */
+export type CheckedFrame = { ok: true; frame: FrameMessage } | { ok: false; reason: string };
+
+/*
+ * The page's check of a frame from the worker, before the frame touches
+ * the page's screen: its serial is the one the page expects next, and its
+ * row numbers and its words' count lie within the screen.
+ */
+export function checkFrame(data: unknown, serial: number): CheckedFrame {
+  const reject = (reason: string): CheckedFrame => ({ ok: false, reason });
+  if (!isRecord(data) || data.type !== "frame") return reject("a frame is not a frame message");
+  if (data.serial !== serial) return reject(`a frame's serial is not ${serial}`);
+  if (typeof data.blackOnWhite !== "boolean") return reject("a frame's polarity is not a boolean");
+  const { rows, words } = data;
+  /* Unshared buffers only: a shared one could change between this check and its use. */
+  if (!(rows instanceof Uint16Array) || !(rows.buffer instanceof ArrayBuffer) || rows.length > SCREEN_HEIGHT)
+    return reject("a frame's rows are not row numbers");
+  if (!(words instanceof Uint32Array) || !(words.buffer instanceof ArrayBuffer) || words.length !== rows.length * LINE_WORDS)
+    return reject(`a frame's words are not ${LINE_WORDS} a row`);
+  for (let i = 0; i < rows.length; i++)
+    if (rows[i] >= SCREEN_HEIGHT || (i > 0 && rows[i] <= rows[i - 1]))
+      return reject(`a frame's rows are not ascending row numbers below ${SCREEN_HEIGHT}`);
+  return {
+    ok: true,
+    frame: { type: "frame", serial, blackOnWhite: data.blackOnWhite, rows: rows as Uint16Array<ArrayBuffer>,
+      words: words as Uint32Array<ArrayBuffer> },
+  };
 }

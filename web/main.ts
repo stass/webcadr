@@ -8,8 +8,9 @@
 // fetches and runs it, and this module imports nothing that instantiates
 // it (tests/web/page.test.mjs checks the bundle).
 
-import { DISK_MAX_BYTES, PROM_MAX_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH, type StartMessage, type WorkerMessage }
-  from "./protocol.ts";
+import { checkFrame, DISK_MAX_BYTES, PROM_MAX_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH, type ShownMessage, type StartMessage,
+  type WorkerMessage } from "./protocol.ts";
+import { integerScale, Screen, type RowSpan } from "./screen.ts";
 
 /* dev-config.json, served beside the page when present (make serve-web). */
 interface DevConfig {
@@ -35,7 +36,10 @@ const diskInput = byId<HTMLInputElement>("disk");
 const canvas = byId<HTMLCanvasElement>("screen");
 const context = canvas.getContext("2d");
 if (context === null) throw new Error("the page has no 2D canvas");
-const image = context.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
+const screen = new Screen();
+const image = new ImageData(screen.pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
+/* The rows applied and not yet painted, and the frame to acknowledge once they are; null when none waits. */
+let unpainted: { span: RowSpan | null; serial: number } | null = null;
 let frames = 0;
 let noticesDropped = 0;
 
@@ -56,13 +60,38 @@ function notice(text: string): void {
   notices.title = noticesDropped > 0 ? `${noticesDropped} older notices dropped` : "";
 }
 
-/* Paints the TV memory: pixel i is bit i mod 32 of word i / 32, 1 dark (lm_cadr_tv_pbm). */
-function paint(words: Uint32Array): void {
-  const pixels = new Uint32Array(image.data.buffer);
-  const count = Math.min(pixels.length, words.length * 32);
-  for (let i = 0; i < count; i++) pixels[i] = (words[i >>> 5] >>> (i & 31)) & 1 ? 0xff000000 : 0xffffffff;
-  context!.putImageData(image, 0, 0);
+/*
+ * Takes a frame from the worker: checked, applied to the screen, then
+ * painted at the next animation frame, which acknowledges it so the
+ * worker may post the next (one frame of credit). A frame that fails its
+ * check fails the page and is not acknowledged, so no more arrive. A
+ * stop does not: the frames that follow it carry the screen the stop left.
+ */
+function takeFrame(data: WorkerMessage): void {
+  const checked = checkFrame(data, screen.next);
+  if (!checked.ok) return fail(`the worker sent a bad frame: ${checked.reason}`);
+  if (unpainted !== null) return fail(`the worker sent frame ${checked.frame.serial} before frame ${unpainted.serial} was shown`);
+  unpainted = { span: screen.apply(checked.frame), serial: checked.frame.serial };
+  requestAnimationFrame(paint);
+}
+
+/* Paints the rows the last frame changed and acknowledges it. */
+function paint(): void {
+  if (unpainted === null) return;
+  const { span, serial } = unpainted;
+  unpainted = null;
+  if (span !== null) context!.putImageData(image, 0, 0, 0, span.top, SCREEN_WIDTH, span.bottom - span.top);
   frames++;
+  worker.postMessage({ type: "shown", serial } satisfies ShownMessage);
+}
+
+/* Shows the screen at the largest whole number of device pixels a pixel that fits below the canvas's top. */
+function fit(): void {
+  const margin = 16;
+  const top = canvas.getBoundingClientRect().top + scrollY;
+  const scale = integerScale(document.documentElement.clientWidth - 2 * margin, innerHeight - top - margin, devicePixelRatio);
+  canvas.style.width = `${scale.cssWidth}px`;
+  canvas.style.height = `${scale.cssHeight}px`;
 }
 
 function show(message: WorkerMessage): void {
@@ -77,7 +106,7 @@ function show(message: WorkerMessage): void {
       return;
     }
     case "frame":
-      paint(message.words);
+      takeFrame(message);
       return;
     case "notice":
       notice(message.text);
@@ -138,6 +167,7 @@ async function devConfig(): Promise<DevConfig | null> {
 }
 
 addEventListener("unhandledrejection", (event) => fail(`page error: ${String(event.reason)}`));
+addEventListener("error", (event) => fail(`page error: ${event.message}`));
 
 const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
 worker.onmessage = (event: MessageEvent<WorkerMessage>) => show(event.data);
@@ -156,8 +186,10 @@ async function start(load: () => [Promise<ArrayBuffer>, Promise<ArrayBuffer>], s
 
 const notStarted = (error: unknown) => fail(`not started: ${String(error)}`);
 
-notice("Not built yet: the images are not digest-verified, keys and the mouse are not forwarded, " +
-  "and the screen is posted whole rather than as changed rows.");
+notice("Not built yet: the images are not digest-verified, and keys and the mouse are not forwarded.");
+
+fit();
+addEventListener("resize", fit);
 
 startButton.onclick = () => {
   const prom = promInput.files?.[0];

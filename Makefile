@@ -129,7 +129,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -571,6 +571,15 @@ check-mouse-lockstep: $(LM_BIN)
 # release disk in LM_REF. Skipped, with a message, without it or Node.
 check-g2w: $(LM_BIN) $(WASM_CORE)
 	LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tests/integration/test_g2w_images.rb
+
+# The browser's display, pixel-exact (plan.md S5.2): the screen the page
+# builds from the rows the worker posts, on the Wasm core under Node
+# replaying the typed session's log, must equal lm boot --screen at
+# boundary 2,000,000 (tests/integration/test_web_screen.rb). Not part of
+# check: it needs the release disk in LM_REF. Skipped, with a message,
+# without it or Node.
+check-web-screen: $(LM_BIN) $(WASM_CORE)
+	LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tests/integration/test_web_screen.rb
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in

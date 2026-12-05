@@ -56,15 +56,18 @@ test("the run loop runs the real core in slices and posts its screen", { skip },
   const frames = [];
   const stops = [];
   await new Promise((resolve) => {
-    new RunLoop(core, {
+    const loop = new RunLoop(core, {
       now: () => performance.now(),
       schedule: (delay, fn) => setTimeout(fn, delay),
       status: () => {},
-      frame: (w) => frames.push(w),
+      // The page acknowledges each frame a turn of the event loop after it arrives.
+      frame: (f) => { frames.push(f); setTimeout(() => loop.shown(f.serial), 0); },
       notice: (t) => assert.fail(t),
       stop: (r) => { stops.push(r); resolve(); },
-    }, { ...DEFAULT_OPTIONS, stepLimit: 2_000_000n }).start();
+    }, { ...DEFAULT_OPTIONS, stepLimit: 2_000_000n });
+    loop.start();
   });
   assert.deepEqual(stops, [{ kind: "budget", steps: 2_000_000n }]);
-  assert.ok(frames.length >= 1 && frames.every((f) => f.length === 0o100000));
+  assert.ok(frames.length >= 1 && frames[0].rows.length === 963);
+  assert.ok(frames.every((f, i) => f.serial === i + 1 && f.words.length === f.rows.length * 24));
 });

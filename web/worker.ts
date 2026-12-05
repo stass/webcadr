@@ -33,7 +33,7 @@ const host: RunHost = {
     channel.port2.postMessage(null);
   },
   status: (status) => post({ type: "status", status }),
-  frame: (words) => post({ type: "frame", words }, [words.buffer]),
+  frame: (frame) => post(frame, [frame.rows.buffer, frame.words.buffer]),
   notice: (text) => post({ type: "notice", text }),
   stop: (report) => post({ type: "stop", report }),
 };
@@ -75,7 +75,9 @@ scope.onmessage = (event: MessageEvent) => {
     if (startAccepted) post({ type: "notice", text: "message refused: the worker holds one machine" });
     else void start(message);
   } else if (loop === undefined) {
-    post({ type: "notice", text: `message refused: no machine runs yet for the ${message.type} event` });
+    post({ type: "notice", text: `message refused: no machine runs yet for the ${message.type} message` });
+  } else if (message.type === "shown") {
+    loop.shown(message.serial);
   } else {
     loop.input(message);
   }

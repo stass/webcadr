@@ -4,7 +4,8 @@
 // The worker's run loop (web/machine.ts) over a scripted core and a manual
 // clock and scheduler: slices bounded by time, the host's time and one
 // input event before each lm_run, the input queue's order and bound, the
-// stop reports, frames, and the idle policy with its default off.
+// stop reports, frames of changed rows with one frame of credit, and the
+// idle policy with its default off.
 //
 //   node --test tests/web/
 
@@ -12,13 +13,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_OPTIONS, NO_THROTTLING, RunLoop } from "../../web/machine.ts";
 import { KeyOffer, Status } from "../../web/core.ts";
+import { LINE_WORDS, SCREEN_WORDS } from "../../web/protocol.ts";
 
-const FB = 64; // the scripted core's framebuffer words, at byte 1024
+// The screen the frames posted so far build, word by word.
+function assemble(frames) {
+  const words = new Uint32Array(SCREEN_WORDS);
+  for (const f of frames) f.rows.forEach((row, n) => words.set(f.words.subarray(n * LINE_WORDS, (n + 1) * LINE_WORDS), row * LINE_WORDS));
+  return words;
+}
+
+// A host whose page acknowledges every frame as it arrives.
+const showing = (host, loop) => { host.onFrame = (f) => loop.shown(f.serial); return loop; };
+
+const FB = 0o100000; // the scripted core's TV memory words (the core's), at byte 1024
 
 // A core whose lm_run takes `steps` steps and `msPerRun` of the clock;
 // script(call) may change the framebuffer or return another status.
 function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys = () => KeyOffer.TAKEN } = {}) {
-  const memory = { buffer: new ArrayBuffer(4096) };
+  const memory = { buffer: new ArrayBuffer(1024 + FB * 4) };
   const calls = [];
   let steps = 0n;
   let runs = 0;
@@ -38,6 +50,8 @@ function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys 
     lm_mouse(dx, dy, switches) { calls.push(["mouse", dx, dy, switches]); return switches <= 7 ? 1 : 0; },
     lm_framebuffer: () => 1024,
     lm_framebuffer_words: () => FB,
+    mode: 0,
+    lm_tv_mode: () => core.mode,
     lm_stop_upc: () => 0o1234,
     lm_stop_cause: () => 5,
     lm_stop_word: () => 0o777n,
@@ -54,7 +68,7 @@ function manualHost() {
     now: () => clock.t,
     schedule(delay, fn) { host.delays.push(delay); host.pending.push(fn); },
     status: (s) => host.statuses.push(s),
-    frame: (w) => host.frames.push(w),
+    frame: (f) => { host.frames.push(f); host.onFrame?.(f); },
     notice: (t) => host.notices.push(t),
     stop: (r) => host.stops.push(r),
     // Runs the scheduled callbacks, n at most.
@@ -173,21 +187,114 @@ test("the step limit cuts the last chunk and stops with a budget report", () => 
   assert.deepEqual(host.stops, [{ kind: "budget", steps: 120_000n }]);
 });
 
-test("a changed framebuffer is posted as a copy, at most once per frame interval, and the last change is not lost", () => {
+test("a changed row is posted as a copy, at most once per frame interval, and the last change is not lost", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock, { msPerRun: 20 });
+  const loop = showing(host, new RunLoop(core, host, options({ frameMs: 50 })));
+  loop.start();
+  host.run(); // the first frame is always posted, with every row
+  assert.equal(host.frames.length, 1);
+  assert.equal(host.frames[0].rows.length, 963);
+  core.poke(LINE_WORDS * 5 + 3, 9);
+  host.run(); // 20 ms later: changed but too soon
+  assert.equal(host.frames.length, 1);
+  host.clock.t += 30;
+  host.run(); // at 1070, 50 ms after the first, the frame's callback posts the pending change
+  assert.equal(host.frames.length, 2);
+  assert.deepEqual([...host.frames[1].rows], [5]);
+  assert.equal(host.frames[1].words[3], 9);
+  core.poke(LINE_WORDS * 5 + 3, 10);
+  assert.equal(host.frames[1].words[3], 9, "a frame is a copy");
+});
+
+test("a frame waits for the page to acknowledge the last; the rows changed meanwhile follow at once", () => {
   const host = manualHost();
   const core = scriptedCore(host.clock, { msPerRun: 20 });
   const loop = new RunLoop(core, host, options({ frameMs: 50 }));
   loop.start();
-  host.run(); // the first frame is always posted
+  host.run();
+  core.poke(LINE_WORDS * 7, 1);
+  host.run(3);
+  core.poke(LINE_WORDS * 2, 2);
+  core.poke(LINE_WORDS * 7, 3);
+  host.run(3); // 120 ms on: changes, but no credit
   assert.equal(host.frames.length, 1);
-  core.poke(3, 9);
-  host.run(); // 20 ms later: changed but too soon
-  assert.equal(host.frames.length, 1);
-  host.run(2); // 60 ms after the first: the pending change goes out
+  loop.shown(1);
   assert.equal(host.frames.length, 2);
-  assert.equal(host.frames[1][3], 9);
-  core.poke(3, 10);
-  assert.equal(host.frames[1][3], 9, "a frame is a copy");
+  assert.deepEqual([...host.frames[1].rows], [2, 7]);
+  assert.equal(host.frames[1].serial, 2);
+  assert.deepEqual(assemble(host.frames), new Uint32Array(core.memory.buffer, 1024, SCREEN_WORDS));
+  assert.deepEqual(host.notices, []);
+});
+
+test("an acknowledgement of a frame not awaiting one is ignored with a notice", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock);
+  const loop = new RunLoop(core, host, options());
+  loop.start();
+  loop.shown(1); // no frame yet
+  host.run();
+  loop.shown(2);
+  loop.shown(1);
+  loop.shown(1);
+  assert.equal(host.notices.length, 3);
+  assert.match(host.notices[0], /frame 1 is not the frame awaiting acknowledgement/);
+});
+
+test("a change of polarity alone is a frame with no rows", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock, { msPerRun: 20 });
+  const loop = showing(host, new RunLoop(core, host, options({ frameMs: 50 })));
+  loop.start();
+  host.run();
+  assert.equal(host.frames[0].blackOnWhite, false);
+  core.mode = 0o24;
+  host.run(); // at 1040, too soon: the frame waits for 1070
+  host.clock.t += 30;
+  host.run();
+  assert.equal(host.frames.length, 2);
+  assert.equal(host.frames[1].blackOnWhite, true);
+  assert.equal(host.frames[1].rows.length, 0);
+});
+
+test("a core whose TV memory is smaller than the screen is refused", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock);
+  core.lm_framebuffer_words = () => SCREEN_WORDS - 1;
+  assert.throws(() => new RunLoop(core, host, options()), RangeError);
+});
+
+test("rows that waited for the credit are posted by the frame interval once acknowledged, and the sleep is kept", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock, { msPerRun: 1, script: (n, c) => { if (n === 10) c.poke(0, 1); return Status.BUDGET; } });
+  const loop = new RunLoop(core, host, options({ idle: { quietSlices: 1, stepsPerSecond: 100 } }));
+  loop.start();
+  host.run(4); // the first frame unacknowledged, a change, then an idle sleep of 500 s
+  assert.equal(host.frames.length, 1);
+  assert.ok(host.delays.at(-1) > 1000);
+  loop.shown(1);
+  const wait = host.delays.at(-1);
+  assert.ok(wait > 0 && wait <= 50, `the frame waits ${wait} ms`);
+  assert.equal(host.pending.length, 2, "the sleep and the frame's callback");
+  host.clock.t += wait;
+  host.pending.pop()();
+  assert.equal(host.frames.length, 2);
+  const before = runs(core);
+  host.run(); // the sleep, not replaced, runs its slice
+  assert.equal(runs(core), before + 1);
+});
+
+test("a stop with the credit out posts the last screen when the page acknowledges", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock, { script: (n, c) => { if (n === 0) return Status.BUDGET; c.poke(0, 0xbeef); return Status.HALT; } });
+  const loop = new RunLoop(core, host, options({ sliceMs: 1 }));
+  loop.start();
+  host.run(2);
+  assert.equal(host.stops[0].kind, "halt");
+  assert.equal(host.frames.length, 1);
+  loop.shown(1);
+  assert.equal(host.frames.length, 2);
+  assert.equal(assemble(host.frames)[0], 0xbeef);
 });
 
 test("with no idle policy a quiet machine is never throttled", () => {
@@ -227,7 +334,7 @@ test("a stop posts the screen as the stopping chunk left it", () => {
   const core = scriptedCore(host.clock, { script: (n, c) => { c.poke(0, 0xdead); return Status.HALT; } });
   new RunLoop(core, host, options()).start();
   host.run();
-  assert.equal(host.frames.at(-1)[0], 0xdead);
+  assert.equal(assemble(host.frames)[0], 0xdead);
   assert.equal(host.stops[0].kind, "halt");
 });
 
@@ -260,12 +367,15 @@ test("an idle policy without a quiet slice or a positive rate is refused", () =>
     assert.throws(() => new RunLoop(scriptedCore(host.clock), host, options({ idle })), RangeError);
 });
 
-test("an idle sleep ends when a pending screen's frame interval does, not after the whole sleep", () => {
+test("a change too soon after the last frame is posted from a callback when the interval ends, not by a slice", () => {
   const host = manualHost();
-  const core = scriptedCore(host.clock, { msPerRun: 1, script: (n, c) => { if (n === 10) c.poke(1, 1); return Status.BUDGET; } });
-  new RunLoop(core, host, options({ idle: { quietSlices: 2, stepsPerSecond: 1000 } })).start();
-  host.run(5); // a frame posted, a change that waits out the frame interval, then quiet slices to idle
+  const core = scriptedCore(host.clock, { msPerRun: 20, script: (n, c) => { if (n === 1) c.poke(1, 1); return Status.BUDGET; } });
+  showing(host, new RunLoop(core, host, options({ frameMs: 50 }))).start();
+  host.run(2); // a frame at 1020, a change at 1040 that must wait to 1070
   assert.equal(host.frames.length, 1);
-  const sleep = host.delays.at(-1);
-  assert.ok(sleep > 0 && sleep < 50, `slept ${sleep} ms, not to the frame interval`);
+  assert.deepEqual(host.delays.slice(-2), [30, 0], "the frame's callback, then the next slice");
+  host.clock.t += 30;
+  host.pending.shift()();
+  assert.equal(host.frames.length, 2);
+  assert.equal(runs(core), 2, "no slice ran for it");
 });

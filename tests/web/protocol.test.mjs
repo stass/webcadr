@@ -56,3 +56,8 @@ test("a start message's buffers must be ArrayBuffers within their bounds, and it
   refused(start({ stepLimit: undefined }), /step limit/);
   assert.ok(DISK_MAX_BYTES % 1024 === 0);
 });
+
+test("a shown message names a frame by its serial, a positive safe integer", () => {
+  assert.deepEqual(checkPageMessage({ type: "shown", serial: 1, extra: 2 }), { ok: true, message: { type: "shown", serial: 1 } });
+  for (const serial of [0, -1, 1.5, "1", 2 ** 53, undefined]) refused({ type: "shown", serial }, /serial is not a frame number/);
+});

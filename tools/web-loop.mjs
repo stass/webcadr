@@ -4,9 +4,9 @@
 // Runs the browser worker's loop (web/machine.ts) under Node on the real
 // core, in interactive time, for SECONDS of host time with no input, and
 // prints one line a second: steps, steps per second, the slices of that
-// second, how many were quiet (no input taken, no framebuffer change; the
-// loop's own record) and how many frames the loop posted, at most one each
-// 50 ms. It is the instrument for the idle policy's trace (engine 9.2;
+// second, how many were quiet (no input taken, no screen change; the
+// loop's own record) and how many frames of changed rows the loop posted,
+// at most one each 50 ms and each after the last was acknowledged. It is the instrument for the idle policy's trace (engine 9.2;
 // TODO.md) and a smoke test of the worker's path that needs no browser.
 // Node yields between slices with setImmediate.
 //
@@ -36,7 +36,7 @@ const report = (now) => {
   second = { slices: 0, quiet: 0, frames: 0, steps };
 };
 
-new RunLoop(core, {
+const loop = new RunLoop(core, {
   now: () => performance.now(),
   schedule: (delayMs, fn) => {
     const now = performance.now();
@@ -57,12 +57,15 @@ new RunLoop(core, {
     if (!slice.tookInput && !slice.changed) second.quiet++;
   },
   status: () => {},
-  frame: () => {
+  // A page that acknowledges each frame a turn of the event loop after it arrives.
+  frame: (frame) => {
     second.frames++;
+    setImmediate(() => loop.shown(frame.serial));
   },
   notice: (text) => console.log(`notice: ${text}`),
   stop: (r) => {
     ended = true;
     console.log(`stop: ${r.kind} after ${r.steps} steps${r.kind === "error" ? `: ${r.message}` : ""}`);
   },
-}, DEFAULT_OPTIONS).start();
+}, DEFAULT_OPTIONS);
+loop.start();

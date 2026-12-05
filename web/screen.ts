@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The page's side of the display (design.md 10.3): the screen as the
+// frames from the worker have built it, one bit a pixel, expanded to the
+// RGBA pixels a canvas paints, and the integer scale the canvas is shown
+// at. It holds no DOM, so Node tests drive it as the page does.
+
+import { LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
+
+/* An RGBA pixel as a little-endian word, as ImageData lays it out on every browser's platform. */
+export const BLACK = 0xff000000;
+export const WHITE = 0xffffffff;
+
+/* The rows a frame changed on the canvas, from top up to bottom exclusive. */
+export interface RowSpan {
+  top: number;
+  bottom: number;
+}
+
+export class Screen {
+  /* The canvas pixels, SCREEN_WIDTH by SCREEN_HEIGHT, RGBA, for an ImageData over this buffer. */
+  readonly pixels = new Uint8ClampedArray(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
+  private readonly rgba = new Uint32Array(this.pixels.buffer);
+  /* The screen's bits as the frames gave them, kept so a change of polarity repaints every row. */
+  private readonly bits = new Uint32Array(SCREEN_WORDS);
+  private blackOnWhite = false;
+  /* The serial the next frame must carry. */
+  private serial = 1;
+
+  constructor() {
+    this.rgba.fill(BLACK);
+  }
+
+  /* The serial of the next frame, which web/protocol.ts checkFrame requires. */
+  get next(): number {
+    return this.serial;
+  }
+
+  /* The polarity the last frame gave: a 1 bit dark on light when true. */
+  get blackOnWhiteShown(): boolean {
+    return this.blackOnWhite;
+  }
+
+  /* Applies a checked frame (checkFrame with this.next); returns the rows to repaint, null for none. */
+  apply(frame: FrameMessage): RowSpan | null {
+    if (frame.serial !== this.serial) throw new RangeError(`frame ${frame.serial} is not frame ${this.serial}`);
+    this.serial++;
+    frame.rows.forEach((row, n) =>
+      this.bits.set(frame.words.subarray(n * LINE_WORDS, (n + 1) * LINE_WORDS), row * LINE_WORDS));
+    if (frame.blackOnWhite !== this.blackOnWhite) {
+      this.blackOnWhite = frame.blackOnWhite;
+      for (let row = 0; row < SCREEN_HEIGHT; row++) this.paintRow(row);
+      return { top: 0, bottom: SCREEN_HEIGHT };
+    }
+    frame.rows.forEach((row) => this.paintRow(row));
+    return frame.rows.length === 0 ? null : { top: frame.rows[0], bottom: frame.rows[frame.rows.length - 1] + 1 };
+  }
+
+  /* Expands one row: pixel i is bit i mod 32 of word i / 32, a 1 bit black on white or white on black. */
+  private paintRow(row: number): void {
+    const [one, zero] = this.blackOnWhite ? [BLACK, WHITE] : [WHITE, BLACK];
+    const base = row * LINE_WORDS;
+    let pixel = row * SCREEN_WIDTH;
+    for (let w = base; w < base + LINE_WORDS; w++) {
+      const word = this.bits[w];
+      for (let bit = 0; bit < 32; bit++) this.rgba[pixel++] = (word >>> bit) & 1 ? one : zero;
+    }
+  }
+}
+
+/* The canvas's CSS size: the most whole device pixels a screen pixel that fit the space, at least one. */
+export interface Scale {
+  devicePixels: number;
+  cssWidth: number;
+  cssHeight: number;
+}
+
+export function integerScale(cssWidth: number, cssHeight: number, devicePixelRatio: number): Scale {
+  const ratio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  const fit = Math.min((cssWidth * ratio) / SCREEN_WIDTH, (cssHeight * ratio) / SCREEN_HEIGHT);
+  const devicePixels = Math.max(1, Math.floor(Number.isFinite(fit) ? fit : 1));
+  return { devicePixels, cssWidth: (SCREEN_WIDTH * devicePixels) / ratio, cssHeight: (SCREEN_HEIGHT * devicePixels) / ratio };
+}

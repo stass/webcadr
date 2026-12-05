@@ -15,7 +15,16 @@
 //
 //   node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG]
 //       [--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT]
-//       [--overlay-blocks N] MODULE PROM DISK
+//       [--rows-screen OUT] [--overlay-blocks N] MODULE PROM DISK
+//
+// --rows-screen (plan.md S5.2) writes the screen as the page builds it:
+// the run goes in chunks of the browser run loop's size, after each the
+// worker's display (web/display.ts) notes the TV memory and posts its
+// changed rows when the page holds no frame unacknowledged, and the page
+// (web/protocol.ts checkFrame, web/screen.ts) checks and applies each
+// frame, received through a structured clone, and acknowledges it a chunk
+// later, so some chunks find the credit out. At the stop the last rows are
+// posted, and the page's pixels are written as a PBM in --screen's form.
 //
 // The disk image stays on disk: the core reads its blocks through the
 // lm_host.disk_read import, which reads them from the file. The overlay
@@ -26,6 +35,10 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFileSync } from "node:fs";
 // The pieces every host of the core shares with the browser worker.
 import { BLOCK_BYTES, CoreError, diskReader, place as placeIn, readCString } from "../web/core.ts";
+import { ScreenRows } from "../web/display.ts";
+import { DEFAULT_OPTIONS } from "../web/machine.ts";
+import { checkFrame, SCREEN_HEIGHT, SCREEN_WIDTH } from "../web/protocol.ts";
+import { BLACK, Screen, WHITE } from "../web/screen.ts";
 
 // The core's limits (include/lm/cadr.h LM_CADR_PROM_IMAGE_BYTES,
 // include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
@@ -41,7 +54,8 @@ const UINT64_MAX = (1n << 64n) - 1n;
 const OPEN_INPUT = constants.O_RDONLY | constants.O_NONBLOCK;
 const USAGE =
   "usage: node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG] " +
-  "[--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT] [--overlay-blocks N] MODULE PROM DISK";
+  "[--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT] [--rows-screen OUT] [--overlay-blocks N] " +
+  "MODULE PROM DISK";
 
 function die(message, code = 2) {
   console.error(`wasm-boot: ${message}`);
@@ -66,6 +80,7 @@ function parseOptions(argv) {
       case "--events": o.events = value; break;
       case "--save-state": o.save = value; break;
       case "--screen": o.screen = value; break;
+      case "--rows-screen": o.rowsScreen = value; break;
       case "--overlay-blocks": {
         const blocks = count(value, name);
         if (blocks > 0xffffffffn) die("--overlay-blocks takes at most 4294967295");
@@ -87,7 +102,7 @@ function parseOptions(argv) {
   if (o.saves.length > 0 && o.boundaries !== 0n && o.saves.at(-1).boundary >= o.boundaries)
     die("--save-state-at boundaries lie before --boundaries");
   [o.module, o.prom, o.disk] = argv.slice(i);
-  const outputs = [o.save, o.screen, ...o.saves.map((s) => s.path)].filter((p) => p !== undefined);
+  const outputs = [o.save, o.screen, o.rowsScreen, ...o.saves.map((s) => s.path)].filter((p) => p !== undefined);
   // As lm boot, refused now rather than at its boundary; lstat, so a dangling link counts too.
   for (const path of outputs) {
     let found;
@@ -159,7 +174,69 @@ function place(core, bytes) {
 
 function write(path, core, address, size) {
   // A copy, since the core's buffer is its memory, which a later grow detaches.
-  const bytes = new Uint8Array(core.memory.buffer, address, size).slice();
+  writeNew(path, new Uint8Array(core.memory.buffer, address, size).slice());
+}
+
+// The display of --rows-screen: the worker's rows and the page's screen,
+// each frame crossing between them as a structured clone, as postMessage
+// carries it. chunk() follows every chunk; finish() posts the last rows
+// and returns the page's pixels as a PBM.
+function pageDisplay(core) {
+  const rows = new ScreenRows();
+  const screen = new Screen();
+  let chunks = 0;
+  let unshown = 0; // the frame the page has applied and not acknowledged; 0 for none
+  const note = () => rows.note(new Uint32Array(core.memory.buffer, core.lm_framebuffer() >>> 0,
+    core.lm_framebuffer_words() >>> 0), core.lm_tv_mode() >>> 0);
+  const acknowledge = () => {
+    if (unshown !== 0 && !rows.acknowledge(unshown)) die(`--rows-screen: frame ${unshown} was refused`, 1);
+    unshown = 0;
+  };
+  const post = () => {
+    const frame = rows.take();
+    if (frame === null) return;
+    const sent = structuredClone(frame, { transfer: [frame.rows.buffer, frame.words.buffer] });
+    const checked = checkFrame(sent, screen.next);
+    if (!checked.ok) die(`--rows-screen: ${checked.reason}`, 1);
+    screen.apply(checked.frame);
+    unshown = checked.frame.serial;
+  };
+  return {
+    // Every other chunk the page acknowledges; on the rest the credit is out.
+    chunk() {
+      note();
+      if (++chunks % 2 === 0) acknowledge();
+      post();
+    },
+    finish() {
+      note();
+      acknowledge();
+      post();
+      acknowledge();
+      return pbmOf(screen);
+    },
+  };
+}
+
+// The page's pixels as lm_cadr_tv_pbm writes the memory: '1' for a 1 bit
+// under the screen's polarity, a newline after pixel i whenever i is a
+// positive multiple of 70, none after the last.
+function pbmOf(screen) {
+  const header = `P1\n${SCREEN_WIDTH} ${SCREEN_HEIGHT}\n`;
+  const pixels = SCREEN_WIDTH * SCREEN_HEIGHT;
+  const rgba = new Uint32Array(screen.pixels.buffer);
+  const one = screen.blackOnWhiteShown ? BLACK : WHITE;
+  const out = new Uint8Array(header.length + pixels + Math.floor((pixels - 1) / 70));
+  let n = 0;
+  for (const c of header) out[n++] = c.charCodeAt(0);
+  for (let i = 0; i < pixels; i++) {
+    out[n++] = rgba[i] === one ? 0x31 : 0x30;
+    if (i !== 0 && i % 70 === 0) out[n++] = 0x0a;
+  }
+  return out;
+}
+
+function writeNew(path, bytes) {
   try {
     writeFileSync(path, bytes, { flag: "wx", mode: 0o600 });
   } catch (error) {
@@ -196,9 +273,21 @@ let status = BUDGET;
 let atBoundary = false;
 let ended = false;
 let missed = 0;
+const display = o.rowsScreen !== undefined ? pageDisplay(core) : undefined;
+// lm_run of steps to boundary in the browser run loop's chunks, the display following each.
+const runInChunks = (steps, boundary) => {
+  const chunk = BigInt(DEFAULT_OPTIONS.chunkSteps);
+  for (;;) {
+    const before = core.lm_steps();
+    const chunkStatus = core.lm_run(steps < chunk ? steps : chunk, boundary);
+    steps -= core.lm_steps() - before;
+    display.chunk();
+    if (chunkStatus !== BUDGET || steps === 0n) return chunkStatus;
+  }
+};
 const run = (boundary) => {
   const before = core.lm_steps();
-  status = core.lm_run(left, boundary);
+  status = display !== undefined ? runInChunks(left, boundary) : core.lm_run(left, boundary);
   left -= core.lm_steps() - before;
   atBoundary = status === BOUNDARY;
   ended = !atBoundary;
@@ -238,6 +327,7 @@ if (o.screen !== undefined) {
   if (address === 0) die(readCString(core.memory, core.lm_error() >>> 0));
   write(o.screen, core, address, core.lm_screen_size() >>> 0);
 }
+if (display !== undefined) writeNew(o.rowsScreen, display.finish());
 if (o.save !== undefined) saveState(core, o.save);
 closeSync(disk.fd);
 process.exit(missed > 0 || (status !== BUDGET && status !== BOUNDARY) ? 1 : 0);

@@ -44,6 +44,7 @@ export interface CoreExports {
   lm_mouse(dx: number, dy: number, switches: number): number;
   lm_framebuffer(): number;
   lm_framebuffer_words(): number;
+  lm_tv_mode(): number;
 }
 
 /* A refusal by the core or a host-side check, with the reason as text. */
