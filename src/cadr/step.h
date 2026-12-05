@@ -19,8 +19,9 @@
 typedef struct lm_cadr_step step_t;
 
 /*
- * An operation (5.2): a part of execute() that compiled code calls too.
- * It decodes the word in s->word with lm_cadr_decode, takes the step's
+ * An operation's entry (5.2), which compiled code calls. It decodes the
+ * word in s->word with lm_cadr_decode and calls the operation's body,
+ * which execute() calls too with the fields step() decoded. It takes the step's
  * values the interface table names as its arguments (a parameter the row
  * does not name is passed 0 and not read), leaves what it yields in
  * s->m_value and s->a_value or in s->result on every path, and returns
@@ -62,8 +63,9 @@ extern lm_t1_op_t *const lm_t1_ops[LM_T1_OPERATIONS];
 /*
  * The run loop's step (design 3.2): enters the block of the module the
  * fetch source offers when the machine is quiet and units cover a block,
- * otherwise calls lm_step(). Retires at least one step unless it stops;
- * returns OK or the stop's status, the stop record set as lm_step() sets it.
+ * otherwise takes T0's step. Retires at least one step unless it stops;
+ * returns OK or the stop's status, the stop record set as lm_step()
+ * documents it. lm_step() is this function with no units.
  * The steps a block retired are added to measure->compiled_steps.
  */
 lm_cadr_status_t lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,

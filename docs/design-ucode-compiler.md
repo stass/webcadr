@@ -117,7 +117,7 @@ at most once in a generation and never while the PROM is enabled (engine
 > made by the function T0 makes it with. The run loop enters a block
 > only when the machine is quiet, the fetch source says the module is
 > for the control store in force, and the budget covers the block; in
-> every other case it calls `lm_step`.
+> every other case it takes T0's step.
 
 *Quiet* (section 3.1) means that the pending group holds nothing but a
 read in flight: the step is not inhibited, `unpc` is `upc + 1`, OA is
@@ -178,14 +178,15 @@ Obligations added, each failing loudly when missed:
 | A field added to the pending group | The quiet test says which value is quiet | A static assertion on the pending group's size beside the quiet test fails the build when the size changes. A field that fits in padding passes it, and shows in the harness's quiet row once the field has the test of a step that reads it |
 | A working value that `step()` sets at the start of every step | Compiled rules 1 and 3 store it, or only the first step of a block may read it (5.2) | The interface table records the size of the working values, so the Wasm build fails until the table is revisited |
 | A new way to change what a fetch returns | Nothing: it increments the generation in `fetch.c`, as the engine's invariant already requires | The fetch-source seeds of engine 12 |
-| A helper of `execute()` that has an effect | It is an operation: it decodes the working values' word, takes the step's values it consumes as arguments and returns a status through the one funnel (5.2, 5.3) | The code ABI version changes, so an old module is refused; the equivalence harness |
+| A helper of `execute()` that has an effect | It is an operation: a body that takes the word's fields and the step's values it consumes, and an entry that decodes the working values' word, calls the body and returns a status through the one funnel (5.2, 5.3) | The code ABI version changes, so an old module is refused; the equivalence harness |
 | A change to the order of `step()`'s or `execute()`'s effects | The emitter's step follows (5.1) | The equivalence harness compares the whole state at every exit; the edit to the emitter changes the code ABI version (6.2) |
 | A field moved in the machine structure | Nothing by hand: the offset table is asserted against the Wasm build's layout and is part of the code ABI version (6.2) | The Wasm build fails |
 
 Nothing is removed from T0. Its helpers have one shape that serves both
-callers (5.2): they decode the word the working values hold and take the
-step's values as arguments, so the interpreter and compiled code call the
-same functions.
+callers (5.2): each is a body that takes the word's fields and the step's
+values, which the interpreter calls with the fields it decoded and
+compiled code through an entry that decodes the word the working values
+hold, so both run the same code for every effect.
 
 T2 (engine 11.4) has its own design. What it takes from this one is the
 step of section 5 and the operations.
@@ -225,13 +226,13 @@ in the tree decides whether compiled code may run from a state.
 
 `lm_cadr_run` keeps its loop and its order of tests. One line changes:
 where it called `lm_step`, it calls `retire` with the units left, and
-`retire` enters a block if it can and otherwise calls `lm_step`.
+`retire` enters a block if it can and otherwise takes T0's step.
 
 ```
 retire(m, measure, bus, units, stop):
     enter = lm_cadr_fetch_code(m->fetch)          (3.3; NULL: no module in force)
     if enter == NULL or not quiet(m) or units < LM_T1_BLOCK_STEPS + 1:
-        return lm_step(m, measure, bus, stop)
+        return t0_step(m, measure, bus, stop)
 
     before = m->counts.steps;  mode = lm_cadr_fetch_mode(m->fetch)
     s = the working values, as step() builds them, and the bus's work count
@@ -240,13 +241,19 @@ retire(m, measure, bus, units, stop):
     if status == FAULT:                           the faulting step is not counted,
         m->stopped = *stop;  return FAULT         and rule 9 is not done: as step()
     if m->counts.steps == before:
-        return lm_step(m, measure, bus, stop)     a declined address
+        return t0_step(m, measure, bus, stop)     a declined address
     lm_cadr_fetch_end_step(m->fetch, mode)        rule 9 of the block's last step
     if s.access_stopped:
         report UNIMPLEMENTED as rule 12 does;  m->stopped = *stop
         return UNIMPLEMENTED
     return OK
 ```
+
+`t0_step` is T0's step: `step()`, and the stop record copied to
+`m->stopped` when it returns `UNIMPLEMENTED` or `FAULT`. In the core it
+is written inside `retire`, and `lm_step` is `retire` with no units,
+which never enter a block, so T0's step is compiled once and the run
+loop's step is one call.
 
 The run loop then charges `m->counts.steps - before` units and the
 device work, where it charged one unit and the device work. Everything
@@ -407,7 +414,7 @@ The module fills all 16,384 slots of the table's block region. The slot
 of an address in a block holds that block's function; the slot of a
 declined address holds the module's one *declining* function, which
 returns *continue* having done nothing. `retire` sees that no step was
-counted and calls `lm_step` (3.2).
+counted and takes T0's step (3.2).
 
 A block function begins by loading `upc` and branching on `upc` minus
 the block's first address through a `br_table` to that step's code, so
@@ -494,15 +501,16 @@ returns before it, as in T0.
 
 ### 5.2 Operations
 
-An *operation* is a helper of `execute()` in `src/cadr/step.c`, given
-one C type so that `execute()` and compiled code call the same function
-with the same arguments. There is one body for each.
+An *operation* is a helper of `execute()` in `src/cadr/step.c`. It has
+one body, which makes all of its effects, and an entry of one C type
+that compiled code calls. There is one body for each, and both callers
+run it.
 
-**The word.** An operation reads the step's word from the working values
-and decodes it with `lm_cadr_decode`, T0's extractor, keeping the fields
-it uses. `step()` stores the word there when it fetches it, and compiled
-rule 1 stores it at every step (5.1). No field is an argument, and the
-working values hold no decoded field. So:
+**The word.** An operation's entry reads the step's word from the
+working values and decodes it with `lm_cadr_decode`, T0's extractor,
+keeping the fields it uses. `step()` stores the word there when it
+fetches it, and compiled rule 1 stores it at every step (5.1). No field
+crosses the interface, and the working values hold no decoded field. So:
 
 * The interface has no packing. DISPATCH reads nine fields from both
   halves of the word, the ALU six and BYTE four, and the last two also
@@ -515,15 +523,22 @@ working values hold no decoded field. So:
 * Nothing decoded outlives a step, so a later step of a block cannot
   read the fields of an earlier one.
 
-`step()` and `execute()` decode the word for what they test themselves,
-such as its forms and its class.
+The body takes the decoded fields; the entry is the decode, the call of
+the body and the funnel (5.3), and has no effect of its own. `step()`
+decodes the word once, for its forms and its class, and `execute()`
+calls the bodies with those fields, so T0 neither decodes a word again
+nor computes a status it would ignore. A body or helper that T0's step
+calls from one place is copied by the compiler into `execute()` and into
+the entry (`STEP_INLINE` in `step.c`), so the entry's call does not make
+it a call in T0's step; one T0 calls from several places stays a
+function, as it would without the entries.
 
-The decode costs an operation one 64-bit load, and a shift and a mask
-for each field it reads, beside the 17 to 24 ns of the call's crossing
+The decode costs an entry one 64-bit load, and a shift and a mask for
+each field it reads, beside the 17 to 24 ns of the call's crossing
 (5.4). `lm_cadr_decode` is an inline function that fills a local
 structure, and the fields a function does not read are dead code. That
-the compiler removes them, in the Wasm core's operations and in T0's
-step, is provisional (P11).
+the compiler removes them in the Wasm core's entries is provisional
+(P11).
 
 **The arguments.** An argument is a value the step computed, one of the
 three the emitter holds in locals (5.1): `M`, the M source's value; `A`,
@@ -665,9 +680,9 @@ bus access that answers `UNIMPLEMENTED` lets `step()` finish the step
 and report at rule 12; a `FAULT` makes `step()` return where it is.
 Compiled code makes the same effects in the same order up to the same
 point, so its state at a fault is T0's, and the property of 2.1 holds
-with nothing excluded. `execute()` calls the same operations: it goes
-on after *exit*, because `step()` ends with the instruction in any case,
-and returns on *fault*.
+with nothing excluded. `execute()` calls the same bodies: it needs
+no *exit*, because `step()` ends with the instruction in any case, and
+returns when a body faults.
 
 The statuses are 0, 1 and 2, *continue*, *exit* and *fault*, so that the
 test is one OR and one AND: compiled code ORs each call's status into
@@ -682,7 +697,7 @@ nothing can save or resume it, and would leave open what an instruction
 does after its bus has failed. The third status costs one compare after
 a call.
 
-Every operation ends in one function, the *funnel*, which returns
+Every operation's entry ends in one function, the *funnel*, which returns
 *exit* when any of these holds and *continue* otherwise:
 
 * a bus access of this step stopped;
@@ -1051,7 +1066,7 @@ is entered and left inside one iteration of the run loop.
 | `lm_t1_claim` | A claim was already granted in this core instance | Refused; the first module stays in the table and in force |
 | `lm_t1_offer` | No claim was granted | Refused |
 | The fetch source | Any condition of 3.3 fails | No code; T0 |
-| `retire` | The machine is not quiet; fewer units are left than a block can retire; the slot declined | `lm_step` |
+| `retire` | The machine is not quiet; fewer units are left than a block can retire; the slot declined | T0's step |
 
 The emitter has no other failure: any 16,384 words give a module or
 `TOO_LARGE`. It never emits a partial module.
@@ -1257,7 +1272,7 @@ plan.md's.
 | P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
 | P9 | `lm compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
 | P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | S6.4c: the target runs about 8 inputs a second with the validation on, over its seeds under ASan and UBSan on the development host (300 inputs, a third of them emitting twice for the refusal one byte below the module), so a 600 s run is about 5,000 inputs | The coordinator's run of the budget | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
-| P11 | An operation's decode of the working values' word costs a 64-bit load and a shift and a mask for each field it reads, and T0's step is no slower for its helpers decoding the word themselves | `lm_cadr_decode` is an inline function and an operation reads at most nine of its fields; that the compiler removes the others is expected of it and not measured | S6.7: T0's time for a step in Wasm against the 70 ns of section 12, and the cost of a step with one operation call (P7) | An operation extracts each field it reads with the profile table's `LM_CADR_F_*_POS` and `LM_CADR_F_*_SIZE` constants, the values `lm_cadr_decode` is generated from. If T0's step is slower, `execute()` passes the fields it decoded to the helpers inside the core, and each operation's entry decodes for compiled code alone. The interface table changes in neither case |
+| P11 | An operation's entry's decode of the working values' word costs a 64-bit load and a shift and a mask for each field it reads | `lm_cadr_decode` is an inline function and an operation reads at most nine of its fields; that the compiler removes the others is expected of it and not measured | S6.7: the cost of a step with one operation call (P7) | An entry extracts each field it reads with the profile table's `LM_CADR_F_*_POS` and `LM_CADR_F_*_SIZE` constants, the values `lm_cadr_decode` is generated from. The interface table does not change |
 
 ## 14. Build order
 
@@ -1272,7 +1287,7 @@ emitted module is that it validates.
 | S6.4a | The interface table, its generator and `include/lm/t1_abi.h` (6.2); the writer and the module's framing (6.1, 6.3, 6.4); the routine that emits an operation call and its status test; `compiled` false for every word; `lm compile` in both forms (6.5); the module build with its two-emission check and `wasm-tools validate`, documented in `docs/build.md`; the table's reserved region in the Wasm link (P6); P4's measurement |
 | S6.4b | The interface table's operations, with their arguments and yields, and its working-values rows (5.2, 6.2); the call routine reading an operation's row; `lm compile --no-inline-forms`; ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
 | S6.4c | JUMP and DISPATCH words compiled: the transfer and the tail, rule 2 of the cut; the generator for the two classes; the fuzz target, which validates every module it emits (section 10), and P10's measurement; P1's histogram and P2's size |
-| S6.5 | In `step.c`: `step_t` in `src/cadr/step.h` with the members compiled code reaches leading it, its size in the interface table and the Wasm build's assertions of the working values; the helpers as the operations of 5.2, which decode the working values' word and take the step's values as arguments, with total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
+| S6.5 | In `step.c`: `step_t` in `src/cadr/step.h` with the members compiled code reaches leading it, its size in the interface table and the Wasm build's assertions of the working values; the helpers as the operations of 5.2, bodies that take the word's fields and the step's values and entries that decode the working values' word, with total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
 | S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` |
 | S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch of section 7 |
 

@@ -44,6 +44,15 @@
 #define IC_INTERRUPT_ENABLE BIT(LM_CADR_IC_INTERRUPT_ENABLE_POS)
 #define IC_SEQUENCE_BREAK BIT(LM_CADR_IC_SEQUENCE_BREAK_POS)
 
+/*
+ * A body or helper that has one call in T0's step but is also reached
+ * from an operation's entry (the operations, below): the compiler copies
+ * it into both, so the entry's call does not turn it into a call in T0's
+ * step. A helper T0's step calls from several places of its own, such as
+ * write_destination() or advance(), stays a function and is not marked.
+ */
+#define STEP_INLINE static inline __attribute__((always_inline))
+
 _Static_assert(LM_CADR_SPC_STACK_WORD_BITS > LM_CADR_CONTROL_STORE_INDEX_BITS,
                "an SPC word holds a return address and the advance bit");
 _Static_assert(LM_CADR_XFER_BRANCH == 0 && LM_CADR_XFER_CALL == 1 && LM_CADR_XFER_RETURN == 2 &&
@@ -117,7 +126,7 @@ uses_map(lm_cadr_request_t request)
  * the first only, and the step goes on; false means a FAULT ended it.
  * *value is written on every path: 0 unless the bus answered OK.
  */
-static bool
+STEP_INLINE bool
 bus_request(step_t *s, lm_cadr_request_t request, uint32_t *value)
 {
 	uint32_t answer = 0;
@@ -469,7 +478,7 @@ count_h18(step_t *s, const lm_cadr_fields_t *f)
  * stopped or faulted, as a fresh step's working values hold it. A read of
  * A memory has no effect, so it is made after a fault too.
  */
-static bool
+STEP_INLINE bool
 read_sources(step_t *s, const lm_cadr_fields_t *f)
 {
 	lm_cadr_t *m = s->m;
@@ -561,7 +570,7 @@ signed_less(uint32_t x, uint32_t y)
  * A condition of jump_test_kind 1 on the sources m_value and a_value;
  * jump_test is 1-7 (S6 refused the rest).
  */
-static bool
+STEP_INLINE bool
 jump_condition(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value, bool *condition)
 {
 	lm_cadr_t *m = s->m;
@@ -619,7 +628,7 @@ request_control_store_write(step_t *s, const lm_cadr_fields_t *f)
  * transfer; execute() makes it without the condition, so here it is a
  * broken invariant.
  */
-static bool
+STEP_INLINE bool
 jump_transfer(step_t *s, const lm_cadr_fields_t *f)
 {
 	lm_cadr_pending_t *p = &s->m->pending;
@@ -651,7 +660,7 @@ jump_transfer(step_t *s, const lm_cadr_fields_t *f)
  * *transferred says whether the dispatch word's transfer cancels the POPJ
  * bit (every type but fall-through).
  */
-static bool
+STEP_INLINE bool
 dispatch(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value, bool *transferred)
 {
 	lm_cadr_t *m = s->m;
@@ -706,16 +715,80 @@ dispatch(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_valu
 
 /*
  * The operations (docs/design-ucode-compiler.md 5.2, 5.3): the parts of
- * execute() that compiled code calls, one body for both callers.
+ * execute() that compiled code calls. Each has one body, which takes the
+ * fields of the step's word and makes every effect of the operation; a
+ * body that can fault returns false then, the stop record written.
+ * execute() calls the bodies with the fields step() decoded. The entry
+ * compiled code calls, op_*() in lm_t1_ops, decodes s->word, calls the
+ * same body and returns its status through the funnel; it has no effect
+ * of its own.
+ *
+ * Operation          Body
+ * READ_SOURCES       read_sources()
+ * WRITE_DESTINATION  write_destination()
+ * JUMP_CONDITION     jump_test()
+ * JUMP_TRANSFER      jump_transfer()
+ * RETURN             transfer_return()
+ * DISPATCH           dispatch_word()
+ * ALU                alu()
+ * BYTE               byte_extract()
  */
 
+/* RESULT is 1 when the JUMP transfers: its bit test or condition after the word's inversion. */
+STEP_INLINE bool
+jump_test(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value)
+{
+	bool condition = false;
+	bool done = true;
+
+	if (!f->jump_test_kind)
+		condition = (lm_cadr_rotate(m_value, f->jump_test) & 1u) != 0;
+	else
+		done = jump_condition(s, f, m_value, a_value, &condition);
+	if (f->jump_invert)
+		condition = !condition;
+	s->result = done && condition;
+	return done;
+}
+
 /*
- * The funnel (5.3), through which every operation returns: FAULT when the
- * bus faulted, the stop record written; EXIT when the step after this one
+ * The dispatch, then the POPJ bit's return unless the dispatch
+ * transferred, then the stream advance of a DISPATCH that makes one
+ * (7.4 rule 6): a step's one advance, whether or not one was also due.
+ */
+STEP_INLINE bool
+dispatch_word(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value)
+{
+	bool transferred;
+	bool done = dispatch(s, f, m_value, a_value, &transferred);
+
+	if (done && f->popj && !transferred)
+		transfer_return(s);
+	if (done && dispatch_advances(f))
+		done = advance(s);
+	return done;
+}
+
+STEP_INLINE void
+alu(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value)
+{
+	s->result = lm_cadr_alu_word(f, m_value, a_value, &s->m->q);
+}
+
+STEP_INLINE void
+byte_extract(step_t *s, const lm_cadr_fields_t *f, uint32_t m_value, uint32_t a_value)
+{
+	s->result = lm_cadr_byte(f->byte_mode, rotation_count(s->m, f), f->byte_length_minus_1, m_value, a_value);
+}
+
+/*
+ * The funnel (5.3), through which every entry returns: FAULT when the
+ * body faulted, the stop record written; EXIT when the step after this one
  * is not quiet, or must wait for the run loop's tests, for a reason the
  * word does not show; CONTINUE otherwise. It tests the state, not the
  * operation that might have changed it, so an operation added later is
- * covered without being named.
+ * covered without being named. It only reads, so execute(), which ends
+ * the step in any case, does not call it.
  */
 static uint32_t
 funnel(const step_t *s, bool done)
@@ -748,23 +821,13 @@ op_write_destination(step_t *s, uint32_t result, uint32_t unused_2, uint32_t unu
 	return funnel(s, write_destination(s, &f, result));
 }
 
-/* RESULT is 1 when the JUMP transfers: its bit test or condition after the word's inversion. */
 static uint32_t
 op_jump_condition(step_t *s, uint32_t m_value, uint32_t a_value, uint32_t unused_3)
 {
 	lm_cadr_fields_t f = lm_cadr_decode(s->word);
-	bool condition = false;
-	bool done = true;
 
 	(void)unused_3;
-	if (!f.jump_test_kind)
-		condition = (lm_cadr_rotate(m_value, f.jump_test) & 1u) != 0;
-	else
-		done = jump_condition(s, &f, m_value, a_value, &condition);
-	if (f.jump_invert)
-		condition = !condition;
-	s->result = done && condition;
-	return funnel(s, done);
+	return funnel(s, jump_test(s, &f, m_value, a_value));
 }
 
 static uint32_t
@@ -785,25 +848,13 @@ op_return(step_t *s, uint32_t unused_1, uint32_t unused_2, uint32_t unused_3)
 	return funnel(s, true);
 }
 
-/*
- * The dispatch, then the POPJ bit's return unless the dispatch
- * transferred, then the stream advance of a DISPATCH that makes one
- * (7.4 rule 6): a step's one advance, whether or not one was also due.
- */
 static uint32_t
 op_dispatch(step_t *s, uint32_t m_value, uint32_t a_value, uint32_t unused_3)
 {
 	lm_cadr_fields_t f = lm_cadr_decode(s->word);
-	bool transferred;
-	bool done;
 
 	(void)unused_3;
-	done = dispatch(s, &f, m_value, a_value, &transferred);
-	if (done && f.popj && !transferred)
-		transfer_return(s);
-	if (done && dispatch_advances(&f))
-		done = advance(s);
-	return funnel(s, done);
+	return funnel(s, dispatch_word(s, &f, m_value, a_value));
 }
 
 static uint32_t
@@ -812,7 +863,7 @@ op_alu(step_t *s, uint32_t m_value, uint32_t a_value, uint32_t unused_3)
 	lm_cadr_fields_t f = lm_cadr_decode(s->word);
 
 	(void)unused_3;
-	s->result = lm_cadr_alu_word(&f, m_value, a_value, &s->m->q);
+	alu(s, &f, m_value, a_value);
 	return funnel(s, true);
 }
 
@@ -822,7 +873,7 @@ op_byte(step_t *s, uint32_t m_value, uint32_t a_value, uint32_t unused_3)
 	lm_cadr_fields_t f = lm_cadr_decode(s->word);
 
 	(void)unused_3;
-	s->result = lm_cadr_byte(f.byte_mode, rotation_count(s->m, &f), f.byte_length_minus_1, m_value, a_value);
+	byte_extract(s, &f, m_value, a_value);
 	return funnel(s, true);
 }
 
@@ -841,57 +892,52 @@ _Static_assert(LM_T1_OPERATIONS == 8, "every operation of the interface table ha
 
 /* Executing a word (2.2) */
 
-static bool
-failed(uint32_t status)
-{
-	return (status & LM_T1_STATUS_FAULT) != 0;
-}
-
-/* POPJ (7.5): the return of the word's POPJ bit, if it has one; false on a fault. */
-static bool
+/* POPJ (7.5): the return of the word's POPJ bit, if it has one. */
+static void
 popj(step_t *s, const lm_cadr_fields_t *f)
 {
-	return !f->popj || !failed(op_return(s, 0, 0, 0));
+	if (f->popj)
+		transfer_return(s);
 }
 
 /*
- * The word's class through the operations, in the order compiled code
- * calls them (5.5). EXIT changes nothing here, since step() ends with the
- * instruction in any case; FAULT returns at once.
+ * The word's class through the operations' bodies, in the order compiled
+ * code calls the operations (5.5); false on a fault.
  */
 static bool
 execute(step_t *s, const lm_cadr_fields_t *f)
 {
-	uint32_t status;
-
 	count_h18(s, f);
-	if (failed(op_read_sources(s, 0, 0, 0)))
+	if (!read_sources(s, f))
 		return false;
 	switch (f->opcode) {
 	case LM_CADR_CLASS_ALU:
-		status = op_alu(s, s->m_value, s->a_value, 0);
-		if (!failed(status))
-			status = op_write_destination(s, s->result, 0, 0);
-		return !failed(status) && popj(s, f);
+		alu(s, f, s->m_value, s->a_value);
+		if (!write_destination(s, f, s->result))
+			return false;
+		popj(s, f);
+		return true;
 	case LM_CADR_CLASS_BYTE:
-		status = op_byte(s, s->m_value, s->a_value, 0);
-		if (!failed(status))
-			status = op_write_destination(s, s->result, 0, 0);
-		return !failed(status) && popj(s, f);
+		byte_extract(s, f, s->m_value, s->a_value);
+		if (!write_destination(s, f, s->result))
+			return false;
+		popj(s, f);
+		return true;
 	case LM_CADR_CLASS_JUMP:
 		if (f->jump_transfer == LM_CADR_XFER_WRITE_I_MEM) {
 			/* No condition, and no POPJ bit: S7 refused one. */
 			request_control_store_write(s, f);
 			return true;
 		}
-		if (failed(op_jump_condition(s, s->m_value, s->a_value, 0)))
+		if (!jump_test(s, f, s->m_value, s->a_value))
 			return false;
 		/* A taken JUMP cancels its POPJ bit. */
 		if (s->result)
-			return !failed(op_jump_transfer(s, 0, 0, 0));
-		return popj(s, f);
-	default: /* LM_CADR_CLASS_DISPATCH, whose operation makes its own POPJ */
-		return !failed(op_dispatch(s, s->m_value, s->a_value, 0));
+			return jump_transfer(s, f);
+		popj(s, f);
+		return true;
+	default: /* LM_CADR_CLASS_DISPATCH, whose body makes its own POPJ */
+		return dispatch_word(s, f, s->m_value, s->a_value);
 	}
 }
 
@@ -1062,22 +1108,13 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 	return LM_CADR_OK;
 }
 
-/*
- * The step's terminal stop becomes the stop record here, so every caller,
- * the run loop or a host that steps, leaves a machine that lm_cadr_run,
- * lm_cadr_boot_signal and lm_save_state see as stopped.
- */
-lm_cadr_status_t
-lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_stop_t *stop)
-{
-	lm_cadr_status_t status = step(m, measure, bus, stop);
-
-	if (status == LM_CADR_UNIMPLEMENTED || status == LM_CADR_FAULT)
-		m->stopped = *stop;
-	return status;
-}
-
 /* Compiled code (docs/design-ucode-compiler.md 3) */
+
+static bool
+failed(uint32_t status)
+{
+	return (status & LM_T1_STATUS_FAULT) != 0;
+}
 
 /* A field added to the pending group, in padding or not, needs its quiet value in quiet(). */
 _Static_assert(offsetof(lm_cadr_pending_t, unpc) == 0, "quiet(): the pending group's unpc");
@@ -1107,23 +1144,20 @@ quiet(const lm_cadr_t *m)
 }
 
 /*
- * The run loop's step (design 3.2). A block leaves the machine as the
- * steps it retired leave it in T0, but for rule 9, which one call makes
- * for the whole block (3.2):
+ * A block (design 3.2), which leaves the machine as the steps it retired
+ * leave it in T0, but for rule 9, which one call makes for the whole
+ * block (3.2):
  * - a quiet entry has no PROM-disable change due;
  * - only the block's last step can change the mode register's bit, since
  *   the funnel ends the block at that instruction.
- * A block that retires nothing declined its address, and T0 takes the step.
+ * A block that retires nothing declined its address: OK, with the
+ * machine unchanged. A function of its own, so that lm_cadr_retire(),
+ * which holds T0's step, is not the frame every block is entered from.
  */
-lm_cadr_status_t
-lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, uint64_t units,
-               lm_cadr_stop_t *stop)
+static __attribute__((noinline)) lm_cadr_status_t
+run_block(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_code_t *enter,
+          lm_cadr_stop_t *stop)
 {
-	lm_cadr_code_t *enter = lm_cadr_fetch_code(m->fetch);
-
-	if (enter == NULL || !quiet(m) || units < LM_T1_BLOCK_STEPS + 1u)
-		return lm_step(m, measure, bus, stop);
-
 	uint64_t before = m->counts.steps;
 	uint32_t mode = lm_cadr_fetch_mode(m->fetch);
 	step_t s = working_values(m, measure, bus, stop);
@@ -1141,7 +1175,7 @@ lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bu
 		return LM_CADR_FAULT;
 	}
 	if (m->counts.steps == before)
-		return lm_step(m, measure, bus, stop);
+		return LM_CADR_OK;
 	lm_cadr_fetch_end_step(m->fetch, mode);
 	if (s.access_stopped) {
 		stop_step(&s, LM_CADR_UNIMPLEMENTED, LM_CADR_CAUSE_ACCESS);
@@ -1150,4 +1184,42 @@ lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bu
 		return LM_CADR_UNIMPLEMENTED;
 	}
 	return LM_CADR_OK;
+}
+
+/*
+ * The run loop's step (design 3.2): a block when one is in force, the
+ * machine is quiet and the units cover it; otherwise, or when the block
+ * declined its address, T0's step. That step's terminal stop becomes the
+ * stop record here, so every caller, the run loop or a host that steps,
+ * leaves a machine that lm_cadr_run, lm_cadr_boot_signal and
+ * lm_save_state see as stopped.
+ */
+lm_cadr_status_t
+lm_cadr_retire(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, uint64_t units,
+               lm_cadr_stop_t *stop)
+{
+	lm_cadr_code_t *enter = lm_cadr_fetch_code(m->fetch);
+	uint64_t before = m->counts.steps;
+	lm_cadr_status_t status;
+
+	if (enter != NULL && quiet(m) && units >= LM_T1_BLOCK_STEPS + 1u) {
+		status = run_block(m, measure, bus, enter, stop);
+		if (status != LM_CADR_OK || m->counts.steps != before)
+			return status;
+	}
+	status = step(m, measure, bus, stop);
+	if (status == LM_CADR_UNIMPLEMENTED || status == LM_CADR_FAULT)
+		m->stopped = *stop;
+	return status;
+}
+
+/*
+ * One step of T0: retire with no units, which never enter a block. The
+ * run loop's step and a host's are one function, so T0's step is
+ * compiled once, into it.
+ */
+lm_cadr_status_t
+lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_stop_t *stop)
+{
+	return lm_cadr_retire(m, measure, bus, 0, stop);
 }
