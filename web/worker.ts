@@ -7,26 +7,37 @@
 // yields between slices through a MessageChannel, which background tabs do
 // not throttle as they do timers. It holds no DOM or canvas code. It
 // fetches and checks the boot PROM and the release disk (web/assets.ts),
-// or takes the disk file the page read, and it
-// keeps the disk's writes in the origin's storage (web/block-store.ts):
-// the saved overlay is applied to the disk before the core starts, and the
-// write-behind ticks after a slice, at most once a second, and when the
-// machine stops.
+// or takes the disk file the page read.
+//
+// It keeps the disk's writes in the origin's storage (design.md 10.2,
+// web/block-store.ts). As it loads it claims the storage under a Web Lock
+// (web/storage.ts claimStorage), held while the worker lives, so a second
+// tab learns before it touches storage that its changes stay in memory.
+// The saved overlay is applied to the disk before the core starts; the
+// write-behind ticks after a slice (at most once a second), when the page
+// is hidden and when the machine stops. The page may also export the disk
+// as it stands and reset the saved overlay, and the worker tells it, by
+// storage messages, whether the disk's changes are saved.
 
 import { ASSETS } from "./asset-manifest.ts";
 import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadImages, pruneCache } from "./assets.ts";
-import { BlockStore, StoreError, writeBehind } from "./block-store.ts";
+import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
+  WriteBehind } from "./block-store.ts";
 import { coreDisk, createInteractive } from "./core.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
 import { opfsRoot } from "./opfs.ts";
 import { checkPageMessage, type StartMessage, type WorkerMessage } from "./protocol.ts";
-import { describeStorageError } from "./storage.ts";
+import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 function post(message: WorkerMessage, transfer: Transferable[] = []): void {
   scope.postMessage(message, transfer);
 }
+
+const notice = (text: string) => post({ type: "notice", text });
+const storageState = (saved: boolean, text: string) => post({ type: "storage", saved, text });
+const memoryOnly = (reason: string) => `changes are kept in memory only and are lost when this tab closes: ${reason}`;
 
 /* Yields to the event loop and runs the callbacks in order: a message to ourselves through a channel. */
 const channel = new MessageChannel();
@@ -45,17 +56,12 @@ const host: RunHost = {
   },
   status: (status) => post({ type: "status", status }),
   frame: (frame) => post(frame, [frame.rows.buffer, frame.words.buffer]),
-  notice: (text) => post({ type: "notice", text }),
+  notice,
   stop: (report) => {
-    persist?.();
+    writer?.tick();
     post({ type: "stop", report });
   },
-  sliceEnded: () => {
-    const now = performance.now();
-    if (now - lastPersist < WRITE_BEHIND_MS) return;
-    lastPersist = now;
-    persist?.();
-  },
+  sliceEnded: () => writer?.sliceEnded(performance.now()),
 };
 
 /* The core beside this worker, which the page never handles; its digest is not verified. */
@@ -67,23 +73,54 @@ async function fetchModule(): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/* The least time between two of the write-behind's ticks, in ms: after a slice, a pass starts at most this long after a write. */
-const WRITE_BEHIND_MS = 1000;
-/* The write-behind's tick once a machine runs over a saved disk, and when it last ran. */
-let persist: (() => void) | undefined;
-let lastPersist = -Infinity;
+/* The origin's storage, claimed as the worker loads; a session that has none says so at once. */
+const claimed = claimStorage(navigator.locks, OVERLAY_LOCK, opfsRoot);
+void claimed.then((claim) => {
+  if (claim.root === null) storageState(false, memoryOnly(claim.reason));
+});
+
+/*
+ * Storage work runs one task at a time, in the order the page asked for
+ * it: a start, from fetching its images until its machine runs (so a reset
+ * asked for during the release disk's download waits for it), and a
+ * reset. So a reset never removes files a starting store is reading, and
+ * finds the write-behind of any store that opened before it.
+ */
+let storageTurn: Promise<void> = Promise.resolve();
+function withStorage(task: (claim: StorageClaim) => Promise<void>): void {
+  storageTurn = storageTurn.then(() => claimed).then(task)
+    .catch((error: unknown) => notice(`a storage task failed: ${String(error)}`));
+}
+
+let loop: RunLoop | undefined;
+/* A start is accepted and not yet failed: the worker holds one machine. */
+let startAccepted = false;
+/* The running machine's disk, which an export reads; undefined until a machine runs. */
+let machineDisk: DiskSource | undefined;
+/*
+ * The overlay directory of the disk a start chose, which a reset removes;
+ * set once its images load, so Reset also reaches a saved overlay that
+ * keeps the machine from being built.
+ */
+let overlayDirectory: string | undefined;
+/*
+ * The write-behind of the running machine's saved disk; undefined when the
+ * session has none or a reset closed it. One that is present may have
+ * stopped after a failed pass, which it reported.
+ */
+let writer: WriteBehind | undefined;
 
 /* The Cache API's asset cache; undefined, with the page told why, where the browser offers none. */
 async function assetCache(): Promise<AssetCache | undefined> {
   const notKept = "the assets are not kept for offline use";
   if (typeof caches === "undefined") {
-    post({ type: "notice", text: `${notKept}: this browser offers no Cache API here` });
+    notice(`${notKept}: this browser offers no Cache API here`);
     return undefined;
   }
   try {
     return await caches.open(ASSET_CACHE);
   } catch (error) {
-    post({ type: "notice", text: `${notKept}: ${describeStorageError(error)}` });
+    notice(`${notKept}: ${describeStorageError(error)}`);
     return undefined;
   }
 }
@@ -93,64 +130,122 @@ async function assetCache(): Promise<AssetCache | undefined> {
  * undefined, with the page told why, when the disk's changes cannot be
  * saved this session.
  */
-async function openSavedDisk(images: BootImages): Promise<BlockStore | undefined> {
+async function openSavedDisk(claim: StorageClaim, images: BootImages): Promise<BlockStore | undefined> {
+  if (claim.root === null) return undefined;
   try {
-    return await BlockStore.open(await opfsRoot(), images.disk, images.digest, images.overlay);
+    return await BlockStore.open(claim.root, images.disk, images.digest, images.overlay);
   } catch (error) {
-    const reason = error instanceof StoreError ? error.message : describeStorageError(error);
-    post({ type: "notice", text: `disk changes are not saved this session: ${reason}` });
+    storageState(false, memoryOnly(error instanceof OtherDiskError
+      ? "the saved changes were made for another disk image; start with that image to use them, or Reset discards them"
+      : error instanceof StoreError
+        ? `the saved disk is refused (${error.message}); Reset discards it`
+        : `the saved disk did not open: ${describeStorageError(error)}`));
     return undefined;
   }
 }
 
-let loop: RunLoop | undefined;
-/* A start is accepted and not yet failed: the worker holds one machine. */
-let startAccepted = false;
-
-async function start(message: StartMessage): Promise<void> {
+async function start(message: StartMessage, claim: StorageClaim): Promise<void> {
   let store: BlockStore | undefined;
-  startAccepted = true;
   try {
     const assets: AssetHost = {
       manifest: ASSETS, fetch: (url, init) => fetch(url, init), cache: await assetCache(), base: scope.location.href,
-      notice: (text) => post({ type: "notice", text }),
+      notice,
     };
     const images = await loadImages(message.disk, assets);
     await pruneCache(assets);
-    store = await openSavedDisk(images);
+    overlayDirectory = images.overlay;
+    store = await openSavedDisk(claim, images);
     const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation);
-    if (store !== undefined)
-      persist = writeBehind(store, coreDisk(core, images.disk), (text) => post({ type: "notice", text }));
+    const source = coreDisk(core, images.disk);
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
+    machineDisk = source;
+    if (store !== undefined) {
+      writer = new WriteBehind(store, source, (text) => storageState(false, text));
+      storageState(true, "changes are saved in this browser");
+    }
     post({ type: "started" });
     loop.start();
   } catch (error) {
-    if (loop === undefined) store?.close();
+    /* A machine that was built stays the worker's one machine, even stopped. */
     startAccepted = loop !== undefined;
     post({ type: "stop", report: { kind: "error", message: `the machine did not start: ${String(error)}`, steps: 0n } });
+    if (loop === undefined) await store?.close();
+  }
+}
+
+/*
+ * Discards the saved overlay, the user having confirmed: the write-behind
+ * stops (its running pass ends first), then the overlay's files go. A
+ * running machine keeps its disk, now in memory only; the next session
+ * starts from the release disk.
+ */
+async function reset(claim: StorageClaim): Promise<void> {
+  if (claim.root === null) {
+    notice(`reset refused: ${claim.reason}`);
+    return;
+  }
+  if (overlayDirectory === undefined) {
+    notice("reset refused: no disk has started, so the page has not said whose saved changes to discard");
+    return;
+  }
+  const closing = writer?.close();
+  writer = undefined;
+  try {
+    await closing;
+    await resetOverlay(claim.root, overlayDirectory);
+    storageState(false, memoryOnly("the saved changes are discarded, and the unchanged disk returns when the page reloads"));
+  } catch (error) {
+    storageState(false, `the reset did not finish, so the saved disk may be refused until Reset runs again: ${
+      describeStorageError(error)}`);
+  }
+}
+
+/* Posts the running machine's disk as it stands between slices (as if powered off there), or why it cannot. */
+function exportDisk(): void {
+  if (machineDisk === undefined) {
+    post({ type: "disk-image", image: null, reason: "no machine runs" });
+    return;
+  }
+  try {
+    const image = diskImage(machineDisk);
+    post({ type: "disk-image", image: image.buffer }, [image.buffer]);
+  } catch (error) {
+    post({ type: "disk-image", image: null, reason: String(error) });
   }
 }
 
 scope.onmessage = (event: MessageEvent) => {
   const checked = checkPageMessage(event.data);
   if (!checked.ok) {
-    post({ type: "notice", text: `message refused: ${checked.reason}` });
+    notice(`message refused: ${checked.reason}`);
     return;
   }
   const message = checked.message;
-  if (message.type === "start") {
-    if (startAccepted) post({ type: "notice", text: "message refused: the worker holds one machine" });
-    else void start(message);
-  } else if (loop === undefined) {
-    post({ type: "notice", text: `message refused: no machine runs yet for the ${message.type} message` });
-  } else if (message.type === "shown") {
-    loop.shown(message.serial);
-  } else {
-    loop.input(message);
+  switch (message.type) {
+    case "start":
+      if (startAccepted) {
+        notice("message refused: the worker holds one machine");
+      } else {
+        startAccepted = true;
+        withStorage((claim) => start(message, claim));
+      }
+      return;
+    case "hidden":
+      writer?.tick();
+      return;
+    case "export":
+      exportDisk();
+      return;
+    case "reset":
+      withStorage(reset);
+      return;
   }
+  if (loop === undefined) notice(`message refused: no machine runs yet for the ${message.type} message`);
+  else if (message.type === "shown") loop.shown(message.serial);
+  else loop.input(message);
 };
 
-scope.onmessageerror = () => post({ type: "notice", text: "message refused: it could not be deserialised" });
+scope.onmessageerror = () => notice("message refused: it could not be deserialised");
 
 /*
  * A rejection nothing handles is reported as an uncaught error, which the

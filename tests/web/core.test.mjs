@@ -89,7 +89,7 @@ test("the overlay saved from the core's writes reopens as the disk the core wrot
   const source = coreDisk(core, first);
   await store.save(source);
   assert.equal(core.lm_disk_take_dirty(0), source.blocks, "the pass took every mark");
-  store.close();
+  await store.close();
 
   const second = Uint8Array.from(release);
   const reopened = await BlockStore.open(storage, second, digest);

@@ -695,11 +695,18 @@ files, so a lost file is refused rather than read as the base's, and the
 overlay identifier
 ([`web/block-store.ts`](web/block-store.ts) gives the layout). The
 directory name includes the overlay format version, and no code path
-clears or reseeds an existing overlay; reset is a user action. One tab owns
-an overlay at a time, held by a Web Lock; a second tab is told and offered
-a non-persistent session. The page requests persistent storage and reports
-the answer. Without the file system or the lock (private modes, insecure
-contexts) the session is memory-only and the UI says so. Storage code is
+clears or reseeds an existing overlay; reset is a user action, confirmed,
+that removes the overlay's directory (an interrupted reset leaves the
+overlay whole, or files the next open refuses and the next reset clears),
+so it also recovers an overlay that open refuses. One tab owns the
+origin's overlays at a time, by one Web Lock the worker takes before it touches storage (waiting
+a few seconds, so a reloaded page's old worker can end) and holds while it
+lives; a second tab is told, and its session keeps the disk in
+memory only. The page requests persistent storage and reports the
+answer. Without the file system or the lock (private modes, insecure
+contexts) the session is memory-only and the UI says so; export, which
+hands the disk as the machine has it between slices (as if powered off
+there) to the browser's save as a disk image, works in every session. Storage code is
 written against a small directory-and-file interface, tested under Node
 against an in-memory implementation that can fail a write, exhaust quota
 and roll back to the last flushed bytes.

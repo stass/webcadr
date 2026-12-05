@@ -9,7 +9,9 @@
 // screen's digest and held input and injects input through the page's own
 // keyboard and mouse. web/main.ts itself is loaded over fake globals to
 // show its wiring: the hook only with ?test-hook, and a page with no 2D
-// canvas failing visibly.
+// canvas failing visibly. The saved disk's page side (design.md 10.2):
+// the storage line and the persistence request, export, a confirmed reset
+// and the hidden message, and malformed storage and disk-image messages.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -18,7 +20,8 @@ import { after, test } from "node:test";
 import { Keyboard, Mouse } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { AssetError } from "../../web/assets.ts";
-import { fileBytes, NOTICES_KEPT, Page, RESTART_HINT, T0_NOTICE, TEST_HOOK_GLOBAL, testHookWanted } from "../../web/page.ts";
+import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, T0_NOTICE, TEST_HOOK_GLOBAL, testHookWanted }
+  from "../../web/page.ts";
 import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
 import { Screen } from "../../web/screen.ts";
 
@@ -45,18 +48,29 @@ class FakeElement extends EventTarget {
 
 const RESTART = RESTART_HINT;
 
-/* A page over fake elements, a recording worker and a keyboard and mouse that record what they send. */
-function fakePage() {
+/*
+ * A page over fake elements, a recording worker and a keyboard and mouse
+ * that record what they send. The user answers confirm with answer; the
+ * browser's save records what it is handed, and persistence stands for
+ * navigator.storage.
+ */
+function fakePage({ answer = true, persistence = undefined } = {}) {
   const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
-    startButtons: [new FakeElement(), new FakeElement()] };
+    startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement() };
   els.startButtons.forEach((button) => (button.disabled = true));
+  els.exportButton.disabled = true;
   const pending = [];
   const drawn = [];
+  const questions = [];
+  const saved = [];
   const view = {
     ...els,
     document: { createElement: () => ({ textContent: "" }) },
     requestFrame: (paint) => pending.push(paint),
     draw: (span) => drawn.push(span),
+    confirm: (question) => (questions.push(question), answer),
+    save: (bytes, name) => saved.push({ bytes, name }),
+    persistence,
   };
   const page = new Page(view, (send, notice) => {
     const keyboard = new Keyboard(send, (name) => notice(`no word for ${name}`));
@@ -69,7 +83,7 @@ function fakePage() {
   const fromWorker = (data) => worker.onmessage({ data });
   const paintAll = () => pending.splice(0).forEach((paint) => paint());
   const notices = () => els.notices.children.map((item) => item.textContent);
-  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices };
+  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices, questions, saved };
 }
 
 /* Asserts the page failed, showing text on its status line. */
@@ -482,6 +496,119 @@ test("the worker reports a rejection nothing handles as an uncaught error, which
   assert.ok(event.defaultPrevented, "not also logged as an unhandled rejection");
 });
 
+/* Lets the page's pending promise callbacks run. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("the storage line says whether the disk is saved and, once it is, the browser's answer to keeping it", async () => {
+  let asked = 0;
+  const p = fakePage({ persistence: { persist: async () => (asked++, true) } });
+  p.fromWorker({ type: "storage", saved: true, text: "changes are saved in this browser" });
+  assert.equal(p.els.storage.textContent, "Disk: changes are saved in this browser; asking the browser to keep it");
+  await settle();
+  assert.equal(p.els.storage.textContent,
+    "Disk: changes are saved in this browser; the browser keeps it until this site's data is cleared");
+  p.fromWorker({ type: "storage", saved: true, text: "changes are saved in this browser" });
+  assert.equal(asked, 1, "the page asks once");
+  assert.deepEqual(p.notices(), [], "a saved disk is not a notice");
+  const lost = "changes stay in memory: another tab holds the saved disk";
+  p.fromWorker({ type: "storage", saved: false, text: lost });
+  assert.equal(p.els.storage.textContent, `Disk: ${lost}`, "no persistence answer beside a disk that is not saved");
+  assert.deepEqual(p.notices(), [`disk: ${lost}`]);
+  assert.equal(p.page.testHook().status().storage, `Disk: ${lost}`);
+  assert.equal(p.page.testHook().status().phase, "loading", "a storage report before the machine starts does not fail the page");
+});
+
+test("a browser with no persistent storage, or one that refuses it, says the disk may be cleared", async () => {
+  for (const [persistence, answer] of [
+    [undefined, "this browser offers no persistent storage, so it may be cleared when space runs low"],
+    [{ persist: async () => false }, "the browser refused persistent storage, so it may be cleared when space runs low"],
+  ]) {
+    const p = fakePage({ persistence });
+    p.fromWorker({ type: "storage", saved: true, text: "saved" });
+    await settle();
+    assert.equal(p.els.storage.textContent, `Disk: saved; ${answer}`);
+  }
+});
+
+test("export is enabled once the machine runs, one at a time, and its image is handed to the browser's save", async () => {
+  const p = fakePage();
+  await p.page.startRelease();
+  assert.equal(p.els.exportButton.disabled, true, "nothing to export before the machine runs");
+  p.fromWorker({ type: "started" });
+  assert.equal(p.els.exportButton.disabled, false);
+  p.posted.length = 0;
+  p.page.exportDisk();
+  assert.deepEqual(p.posted, [{ type: "export" }]);
+  assert.equal(p.els.exportButton.disabled, true, "one export at a time");
+  const image = new ArrayBuffer(3 * 2 ** 20);
+  p.fromWorker({ type: "disk-image", image });
+  assert.deepEqual(p.saved, [{ bytes: image, name: EXPORT_NAME }]);
+  assert.equal(p.els.exportButton.disabled, false);
+  assert.deepEqual(p.notices(), [`the disk image, ${image.byteLength.toLocaleString()} bytes (3.0 MiB), ` +
+    `is offered for saving as ${EXPORT_NAME}`]);
+  p.page.exportDisk();
+  p.fromWorker({ type: "disk-image", image: null, reason: "no machine runs" });
+  assert.equal(p.saved.length, 1);
+  assert.equal(p.els.exportButton.disabled, false);
+  assert.equal(p.notices().at(-1), "export refused: no machine runs");
+});
+
+test("a browser save that throws is an export notice, not a page failure", () => {
+  const p = running();
+  p.page.exportDisk();
+  p.saved.push = () => { throw new RangeError("the blob is too large"); };
+  p.fromWorker({ type: "disk-image", image: new ArrayBuffer(8) });
+  assert.equal(p.page.testHook().status().phase, "running");
+  assert.equal(p.els.exportButton.disabled, false);
+  assert.equal(p.notices().at(-1), "export failed: the browser did not take the disk image (RangeError: the blob is too large)");
+});
+
+test("export stays available after the page fails, since the worker still holds the disk", () => {
+  const p = running();
+  p.fromWorker({ type: "stop", report: { kind: "budget", steps: 1n } });
+  assert.equal(p.els.exportButton.disabled, false, "the button stays enabled");
+  p.page.exportDisk();
+  assert.deepEqual(p.posted, [{ type: "export" }]);
+});
+
+test("reset reaches the worker only once the user confirms it", () => {
+  const no = fakePage({ answer: false });
+  no.page.resetDisk();
+  assert.deepEqual(no.questions, [RESET_QUESTION]);
+  assert.deepEqual(no.posted, []);
+  const yes = fakePage();
+  yes.page.resetDisk();
+  assert.deepEqual(yes.posted, [{ type: "reset" }]);
+});
+
+test("the hidden message reaches the worker only once its machine runs", () => {
+  const p = fakePage();
+  p.page.hidden();
+  assert.deepEqual(p.posted, []);
+  p.fromWorker({ type: "started" });
+  p.page.hidden();
+  assert.deepEqual(p.posted, [{ type: "hidden" }]);
+});
+
+test("a malformed storage or disk-image message fails the page and saves nothing", () => {
+  for (const [data, type] of [
+    [{ type: "storage", text: "saved" }, "storage"],
+    [{ type: "storage", saved: "yes", text: "saved" }, "storage"],
+    [{ type: "storage", saved: true, text: 1 }, "storage"],
+    [{ type: "disk-image" }, "disk-image"],
+    [{ type: "disk-image", image: new Uint8Array(4) }, "disk-image"],
+    [{ type: "disk-image", image: null }, "disk-image"],
+    [{ type: "disk-image", image: null, reason: 5 }, "disk-image"],
+  ]) {
+    const p = running();
+    p.page.exportDisk();
+    p.fromWorker(data);
+    assertFailed(p, `the worker sent a malformed ${type} message`);
+    assert.deepEqual(p.saved, []);
+    assert.equal(p.els.storage.textContent, "");
+  }
+});
+
 /*
  * Loads web/main.ts afresh over fake globals: a document holding the
  * page's elements, a window and a worker that records its messages.
@@ -489,7 +616,8 @@ test("the worker reports a rejection nothing handles as an uncaught error, which
  */
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
-  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "palette", "screen"];
+  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "palette", "screen", "storage", "export",
+    "reset"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -504,6 +632,7 @@ async function loadMain({ search = "", context = {} } = {}) {
     document, window,
     addEventListener: window.addEventListener.bind(window),
     location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
+    confirm: () => true,
     requestAnimationFrame: () => 0, scrollY: 0, innerHeight: 800, devicePixelRatio: 1,
     ImageData: class { constructor(data) { this.data = data; } },
     Worker: class {
@@ -530,6 +659,18 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
   assert.equal(elements.status.textContent, "page error: boom" + RESTART);
   workers[0].onerror(errorEvent("late"));
   assert.equal(elements.notices.children.at(-1).textContent, "also failed: the worker failed: late");
+});
+
+test("the page's export and reset buttons, a hidden page and pagehide reach the worker", async () => {
+  const { elements, window, workers } = await loadMain();
+  const [worker] = workers;
+  worker.onmessage({ data: { type: "started" } });
+  elements.export.onclick();
+  elements.reset.onclick();
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("pagehide"));
+  assert.deepEqual(worker.posted, [{ type: "export" }, { type: "reset" }, { type: "hidden" }, { type: "hidden" }]);
 });
 
 test("with ?test-hook the page exposes a frozen hook and says so", async () => {

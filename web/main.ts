@@ -6,7 +6,10 @@
 // page's logic (web/page.ts), which starts the worker on the release
 // disk, which the worker fetches and checks with the boot PROM
 // (web/assets.ts), or on a disk file the user picks, and shows the
-// worker's status, notices, stop report and frames. It also shows each
+// worker's status, notices, stop report and frames, and whether the
+// disk's changes are saved; it exports the disk to the browser's save,
+// resets the saved disk and tells the worker when the page is hidden.
+// It also shows each
 // asset's licence notice and source link from the manifest
 // (web/asset-manifest.ts). It never runs the core: the worker fetches and
 // runs it, and this module imports nothing that instantiates it
@@ -33,6 +36,19 @@ const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
 const palette = byId<HTMLElement>("palette");
 const assets = byId<HTMLUListElement>("assets");
+const exportButton = byId<HTMLButtonElement>("export");
+const resetButton = byId<HTMLButtonElement>("reset");
+
+/* Hands bytes to the browser's save through a download link. */
+function saveFile(bytes: ArrayBuffer, name: string): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  /* Revoked later rather than at once: a browser may still be reading the blob when click returns. */
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 const page = new Page({
   status: statusLine,
@@ -43,6 +59,11 @@ const page = new Page({
   requestFrame: (paint) => requestAnimationFrame(paint),
   /* Called only for a frame, so after the worker below, which is created only when the context exists. */
   draw: (span) => context?.putImageData(image, 0, 0, 0, span.top, SCREEN_WIDTH, span.bottom - span.top),
+  storage: byId<HTMLElement>("storage"),
+  exportButton,
+  confirm: (question) => confirm(question),
+  save: saveFile,
+  persistence: navigator.storage,
 }, (send, notice) => attachInput({ screen: canvas, document, window, palette }, send, notice));
 page.watch(window);
 /* The page's handlers own the status line from here on; web/index.html's early handler stands down. */
@@ -97,5 +118,11 @@ if (context !== null) {
   page.connect(new Worker(new URL("worker.js", import.meta.url), { type: "module" }));
   startButton.onclick = () => void page.startRelease();
   startFileButton.onclick = () => void page.startPicked(diskInput.files?.[0]);
+  exportButton.onclick = () => page.exportDisk();
+  resetButton.onclick = () => page.resetDisk();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") page.hidden();
+  });
+  addEventListener("pagehide", () => page.hidden());
   page.ready();
 }

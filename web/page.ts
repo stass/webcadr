@@ -9,16 +9,20 @@
 // the first script on (web/index.html), and every failure, in the page
 // or the worker, ends in Page.fail, which keeps the first failure on the
 // status line and adds any later one as a notice. Once the machine starts,
-// the tier line says that only T0 runs. The test hook (Page.testHook) is
+// the tier line says that only T0 runs. The storage line says whether the
+// disk's changes are saved in the browser (design.md 10.2), and the page
+// exports the disk, discards its saved changes and tells the worker when
+// it is hidden, all through the worker. The test hook (Page.testHook) is
 // a narrow interface a browser test drives the page through; web/main.ts
 // exposes it only when the page's URL asks for it (testHookWanted).
 
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
-import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type PageMessage, type WorkerMessage }
-  from "./protocol.ts";
+import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type PageMessage,
+  type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
+import { type PersistenceManager, requestPersistence } from "./storage.ts";
 
 /* The notices the page keeps; older ones are dropped, and the list's title says how many. */
 export const NOTICES_KEPT = 50;
@@ -29,6 +33,15 @@ export const T0_NOTICE = "The machine runs on T0, the microinstruction emulator,
 
 /* The suffix of a failure on the status line; web/index.html's early handler writes the same. */
 export const RESTART_HINT = " (reload the page to start again)";
+
+/* The name an exported disk image is offered under. */
+export const EXPORT_NAME = "webcadr-disk.img";
+
+/* What Reset asks before the worker discards the saved changes. */
+export const RESET_QUESTION = "Discard the disk's changes saved in this browser? This cannot be undone; Export the " +
+  "disk first to keep a copy. A running machine keeps its disk until the page reloads, but no longer saves it.";
+
+const mebibytes = (bytes: number) => `${(bytes / 2 ** 20).toFixed(1)} MiB`;
 
 /* The query parameter that exposes the test hook, and the global it is exposed as. */
 export const TEST_HOOK_PARAMETER = "test-hook";
@@ -46,6 +59,16 @@ export interface PageView {
   requestFrame(paint: () => void): void;
   /* Paints the screen's rows from span.top up to span.bottom on the canvas. */
   draw(span: RowSpan): void;
+  /* The storage line: whether the disk's changes are saved in this browser. */
+  storage: Pick<HTMLElement, "textContent">;
+  /* Enabled once the machine runs while no export is outstanding. */
+  exportButton: Pick<HTMLButtonElement, "disabled">;
+  /* Asks the user a yes-or-no question (window.confirm). */
+  confirm(question: string): boolean;
+  /* Hands the bytes to the browser's save, offered under name. */
+  save(bytes: ArrayBuffer, name: string): void;
+  /* navigator.storage, absent where the browser has none. */
+  persistence: PersistenceManager | undefined;
 }
 
 /* The worker as the page uses it. */
@@ -64,6 +87,7 @@ export interface HookStatus {
   statusLine: string;
   failure: string | null;
   tier: string;
+  storage: string;
   frames: number;
   run: { steps: string; icount: string; vtime: string; idle: boolean } | null;
   notices: string[];
@@ -123,6 +147,11 @@ function isStopReport(value: unknown): value is StopReport {
   }
 }
 
+/* An export's answer: the disk's bytes, or none and why. */
+function isDiskImage(value: Record<string, unknown>): boolean {
+  return value.image instanceof ArrayBuffer || (value.image === null && typeof value.reason === "string");
+}
+
 /* What an error or rejection carries, as a line of text. */
 const describe = (value: unknown) => (value instanceof Error ? `${value.name}: ${value.message}` : String(value));
 
@@ -139,6 +168,9 @@ export class Page {
   /* The rows applied and not yet painted, and the frame to acknowledge once they are; null when none waits. */
   private unpainted: { span: RowSpan | null; serial: number } | null = null;
   private frames = 0;
+  /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
+  private storage: { saved: boolean; text: string } | null = null;
+  private persistence: string | null = null;
 
   /* makeInput wires the page's input to send, which posts only while the machine runs, and to the page's notices. */
   constructor(view: PageView, makeInput: (send: Send, notice: (text: string) => void) => Input) {
@@ -207,6 +239,7 @@ export class Page {
         this.view.tier.textContent = T0_NOTICE;
         this.progress = "running";
         this.setStatus("running");
+        this.view.exportButton.disabled = false;
         return;
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
@@ -220,6 +253,22 @@ export class Page {
       case "notice":
         if (typeof message.text !== "string") return this.fail("the worker sent a malformed notice message");
         return this.notice(message.text);
+      case "storage":
+        if (typeof message.saved !== "boolean" || typeof message.text !== "string")
+          return this.fail("the worker sent a malformed storage message");
+        return this.showStorage({ saved: message.saved, text: message.text });
+      case "disk-image":
+        if (!isDiskImage(message)) return this.fail("the worker sent a malformed disk-image message");
+        this.view.exportButton.disabled = false;
+        if (message.image === null) return this.notice(`export refused: ${message.reason}`);
+        try {
+          this.view.save(message.image, EXPORT_NAME);
+        } catch (error) {
+          /* Not a page failure: in a session whose disk is in memory only, export is the way to keep it. */
+          return this.notice(`export failed: the browser did not take the disk image (${describe(error)})`);
+        }
+        return this.notice(`the disk image, ${message.image.byteLength.toLocaleString()} bytes ` +
+          `(${mebibytes(message.image.byteLength)}), is offered for saving as ${EXPORT_NAME}`);
       case "stop": {
         if (!isStopReport(message.report)) return this.fail("the worker sent a malformed stop message");
         const r = message.report;
@@ -275,6 +324,27 @@ export class Page {
     this.setStatus("loading the assets and starting");
   }
 
+  /*
+   * The user's Export disk: the worker answers with a disk-image message.
+   * One export at a time, since each holds a copy of the whole disk until
+   * the browser has saved it. It stays available after a failure, since
+   * the worker still holds the disk.
+   */
+  exportDisk(): void {
+    this.view.exportButton.disabled = true;
+    this.postDisk({ type: "export" });
+  }
+
+  /* The user's Reset saved disk, once confirmed: the worker discards the saved changes and says so on the storage line. */
+  resetDisk(): void {
+    if (this.view.confirm(RESET_QUESTION)) this.postDisk({ type: "reset" });
+  }
+
+  /* The page is hidden and may be closed at any time: the worker saves the disk's changes at once rather than within a second. */
+  hidden(): void {
+    if (this.progress === "running") this.postDisk({ type: "hidden" });
+  }
+
   /* The test hook over this page; web/main.ts exposes it when testHookWanted. */
   testHook(): TestHook {
     return {
@@ -296,6 +366,37 @@ export class Page {
         this.input.mouse.pointer({ movementX: dx, movementY: dy, buttons });
       },
     };
+  }
+
+  /* A disk message; a page with no worker (it failed before one started) refuses it with a notice. */
+  private postDisk(message: DiskMessage): void {
+    if (this.worker === null) return this.notice(`${message.type} refused: the page has no worker`);
+    this.post(message);
+  }
+
+  /*
+   * Shows whether the disk's changes are saved; a state that loses them is
+   * also a notice, so the log keeps it. The first time they are saved, the
+   * page asks the browser to keep its storage and shows the answer beside
+   * the state.
+   */
+  private showStorage(state: { saved: boolean; text: string }): void {
+    this.storage = state;
+    if (!state.saved) this.notice(`disk: ${state.text}`);
+    if (state.saved && this.persistence === null) {
+      this.persistence = "asking the browser to keep it";
+      void requestPersistence(this.view.persistence).then((answer) => {
+        this.persistence = answer.text;
+        this.renderStorage();
+      });
+    }
+    this.renderStorage();
+  }
+
+  private renderStorage(): void {
+    if (this.storage === null) return;
+    const kept = this.storage.saved && this.persistence !== null ? `; ${this.persistence}` : "";
+    this.view.storage.textContent = `Disk: ${this.storage.text}${kept}`;
   }
 
   /* Failed once the page has failed, whatever it was doing. */
@@ -360,6 +461,7 @@ export class Page {
       statusLine: this.view.status.textContent ?? "",
       failure: this.failure,
       tier: this.view.tier.textContent ?? "",
+      storage: this.view.storage.textContent ?? "",
       frames: this.frames,
       run: run === null ? null :
         { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime), idle: run.idle },

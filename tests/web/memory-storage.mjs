@@ -11,11 +11,13 @@
 // is.
 //
 // Every mutating operation (creating a file, write, truncate, flush,
-// remove) is one step. With crashAt = k, step k and everything after it
+// removing a file or a directory, and each file a directory's removal
+// removes) is one step. With crashAt = k, step k and everything after it
 // throw CrashError, as if the worker died before step k; restart(mode)
 // then brings the storage back as the next session finds it: "lose"
 // keeps only flushed bytes, "keep" also every write since, and "torn"
-// keeps them with the last write before the crash cut in half. With
+// keeps them with the last write before the crash cut short: to
+// `keep` bytes when restart is given it, else to half. With
 // maxWrite, a write stores at most that many bytes and says so, as a
 // short write.
 
@@ -63,6 +65,19 @@ export class MemoryStorage {
     return new MemoryDir(this, this.dirs.get(name));
   }
 
+  /* Removes directory `name` a file at a time, in the order they were made, each a step, as a recursive removal may stop part way. */
+  async remove(name) {
+    const files = this.dirs.get(name);
+    if (files === undefined) return;
+    for (const [fileName, file] of files) {
+      this.step();
+      if (file.isOpen) throw new DOMException(`${fileName} is open`, "NoModificationAllowedError");
+      files.delete(fileName);
+    }
+    this.step();
+    this.dirs.delete(name);
+  }
+
   /* The bytes every file holds, as reads see them. */
   get used() {
     return [...this.dirs.values()].flatMap((files) => [...files.values()]).reduce((n, f) => n + f.bytes.length, 0);
@@ -74,12 +89,12 @@ export class MemoryStorage {
   }
 
   /* The storage the next session finds after a crash (see the top of this file). */
-  restart(mode) {
+  restart(mode, { keep } = {}) {
     const files = [...this.dirs.values()].flatMap((dir) => [...dir.values()]);
     const lastStep = Math.max(0, ...files.flatMap((f) => f.pending.filter((op) => op.data).map((op) => op.step)));
     for (const file of files) {
       const ops = (mode === "lose" ? [] : file.pending).map((op) =>
-        mode === "torn" && op.step === lastStep ? { ...op, data: op.data.subarray(0, op.data.length >> 1) } : op);
+        mode === "torn" && op.step === lastStep ? { ...op, data: op.data.subarray(0, keep ?? op.data.length >> 1) } : op);
       file.durable = ops.reduce(apply, file.durable);
       file.pending = [];
       file.isOpen = false;
@@ -123,8 +138,8 @@ class MemoryDir {
     this.files = files;
   }
 
-  async list() {
-    return [...this.files.keys()];
+  async *names() {
+    yield* this.files.keys();
   }
 
   async open(name, create) {

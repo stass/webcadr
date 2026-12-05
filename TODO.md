@@ -1046,17 +1046,6 @@ that falls outside or between its packages.
   UNIMPLEMENTED, and boot words arrive as keyboard words
   (`lm_offer_key`). When the page forwards keys, let a boot word through
   after a stop other than FAULT and resume the loop.
-- [Medium] web/worker.ts, web/protocol.ts (design 10.2): the write-behind
-  runs a pass within a second of a disk write, but not yet when the page
-  is hidden. Add a page message on `visibilitychange` that makes the
-  worker tick the write-behind at once, so a tab closed soon after a write
-  loses less.
-- [Medium] web/storage.ts, web/opfs.ts, web/block-store.ts `open`: the
-  overlay directory's listing is read whole before any check, so a
-  directory holding a vast number of names stalls or exhausts the worker
-  at startup. Make `list` an async iterator and refuse a directory with
-  more recognised extent files than two per extent (all the protocol can
-  leave) plus a small allowance for foreign names.
 - [Medium] tools/gen-asset-manifest, design 15: each asset's
   corresponding-source link points to the release's archive on
   tumbleweed.nu, a third party; if that host drops the file the public
@@ -1064,10 +1053,22 @@ that falls outside or between its packages.
   serve the pinned `sys-100-0.tar.gz` beside the assets, the source links
   pointing at that copy. Specification role: confirm the archive holds
   the boot PROM's source (the lock names it only as the binary's origin).
-- [Medium] tests/web/memory-storage.mjs: the "torn" crash mode keeps the
-  first half of the last write, so a torn header write always keeps its
-  whole 96-byte record. Let the crash sweep tear at chosen offsets,
-  inside the record and its CRC, and combine crashes with short writes.
+- [Medium] web/worker.ts (design 10.2): the worker's storage coordination
+  has no test: the hidden message ticking the write-behind, start and
+  reset serialised by `withStorage` (a reset waiting for a start that is
+  still opening the saved disk, then closing its write-behind before it
+  removes files), a reset refused without the lock, a reset after a start
+  whose machine could not be built (it reaches the overlay that stopped
+  it), and the storage messages each path posts. The parts are tested one by one in
+  tests/web/block-store.test.mjs and tests/web/storage.test.mjs. Move the
+  claim, `withStorage`, open, reset and export into a module with the
+  core's creation passed in, and test it under Node with a start whose
+  open or pass is held back.
+- [Low] tests/web/block-store.test.mjs: the crash sweeps tear the last
+  write at chosen offsets but never combine a crash with short writes
+  (`maxWrite`), so a header record split across two writes, one of them
+  lost, is not exercised. A `maxWrite` below the 96-byte record makes
+  every extent write hundreds of steps; tear the header's writes only.
 - [Medium] web/machine.ts `IdlePolicy` (engine 9.2): the idle policy is
   built but unmeasured, so the page runs `NO_THROTTLING`. The measurement
   needs a trace of the idle Listener: which slices change the TV memory

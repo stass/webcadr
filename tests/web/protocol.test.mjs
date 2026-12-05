@@ -30,6 +30,11 @@ test("well-formed messages are accepted with only their own fields", () => {
     { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0 } });
 });
 
+test("the saved disk's messages, page hidden, export and reset, are accepted with only their type", () => {
+  for (const type of ["hidden", "export", "reset"])
+    assert.deepEqual(checkPageMessage({ type, extra: 1 }), { ok: true, message: { type } });
+});
+
 test("a message that is not an object, or of an unknown type, is refused", () => {
   for (const data of [null, undefined, 3, "key", [], [{ type: "key", word: 1 }]]) refused(data, /not an object/);
   refused({ type: "boot" }, /unknown type/);

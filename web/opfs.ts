@@ -15,16 +15,24 @@ export async function opfsRoot(): Promise<StorageRoot> {
       typeof FileSystemFileHandle.prototype.createSyncAccessHandle !== "function")
     throw new Error("this browser offers no origin private file system to a worker");
   const root = await navigator.storage.getDirectory();
-  return { directory: async (name) => opfsDir(await root.getDirectoryHandle(name, { create: true })) };
+  return {
+    directory: async (name) => opfsDir(await root.getDirectoryHandle(name, { create: true })),
+    remove: (name) => removeEntry(root, name, { recursive: true }),
+  };
+}
+
+/* Removes entry `name` of handle; a missing one is not an error. */
+async function removeEntry(handle: FileSystemDirectoryHandle, name: string, options: FileSystemRemoveOptions = {}): Promise<void> {
+  try {
+    await handle.removeEntry(name, options);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+  }
 }
 
 function opfsDir(handle: FileSystemDirectoryHandle): StorageDir {
   return {
-    list: async () => {
-      const names: string[] = [];
-      for await (const name of handle.keys()) names.push(name);
-      return names;
-    },
+    names: () => handle.keys(),
     open: async (name, create) => {
       const file = await (await handle.getFileHandle(name, { create })).createSyncAccessHandle();
       // Early implementations returned promises from getSize, flush and truncate, which would break the flush order.
@@ -34,12 +42,6 @@ function opfsDir(handle: FileSystemDirectoryHandle): StorageDir {
       }
       return file;
     },
-    remove: async (name) => {
-      try {
-        await handle.removeEntry(name);
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
-      }
-    },
+    remove: (name) => removeEntry(handle, name),
   };
 }

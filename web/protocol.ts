@@ -53,7 +53,13 @@ export type StartMessage = {
 };
 /* Page to worker: frame serial is painted, so the worker may post the next. */
 export type ShownMessage = { type: "shown"; serial: number };
-export type PageMessage = StartMessage | InputEvent | ShownMessage;
+/*
+ * Page to worker, for the saved disk (design.md 10.2): the page is hidden,
+ * so save the disk's changes now; send the disk as it stands as a
+ * disk-image message; discard the saved changes (the user confirmed).
+ */
+export type DiskMessage = { type: "hidden" } | { type: "export" } | { type: "reset" };
+export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage;
 
 /* Worker to page. */
 export type WorkerMessage =
@@ -61,7 +67,11 @@ export type WorkerMessage =
   | { type: "status"; status: RunStatus }
   | FrameMessage
   | { type: "notice"; text: string }
-  | { type: "stop"; report: StopReport };
+  | { type: "stop"; report: StopReport }
+  /* Whether the disk's changes are saved in the browser now, and what the user should know about it. */
+  | { type: "storage"; saved: boolean; text: string }
+  /* The answer to an export message: the disk as it stood, every block in order, or why there is none. */
+  | { type: "disk-image"; image: ArrayBuffer } | { type: "disk-image"; image: null; reason: string };
 
 /* The checked message, or the reason it is refused. */
 export type Checked = { ok: true; message: PageMessage } | { ok: false; reason: string };
@@ -109,6 +119,10 @@ export function checkPageMessage(data: unknown): Checked {
     case "shown":
       if (!intIn(data.serial, 1, Number.MAX_SAFE_INTEGER)) return refuse("a shown message's serial is not a frame number");
       return { ok: true, message: { type: "shown", serial: data.serial } };
+    case "hidden":
+    case "export":
+    case "reset":
+      return { ok: true, message: { type: data.type } };
     default:
       return refuse("a message of unknown type");
   }

@@ -48,12 +48,24 @@
 // live set, and every live extent's size before it changes the base or
 // removes a file, and refuses rather than guesses; nothing here clears or
 // reseeds an overlay it refuses. Names that are not of the e<x>.<s> form
-// are not the overlay's and are left alone.
+// are not the overlay's and are left alone. Open reads the directory's
+// names one at a time and refuses a directory with more of them than a
+// pass can leave (two files an extent and the header) plus
+// FOREIGN_NAMES_MAX, so a vast directory cannot stall the worker.
 //
-// The store holds the header file open from open() to close(). The file
-// system lets one handle have a file at a time, so a second store over the
-// same overlay (another tab) fails at open, before it reads or removes
-// anything.
+// Reset (resetOverlay) is the user's action, and the one way an overlay is
+// discarded: it removes the overlay's directory, so the next open starts a
+// new overlay over the base. An interrupted reset leaves the overlay
+// whole, or part of its files, which open refuses (a header naming files
+// that are gone, or extents with no header); the next reset finishes the
+// job. It works on any overlay open refuses, which is how the user
+// recovers one.
+//
+// One tab owns the overlay, by the Web Lock the worker takes before it
+// touches storage (web/storage.ts claimStorage). The store also holds the
+// header file open from open() to close(). The file system lets one handle
+// have a file at a time, so a second store over the same overlay fails at
+// open, before it reads or removes anything.
 //
 // A failed pass (a full quota, a failed write) stops the store for the
 // session, and the page is told: the saved overlay stays at the last
@@ -65,6 +77,8 @@ import { describeStorageError, type StorageDir, type StorageFile, type StorageRo
 /* The overlays' directories, for the release disk and for a user's disk: each name carries the format version, FORMAT_VERSION. */
 export const OVERLAY_DIRECTORY = "disk-overlay-v1";
 export const USER_OVERLAY_DIRECTORY = "user-disk-overlay-v1";
+/* The Web Lock a tab holds to own every overlay (web/storage.ts claimStorage). */
+export const OVERLAY_LOCK = "disk-overlays";
 export const EXTENT_BLOCKS = 64;
 export const HEADER_FILE = "header";
 export const SLOT_BYTES = 4096;
@@ -82,6 +96,8 @@ const GENERATION_LIMIT = 1n << 63n;
 /* Pass numbers stay below this, which the names' fifteen digits hold. */
 export const SEQ_LIMIT = 10 ** 15;
 const EXTENT_NAME = /^e(0|[1-9][0-9]{0,6})\.([1-9][0-9]{0,14})$/;
+/* The names other than the overlay's that open accepts in its directory. */
+export const FOREIGN_NAMES_MAX = 16;
 
 /*
  * The core's disk as a pass reads it, between slices only (web/core.ts
@@ -98,6 +114,9 @@ export interface DiskSource {
 
 /* A saved overlay refused at open, or a pass that failed; the message is for the page. */
 export class StoreError extends Error {}
+
+/* A saved overlay refused at open because it was made for another disk image: it is whole, for that image. */
+export class OtherDiskError extends StoreError {}
 
 /* One header slot's fields. */
 export interface Header {
@@ -225,15 +244,25 @@ function writeHeader(file: StorageFile, header: Header): void {
   file.flush();
 }
 
-/* The overlay's extent files among names; throws StoreError for one past the disk's extents. */
-function listExtentFiles(names: string[], extents: number): Array<{ name: string; extent: number; seq: number }> {
-  return names.flatMap((name) => {
+/*
+ * The overlay's extent files in dir. Throws StoreError for one past the
+ * disk's extents, and once the directory has shown more names than a pass
+ * can leave there (two files an extent and the header) and
+ * FOREIGN_NAMES_MAX others, without reading the rest.
+ */
+async function listExtentFiles(dir: StorageDir, extents: number): Promise<Array<{ name: string; extent: number; seq: number }>> {
+  const limit = 2 * extents + 1 + FOREIGN_NAMES_MAX;
+  const files: Array<{ name: string; extent: number; seq: number }> = [];
+  let count = 0;
+  for await (const name of dir.names()) {
+    if (++count > limit) throw new StoreError(`the saved disk's directory holds more than ${limit} names`);
     const match = EXTENT_NAME.exec(name);
-    if (match === null) return [];
+    if (match === null) continue;
     const extent = Number(match[1]);
     if (extent >= extents) throw new StoreError(`the saved disk holds ${name}, past the disk's ${extents} extents`);
-    return [{ name, extent, seq: Number(match[2]) }];
-  });
+    files.push({ name, extent, seq: Number(match[2]) });
+  }
+  return files;
 }
 
 /* The header file's header (decodeHeader), reading at most both slots. */
@@ -271,18 +300,22 @@ function newId(): Uint8Array {
 
 /*
  * The disk's saved overlay and its write-behind passes. open() applies it
- * to the base; save() writes one pass. One pass runs at a time, and once
- * a pass fails the store saves nothing more.
+ * to the base; save() writes one pass; close() lets the overlay go. One
+ * pass runs at a time, and once a pass fails or close() is called the
+ * store saves nothing more.
  */
 export class BlockStore {
   private readonly dir: StorageDir;
-  /* The header file, held open for the store's life. */
+  /* The header file, held open until close() has let the running pass end. */
   private readonly headerFile: StorageFile;
   /* The last header that landed. */
   private header: Header;
   private live: LiveSet;
   private failure: StoreError | undefined;
-  private saving = false;
+  /* close()'s promise, once it is called: the store saves nothing more. */
+  private closing: Promise<void> | undefined;
+  /* The running pass, settled once it has ended either way; undefined when none runs. */
+  private pass: Promise<void> | undefined;
   /* The header file holds the header: false for a new overlay until its first pass. */
   private created: boolean;
 
@@ -304,9 +337,14 @@ export class BlockStore {
     return this.header.id.slice();
   }
 
-  /* A pass has failed: the store saves nothing more this session. */
-  get failed(): boolean {
-    return this.failure !== undefined;
+  /* A pass is running. */
+  get busy(): boolean {
+    return this.pass !== undefined;
+  }
+
+  /* A pass has failed or close() was called: the store saves nothing more this session. */
+  get stopped(): boolean {
+    return this.failure !== undefined || this.closing !== undefined;
   }
 
   /*
@@ -325,14 +363,14 @@ export class BlockStore {
     const dir = await root.directory(directory);
     const headerFile = await dir.open(HEADER_FILE, true);
     try {
-      const files = listExtentFiles(await dir.list(), Math.ceil(blocks / EXTENT_BLOCKS));
+      const files = await listExtentFiles(dir, Math.ceil(blocks / EXTENT_BLOCKS));
       let header = readHeader(headerFile);
       const created = header !== null;
       if (header === null) {
         if (files.length > 0) throw new StoreError("the saved disk's header is unreadable, and it holds extents");
         header = { blocks, digest: digest.slice(), id: newId(), seq: 0, generation: 0n, ...liveSignature(new Map()) };
       } else if (header.blocks !== blocks || !sameBytes(header.digest, digest)) {
-        throw new StoreError("the saved disk was made for another disk image");
+        throw new OtherDiskError("the saved disk was made for another disk image");
       }
       const live: LiveSet = new Map();
       for (const { extent, seq } of files)
@@ -351,9 +389,17 @@ export class BlockStore {
     }
   }
 
-  /* Lets the overlay go, for another store to open. */
-  close(): void {
-    this.headerFile.close();
+  /*
+   * Lets the overlay go, for another store or a reset: no pass starts after
+   * the call, and it resolves once the running pass, if any, has ended and
+   * the header file is closed. Every call returns the first call's promise.
+   */
+  close(): Promise<void> {
+    this.closing ??= (async () => {
+      await this.pass;
+      this.headerFile.close();
+    })();
+    return this.closing;
   }
 
   /*
@@ -362,14 +408,25 @@ export class BlockStore {
    * extent as the next pass and flushes it; writes the header naming the
    * pass (the commit); then removes the files it supersedes. Does nothing
    * when the generation is the saved one. Throws StoreError with the
-   * reason after a failure, and on every call after it.
+   * reason after a failure, and on every call after it or after close().
    */
   async save(source: DiskSource): Promise<void> {
     if (this.failure !== undefined) throw this.failure;
-    if (this.saving) throw new StoreError("a pass is already running");
+    if (this.closing !== undefined) throw new StoreError("the saved disk is closed");
+    if (this.pass !== undefined) throw new StoreError("a pass is already running");
     if (source.blocks !== this.header.blocks) throw new RangeError("the source is not the store's disk");
     if (source.generation() === this.header.generation) return;
-    this.saving = true;
+    const pass = this.writePass(source);
+    this.pass = pass.then(() => undefined, () => undefined);
+    try {
+      await pass;
+    } finally {
+      this.pass = undefined;
+    }
+  }
+
+  /* save()'s pass, once save() has checked it may run. */
+  private async writePass(source: DiskSource): Promise<void> {
     try {
       const generation = source.generation();
       if (generation < 0n || generation >= GENERATION_LIMIT)
@@ -408,8 +465,6 @@ export class BlockStore {
     } catch (error) {
       this.failure = error instanceof StoreError ? error : new StoreError(describeStorageError(error));
       throw this.failure;
-    } finally {
-      this.saving = false;
     }
   }
 
@@ -425,26 +480,68 @@ export class BlockStore {
 }
 
 /*
- * The write-behind (design.md 10.2): a tick, which the worker calls after
- * a slice and when the machine stops, starts a pass when the disk's
- * generation is not the saved one, none runs and none has failed. A pass
- * that ends with the disk changed again ticks once more, so writes made
- * during a pass are saved even when no slice follows. A failure is
- * reported once through report, so the page always knows the disk is no
- * longer saved.
+ * The least time, in ms, between two passes that slices start: while the
+ * machine runs, a write is saved within about this long. A pass that ends
+ * with the disk changed again, and the page being hidden, start one
+ * sooner.
  */
-export function writeBehind(store: BlockStore, source: DiskSource, report: (text: string) => void): () => void {
-  let running = false;
-  const tick = (): void => {
-    if (running || store.failed || source.generation() === store.generation) return;
-    running = true;
-    store.save(source).then(() => {
-      running = false;
-      tick();
-    }, (error: unknown) => {
-      running = false;
-      report(`disk changes are no longer saved: ${error instanceof Error ? error.message : String(error)}`);
+export const WRITE_BEHIND_MS = 1000;
+
+/*
+ * The write-behind (design.md 10.2). tick() starts a pass when the disk's
+ * generation is not the saved one, the store runs no pass and still saves;
+ * the worker calls it when the page is hidden and when the machine stops,
+ * and after each slice through sliceEnded, which ticks at most once every
+ * WRITE_BEHIND_MS. A pass that ends with the disk changed again ticks once
+ * more, so writes made during a pass are saved even when no slice
+ * follows. A failure is reported once through report, so the page always
+ * knows the disk is no longer saved. close() stops it as BlockStore.close
+ * does.
+ */
+export class WriteBehind {
+  private readonly store: BlockStore;
+  private readonly source: DiskSource;
+  private readonly report: (text: string) => void;
+  private lastSliceTick = -Infinity;
+
+  constructor(store: BlockStore, source: DiskSource, report: (text: string) => void) {
+    this.store = store;
+    this.source = source;
+    this.report = report;
+  }
+
+  sliceEnded(now: number): void {
+    if (now - this.lastSliceTick < WRITE_BEHIND_MS) return;
+    this.lastSliceTick = now;
+    this.tick();
+  }
+
+  tick(): void {
+    if (this.store.busy || this.store.stopped || this.source.generation() === this.store.generation) return;
+    this.store.save(this.source).then(() => this.tick(), (error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.report(`changes are no longer saved, and those since the last save are lost when this tab closes: ${reason}`);
     });
-  };
-  return tick;
+  }
+
+  close(): Promise<void> {
+    return this.store.close();
+  }
+}
+
+/*
+ * Discards the saved overlay in root's directory `directory` (see the top
+ * of this file): removes the whole directory. The caller holds
+ * OVERLAY_LOCK and has closed any store over it.
+ */
+export function resetOverlay(root: StorageRoot, directory: string): Promise<void> {
+  return root.remove(directory);
+}
+
+/* The disk as the source holds it now, every block in order: the image the user exports. */
+export function diskImage(source: DiskSource): Uint8Array<ArrayBuffer> {
+  const image = new Uint8Array(source.blocks * BLOCK_BYTES);
+  for (let block = 0; block < source.blocks; block++)
+    source.read(block, image.subarray(block * BLOCK_BYTES, (block + 1) * BLOCK_BYTES));
+  return image;
 }
