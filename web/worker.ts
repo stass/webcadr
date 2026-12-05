@@ -5,11 +5,18 @@
 // and runs the core, with memory shared with no one. It takes the page's
 // messages through web/protocol.ts, runs the loop of web/machine.ts, and
 // yields between slices through a MessageChannel, which background tabs do
-// not throttle as they do timers. It holds no DOM or canvas code.
+// not throttle as they do timers. It holds no DOM or canvas code. It
+// keeps the disk's writes in the origin's storage (web/block-store.ts):
+// the saved overlay is applied to the disk before the core starts, and the
+// write-behind ticks after a slice, at most once a second, and when the
+// machine stops.
 
-import { createInteractive } from "./core.ts";
+import { BlockStore, StoreError, writeBehind } from "./block-store.ts";
+import { coreDisk, createInteractive } from "./core.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
+import { opfsRoot } from "./opfs.ts";
 import { checkPageMessage, type StartMessage, type WorkerMessage } from "./protocol.ts";
+import { describeStorageError } from "./storage.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -35,7 +42,16 @@ const host: RunHost = {
   status: (status) => post({ type: "status", status }),
   frame: (frame) => post(frame, [frame.rows.buffer, frame.words.buffer]),
   notice: (text) => post({ type: "notice", text }),
-  stop: (report) => post({ type: "stop", report }),
+  stop: (report) => {
+    persist?.();
+    post({ type: "stop", report });
+  },
+  sliceEnded: () => {
+    const now = performance.now();
+    if (now - lastPersist < WRITE_BEHIND_MS) return;
+    lastPersist = now;
+    persist?.();
+  },
 };
 
 /* The core beside this worker, which the page never handles; its digest is not verified. */
@@ -47,18 +63,46 @@ async function fetchModule(): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/* The least time between two of the write-behind's ticks, in ms: after a slice, a pass starts at most this long after a write. */
+const WRITE_BEHIND_MS = 1000;
+/* The write-behind's tick once a machine runs over a saved disk, and when it last ran. */
+let persist: (() => void) | undefined;
+let lastPersist = -Infinity;
+
+/*
+ * Applies the saved overlay to disk, the release disk as the page gave it,
+ * and returns its store; undefined, with the page told why, when the
+ * disk's changes cannot be saved this session.
+ */
+async function openSavedDisk(disk: Uint8Array<ArrayBuffer>): Promise<BlockStore | undefined> {
+  try {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", disk));
+    return await BlockStore.open(await opfsRoot(), disk, digest);
+  } catch (error) {
+    const reason = error instanceof StoreError ? error.message : describeStorageError(error);
+    post({ type: "notice", text: `disk changes are not saved this session: ${reason}` });
+    return undefined;
+  }
+}
+
 let loop: RunLoop | undefined;
 /* A start is accepted and not yet failed: the worker holds one machine. */
 let startAccepted = false;
 
 async function start(message: StartMessage): Promise<void> {
+  let store: BlockStore | undefined;
   startAccepted = true;
   try {
-    const core = await createInteractive(await fetchModule(), new Uint8Array(message.prom), new Uint8Array(message.disk));
+    const disk = new Uint8Array(message.disk);
+    store = await openSavedDisk(disk);
+    const core = await createInteractive(await fetchModule(), new Uint8Array(message.prom), disk, store?.generation);
+    if (store !== undefined)
+      persist = writeBehind(store, coreDisk(core, disk), (text) => post({ type: "notice", text }));
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
     post({ type: "started" });
     loop.start();
   } catch (error) {
+    if (loop === undefined) store?.close();
     startAccepted = loop !== undefined;
     post({ type: "stop", report: { kind: "error", message: `the machine did not start: ${String(error)}`, steps: 0n } });
   }

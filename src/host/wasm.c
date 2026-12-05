@@ -63,7 +63,7 @@ LM_WASM_EXPORT("lm_alloc") void *lm_wasm_alloc(size_t size);
 LM_WASM_EXPORT("lm_error") const char *lm_wasm_error(void);
 LM_WASM_EXPORT("lm_create")
 bool lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, const uint8_t *log,
-                    size_t log_size, uint32_t overlay_blocks);
+                    size_t log_size, uint32_t overlay_blocks, uint64_t write_generation);
 LM_WASM_EXPORT("lm_run") int32_t lm_wasm_run(uint64_t steps, uint64_t boundary);
 LM_WASM_EXPORT("lm_digest") uint64_t lm_wasm_digest(void);
 LM_WASM_EXPORT("lm_digest_records") uint64_t lm_wasm_digest_records(void);
@@ -86,6 +86,9 @@ LM_WASM_EXPORT("lm_offer_key") int32_t lm_wasm_offer_key(uint32_t word);
 LM_WASM_EXPORT("lm_mouse") bool lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches);
 LM_WASM_EXPORT("lm_framebuffer") const uint32_t *lm_wasm_framebuffer(void);
 LM_WASM_EXPORT("lm_framebuffer_words") uint32_t lm_wasm_framebuffer_words(void);
+LM_WASM_EXPORT("lm_disk_write_generation") uint64_t lm_wasm_disk_write_generation(void);
+LM_WASM_EXPORT("lm_disk_take_dirty") uint32_t lm_wasm_disk_take_dirty(uint32_t from);
+LM_WASM_EXPORT("lm_disk_overlay_block") const uint8_t *lm_wasm_disk_overlay_block(uint32_t block);
 
 /* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
 #define MEMORY_FRAMES 8192u
@@ -243,13 +246,17 @@ store_write(void *context, uint32_t block, const uint8_t bytes[LM_CADR_DISK_BLOC
  * Reads the base's label and attaches the disk with an overlay of
  * overlay_blocks blocks, at most the label's: a guest write that finds it
  * full stops the machine FAULT (design 10.2). The base holds exactly the
- * label's blocks; the controller's geometry is the label's.
+ * label's blocks; the controller's geometry is the label's. The disk
+ * keeps a write mark per block for the host's write-behind and starts at
+ * write_generation, the saved overlay's when the host applied one to the
+ * base.
  */
 static bool
-attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks)
+attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks, uint64_t write_generation)
 {
 	lm_disk_error_t error;
 	uint32_t *slots;
+	uint32_t *dirty;
 	uint8_t(*overlay)[LM_DISK_BLOCK_BYTES];
 
 	v->base = (lm_disk_t){.read = base_read, .blocks = disk_blocks};
@@ -261,13 +268,18 @@ attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks)
 		return fail("the overlay holds from 1 block to the disk's blocks", "");
 	slots = heap_alloc((size_t)v->label.blocks * sizeof slots[0], sizeof slots[0]);
 	overlay = heap_alloc((size_t)overlay_blocks * LM_DISK_BLOCK_BYTES, 16u);
-	if (slots == NULL || overlay == NULL)
+	dirty = heap_alloc(((size_t)v->label.blocks + 31u) / 32u * sizeof dirty[0], sizeof dirty[0]);
+	if (slots == NULL || overlay == NULL || dirty == NULL)
 		return fail("out of memory for the disk overlay", "");
+	if (write_generation >= UINT64_C(1) << 63)
+		return fail("the write generation is not below 2^63", "");
 	if (!lm_disk_attach(&(lm_disk_config_t){.label = &v->label,
 	                                        .base = &v->base,
 	                                        .slots = slots,
 	                                        .overlay = overlay,
-	                                        .capacity = overlay_blocks}))
+	                                        .capacity = overlay_blocks,
+	                                        .dirty = dirty,
+	                                        .write_generation = write_generation}))
 		return fail("the disk layer refuses the image", "");
 	if (!lm_cadr_disk_init(&v->disk, &v->memory,
 	                       &(lm_cadr_disk_store_t){.read = store_read,
@@ -337,7 +349,7 @@ lm_wasm_error(void)
  */
 static bool
 assemble(wasm_machine_t *v, size_t prom_count, uint32_t disk_blocks, const uint8_t *log, size_t log_size,
-         uint32_t overlay_blocks)
+         uint32_t overlay_blocks, uint64_t write_generation)
 {
 	size_t align = lm_cadr_fetch_align();
 	size_t storage = (lm_cadr_fetch_size() + align - 1u) / align * align;
@@ -353,7 +365,7 @@ assemble(wasm_machine_t *v, size_t prom_count, uint32_t disk_blocks, const uint8
 	if (fetch == NULL || !lm_cadr_memory_init(&v->memory, memory_words, words, MEMORY_FRAMES) ||
 	    !lm_cadr_power_on(&v->m, fetch, &v->measure, prom_words, prom_count))
 		return fail("power-on failed", "");
-	if (!attach_disk(v, disk_blocks, overlay_blocks))
+	if (!attach_disk(v, disk_blocks, overlay_blocks, write_generation))
 		return false;
 	/* The reference runs deterministic time and no audio (engine 9.1). */
 	v->m.deterministic = true;
@@ -380,14 +392,15 @@ assemble(wasm_machine_t *v, size_t prom_count, uint32_t disk_blocks, const uint8
  * and SHA-256), a base disk image of disk_blocks blocks served by
  * lm_host.disk_read, the event log at log (log_size 0 for none) replayed
  * from power-on, and a write overlay of overlay_blocks blocks, from 1 to
- * the disk's blocks. The host's buffers are read here only and may be
- * reused afterwards. False, with the reason in lm_error, on a refusal;
+ * the disk's blocks, whose write generation starts at write_generation
+ * (below 2^63). The host's buffers are read here only and may be reused
+ * afterwards. False, with the reason in lm_error, on a refusal;
  * the instance then holds no machine, and a second call is refused
  * whatever the first's result.
  */
 bool
 lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, const uint8_t *log,
-               size_t log_size, uint32_t overlay_blocks)
+               size_t log_size, uint32_t overlay_blocks, uint64_t write_generation)
 {
 	size_t count;
 	wasm_machine_t *v;
@@ -402,7 +415,7 @@ lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, cons
 	if ((v = heap_alloc(sizeof *v, 16u)) == NULL)
 		return fail("out of memory for the machine", "");
 	v->digest = LM_CADR_RECORD_DIGEST_INIT;
-	if (!assemble(v, count, disk_blocks, log, log_size, overlay_blocks)) {
+	if (!assemble(v, count, disk_blocks, log, log_size, overlay_blocks, write_generation)) {
 		lm_disk_detach();
 		return false;
 	}
@@ -657,4 +670,30 @@ uint32_t
 lm_wasm_framebuffer_words(void)
 {
 	return vm != NULL ? LM_CADR_TV_MEMORY_WORDS : 0;
+}
+
+/*
+ * The disk for the host's write-behind (design.md 10.2), read between
+ * slices: the write generation, the next block written since its mark
+ * was last taken (lm_disk_take_dirty; the disk's blocks when none, 0 with
+ * no machine), and a block's overlay copy, its LM_DISK_BLOCK_BYTES bytes
+ * valid until the next slice (0 when the block has none: its content is
+ * the base's).
+ */
+uint64_t
+lm_wasm_disk_write_generation(void)
+{
+	return lm_disk_write_generation();
+}
+
+uint32_t
+lm_wasm_disk_take_dirty(uint32_t from)
+{
+	return lm_disk_take_dirty(from);
+}
+
+const uint8_t *
+lm_wasm_disk_overlay_block(uint32_t block)
+{
+	return lm_disk_find_overlay(block);
 }

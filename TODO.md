@@ -959,11 +959,6 @@ that falls outside or between its packages.
   the constants.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
-- [Medium] src/image/disk_overlay.c, docs/device-contract.md 9: design 10.2's
-  write-behind persistence needs the overlay blocks written since the
-  host's last pass (a dirty mark a write sets and the host clears between
-  slices); neither the device contract's interfaces nor the disk layer
-  have one. Specify and add it with the browser host.
 - [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
@@ -1030,6 +1025,25 @@ that falls outside or between its packages.
   UNIMPLEMENTED, and boot words arrive as keyboard words
   (`lm_offer_key`). When the page forwards keys, let a boot word through
   after a stop other than FAULT and resume the loop.
+- [Medium] web/worker.ts, web/protocol.ts (design 10.2): the write-behind
+  runs a pass within a second of a disk write, but not yet when the page
+  is hidden. Add a page message on `visibilitychange` that makes the
+  worker tick the write-behind at once, so a tab closed soon after a write
+  loses less.
+- [Medium] web/storage.ts, web/opfs.ts, web/block-store.ts `open`: the
+  overlay directory's listing is read whole before any check, so a
+  directory holding a vast number of names stalls or exhausts the worker
+  at startup. Make `list` an async iterator and refuse a directory with
+  more recognised extent files than two per extent (all the protocol can
+  leave) plus a small allowance for foreign names.
+- [Medium] tests/web/memory-storage.mjs: the "torn" crash mode keeps the
+  first half of the last write, so a torn header write always keeps its
+  whole 96-byte record. Let the crash sweep tear at chosen offsets,
+  inside the record and its CRC, and combine crashes with short writes.
+- [Low] web/worker.ts `openSavedDisk`: the worker hashes the whole release
+  disk with SHA-256 at every start to name the overlay's base (about a
+  quarter gigabyte). Once S5.5 verifies the disk against the manifest,
+  pass the manifest's digest instead.
 - [Medium] web/machine.ts `IdlePolicy` (engine 9.2): the idle policy is
   built but unmeasured, so the page runs `NO_THROTTLING`. The measurement
   needs a trace of the idle Listener: which slices change the TV memory

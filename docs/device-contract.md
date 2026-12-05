@@ -364,7 +364,9 @@ first (`block_format`), the band format's order.
 
 **Storage** (`storage`). A read takes the block as last written, or the
 base image's block when none was. A write stores the block in the write
-overlay and advances the disk's write generation. A base read that
+overlay, advances the disk's write generation and sets the block's
+write mark, which the host's write-behind takes between slices
+(design.md 10.2; the guest never sees it). A base read that
 fails, a full overlay, or a block a partial state image (a fixture that
 records only some blocks, `microcode-engine.md` 6.2) does not hold stops
 the run `FAULT` naming the block, before that block moves; what moved

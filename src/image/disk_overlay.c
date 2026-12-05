@@ -33,8 +33,32 @@ static struct disk {
 	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
 	uint32_t capacity;
 	uint32_t used;
+	uint32_t *dirty;
 	uint64_t write_generation;
 } disk;
+
+/* The words of a dirty bitmap over `blocks` blocks. */
+static uint32_t
+dirty_words(uint32_t blocks)
+{
+	return blocks / 32u + (blocks % 32u != 0);
+}
+
+/* Marks block's content as changed since the host last took it. */
+static void
+mark_dirty(uint32_t block)
+{
+	if (disk.dirty != NULL)
+		disk.dirty[block / 32u] |= UINT32_C(1) << (block % 32u);
+}
+
+static void
+clear_dirty(void)
+{
+	if (disk.dirty != NULL)
+		for (uint32_t w = 0; w < dirty_words(disk.blocks); w++)
+			disk.dirty[w] = 0;
+}
 
 static void
 copy_block(uint8_t *dst, const uint8_t *src)
@@ -64,10 +88,11 @@ lm_disk_attach(const lm_disk_config_t *c)
 	disk = (struct disk){
 		.attached = true, .blocks = l->blocks, .base = c->base,
 		.slots = c->slots, .overlay = c->overlay, .capacity = c->capacity,
-		.write_generation = c->write_generation,
+		.dirty = c->dirty, .write_generation = c->write_generation,
 	};
 	for (uint32_t b = 0; b < disk.blocks; b++)
 		disk.slots[b] = c->partial ? SLOT_ABSENT : SLOT_BASE;
+	clear_dirty();
 	return true;
 }
 
@@ -112,8 +137,12 @@ lm_disk_reset_overlay(uint64_t write_generation, bool partial)
 {
 	if (!disk.attached)
 		return false;
-	for (uint32_t b = 0; b < disk.blocks; b++)
+	/* A block that loses its overlay copy changes back to the base's. */
+	for (uint32_t b = 0; b < disk.blocks; b++) {
+		if (disk.slots[b] != SLOT_BASE && disk.slots[b] != SLOT_ABSENT)
+			mark_dirty(b);
 		disk.slots[b] = partial ? SLOT_ABSENT : SLOT_BASE;
+	}
 	disk.used = 0;
 	disk.write_generation = write_generation;
 	return true;
@@ -152,6 +181,7 @@ lm_disk_record(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES])
 	    (dst = overlay_block(block)) == NULL)
 		return false;
 	copy_block(dst, bytes);
+	mark_dirty(block);
 	return true;
 }
 
@@ -182,5 +212,27 @@ lm_disk_write_block(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES])
 		return false;
 	copy_block(dst, bytes);
 	disk.write_generation++;
+	mark_dirty(block);
 	return true;
+}
+
+uint32_t
+lm_disk_take_dirty(uint32_t from)
+{
+	if (disk.dirty == NULL)
+		return disk.blocks;
+	for (uint32_t b = from; b < disk.blocks; b++) {
+		uint32_t w = disk.dirty[b / 32u];
+
+		/* Whole clean words are skipped, so a pass over the disk costs a word per 32 blocks. */
+		if (w >> (b % 32u) == 0) {
+			b |= 31u;
+			continue;
+		}
+		if (w & (UINT32_C(1) << (b % 32u))) {
+			disk.dirty[b / 32u] = w & ~(UINT32_C(1) << (b % 32u));
+			return b;
+		}
+	}
+	return disk.blocks;
 }

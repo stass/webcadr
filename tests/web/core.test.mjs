@@ -5,13 +5,16 @@
 // core and the release disk in LM_REF: interactive time is taken from
 // power-on only, a deterministic machine refuses the host's time and
 // input, and the loop runs slices with the screen's TV memory in view.
-// Skipped when LM_REF holds no release disk.
+// The disk's write marks feed the persistent overlay, which reopens as the
+// disk the core wrote. Skipped when LM_REF holds no release disk.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createInteractive, KeyOffer, place, readCString, Status } from "../../web/core.ts";
+import { BlockStore } from "../../web/block-store.ts";
+import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, KeyOffer, place, readCString, Status } from "../../web/core.ts";
+import { MemoryStorage } from "./memory-storage.mjs";
 import { DEFAULT_OPTIONS, RunLoop } from "../../web/machine.ts";
 
 const disk = join(process.env.LM_REF ?? "", "disk-sys-100-0.img");
@@ -42,7 +45,7 @@ test("a deterministic machine refuses the host's time and input", { skip }, asyn
   ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read } })).instance);
   const image = prom();
   const log = new TextEncoder().encode("1000000 key 76200121\n");
-  assert.ok(core.lm_create(place(core, image), image.length, bytes.length / 1024, place(core, log), log.length, 1000),
+  assert.ok(core.lm_create(place(core, image), image.length, bytes.length / 1024, place(core, log), log.length, 1000, 0n),
     readCString(core.memory, core.lm_error() >>> 0));
   assert.ok(!core.lm_set_interactive());
   assert.match(readCString(core.memory, core.lm_error() >>> 0), /no event log/);
@@ -70,4 +73,37 @@ test("the run loop runs the real core in slices and posts its screen", { skip },
   assert.deepEqual(stops, [{ kind: "budget", steps: 2_000_000n }]);
   assert.ok(frames.length >= 1 && frames[0].rows.length === 963);
   assert.ok(frames.every((f, i) => f.serial === i + 1 && f.words.length === f.rows.length * 24));
+});
+
+test("the overlay saved from the core's writes reopens as the disk the core wrote, at its generation", { skip }, async () => {
+  const release = readFileSync(disk);
+  const storage = new MemoryStorage();
+  const digest = new Uint8Array(32).fill(1);
+  const first = Uint8Array.from(release);
+  const store = await BlockStore.open(storage, first, digest);
+  const core = await createInteractive(module(), prom(), first, store.generation);
+  // The boot writes the disk within its first two million steps.
+  assert.equal(core.lm_run(2_000_000n, 0n), Status.BUDGET);
+  const written = core.lm_disk_write_generation();
+  assert.ok(written > 0n);
+  const source = coreDisk(core, first);
+  await store.save(source);
+  assert.equal(core.lm_disk_take_dirty(0), source.blocks, "the pass took every mark");
+  store.close();
+
+  const second = Uint8Array.from(release);
+  const reopened = await BlockStore.open(storage, second, digest);
+  assert.equal(reopened.generation, written);
+  const current = new Uint8Array(release.length);
+  let changed = 0;
+  for (let b = 0; b < source.blocks; b++) {
+    source.read(b, current.subarray(b * BLOCK_BYTES, (b + 1) * BLOCK_BYTES));
+    if (core.lm_disk_overlay_block(b) !== 0) changed++;
+  }
+  assert.ok(changed > 0);
+  assert.ok(Buffer.from(current).equals(second), "the reopened disk is the disk the core wrote");
+  const next = await createInteractive(module(), prom(), second, reopened.generation);
+  assert.equal(next.lm_disk_write_generation(), written);
+  await assert.rejects(createInteractive(module(), prom(), Uint8Array.from(release), 1n << 63n),
+    (e) => e instanceof CoreError && /below 2\^63/.test(e.message));
 });

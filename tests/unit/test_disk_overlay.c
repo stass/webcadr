@@ -77,3 +77,43 @@ LM_TEST(disk_overlay_writes_blocks_into_the_overlay_until_it_is_full)
 	LM_CHECK(lm_disk_write_generation() == 2);
 	lm_disk_detach();
 }
+
+LM_TEST(disk_overlay_marks_each_changed_block_until_the_host_takes_it)
+{
+	uint32_t dirty[1] = {UINT32_MAX};
+	uint8_t bytes[LM_DISK_BLOCK_BYTES];
+
+	memset(bytes, 0125, sizeof bytes);
+	LM_CHECK(lm_disk_attach(&(lm_disk_config_t){
+		.label = &label, .slots = slots, .overlay = overlay,
+		.capacity = 2, .dirty = dirty,
+	}));
+	LM_CHECK(lm_disk_take_dirty(0) == BLOCKS);
+	LM_CHECK(lm_disk_write_block(9, bytes) && lm_disk_write_block(1, bytes) &&
+	    lm_disk_write_block(9, bytes));
+	/* A refused write (the overlay is full) marks nothing. */
+	LM_CHECK(!lm_disk_write_block(3, bytes));
+	LM_CHECK(lm_disk_take_dirty(2) == 9);
+	LM_CHECK(lm_disk_take_dirty(0) == 1);
+	LM_CHECK(lm_disk_take_dirty(0) == BLOCKS && lm_disk_take_dirty(BLOCKS) == BLOCKS &&
+	    lm_disk_take_dirty(UINT32_MAX) == BLOCKS);
+	/* A reset marks the blocks it returns to the base; a record marks its block. */
+	LM_CHECK(lm_disk_write_block(1, bytes) && lm_disk_take_dirty(0) == 1);
+	LM_CHECK(lm_disk_reset_overlay(0, false));
+	LM_CHECK(lm_disk_take_dirty(0) == 1 && lm_disk_take_dirty(0) == 9 &&
+	    lm_disk_take_dirty(0) == BLOCKS);
+	LM_CHECK(lm_disk_record(4, bytes) && lm_disk_take_dirty(0) == 4 &&
+	    lm_disk_take_dirty(0) == BLOCKS);
+	lm_disk_detach();
+	LM_CHECK(lm_disk_take_dirty(0) == 0);
+}
+
+LM_TEST(disk_overlay_without_marks_reports_no_dirty_block)
+{
+	uint8_t bytes[LM_DISK_BLOCK_BYTES];
+
+	memset(bytes, 0125, sizeof bytes);
+	LM_CHECK(attach() && lm_disk_write_block(5, bytes));
+	LM_CHECK(lm_disk_take_dirty(0) == BLOCKS);
+	lm_disk_detach();
+}

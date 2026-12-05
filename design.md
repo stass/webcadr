@@ -665,20 +665,36 @@ core is the release image with the saved overlay applied at startup, and
 the write generation starts at the saved overlay's, so a generation names
 one disk state across sessions.
 
-Persistence is write-behind, outside the core: between slices, when the
-guest is idle and when the page is hidden, the host reads the dirty blocks,
-writes their extents to the origin private file system, clears the marks
-and records the write generation the saved overlay now holds. A crash
-loses the writes since the last pass and can leave a mix of old and new
-extents, as power loss does to a real disk. The saved overlay is untrusted
-input like any disk: the host checks its header and extent sizes before
-applying it, and the core bounds every block it reads.
+Persistence is write-behind, outside the core: between slices, within a
+second of a write and when the page is hidden, the host takes the dirty
+blocks' marks, copies their extents and the write generation at once,
+writes the extents to the origin private file system and records the
+write generation the saved overlay now holds. A crash loses the writes
+since the last pass that completed and never leaves a mix: the saved
+overlay is at its old state or its new one (when the worker or tab ends;
+the file system has no barrier for directory entries, so after a crash of
+the whole system a lost entry makes the next open refuse the overlay), so the overlay identifier and
+a write generation name one disk state, as a state image needs (state
+contract 3.7). A pass that fails, on quota or a write, stops the
+write-behind for the session, and the page says so. The saved overlay is
+untrusted input like any disk: the host checks its header, its files'
+names and every extent's size before applying any of it, and the core
+bounds every block it reads.
 
-The overlay is a directory of fixed-size extent files, one per extent that
-differs from the base, because browsers charge a file's full length
-against quota. Its header is two checksummed slots with a sequence number,
-updated alternately, so an interrupted write leaves the older slot valid.
-The directory name includes the overlay format version, and no code path
+The overlay is a directory of fixed-size extent files of 64 blocks, one
+per extent that differs from the base, because browsers charge a file's
+full length against quota. A file's name carries its extent and the pass
+that wrote it. A pass writes each changed extent under its own pass
+number and flushes it before it writes the header naming the pass; files
+the new header supersedes are removed after it lands, and files no header
+names are removed at the next open. The header is two checksummed slots
+with a sequence number, updated alternately, so an interrupted write
+leaves the older slot valid; it records the base's digest, so an overlay
+is never applied to another disk, a checksum of the set of live extent
+files, so a lost file is refused rather than read as the base's, and the
+overlay identifier
+([`web/block-store.ts`](web/block-store.ts) gives the layout). The
+directory name includes the overlay format version, and no code path
 clears or reseeds an existing overlay; reset is a user action. One tab owns
 an overlay at a time, held by a Web Lock; a second tab is told and offered
 a non-persistent session. The page requests persistent storage and reports

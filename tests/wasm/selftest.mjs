@@ -70,17 +70,17 @@ const line = readCString(core.memory, core.lm_version() >>> 0);
 if (!line.startsWith("lm ")) fail(`unexpected version line ${JSON.stringify(line)}`);
 
 const junk = place(core, new Uint8Array(16).fill(1));
-refuses(core, [junk, 16, 1000, 0, 0, 1000], /PROM image/);
-refuses(core, [junk, 16, 1000, 0, 0, 1000], /one machine/);
+refuses(core, [junk, 16, 1000, 0, 0, 1000, 0n], /PROM image/);
+refuses(core, [junk, 16, 1000, 0, 0, 1000, 0n], /one machine/);
 const outside = core.memory.buffer.byteLength - 8;
-refuses(instantiate(), [outside, 16, 1000, 0, 0, 1000], /outside the memory/);
+refuses(instantiate(), [outside, 16, 1000, 0, 0, 1000, 0n], /outside the memory/);
 
 if (promPath !== undefined) {
   const prom = readFileSync(promPath);
   const placed = (c) => [place(c, prom), prom.length];
   let c = instantiate();
-  refuses(c, [...placed(c), 1000, 0, 0, 1000], /label is refused/);
+  refuses(c, [...placed(c), 1000, 0, 0, 1000, 0n], /label is refused/);
   c = instantiate(true);
-  refuses(c, [...placed(c), 1000, 0, 0, 1000], /label is refused/);
+  refuses(c, [...placed(c), 1000, 0, 0, 1000, 0n], /label is refused/);
 }
 console.log(`wasm selftest: ok (${line})`);

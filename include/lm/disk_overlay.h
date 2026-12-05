@@ -26,7 +26,11 @@
  * write_generation counts the blocks written since the base; it starts at
  * the value given (a loaded image's DISK section). In a partial disk every
  * block is absent until lm_disk_record() records it, and a transfer that
- * touches an absent block stops FAULT naming it.
+ * touches an absent block stops FAULT naming it. `dirty`, when given, is
+ * a bit per block (bit b % 32 of word b / 32), the block's write mark: set
+ * whenever the block's content changes, cleared by lm_disk_take_dirty().
+ * The host's write-behind (design.md 10.2) learns from it which blocks
+ * changed since its last pass. Attach clears it.
  */
 typedef struct lm_disk_config {
 	const lm_disk_label_t *label;  /* validated by lm_disk_read_label */
@@ -34,6 +38,7 @@ typedef struct lm_disk_config {
 	uint32_t *slots;               /* label->blocks entries */
 	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
 	uint32_t capacity;             /* overlay blocks */
+	uint32_t *dirty;               /* NULL, or (label->blocks + 31) / 32 words */
 	uint64_t write_generation;
 	bool partial;
 } lm_disk_config_t;
@@ -95,6 +100,16 @@ uint32_t lm_disk_overlay_capacity(void);
  * attached.
  */
 bool lm_disk_reset_overlay(uint64_t write_generation, bool partial);
+
+/*
+ * Takes the mark of the first block at or after `from` whose content
+ * changed since its mark was last taken: clears the mark and returns the
+ * block. Returns lm_disk_blocks() when no such block is marked or the disk
+ * keeps no marks. Every change of content marks the block: a write that
+ * succeeds, lm_disk_record(), and lm_disk_reset_overlay() for each block
+ * that held an overlay copy.
+ */
+uint32_t lm_disk_take_dirty(uint32_t from);
 
 /*
  * The overlay copy of `block`, the bytes a state image records for it, or

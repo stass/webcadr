@@ -18,7 +18,7 @@ const bundle = (name) => readFileSync(join(dir, `${name}.js`), "utf8");
 test("the page's bundle draws on neither the core binding nor the run loop", () => {
   const sources = inputs("main");
   assert.ok(sources.some((s) => s.endsWith("web/main.ts")));
-  for (const module of ["web/core.ts", "web/machine.ts", "web/worker.ts"])
+  for (const module of ["web/core.ts", "web/machine.ts", "web/worker.ts", "web/block-store.ts", "web/opfs.ts"])
     assert.ok(!sources.some((s) => s.endsWith(module)), `the page bundles ${module}`);
 });
 

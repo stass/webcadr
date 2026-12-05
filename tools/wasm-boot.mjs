@@ -261,7 +261,7 @@ core = instance.exports;
 const prom = readBounded(o.prom, PROM_BYTES, "the PROM image");
 const log = o.events !== undefined ? readBounded(o.events, EVENTS_MAX_BYTES, "the event log") : new Uint8Array(0);
 const overlay = o.overlay !== 0 ? o.overlay : disk.blocks;
-if (!core.lm_create(place(core, prom), prom.length, disk.blocks, place(core, log), log.length, overlay))
+if (!core.lm_create(place(core, prom), prom.length, disk.blocks, place(core, log), log.length, overlay, 0n))
   die(readCString(core.memory, core.lm_error() >>> 0));
 
 // As lm boot: a run to each image's boundary saves it there, or misses it

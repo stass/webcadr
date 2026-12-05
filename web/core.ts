@@ -8,6 +8,8 @@
 // Wasm self-test. Plain ECMAScript with no DOM, worker or Node API, so
 // Node runs it unchanged by stripping its types.
 
+import type { DiskSource } from "./block-store.ts";
+
 /* The disk's block size in bytes (LM_DISK_BLOCK_BYTES). */
 export const BLOCK_BYTES = 1024;
 
@@ -30,7 +32,7 @@ export interface CoreExports {
   lm_alloc(size: number): number;
   lm_error(): number;
   lm_create(prom: number, promSize: number, diskBlocks: number, log: number, logSize: number,
-    overlayBlocks: number): number;
+    overlayBlocks: number, writeGeneration: bigint): number;
   lm_run(steps: bigint, boundary: bigint): number;
   lm_steps(): bigint;
   lm_icount(): bigint;
@@ -45,6 +47,9 @@ export interface CoreExports {
   lm_framebuffer(): number;
   lm_framebuffer_words(): number;
   lm_tv_mode(): number;
+  lm_disk_write_generation(): bigint;
+  lm_disk_take_dirty(from: number): number;
+  lm_disk_overlay_block(block: number): number;
 }
 
 /* A refusal by the core or a host-side check, with the reason as text. */
@@ -89,11 +94,16 @@ export function diskReader(blocks: number, memory: () => WebAssembly.Memory,
 /*
  * Instantiates the core over a disk held in memory, powers the machine on
  * with the PROM image and no event log, and sets interactive time. The
- * overlay holds every block of the disk, so it never fills. Throws
- * CoreError with the core's reason on a refusal.
+ * overlay holds every block of the disk, so it never fills. The disk's
+ * write generation starts at writeGeneration: the saved overlay's when
+ * disk is the base with that overlay applied (design.md 10.2). The core
+ * reads disk until it is discarded, so the caller does not change it.
+ * Throws CoreError with the core's reason on a refusal.
  */
-export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: Uint8Array, disk: Uint8Array):
-  Promise<CoreExports> {
+export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: Uint8Array, disk: Uint8Array,
+  writeGeneration = 0n): Promise<CoreExports> {
+  if (writeGeneration < 0n || writeGeneration >= 1n << 63n)
+    throw new CoreError("the write generation is not below 2^63");
   if (disk.length === 0 || disk.length % BLOCK_BYTES !== 0)
     throw new CoreError(`the disk is not a whole number of ${BLOCK_BYTES}-byte blocks`);
   const blocks = disk.length / BLOCK_BYTES;
@@ -105,7 +115,28 @@ export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: U
   const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read } });
   core = instance.exports as unknown as CoreExports;
   const refused = () => new CoreError(readCString(core!.memory, core!.lm_error() >>> 0));
-  if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks)) throw refused();
+  if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration)) throw refused();
   if (!core.lm_set_interactive()) throw refused();
   return core;
+}
+
+/*
+ * The core's disk as the write-behind sees it (web/block-store.ts
+ * DiskSource), read between slices only: a block's content is its overlay
+ * copy in the core's memory when it has one, else the base's, `base`
+ * being the disk createInteractive was given.
+ */
+export function coreDisk(core: CoreExports, base: Uint8Array): DiskSource {
+  const blocks = base.length / BLOCK_BYTES;
+  return {
+    blocks,
+    generation: () => core.lm_disk_write_generation(),
+    takeDirty: (from) => core.lm_disk_take_dirty(from) >>> 0,
+    read: (block, into) => {
+      const copy = core.lm_disk_overlay_block(block) >>> 0;
+      into.set(copy === 0
+        ? base.subarray(block * BLOCK_BYTES, (block + 1) * BLOCK_BYTES)
+        : new Uint8Array(core.memory.buffer, copy, BLOCK_BYTES));
+    },
+  };
 }
