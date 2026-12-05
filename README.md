@@ -5,8 +5,8 @@ webcadr runs the MIT CADR Lisp Machine in a web browser.
 The CADR was the Lisp Machine built at the MIT AI Lab in the late 1970s
 and 1980s: a microprogrammed computer whose whole operating system, editor
 (Zmacs), window system and network software were written in Lisp. webcadr
-runs the System 100 release, unmodified. That means the
-original boot PROM, the original microcode and the original disk.
+runs the System 100 release unmodified: the original boot PROM, the
+original microcode and the original disk.
 
 ## How it works
 
