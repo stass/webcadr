@@ -42,7 +42,7 @@ test("a deterministic machine refuses the host's time and input", { skip }, asyn
     new Uint8Array(core.memory.buffer, dst >>> 0, n * 1024).set(bytes.subarray(block * 1024, (block + n) * 1024));
     return 0;
   };
-  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read } })).instance);
+  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n } })).instance);
   const image = prom();
   const log = new TextEncoder().encode("1000000 key 76200121\n");
   assert.ok(core.lm_create(place(core, image), image.length, bytes.length / 1024, place(core, log), log.length, 1000, 0n),

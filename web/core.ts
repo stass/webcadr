@@ -55,6 +55,25 @@ export interface CoreExports {
   lm_declare_base(sha256: number): number;
   lm_set_overlay(id: number): number;
   lm_load_state(image: number, size: number): number;
+  lm_peer_attach(index: number, indexSize: number, fileSize: number): number;
+  lm_pack_next_fetch(): number;
+  lm_pack_fetched(first: number): number;
+  lm_pack_fetch_failed(first: number): number;
+}
+
+/*
+ * The lm_host.time_of_day import: the host's clock in whole seconds since
+ * 1970-01-01 GMT, which the interactive peer answers TIME with.
+ */
+export const timeOfDay = (): bigint => BigInt(Math.floor(Date.now() / 1000));
+
+/*
+ * Attaches the Chaosnet peer, serving the pack whose checked index is
+ * index and whose whole size is fileSize (lm_peer_attach). Throws
+ * CoreError with the core's reason on a refusal.
+ */
+export function attachPeer(core: CoreExports, index: Uint8Array, fileSize: number): void {
+  if (!core.lm_peer_attach(place(core, index), index.length, fileSize)) throw refusal(core);
 }
 
 /* A refusal by the core or a host-side check, with the reason as text. */
@@ -122,7 +141,7 @@ export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: U
     view.set(disk.subarray(offset, offset + view.length));
     return true;
   });
-  const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read } });
+  const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read, time_of_day: timeOfDay } });
   core = instance.exports as unknown as CoreExports;
   const refused = () => refusal(core!);
   if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration)) throw refused();

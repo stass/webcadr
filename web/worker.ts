@@ -24,15 +24,23 @@
 // with no saved changes the shipped Listener checkpoint; else, or when the
 // page asks for a cold boot, from power-on. While a saved disk runs, the
 // worker checkpoints the machine when the page is hidden and periodically.
+//
+// Beside the disk, the worker fetches the release pack's index; after the
+// load and before the first slice it attaches the Chaosnet peer, which serves the pack at MIT-OZ: /tree/;
+// between slices it fetches the entries the peer's reads want
+// (web/pack.ts; docs/chaosnet-peer.md 6.5). Without the index the machine
+// runs with no peer and the page says why.
 
 import { ASSETS } from "./asset-manifest.ts";
 import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
 import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
   WriteBehind } from "./block-store.ts";
 import { CheckpointSlots, Checkpointer, resume, type StartPoint } from "./checkpoint.ts";
-import { type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState, setOverlay } from "./core.ts";
+import { attachPeer, type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState,
+  setOverlay } from "./core.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
 import { opfsRoot } from "./opfs.ts";
+import { type FetchHost, openPackIndex, PackFetcher } from "./pack.ts";
 import { checkPageMessage, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
 
@@ -70,6 +78,7 @@ const host: RunHost = {
     post({ type: "stop", report });
   },
   sliceEnded: () => {
+    packFetcher?.pump();
     writer?.sliceEnded(performance.now());
     checkpointer?.sliceEnded(performance.now());
   },
@@ -164,6 +173,9 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
       manifest: ASSETS, fetch: (url, init) => fetch(url, init), cache: await assetCache(), base: scope.location.href,
       notice,
     };
+    /* The pack's index is fetched beside the disk; the peer attaches after the load, before the first slice. */
+    const index = openPackIndex(packHost, packUrl(), ASSETS.pack);
+    index.catch(() => undefined);
     const images = await loadImages(message.disk, assets);
     await pruneCache(assets);
     overlayDirectory = images.overlay;
@@ -183,6 +195,7 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
           now: performance.now() });
       storageState(true, "changes are saved in this browser");
     }
+    await servePack(core, index);
     post({ type: "started" });
     loop.start();
   } catch (error) {
@@ -190,6 +203,31 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     startAccepted = loop !== undefined;
     post({ type: "stop", report: { kind: "error", message: `the machine did not start: ${String(error)}`, steps: 0n } });
     if (loop === undefined) await store?.close();
+  }
+}
+
+/* The release pack's fetches, once the peer is attached. */
+let packFetcher: PackFetcher | undefined;
+
+const packHost: FetchHost = { fetch: (url, init) => fetch(url, init), now: () => performance.now() };
+const packUrl = () => new URL(ASSETS.pack.path, scope.location.href).href;
+
+/*
+ * Attaches the peer over the release pack's index, fetched and checked
+ * (opened), after the machine's load and before its first slice, so a
+ * cold boot's TIME request finds it; the run loop's slices then pump the
+ * pack's fetches. On any failure, the index's last attempt included, the
+ * machine runs without a peer and the page is told why.
+ */
+async function servePack(core: CoreExports, opened: ReturnType<typeof openPackIndex>): Promise<void> {
+  try {
+    const { index, validator } = await opened;
+    attachPeer(core, index, ASSETS.pack.size);
+    packFetcher = new PackFetcher(core, packHost, packUrl(), ASSETS.pack.size, validator, notice);
+    notice(`the Chaosnet peer serves the release pack at MIT-OZ: /tree/ (its index, ${index.length} bytes, checked)`);
+  } catch (error) {
+    notice(`no Chaosnet peer: ${error instanceof Error ? error.message : String(error)}; ` +
+      "the machine cannot load LOCAL-FILE, and a cold boot asks for the date");
   }
 }
 

@@ -20,19 +20,19 @@
 // default chromium,firefox,webkit) names the browsers to run;
 // PLAYWRIGHT_BROWSERS_PATH names Playwright's browser cache as usual.
 
-import { createServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
+import { serve as serveStatic } from "./static-server.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 export const WEB_BUILD = resolve(ROOT, process.env.WEB_BUILD ?? "build/web");
 export const BROWSERS = (process.env.BROWSERS ?? "chromium,firefox,webkit").split(",").filter(Boolean);
 
 /* The release tree's files the tests need beyond `make web`'s (web-release, web-checkpoint). */
-const RELEASE_FILES = ["assets/disk-sys-100-0.img.gz", "assets/listener-sys-100-0.state"];
+const RELEASE_FILES = ["assets/disk-sys-100-0.img.gz", "assets/listener-sys-100-0.state", "assets/sys-100-0.lmpk"];
 
 /* The pinned Listener checkpoint: its screen is the first one a clean origin shows. */
 export const LISTENER = JSON.parse(await readFile(join(ROOT, "web/listener-checkpoint.json"), "utf8"));
@@ -60,46 +60,6 @@ export function skipReason(name) {
   if (!existsSync(playwright[name].executablePath()))
     return `no ${name} in Playwright's browser cache: run PLAYWRIGHT_BROWSERS_PATH=... npx --prefix web playwright-core install ${name}`;
   return undefined;
-}
-
-const TYPES = {
-  ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json",
-  ".txt": "text/plain",
-};
-
-/*
- * A static server for root on 127.0.0.1 at an ephemeral port: GET and
- * HEAD of files under root only. Resolves to its origin and close().
- */
-export async function serve(root = WEB_BUILD) {
-  const server = createServer(async (request, response) => {
-    let file;
-    try {
-      const path = normalize(join(root, decodeURIComponent(new URL(request.url, "http://x").pathname)));
-      file = path.endsWith(sep) ? join(path, "index.html") : path;
-    } catch {
-      /* A malformed escape (URIError) or path (TypeError, as for "//"). */
-      response.writeHead(400).end();
-      return;
-    }
-    if (!["GET", "HEAD"].includes(request.method) || !file.startsWith(root + sep)) {
-      response.writeHead(403).end();
-      return;
-    }
-    try {
-      const body = await readFile(file);
-      response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream",
-        "content-length": body.length, "cache-control": "no-store" });
-      response.end(request.method === "HEAD" ? undefined : body);
-    } catch (error) {
-      response.writeHead(error.code === "ENOENT" || error.code === "EISDIR" ? 404 : 500).end();
-    }
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  return {
-    origin: `http://127.0.0.1:${server.address().port}`,
-    close: () => new Promise((done) => server.close(done)),
-  };
 }
 
 /*
@@ -161,6 +121,9 @@ async function blackHole() {
   await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
   return server;
 }
+
+/* Serves root (web-release's tree by default) on 127.0.0.1 (static-server.mjs). */
+export const serve = (root = WEB_BUILD) => serveStatic(root);
 
 /* Calls the test hook's method in the page and returns its JSON result. */
 export const hook = (page, method, ...args) =>

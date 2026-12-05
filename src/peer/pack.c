@@ -416,6 +416,18 @@ directory_length(lm_store_entry_t e)
 	return n;
 }
 
+/* Whether a[0, n) and b[0, n) are equal. A loop, not memcmp: the Wasm core
+ * has no C library, and memcmp has no instruction to lower to. */
+static bool
+same_bytes(const char *a, const char *b, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++) {
+		if (a[i] != b[i])
+			return false;
+	}
+	return true;
+}
+
 /* Whether entry j may join, as read-ahead, a fetch of length bytes so far
  * headed by e: absent, in e's directory, and keeping the range within
  * LM_PACK_READ_AHEAD_BYTES (section 6.5). */
@@ -431,7 +443,7 @@ reads_ahead(const lm_pack_t *pack, lm_store_entry_t e, uint32_t j,
 	uint32_t dir = directory_length(e);
 
 	return directory_length(f) == dir &&
-	    __builtin_memcmp(e.name, f.name, dir) == 0 &&
+	    same_bytes(e.name, f.name, dir) &&
 	    f.length <= LM_PACK_READ_AHEAD_BYTES - length;
 }
 

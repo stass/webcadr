@@ -237,7 +237,8 @@ const o = parseOptions(process.argv.slice(2));
 let core;
 const disk = openDisk(o.disk, () => core.memory);
 const { instance } = await WebAssembly.instantiate(readBounded(o.module, MODULE_MAX_BYTES, "the module"), {
-  lm_host: { disk_read: disk.read },
+  /* A deterministic machine attaches no peer, so the time of day is never asked for. */
+  lm_host: { disk_read: disk.read, time_of_day: () => 0n },
 });
 core = instance.exports;
 

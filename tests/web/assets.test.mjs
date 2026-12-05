@@ -247,8 +247,9 @@ test("the release disk is named by its manifest digest, a user's disk by its own
 });
 
 const PIN = "web/listener-checkpoint.json";
-const gen = (lock, pin = PIN) =>
-  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin], { encoding: "utf8" });
+const PACK_PIN = "web/release-pack.json";
+const gen = (lock, pin = PIN, packPin = PACK_PIN) =>
+  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin, packPin], { encoding: "utf8" });
 
 test("the manifest is generated reproducibly from sources.lock and the checkpoint's pin, and the committed one is its output", () => {
   const first = gen("profiles/100/sources.lock");
@@ -266,7 +267,11 @@ test("the manifest is generated reproducibly from sources.lock and the checkpoin
   assert.deepEqual([ASSETS.checkpoint.file, ASSETS.checkpoint.size, ASSETS.checkpoint.sha256], [pin.file, pin.size, pin.sha256]);
   assert.match(ASSETS.checkpoint.notice, /Listener/);
   assert.match(ASSETS.checkpoint.notice, /tools\/build-listener-checkpoint and its event log, .*, at the commit that built it/);
-  for (const a of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint]) {
+  const pack = JSON.parse(readFileSync(PACK_PIN, "utf8"));
+  assert.deepEqual([ASSETS.pack.file, ASSETS.pack.size, ASSETS.pack.sha256, ASSETS.pack.index],
+    [pack.file, pack.size, pack.sha256, pack.index]);
+  assert.match(ASSETS.pack.notice, /tools\/build-pack at the commit that built it/);
+  for (const a of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack]) {
     assert.equal(a.license, "AGPL-3.0-or-later");
     assert.match(a.notice, /GNU Affero General Public License/);
     assert.equal(a.source, SOURCE_ARCHIVE.path, `${a.file}: its corresponding source is the copy served beside it`);
@@ -277,6 +282,22 @@ test("the generator refuses a checkpoint pin that names a licence", () => {
   const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pin.json");
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PIN, "utf8")), license: "MIT" }));
   assert.throws(() => gen("profiles/100/sources.lock", path), /its licence is the release's, not pinned/);
+});
+
+for (const [what, index, pattern] of [["no index", undefined, /its pin has no index size and SHA-256/],
+  ["an index as long as the file", { size: 38477135, sha256: "0".repeat(64) }, /its index is not within the file/],
+  ["an upper-case index digest", { size: 1, sha256: "A".repeat(64) }, /its pin has no index size and SHA-256/]]) {
+  test(`the generator refuses a pack pin with ${what}`, () => {
+    const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pack.json");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PACK_PIN, "utf8")), size: 38477135, index }));
+    assert.throws(() => gen("profiles/100/sources.lock", PIN, path), pattern);
+  });
+}
+
+test("the generator refuses a pack pin that names a licence", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pack.json");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PACK_PIN, "utf8")), license: "MIT" }));
+  assert.throws(() => gen("profiles/100/sources.lock", PIN, path), /its licence is the release's, not pinned/);
 });
 
 test("the generator refuses a checkpoint pin with no size and SHA-256", () => {
@@ -302,7 +323,7 @@ test("the built page serves the PROM and the licence text the manifest names, an
   assert.equal(prom.length, ASSETS.prom.size);
   assert.equal(sha256(prom), ASSETS.prom.sha256);
   assert.deepEqual(readFileSync(join(dir, ASSETS.prom.licenseText)), readFileSync("tests/fixtures/COPYING.AGPL-3.0"));
-  for (const pinned of [ASSETS.disk, ASSETS.checkpoint, SOURCE_ARCHIVE]) {
+  for (const pinned of [ASSETS.disk, ASSETS.checkpoint, ASSETS.pack, SOURCE_ARCHIVE]) {
     if (existsSync(join(dir, pinned.path))) assert.equal(sha256(readFileSync(join(dir, pinned.path))), pinned.sha256);
   }
 });
@@ -316,14 +337,18 @@ const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => exi
  * files; web-release itself runs this test by its name's start, so a
  * published tree is always checked.
  */
-test("the release build serves the release disk, the Listener checkpoint and, at every asset's source link, the pinned source archive",
+test("the release build serves the release disk, the Listener checkpoint, the release pack and, at every asset's source link, the pinned source archive",
   { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
     const dir = process.env.WEB_BUILD ?? "build/web";
     assert.equal(sha256(readFileSync(join(dir, ASSETS.disk.path))), ASSETS.disk.sha256);
     // web-release builds the checkpoint first; check-web's run checks it only once built.
     const checkpoint = join(dir, ASSETS.checkpoint.path);
     if (existsSync(checkpoint)) assert.equal(sha256(readFileSync(checkpoint)), ASSETS.checkpoint.sha256);
-    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint]) {
+    // web-release-files builds the pack from the archive (make pack): the pin must be the build's.
+    const pack = readFileSync(join(dir, ASSETS.pack.path));
+    assert.equal(sha256(pack), ASSETS.pack.sha256);
+    assert.equal(sha256(pack.subarray(0, ASSETS.pack.index.size)), ASSETS.pack.index.sha256);
+    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack]) {
       const served = readFileSync(join(dir, asset.source));
       assert.equal(served.length, SOURCE_ARCHIVE.size, `${asset.file}: ${asset.source}`);
       assert.equal(sha256(served), SOURCE_ARCHIVE.sha256, `${asset.file}: ${asset.source}`);

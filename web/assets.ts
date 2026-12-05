@@ -36,8 +36,19 @@ export type Asset = {
   source: string; /* where the page serves its corresponding source, relative to the page */
 };
 
-/* The release disk, the boot PROM and the Listener checkpoint (design.md 11.2), which the release disk starts from. */
-export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset };
+/*
+ * The release pack (docs/chaosnet-peer.md 6.2), which the page never
+ * fetches whole: it fetches the index, checks it against index.sha256,
+ * then each entry on demand (web/pack.ts), verified by the index's digests.
+ */
+export type PackAsset = Asset & { index: { size: number; sha256: string } };
+
+/*
+ * The release disk, the boot PROM, the Listener checkpoint (design.md
+ * 11.2), which the release disk starts from, and the release pack the
+ * Chaosnet peer serves.
+ */
+export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset; pack: PackAsset };
 
 /* The release's source archive, served beside the assets as their corresponding source; never loaded. */
 export type SourceArchive = {

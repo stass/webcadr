@@ -44,7 +44,7 @@ async function deterministic(writeGeneration = 0n) {
     new Uint8Array(core.memory.buffer, dst >>> 0, n * BLOCK_BYTES).set(disk.subarray(block * BLOCK_BYTES, (block + n) * BLOCK_BYTES));
     return 0;
   };
-  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read } })).instance);
+  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n } })).instance);
   const prom = readFileSync(PROM);
   const blocks = disk.length / BLOCK_BYTES;
   assert.ok(core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration),

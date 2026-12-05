@@ -8,3 +8,4 @@
 # src/host/wasm.c. lm_host disk_read serves the base disk image block by
 # block, so the image (hundreds of MB) never has to sit in linear memory.
 lm_host disk_read
+lm_host time_of_day

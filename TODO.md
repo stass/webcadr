@@ -142,10 +142,24 @@ that falls outside or between its packages.
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
   `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
-- [Medium] docs/chaosnet-peer.md sections 6.3-6.5: the browser's side of
-  uploads (drop and pick) and downloads (its sink and the save question),
-  and the lazy pack's fetch over the store P9 built, are package P7; the
-  native side is built.
+- [Medium] tests/web/peer-core.test.mjs, tests/browser/peer.test.mjs: the
+  page session checks that the guest's read fetched and verified its
+  entry, not what the guest did with it (no screen text is read), and no
+  Wasm test drives `lm_pack_fetched` with corrupted staged bytes or
+  `lm_pack_fetch_failed` on an outstanding fetch (the native pack tests
+  do). Check a guest-visible result of the load, and serve one session a
+  corrupted entry.
+- [Medium] web/asset-manifest.ts, web/worker.ts: the release pack is
+  served as `assets/sys-100-0.lmpk`, not under the content-hashed name
+  docs/chaosnet-peer.md 6.5 and design 14 give it (plan S7.5 hashes every
+  file), so a deploy that replaces it breaks `LOCAL-FILE` in open tabs
+  until reload (the validator and digest checks refuse the new bytes).
+- [Low] web/pack.ts PackFetcher: each request posts a notice, and the
+  page keeps a bounded list, so a long session pushes out the start's
+  notices; count requests in the status line instead.
+- [Medium] docs/chaosnet-peer.md sections 6.3 and 6.4: the browser's side
+  of uploads (drop and pick) and downloads (its sink and the save
+  question) are package P7b; the native side is built.
 - [Low] src/peer/file.c, docs/chaosnet-peer.md 5.3 and 5.6: OPEN READ
   and an input `CLOSE` find their data connection by either handle, so
   a `CLOSE` on `O<nnnn>` with no output open stops an input streaming on
@@ -1106,12 +1120,6 @@ that falls outside or between its packages.
   then no throttling is the specified default. E12's note that the
   60-cycle handler's work at an idle Listener depends on
   `(si:setup-cpt)` bears on what the trace shows.
-- [Low] src/host/wasm.c: the Wasm core attaches no Chaosnet peer (its
-  `lm_cadr_run_t` has `peer` NULL and its interface no transmit service),
-  so the page's machine asks for the date and cannot load `LOCAL-FILE`.
-  Attach it as `tools/lm/micro_machine.c` does, with the browser's time
-  of day and the pack fetched on demand (`docs/chaosnet-peer.md` section
-  6.5, package P7).
 - [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
   tests/fuzz/fuzz_events.c: the event source's function pointer and its
   cache of the last event served a run that asked for one event at each

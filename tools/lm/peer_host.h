@@ -17,16 +17,11 @@
 #include <stdio.h>
 
 #include "lm/pack.h"
+#include "lm/peer.h"
 #include "lm/sink.h"
-
-/* The peer's address, MIT-OZ's (docs/chaosnet-peer.md 3.2). */
-#define LM_PEER_OZ_ADDRESS 03060u
 
 /* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
 #define LM_PEER_LISPM_ADDRESS 03050u
-
-/* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
-#define LM_PEER_SECONDS_1900_TO_1970 UINT64_C(2208988800)
 
 /* The host's time of day for an interactive peer: the system clock, in seconds since 1900. context is unused. */
 uint64_t lm_peer_host_time_of_day(void *context);

@@ -5,7 +5,8 @@
 
 # Writes to standard output the page's asset manifest (design.md 10.3, 15),
 # a TypeScript module both the page and the machine's worker import: for
-# the release disk, the boot PROM and the Listener checkpoint, the file the
+# the release disk, the boot PROM, the Listener checkpoint and the release
+# pack, the file the
 # page serves under assets/, its size and SHA-256, its licence, its notice
 # and the link to its corresponding source. The release disk is the pinned
 # release file unchanged (gzip-compressed) and the PROM the committed
@@ -13,13 +14,17 @@
 # sources.lock. The Listener checkpoint (design.md 11.2) is built, not
 # fetched: its size and SHA-256 come from its pin,
 # web/listener-checkpoint.json, which tools/build-listener-checkpoint
-# reproduces and checks at every build. The release's source archive,
+# reproduces and checks at every build. The release pack
+# (docs/chaosnet-peer.md 6.2, 6.5) is built too: its pin,
+# web/release-pack.json, which tools/build-pack --pin writes, gives the
+# whole file's size and SHA-256 and its index's, which the page fetches
+# first and checks before it fetches any entry. The release's source archive,
 # sys-100-0.tar.gz unchanged, is served under assets/ too, and every source
 # link is its relative path there; the manifest also gives its size,
 # SHA-256 and the upstream URL it was pinned from.
 #
 #   tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json \
-#     > web/asset-manifest.ts
+#     web/release-pack.json > web/asset-manifest.ts
 #
 # The module is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
@@ -47,14 +52,23 @@ module GenAssetManifest
     "as a separate work; its corresponding source is the release's source archive, served " \
     "beside it, with this emulator's tools/build-listener-checkpoint and its event log, " \
     "tests/fixtures/100/typed-session.events, at the commit that built it."
+  PACK_NOTICE =
+    "The %<name>s (%<file>s) holds the files of the System 100.0 release's source archive, " \
+    "licensed under the GNU Affero General Public License, version 3 or later, which this " \
+    "emulator's Chaosnet peer serves to the machine (make pack). It is distributed beside this " \
+    "MIT-licensed emulator as a separate work; its corresponding source is the release's source " \
+    "archive, served beside it, with this emulator's tools/build-pack at the commit that built it."
 
   module_function
 
-  def call(lock_path, pin_path)
+  def call(lock_path:, pin_path:, pack_path:)
     lock = JSON.parse(File.read(lock_path), symbolize_names: true)
     pin = JSON.parse(File.read(pin_path), symbolize_names: true)
-    # The checkpoint holds the release's world, so its licence is the release's: supplied here, never pinned.
-    raise LM::Error, "#{pin_path}: its licence is the release's, not pinned" if pin.key?(:license)
+    pack = JSON.parse(File.read(pack_path), symbolize_names: true)
+    [[pin_path, pin], [pack_path, pack]].each do |path, built|
+      # A built asset holds the release's files, so its licence is the release's: supplied here, never pinned.
+      raise LM::Error, "#{path}: its licence is the release's, not pinned" if built.key?(:license)
+    end
     source = fetch_artifact(lock, SOURCE_ARTIFACT)
     disk = fetch_artifact(lock, DISK_ARTIFACT)
     prom = fetch_fixture(lock, PROM_FIXTURE)
@@ -67,6 +81,8 @@ module GenAssetManifest
       prom: entry(name: "boot PROM", file: File.basename(prom[:path]), pin: prom, source: archive[:path]),
       checkpoint: entry(name: "Listener checkpoint", file: pin.fetch(:file), pin: pin.merge(license: LICENSE),
                         source: archive[:path], notice: CHECKPOINT_NOTICE),
+      pack: entry(name: "release pack", file: pack.fetch(:file), pin: pack.merge(license: LICENSE),
+                  source: archive[:path], notice: PACK_NOTICE).merge(index: index_of(pack)),
       archive: archive.merge(licenseText: LICENSE_TEXT, upstream: source[:url])
     )
   end
@@ -76,6 +92,19 @@ module GenAssetManifest
 
   def fetch_fixture(lock, path) =
     lock.fetch(:fixtures).find { _1[:path] == path } || raise(LM::Error, "sources.lock: no fixture #{path}")
+
+  # The pack's index (docs/chaosnet-peer.md 6.5): its length, positive and
+  # within the file, and its lower-case SHA-256.
+  def index_of(pack)
+    case pack
+    in {index: {size: Integer => size, sha256: /\A[0-9a-f]{64}\z/ => sha256}, size: Integer => total}
+      raise LM::Error, "#{pack[:file]}: its index is not within the file" unless size.positive? && size < total
+
+      {size:, sha256:}
+    else
+      raise LM::Error, "#{pack[:file]}: its pin has no index size and SHA-256"
+    end
+  end
 
   # One asset's entry: the file served under assets/, its notice, and the
   # links to its licence's text and to its corresponding source.
@@ -96,7 +125,7 @@ module GenAssetManifest
     end
   end
 
-  def module_text(disk:, prom:, checkpoint:, archive:)
+  def module_text(disk:, prom:, checkpoint:, pack:, archive:)
     <<~TS
       // SPDX-License-Identifier: MIT
       // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
@@ -109,7 +138,7 @@ module GenAssetManifest
 
       import type { AssetManifest, SourceArchive } from "./assets.ts";
 
-      export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:, checkpoint:})};
+      export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:, checkpoint:, pack:})};
 
       export const SOURCE_ARCHIVE: SourceArchive = #{JSON.pretty_generate(archive)};
     TS
@@ -117,8 +146,9 @@ module GenAssetManifest
 end
 
 begin
-  abort "usage: #{$PROGRAM_NAME} SOURCES_LOCK CHECKPOINT_PIN" unless ARGV.length == 2
-  $stdout.write(GenAssetManifest.call(*ARGV))
+  abort "usage: #{$PROGRAM_NAME} SOURCES_LOCK CHECKPOINT_PIN PACK_PIN" unless ARGV.length == 3
+  lock_path, pin_path, pack_path = ARGV
+  $stdout.write(GenAssetManifest.call(lock_path:, pin_path:, pack_path:))
 rescue LM::Error, KeyError, JSON::ParserError, Errno::ENOENT => e
   abort "gen-asset-manifest: #{e.message}"
 end

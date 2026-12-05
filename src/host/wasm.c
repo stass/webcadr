@@ -15,7 +15,9 @@
  * through lm_host.disk_read, an in-memory write overlay of a capacity the
  * host chooses, the IOB, TV and Chaosnet devices, and deterministic time
  * with a replayed event log, or interactive time with the host's input
- * between slices (lm_set_interactive). docs/build.md, The Wasm machine interface,
+ * between slices (lm_set_interactive), with the Chaosnet peer serving the
+ * release pack fetched on demand (lm_peer_attach; docs/chaosnet-peer.md
+ * 6.5). docs/build.md, The Wasm machine interface,
  * lists the exports and how a host drives them.
  *
  * Memory comes from a bump allocator over memory.grow and is never freed:
@@ -24,7 +26,7 @@
  * defined in every byte before the core writes it. The host owns the
  * whole linear memory and is trusted with it; what is checked here is
  * what the host passes as data (the PROM image, the disk's contents, the
- * event log), which the core validates as it does natively, and that
+ * event log, the pack's index and fetched bytes), which the core validates as it does natively, and that
  * every range the host names lies inside the memory.
  */
 
@@ -42,6 +44,8 @@
 #include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm/events.h"
+#include "lm/pack.h"
+#include "lm/peer.h"
 #include "lm/state_core.h"
 
 #define LM_WASM_EXPORT(name) __attribute__((export_name(name)))
@@ -56,6 +60,14 @@
  */
 LM_WASM_IMPORT("lm_host", "disk_read")
 int32_t lm_host_disk_read(uint32_t block, uint32_t count, void *dst);
+
+/*
+ * The host's time of day for the interactive peer's TIME answer and file
+ * dates: seconds since 1970-01-01 00:00 GMT. It never throws or calls into
+ * the module; a negative value is taken as 0.
+ */
+LM_WASM_IMPORT("lm_host", "time_of_day")
+int64_t lm_host_time_of_day(void);
 
 LM_WASM_EXPORT("lm_version") const char *lm_wasm_version(void);
 LM_WASM_EXPORT("lm_selftest") int lm_wasm_selftest(void);
@@ -92,6 +104,10 @@ LM_WASM_EXPORT("lm_framebuffer_words") uint32_t lm_wasm_framebuffer_words(void);
 LM_WASM_EXPORT("lm_disk_write_generation") uint64_t lm_wasm_disk_write_generation(void);
 LM_WASM_EXPORT("lm_disk_take_dirty") uint32_t lm_wasm_disk_take_dirty(uint32_t from);
 LM_WASM_EXPORT("lm_disk_overlay_block") const uint8_t *lm_wasm_disk_overlay_block(uint32_t block);
+LM_WASM_EXPORT("lm_peer_attach") bool lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size);
+LM_WASM_EXPORT("lm_pack_next_fetch") const uint32_t *lm_wasm_pack_next_fetch(void);
+LM_WASM_EXPORT("lm_pack_fetched") int32_t lm_wasm_pack_fetched(uint32_t first);
+LM_WASM_EXPORT("lm_pack_fetch_failed") bool lm_wasm_pack_fetch_failed(uint32_t first);
 
 /* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
 #define MEMORY_FRAMES 8192u
@@ -127,6 +143,16 @@ typedef struct wasm_machine {
 	/* The last screen dumped. */
 	char *screen;
 	size_t screen_size;
+	/*
+	 * The Chaosnet peer and the lazy pack it serves at /tree/ (lm_peer_attach),
+	 * NULL until attached; fetches[i] is the fetch lm_pack_next_fetch last
+	 * handed out headed by entry i, and fetch_out its words for the host.
+	 */
+	bool peer_tried;
+	lm_peer_t *peer;
+	lm_pack_t *pack;
+	lm_pack_fetch_t *fetches;
+	uint32_t fetch_out[5];
 } wasm_machine_t;
 
 /* The linker's end of static data; the heap grows from here. */
@@ -450,7 +476,7 @@ lm_wasm_run(uint64_t steps, uint64_t boundary)
 	if (vm == NULL)
 		return -1;
 	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos, .log = vm->log,
-	                      .log_count = vm->log_count};
+	                      .log_count = vm->log_count, .peer = vm->peer};
 	return (int32_t)lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, &left, &vm->digest,
 	                               &vm->stop);
 }
@@ -637,7 +663,9 @@ lm_wasm_set_overlay(const uint8_t *id)
  * largest image the overlay allows as the bound of rule F2. Without a
  * declared base the identity is computed first, reading the whole base.
  * The machine keeps its time mode, and continues from the image's vtime.
- * A refused image changes nothing. An accepted one sets the log's
+ * Refused once the peer is attached, which comes after any load
+ * (docs/chaosnet-peer.md 3.1). A refused image changes nothing. An
+ * accepted one sets the log's
  * position to the image's events delivered, which a replayed log must
  * fit (lm_cadr_log_fits); one that does not leaves the instance with no
  * machine. The record digest restarts, folding the records from the load.
@@ -650,6 +678,8 @@ lm_wasm_load_state(const uint8_t *image, size_t size)
 
 	if (vm == NULL)
 		return fail("no machine", "");
+	if (vm->peer != NULL)
+		return fail("an image is loaded before the peer is attached", "");
 	if (!in_memory(image, size))
 		return fail("a buffer lies outside the memory", "");
 	if (!identify(vm))
@@ -802,4 +832,171 @@ const uint8_t *
 lm_wasm_disk_overlay_block(uint32_t block)
 {
 	return lm_disk_find_overlay(block);
+}
+
+/* --- The Chaosnet peer and the lazy pack (docs/chaosnet-peer.md 3.1, 6.5, 7) --- */
+
+/* The interface's transmit service: each packet the guest sends goes to the peer, stamped with vtime. */
+static void
+transmit_to_peer(void *context, const uint32_t *words, uint32_t count)
+{
+	wasm_machine_t *v = context;
+
+	/* A full queue drops the packet, as a busy network does; the guest retransmits. */
+	(void)lm_peer_receive(v->peer, words, count, v->m.counts.vtime);
+}
+
+/* The interactive peer's time of day: the host's, in seconds since 1900. */
+static uint64_t
+host_time_of_day(void *context)
+{
+	int64_t seconds = lm_host_time_of_day();
+
+	(void)context;
+	return (seconds < 0 ? 0u : (uint64_t)seconds) + LM_PEER_SECONDS_1900_TO_1970;
+}
+
+/*
+ * Attaches the Chaosnet peer at MIT-OZ, serving the release pack at
+ * /tree/ from a lazy store (lm_pack_open_index): the index_size bytes at
+ * index are the pack's index, which the host has checked against the
+ * manifest's SHA-256, and file_size is the whole pack's size. The core
+ * copies the index and allocates the data area, in which the host stages
+ * each fetch (lm_pack_next_fetch). The peer answers TIME with the host's
+ * time of day (lm_host.time_of_day), so it needs interactive time; it
+ * attaches after any load (lm_load_state is refused from then on) and
+ * takes the interface's address as the guest's. One attempt per machine
+ * past the arguments' checks, whatever its result, since nothing
+ * allocated is freed. False, with the
+ * reason in lm_error, on a refusal: the machine then runs without a peer.
+ */
+bool
+lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
+{
+	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS,
+	                           .time_mode = LM_PEER_TIME_INTERACTIVE,
+	                           .time_of_day = host_time_of_day};
+	lm_pack_error_t refused;
+	lm_pack_t *pack;
+	lm_peer_t *peer;
+	uint8_t *copy, *buffer;
+	uint32_t bad;
+	char number[21];
+
+	if (vm == NULL)
+		return fail("no machine", "");
+	if (vm->peer_tried)
+		return fail("a machine attaches its peer once", "");
+	if (vm->m.deterministic)
+		return fail("the browser's peer fetches the pack lazily, which needs interactive time", "");
+	if (!in_memory(index, index_size))
+		return fail("a buffer lies outside the memory", "");
+	if (index_size == 0 || index_size > file_size || file_size > LM_PACK_SIZE_MAX)
+		return fail("the pack's index or size is out of range", "");
+	/* From here what is allocated is never freed, so a refusal ends the attempts. */
+	vm->peer_tried = true;
+	copy = heap_alloc(index_size, 16u);
+	buffer = heap_alloc(file_size - index_size, 16u);
+	pack = heap_alloc(sizeof *pack, 16u);
+	peer = heap_alloc(sizeof *peer, 16u);
+	vm->fetches = heap_alloc(LM_STORE_ENTRIES_MAX * sizeof vm->fetches[0], 16u);
+	if (copy == NULL || buffer == NULL || pack == NULL || peer == NULL || vm->fetches == NULL)
+		return fail("out of memory for the pack", "");
+	__builtin_memcpy(copy, index, index_size);
+	if ((refused = lm_pack_open_index(copy, index_size, file_size, buffer, file_size - index_size, pack,
+	                                  &bad)) != LM_PACK_OK) {
+		if (bad == LM_PACK_NO_ENTRY)
+			return fail("the pack's index is refused: ", lm_pack_strerror(refused));
+		return fail_at("the pack's index is refused at entry ", decimal(bad, number),
+		               lm_pack_strerror(refused));
+	}
+	config.guest_address = vm->chaos.state.host_address;
+	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &pack->store))
+		return fail("the peer refuses its configuration", "");
+	vm->pack = pack;
+	vm->peer = peer;
+	vm->chaos.host = (lm_cadr_chaos_host_t){.transmit = transmit_to_peer, .context = vm};
+	error_text[0] = '\0';
+	return true;
+}
+
+/*
+ * The host's next fetch, between slices (lm_pack_wanted): five words, the
+ * first and last entry, the byte range of the pack file (offset and
+ * length) and the address in the memory where the host stages the
+ * range's bytes before lm_pack_fetched. Every entry of it is fetching
+ * until the host reports the fetch, exactly once, with lm_pack_fetched or
+ * lm_pack_fetch_failed. NULL with no peer or no entry wanted. The words
+ * are valid until the next call.
+ */
+const uint32_t *
+lm_wasm_pack_next_fetch(void)
+{
+	lm_pack_fetch_t f;
+
+	if (vm == NULL || vm->pack == NULL || !lm_pack_wanted(vm->pack, &f))
+		return NULL;
+	vm->fetches[f.first] = f;
+	vm->fetch_out[0] = f.first;
+	vm->fetch_out[1] = f.last;
+	vm->fetch_out[2] = f.offset;
+	vm->fetch_out[3] = f.length;
+	/* lm_pack_wanted keeps the range inside the data area, which follows the index in the file. */
+	vm->fetch_out[4] = (uint32_t)(uintptr_t)(vm->pack->buffer + (f.offset - vm->pack->index_size));
+	return vm->fetch_out;
+}
+
+/* Whether first heads a fetch lm_pack_next_fetch handed out and the host has not reported. */
+static bool
+fetch_outstanding(uint32_t first)
+{
+	const lm_pack_t *pack = vm != NULL ? vm->pack : NULL;
+
+	return pack != NULL && first < pack->store.count && pack->state[first] == LM_PACK_FETCHING &&
+	       pack->owner[first] == first && pack->fetch_last[first] == vm->fetches[first].last;
+}
+
+/*
+ * The host has staged the bytes of the fetch headed by entry first at
+ * the address lm_pack_next_fetch gave: each entry still in the fetch is
+ * copied and verified (lm_pack_supply), becoming present, or failed on a
+ * mismatch. Returns the number of entries that failed verification, or
+ * -1, changing nothing, when first heads no outstanding fetch.
+ */
+int32_t
+lm_wasm_pack_fetched(uint32_t first)
+{
+	lm_pack_t *pack;
+	lm_pack_fetch_t f;
+	uint32_t at;
+	int32_t failed = 0;
+
+	if (!fetch_outstanding(first))
+		return -1;
+	pack = vm->pack;
+	f = vm->fetches[first];
+	/* Pack order makes the fetch's entries' data contiguous (section 6.2). */
+	at = f.offset - pack->index_size;
+	for (uint32_t i = f.first; i <= f.last; i++) {
+		uint32_t length = pack->store.entry(&pack->store, i).length;
+
+		if (pack->state[i] == LM_PACK_FETCHING && pack->owner[i] == f.first) {
+			(void)lm_pack_supply(pack, i, pack->buffer + at, length);
+			failed += pack->state[i] == LM_PACK_FAILED ? 1 : 0;
+		}
+		at += length;
+	}
+	return failed;
+}
+
+/*
+ * The host could not fetch the fetch headed by entry first
+ * (lm_pack_fetch_failed): that entry fails, so the read waiting on it
+ * fails, and the rest become absent. False, changing nothing, when first
+ * heads no outstanding fetch.
+ */
+bool
+lm_wasm_pack_fetch_failed(uint32_t first)
+{
+	return fetch_outstanding(first) && lm_pack_fetch_failed(vm->pack, &vm->fetches[first]);
 }

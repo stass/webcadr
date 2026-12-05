@@ -19,8 +19,6 @@ WASM_TOOLS ?= wasm-tools
 NODE       ?= node
 TSC        ?= tsc
 ESBUILD    ?= esbuild
-# The plain static server of `make serve-web`, a development tool only.
-PYTHON     ?= python3
 # libFuzzer ships with Homebrew LLVM, not with Apple clang.
 FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
@@ -168,7 +166,7 @@ STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.d
 STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
 
-.PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
+.PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
@@ -310,9 +308,10 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: $(STRATA_CADR) FORCE
 	$(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json tools/gen-asset-manifest
+$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json \
+		tools/gen-asset-manifest
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json > $@.tmp
+	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/strata/documents.dl \
@@ -413,8 +412,10 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 # The page with the release files beside it, the tree that is published
 # (design.md 15): the release disk and the release's source archive, the
 # corresponding source of every asset, copied unchanged from LM_SOURCES
-# (they are not in the repository), and the Listener checkpoint built from
-# the disk. The copies and the checkpoint are then checked against the
+# (they are not in the repository), the Listener checkpoint built from
+# the disk, and the release pack built from the archive (make pack), which
+# the page fetches on demand (docs/chaosnet-peer.md 6.5). The copies, the
+# checkpoint and the pack are then checked against the
 # manifest's sizes and digests, which the page shows, so a tree serving
 # another revision of any of them is refused here. (The worker checks the
 # disk and the checkpoint again before use; nothing loads the archive.)
@@ -431,6 +432,8 @@ web-release-files: web
 		if [ ! -f "$(LM_SOURCES)/$$f" ]; then echo "web-release: no $(LM_SOURCES)/$$f (set LM_SOURCES)" >&2; exit 2; fi; \
 		cp "$(LM_SOURCES)/$$f" $(WEB_DIR)/assets/ || exit 2; \
 	done
+	$(MAKE) --no-print-directory pack
+	cp "$(PACK)" $(WEB_DIR)/assets/
 	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test \
 		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs
 
@@ -490,11 +493,12 @@ check-web-browser: web $(LM_BIN)
 	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 tests/browser/
 
 # Serves the page with the release files (web-release) on
-# 127.0.0.1:$(WEB_PORT) from a plain static server, for a manual smoke test.
+# 127.0.0.1:$(WEB_PORT) from the browser harness's static server, which
+# serves the Range requests the lazy pack needs, for a manual smoke test.
 WEB_PORT   ?= 8000
 
 serve-web: web-release
-	exec $(PYTHON) -m http.server --bind 127.0.0.1 --directory $(WEB_DIR) $(WEB_PORT)
+	exec $(NODE) tests/browser/static-server.mjs $(WEB_DIR) $(WEB_PORT)
 
 check-ascii:
 	$(RUBY) tools/check-ascii
@@ -722,6 +726,13 @@ check-microload-fixtures:
 # is absent. The pack is a build product and is never committed.
 PACK_DIR := $(BUILD)/pack
 PACK     := $(PACK_DIR)/sys-100-0.lmpk
+
+# pin-web-pack writes the page's pin of the pack, web/release-pack.json,
+# from a fresh build (tools/build-pack --pin); the asset manifest takes
+# the pack's size and digests from it, and web-release refuses a tree
+# whose pack is not the pinned one.
+pin-web-pack:
+	$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" --pin web/release-pack.json
 
 pack:
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \

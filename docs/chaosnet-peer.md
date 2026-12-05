@@ -1253,10 +1253,10 @@ deadline of 30 s from its start to the body's last byte; at the
 deadline the page aborts the request, and the attempt counts as a
 network error. A network error or a 5xx status is retried twice, after
 1 s and 2 s, so a range whose every attempt stalls fails after at most
-93 s and the read waiting on it fails (below). The deadline is
-**provisional**, settled by P7's page session, which records the
-slowest request of the `LOCAL-FILE` load; if the session cannot measure
-it, 30 s stays: a 256 KiB range that takes longer is below 9 KB/s. A
+93 s and the read waiting on it fails (below). P7's page session, served
+from 127.0.0.1, takes 48 ms for its one request of 252,730 bytes
+(section 12); a loopback time says nothing of a slow link, so the
+deadline is 30 s: a 256 KiB range that takes longer is below 9 KB/s. A
 server that answers
 with the whole file (status 200) fails the request, and the page
 reports that the server does not serve ranges.
@@ -1273,10 +1273,11 @@ since nothing asked for them.
 entries that follow it in pack order while each is absent, is in the
 wanted entry's directory (the same name up to its last `/`), and keeps
 the range within 256 KiB; it stops at the first entry that is not.
-Pack order makes the data contiguous (section 6.2). The window is
-**provisional**, settled by P7's page session, which counts the
-requests and bytes of the `LOCAL-FILE` load; if the session cannot
-measure it, 256 KiB stays, which bounds what one request can waste.
+Pack order makes the data contiguous (section 6.2). The window is 256
+KiB, which bounds what one request can waste. P7's page session loads
+`file/fsacc.qfasl` (10,244 bytes) in one request of 252,730 bytes,
+entries 261 to 267: the file and the six that follow it in `file/`,
+which that load does not read (section 12).
 
 At most four requests are in flight. Present entries stay in memory for
 the session; the data area bounds them (section 10). The requests may
@@ -1566,7 +1567,7 @@ catch.
 | Open writes | 32 MiB in all, counted by the peer | `OPEN WRITE` gets `NMR`; data past it fails the write (LOS) |
 | Downloads per session | 256 files and 256 MiB, counted by the peer at `OPEN WRITE` and as data arrives | `OPEN WRITE` gets `NMR`; data past it fails the write (LOS) |
 | Downloads held by the browser's sink | 16 files, at most 32 MiB, open and awaiting the user's answer together, counted from `begin` | the sink refuses: `NMR` at `begin`, LOS at `append` |
-| Lazy fetch | a request of at most 256 KiB with read-ahead, or one entry's data without; 4 requests in flight; 2 retries; 30 s an attempt, **provisional** (section 12) | the read-ahead stops; requests wait; the attempt is aborted and retried; the entry fails |
+| Lazy fetch | a request of at most 256 KiB with read-ahead, or one entry's data without; 4 requests in flight; 2 retries; 30 s an attempt (section 12) | the read-ahead stops; requests wait; the attempt is aborted and retried; the entry fails |
 
 The UDP front end is a development tool on the loopback interface only.
 It accepts datagrams only from its connected peer address. It refuses a
@@ -1748,8 +1749,8 @@ committed.
 |---|---|---|
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
 | Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory | 16 MiB, four times the largest release file |
-| Read-ahead window, 256 KiB (6.5) | P7's page session counts the `LOCAL-FILE` load's requests and bytes | 256 KiB |
-| Fetch deadline, 30 s an attempt (6.5) | P7's page session records the `LOCAL-FILE` load's slowest request | 30 s |
+| Read-ahead window, 256 KiB (6.5) | P7's page session (`tests/browser/peer.test.mjs`, Chromium) loads `file/fsacc.qfasl`, 10,244 bytes, in 1 request of 252,730 bytes, entries 261-267; by the index, the S4.4 load's four files take 2 requests | 256 KiB |
+| Fetch deadline, 30 s an attempt (6.5) | The same session's slowest request takes 48 ms from 127.0.0.1, which bounds nothing on a slow link | 30 s |
 | How the guest packs 8-bit binary packets (5.6) | a study of the guest's binary output stream (`qfile.lisp` 1628, `chuse.lisp`) | 8-bit binary gets `IBS` |
 
 ## 13. Packages

@@ -32,6 +32,12 @@
 #include "lm/sink.h"
 #include "lm/store.h"
 
+/* The peer's address, MIT-OZ's (section 3.2). */
+#define LM_PEER_OZ_ADDRESS 03060u
+
+/* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
+#define LM_PEER_SECONDS_1900_TO_1970 UINT64_C(2208988800)
+
 /* The limits of section 10. */
 #define LM_PEER_INBOUND 16u     /* packets the guest sent, not yet consumed */
 #define LM_PEER_STATELESS 8u    /* ANS, refusing CLS and LOS replies */

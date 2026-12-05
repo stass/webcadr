@@ -666,9 +666,10 @@ test("the page wires its worker, shows the assets and waits for a disk choice, w
   assert.equal(workers.length, 1);
   assert.match(workers[0].url, /worker\.js$/);
   assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
-  const [disk, prom, checkpoint, archive] = elements.assets.children;
-  assert.equal(elements.assets.children.length, 4,
-    "the release disk's, the boot PROM's and the Listener checkpoint's notices, and the source archive");
+  const [disk, prom, checkpoint, pack, archive] = elements.assets.children;
+  assert.equal(elements.assets.children.length, 5,
+    "the release disk's, the boot PROM's, the Listener checkpoint's and the release pack's notices, and the source archive");
+  assert.match(pack.children[0], /^release pack: sys-100-0\.lmpk, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
   const hrefs = (item) => item.children.filter((child) => typeof child !== "string").map((child) => child.href);
   for (const item of [disk, prom, checkpoint]) {
     assert.ok(hrefs(item).includes(SOURCE_ARCHIVE.path), "the corresponding source is the served copy");

@@ -16,6 +16,7 @@
 # $LM_SOURCES, else ./var/sources).
 
 require "digest"
+require "json"
 require "optparse"
 require_relative "lib/lm/pack"
 require_relative "lib/lm/source_archive"
@@ -30,6 +31,16 @@ def archive(sources)
   LM::SourceArchive.open(artifact, dir: sources)
 end
 
+# The page's pin of the pack (tools/gen-asset-manifest): the file's name,
+# size and SHA-256, and its index's, everything before the entries' data
+# (docs/chaosnet-peer.md 6.2, 6.5).
+def pin(built, out)
+  index = built.bytes.byteslice(0, built.bytes.bytesize - built.entries.sum { _1.bytes.bytesize })
+  pin = { file: File.basename(out), size: built.bytes.bytesize, sha256: Digest::SHA256.hexdigest(built.bytes),
+          index: { size: index.bytesize, sha256: Digest::SHA256.hexdigest(index) } }
+  "#{JSON.pretty_generate(pin)}\n"
+end
+
 def report(built, out)
   puts "wrote #{out}: #{built.entries.size} entries, #{built.bytes.bytesize} bytes, " \
        "sha256 #{Digest::SHA256.hexdigest(built.bytes)}"
@@ -40,10 +51,11 @@ end
 begin
   options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")) }
   OptionParser.new do |o|
-    o.banner = "usage: tools/build-pack [--sources DIR] --out FILE [--census FILE]"
+    o.banner = "usage: tools/build-pack [--sources DIR] --out FILE [--census FILE] [--pin FILE]"
     o.on("--sources DIR", "directory holding #{ARCHIVE}") { options[:sources] = _1 }
     o.on("--out FILE", "where to write the pack") { options[:out] = _1 }
     o.on("--census FILE", "where to write the full character census") { options[:census] = _1 }
+    o.on("--pin FILE", "where to write the page's pin of the pack (web/release-pack.json)") { options[:pin] = _1 }
   end.parse!
   raise OptionParser::MissingArgument, "--out" unless options[:out]
 
@@ -52,6 +64,7 @@ begin
   report(built, options[:out])
   census = LM::Pack.census_report(LM::Pack.census(built.entries))
   LM::Sources.staged(options[:census]) { _1.write(census) } if options[:census]
+  LM::Sources.staged(options[:pin]) { _1.write(pin(built, options[:out])) } if options[:pin]
   puts census.lines.take_while { !_1.start_with?("name\t") }.join
 rescue LM::Error, OptionParser::ParseError, SystemCallError => e
   abort "build-pack: #{e.message}"
