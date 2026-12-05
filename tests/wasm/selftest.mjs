@@ -26,8 +26,8 @@ function readCString(memory, address) {
   return new TextDecoder("ascii").decode(bytes.subarray(address, end));
 }
 
-const [path, promPath] = process.argv.slice(2);
-if (path === undefined) fail("usage: node tests/wasm/selftest.mjs MODULE [PROM]");
+const [path, promPath, slotBase, slotCount, t1Path] = process.argv.slice(2);
+if (path === undefined) fail("usage: node tests/wasm/selftest.mjs MODULE [PROM [SLOT-BASE SLOT-COUNT [T1-MODULE]]]");
 const module = new WebAssembly.Module(readFileSync(path));
 
 // A new instance whose disk reads zero blocks, or fails when `broken`.
@@ -84,5 +84,38 @@ if (promPath !== undefined) {
   refuses(c, [...placed(c), 1000, 0, 0, 1000, 0n], /label is refused/);
   c = instantiate(true);
   refuses(c, [...placed(c), 1000, 0, 0, 1000, 0n], /label is refused/);
+}
+// T1's block region (docs/design-ucode-compiler.md 6.1, P6): the exported
+// table holds the region, every slot empty, and the core's own functions
+// after it.
+if (slotBase !== undefined) {
+  const base = Number(slotBase);
+  const end = base + Number(slotCount);
+  const table = core.__indirect_function_table;
+  if (!(table instanceof WebAssembly.Table)) fail("the core exports no table");
+  if (table.length <= end) fail(`the table has ${table.length} slots, none past the block region ending at ${end}`);
+  for (let i = base; i < end; i++)
+    if (table.get(i) !== null) fail(`slot ${i} of the block region is not empty`);
+  const first = table.get(end);
+  if (first === null) fail(`the core's functions do not begin at slot ${end}`);
+  // T1's module for a control store of zeros (6.1): every address is
+  // declined, so instantiating it against the core's memory and table puts
+  // the declining function, which returns CONTINUE (0), in every slot of
+  // the region and changes no other slot.
+  if (t1Path !== undefined) {
+    const length = table.length;
+    const outside = [];
+    for (let i = 0; i < length; i++)
+      if (i < base || i >= end) outside.push([i, table.get(i)]);
+    const t1 = new WebAssembly.Module(readFileSync(t1Path));
+    new WebAssembly.Instance(t1, { env: { memory: core.memory, table } });
+    const declining = table.get(base);
+    if (declining === null || declining(0) !== 0) fail(`slot ${base} does not hold the declining function`);
+    for (let i = base; i < end; i++)
+      if (table.get(i) !== declining) fail(`slot ${i} does not hold the declining function`);
+    if (table.length !== length) fail(`the module changed the table length from ${length} to ${table.length}`);
+    for (const [i, before] of outside)
+      if (table.get(i) !== before) fail(`the module wrote slot ${i}, outside the region`);
+  }
 }
 console.log(`wasm selftest: ok (${line})`);

@@ -558,6 +558,11 @@ with nothing excluded. `execute()` calls the same operations: it goes
 on after *exit*, because `step()` ends with the instruction in any case,
 and returns on *fault*.
 
+The statuses are 0, 1 and 2, *continue*, *exit* and *fault*, so that the
+test is one OR and one AND: compiled code ORs each call's status into
+the instruction's status, returns *fault* when its bit is set, and at
+the end of the instruction returns *exit* when that is the status.
+
 There are three statuses and not two because compiled code, on *fault*,
 stops where T0's step stops, and the state at a fault is T0's with no
 exception to the rule. Two statuses, continue and exit, would exclude
@@ -701,7 +706,7 @@ for another table layout must not write the core's table.
 
 The table's block region is 16,384 consecutive slots at
 `LM_T1_SLOT_BASE`, reserved by the core's link and part of the interface
-table. Before a module is installed they hold stubs and nothing
+table. Before a module is installed they are empty and nothing
 calls them, because the fetch source has no code to offer (3.3). How the
 link reserves the region is P6.
 
@@ -710,7 +715,9 @@ link reserves the region is P6.
 Everything a module assumes about the core is written into it by the
 emitter, and the emitter is one directory, `src/jit`. The code ABI
 version is the SHA-256 of that directory: the name and the bytes of
-every file in it, in name order. The directory holds no generated file.
+every file in it, in name order, each file as its name, a NUL, its size
+in decimal, a NUL and its bytes, so that no two directories give one
+message. The directory is flat and holds no generated file.
 
 The hash does not judge which edits are compatible. Any edit in
 `src/jit` gives another version, a comment's included, and that costs
@@ -807,7 +814,7 @@ provenance is the release disk's. It powers T0 on, runs it until
 PROM-disable is in force with no change due, and emits the control
 store as it stands there. It refuses a control store that has no
 microload record, so the page's module is for a microload the profile
-knows, and it refuses a boot that stops or takes more than 100,000,000
+knows, and it refuses a boot that stops or takes more than 13,523,650
 steps (P9) first. H14's default (engine 4.5) applies if a later
 workload shows the microcode writing the control store after the load:
 the form then emits at the Listener.
@@ -1120,12 +1127,12 @@ plan.md's.
 | P1 | `LM_T1_BLOCK_STEPS` = 32 | H16's blocks were 2 to 10 instructions; no measurement of T1's own | S6.4c: the histogram of block lengths the cut gives for `MCR1`. S6.7: the boot at 16 and 64 | 32 |
 | P2 | `LM_T1_MODULE_BYTES` = 8 MiB | H16's modules were 0.7 to 2.3 MB; tails emit some words twice | S6.4c: the size of `MCR1`'s module. The bound is then set near twice that size | 8 MiB; if `MCR1`'s module exceeds it the build fails and T1 stays off until the emitter is denser |
 | P3 | The start-up allowance is 1 s in each engine on the reference host, from the asset's bytes in memory to `lm_t1_offer` returning | H16: under 45 ms in three engine shells for a module of this shape | S6.7: the time in Chromium, Firefox and WebKit under the G3 suite's browsers, and in the installed Safari | H16's default (engine 4.5): for an engine over the allowance the owner chooses between splitting the module's functions and leaving T1 off in that engine. Until the measurement, the page loads the module in every engine |
-| P4 | Entering a block at any address through a `br_table` costs little and does not stop an engine optimising the function | Not measured: H16's blocks had one entry | S6.4a: the spike's block module re-emitted with this prologue, in the three shells | Entries at block starts only. The other slots decline, T0 steps to the next block start, and correctness is unchanged |
+| P4 | Entering a block at any address through a `br_table` costs little and does not stop an engine optimising the function | The P4 record (`webcadr-results/2026-12-05-s6.4a-p4`) measures H16's block module with this prologue and every slot of a block holding its function (`tools/t1-spike --entry any`) against the same module entered at its first address, in five interleaved rounds on a loaded host: warm speed 3% lower in Node 26 (V8), 4% in the SpiderMonkey shell and 13% in macOS 26's `jsc`, each still within 15% of its first-entry speed; the module 19% larger (845,001 bytes against 710,418); compile and instantiate times unchanged; the same final state in every engine | S6.7: the boot in each engine, which shows whether JavaScriptCore's 13% holds on a quiet host | Entries at block starts only. The other slots decline, T0 steps to the next block start, and correctness is unchanged |
 | P5 | The harness requires 90% of the boot's steps retired in blocks | An estimate from H14 and the steps per macroinstruction | S6.6: the first measured share; the floor becomes that share less two points | 90% |
-| P6 | The core's link reserves 16,384 consecutive table slots at a base the ABI records | E13 reserved a block of 1,024 stub functions, which wasm-ld placed contiguously and last, and settled a host `table.set` over them in three browsers | S6.4a: the reserved region in the built core, checked by the build | The host sets the 16,384 slots from the module's exports with `table.set`, E13's settled method, at the cost of an export per block |
+| P6 | The core's link reserves 16,384 consecutive table slots at a base the ABI records | The core is linked with wasm-ld's `--table-base` at `LM_T1_SLOT_BASE + 16,384` and `--export-table`, so its own functions follow the region and slots 1 to 16,384 are empty; `check-wasm` reads the exported table under Node and fails unless every slot of the region is empty and the core's first function follows it, then instantiates the module of a control store of zeros against the core and requires the declining function in every slot of the region and no other slot changed. E13 shows that wasm-ld places a block of reserved stub functions contiguously and last | S6.7: the module's instantiation in the three browsers | The host sets the 16,384 slots from the module's exports with `table.set`, E13's settled method, at the cost of an export per block |
 | P7 | A step with one operation call costs about 20 ns and one with none a few | H16's synthetic modules | S6.7 | None needed: the landing rule decides |
 | P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
-| P9 | `lm compile` gives its boot 100,000,000 steps to reach the PROM's exit | H13: the PROM and the cold boot before the first macroinstruction are 0.03% of 7.4 G steps, about 2.2 M | S6.4a: the step count at which the first form emits; the limit becomes ten times it | 100,000,000 |
+| P9 | `lm compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
 | P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | Not measured | S6.4c: executions per second of the target with the validation on | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
 
 ## 14. Build order

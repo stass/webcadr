@@ -7,7 +7,7 @@
 # a stand-in for the core and a synthetic module of T1's shape for the
 # 16,384-word control store, with no microcode content.
 #
-#   tools/t1-spike [--shape block|instruction] [--weight N] OUTDIR
+#   tools/t1-spike [--shape block|instruction] [--weight N] [--entry first|any] OUTDIR
 #
 # OUTDIR, which must not exist, receives core.wasm and t1.wasm; the
 # output names t1.wasm's size and function count. tools/t1-spike-run.js
@@ -17,13 +17,14 @@ require "fileutils"
 require "optparse"
 require_relative "lib/lm/t1_spike"
 
-USAGE = "usage: tools/t1-spike [--shape block|instruction] [--weight N] OUTDIR"
+USAGE = "usage: tools/t1-spike [--shape block|instruction] [--weight N] [--entry first|any] OUTDIR"
 
-options = { shape: :block, weight: 1 }
+options = { shape: :block, weight: 1, entry: :first }
 OptionParser.new do |parser|
   parser.banner = USAGE
   parser.on("--shape SHAPE", %w[block instruction]) { options[:shape] = _1.to_sym }
   parser.on("--weight N", Integer) { options[:weight] = _1 }
+  parser.on("--entry ENTRY", %w[first any]) { options[:entry] = _1.to_sym }
 end.parse!
 abort USAGE unless ARGV.size == 1
 out = ARGV.first

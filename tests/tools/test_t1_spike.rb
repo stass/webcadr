@@ -42,21 +42,33 @@ class TestT1Spike < Minitest::Test
   def test_options_outside_the_shapes_and_weights_are_refused
     assert_raises(S::SpikeError) { S::Options.new(shape: :function) }
     assert_raises(S::SpikeError) { S::Options.new(weight: 0) }
+    assert_raises(S::SpikeError) { S::Options.new(entry: :middle) }
   end
 
-  # Node validates both modules and the harness runs them: every call
-  # executes at least its budget and stops within one block of it.
+  def test_entry_at_any_address_fills_every_slot_of_a_block_with_its_function
+    blocks = [[0, 3], [3, 1]]
+    assert_equal [0, 2, 2, 1], S.slot_functions(blocks, stub_index: 2)
+    assert_equal [0, 0, 0, 1], S.slot_functions(blocks, stub_index: 2, entry: :any)
+  end
+
+  # Node validates the modules and the harness runs them: every call
+  # executes at least its budget and stops within one block of it, and the
+  # two entries leave the same state.
   def test_modules_validate_and_run_under_node
     skip "node is not installed" unless system("node", "--version", out: File::NULL, err: File::NULL)
     Dir.mktmpdir do |dir|
       File.binwrite(File.join(dir, "core.wasm"), S.core)
-      File.binwrite(File.join(dir, "t1.wasm"), S.t1(S::Options.new(weight: 2)).bytes)
-      out, status = Open3.capture2("node", File.join(ROOT, "tools/t1-spike-run.js"), File.join(dir, "core.wasm"),
-                                   File.join(dir, "t1.wasm"), "10000", "3")
-      assert status.success?, out
-      executed = out[/"executedPerCall":([\d.]+)/, 1].to_f
-      assert_operator executed, :>=, 10_000
-      assert_operator executed, :<, 10_010
+      checksums = %i[first any].map do |entry|
+        File.binwrite(File.join(dir, "t1.wasm"), S.t1(S::Options.new(weight: 2, entry:)).bytes)
+        out, status = Open3.capture2("node", File.join(ROOT, "tools/t1-spike-run.js"), File.join(dir, "core.wasm"),
+                                     File.join(dir, "t1.wasm"), "10000", "3")
+        assert status.success?, out
+        executed = out[/"executedPerCall":([\d.]+)/, 1].to_f
+        assert_operator executed, :>=, 10_000
+        assert_operator executed, :<, 10_010
+        out[/"checksum":(\d+)/, 1]
+      end
+      assert_equal 1, checksums.uniq.size
     end
   end
 end

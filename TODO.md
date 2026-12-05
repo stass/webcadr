@@ -1041,6 +1041,15 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] src/jit/interface.json (docs/design-ucode-compiler.md 6.2):
+  the interface table lists the operations in vector order without
+  their argument rows (what each argument means and its width) or result
+  fields, and has no working-values size; the working-values offsets
+  (`MACHINE` 0, `OPS` 4) are asserted nowhere, because the working
+  values are still `step.c`'s private `step_t`. Design 5.2 does not say
+  how the DISPATCH, ALU and BYTE fields fit three i32 arguments. Add the
+  rows with the steps that call each operation (S6.4b, S6.4c), and the
+  Wasm build's assertions of the working values with `lm_t1_ops` (S6.5).
 - [Low] src/cadr/step.c (engine 11.2): T0 decodes all 43 fields of each
   word and its census forms before executing it, about a sixth of a
   step on the boot (the S6.2 cache's gain). Extracting only the fields a

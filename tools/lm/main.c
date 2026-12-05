@@ -8,6 +8,7 @@
 
 #include "band.h"
 #include "census.h"
+#include "compile.h"
 #include "cut.h"
 #include "disasm.h"
 #include "label.h"
@@ -40,6 +41,8 @@ usage(void)
 	    "       lm trace-compare REFERENCE T0\n"
 	    "       lm ucensus prom PROM\n"
 	    "       lm ucensus imem IMEM [COUNT]\n"
+	    "       lm compile [--capacity BYTES] --prom PROM --disk DISK -o MODULE\n"
+	    "       lm compile [--capacity BYTES] --control-store FILE -o MODULE\n"
 	    "       lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']\n"
 	    "               [--bridgeport N] [--bridgeport-local N] [--seconds N] [--peer-trace]\n",
 	    stderr);
@@ -84,6 +87,8 @@ run(int argc, char **argv)
 		return lm_peer_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "ucensus") == 0)
 		return lm_ucensus_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "compile") == 0)
+		return lm_compile_main(argc - 2, argv + 2);
 	return usage();
 }
 

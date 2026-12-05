@@ -1,0 +1,44 @@
+{
+  "comment": "T1's interface table (docs/design-ucode-compiler.md 6.2): everything a module assumes about the core. tools/gen-t1-abi writes include/lm/t1_abi.h from it, with the code ABI version, the SHA-256 of this directory. Offsets and widths are bytes in the Wasm32 build.",
+  "statuses": [
+    { "name": "CONTINUE", "value": 0, "meaning": "nothing to report; compiled code goes on" },
+    { "name": "EXIT", "value": 1, "meaning": "the instruction must be the block's last" },
+    { "name": "FAULT", "value": 2, "meaning": "the bus returned FAULT and the stop record is written; compiled code returns at once" }
+  ],
+  "types": [
+    { "index": 0, "name": "BLOCK", "params": ["i32"], "results": ["i32"], "meaning": "a block or the declining function: the working values' address in, a status out" },
+    { "index": 1, "name": "OPERATION", "params": ["i32", "i32", "i32", "i32"], "results": ["i32"], "meaning": "an operation: the working values' address and three arguments in, a status out" }
+  ],
+  "constants": [
+    { "name": "SLOT_BASE", "value": 1, "meaning": "the table index of control-store address 0's slot; the core's link places its own functions after the region" },
+    { "name": "SLOT_COUNT", "value": 16384, "meaning": "the slots of the block region, one per control-store address" },
+    { "name": "BLOCK_STEPS", "value": 32, "meaning": "the most words in a block, a tail step not counted (P1)" },
+    { "name": "MODULE_BYTES", "value": 8388608, "meaning": "the bound on a module's size (P2)" },
+    { "name": "OP_ENTRY_BYTES", "value": 4, "meaning": "the size of an entry of lm_t1_ops, a Wasm32 function pointer" }
+  ],
+  "operations": [
+    { "index": 0, "name": "READ_FUNCTIONAL", "t0": "lm_cadr_read_functional, or the map read through bus_request" },
+    { "index": 1, "name": "WRITE_DESTINATION", "t0": "write_destination" },
+    { "index": 2, "name": "JUMP_CONDITION", "t0": "jump_condition, conditions 5 and 6" },
+    { "index": 3, "name": "CALL", "t0": "call" },
+    { "index": 4, "name": "RETURN", "t0": "transfer_return" },
+    { "index": 5, "name": "DISPATCH", "t0": "dispatch, then transfer_return and advance" },
+    { "index": 6, "name": "ALU", "t0": "lm_cadr_alu_word" },
+    { "index": 7, "name": "BYTE", "t0": "lm_cadr_byte with rotation_count" },
+    { "index": 8, "name": "ROTATE", "t0": "lm_cadr_rotate" }
+  ],
+  "working_values": [
+    { "name": "MACHINE", "offset": 0, "width": 4, "meaning": "the machine structure's address" },
+    { "name": "OPS", "offset": 4, "width": 4, "meaning": "the address of lm_t1_ops, the operations' table indexes in the order above" }
+  ],
+  "machine": [
+    { "name": "MD", "member": "md", "offset": 28952, "width": 4, "meaning": "MD, which rule 5 delivers to" },
+    { "name": "OPC0", "member": "opc[0]", "offset": 28976, "width": 4, "meaning": "OPC slot 0, the executing address (rule 3)" },
+    { "name": "UPC", "member": "upc", "offset": 29008, "width": 4, "meaning": "the address of the instruction to execute" },
+    { "name": "UNPC", "member": "pending.unpc", "offset": 29016, "width": 4, "meaning": "the address fetched after upc" },
+    { "name": "INHIBIT", "member": "pending.inhibit", "offset": 29020, "width": 1, "meaning": "the next step has no effect" },
+    { "name": "MD_DUE", "member": "pending.md_due", "offset": 29032, "width": 4, "meaning": "step starts until md_word replaces MD" },
+    { "name": "MD_WORD", "member": "pending.md_word", "offset": 29036, "width": 4, "meaning": "the word a read delivers to MD" },
+    { "name": "STEPS", "member": "counts.steps", "offset": 29056, "width": 8, "meaning": "the step count (rule 11)" }
+  ]
+}

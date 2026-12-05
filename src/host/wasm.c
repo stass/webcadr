@@ -47,6 +47,7 @@
 #include "lm/pack.h"
 #include "lm/peer.h"
 #include "lm/state_core.h"
+#include "lm/t1_abi.h"
 
 #define LM_WASM_EXPORT(name) __attribute__((export_name(name)))
 #define LM_WASM_IMPORT(module, name) __attribute__((import_module(module), import_name(name)))
@@ -117,6 +118,21 @@ LM_WASM_EXPORT("lm_pack_fetch_failed") bool lm_wasm_pack_fetch_failed(uint32_t f
 #define WASM_PAGE_BYTES 65536u
 
 _Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
+
+/*
+ * T1's interface table (docs/design-ucode-compiler.md 6.2) states the
+ * offset and width of each machine field compiled code reads or writes;
+ * this build is the one compiled code runs against, so a difference from
+ * the compiler's layout fails it here.
+ */
+#define T1_MACHINE_FIELD(name, member, offset, width) \
+	_Static_assert(offsetof(lm_cadr_t, member) == (offset) && \
+	    sizeof(((lm_cadr_t *)0)->member) == (width), "T1 ABI: machine field " #name);
+LM_T1_MACHINE_FIELDS(T1_MACHINE_FIELD)
+#undef T1_MACHINE_FIELD
+_Static_assert(sizeof(void *) == LM_T1_WORKING_MACHINE_WIDTH && sizeof(void *) == LM_T1_WORKING_OPS_WIDTH,
+    "T1 ABI: the working values hold Wasm32 pointers");
+_Static_assert(sizeof(void (*)(void)) == LM_T1_OP_ENTRY_BYTES, "T1 ABI: an operation's entry is a function pointer");
 
 typedef struct wasm_machine {
 	lm_cadr_t m;

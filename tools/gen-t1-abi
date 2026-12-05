@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output T1's ABI header (tools/lib/lm/t1_abi.rb) from
+# the emitter's directory: its interface table and its code ABI version.
+#
+#   tools/gen-t1-abi src/jit > include/lm/t1_abi.h
+#   tools/gen-t1-abi --version src/jit
+#
+# --version prints the version alone, in hex. The header is committed;
+# `make generate` rewrites it and `make check` fails while it differs from
+# this script's output.
+
+require "json"
+require_relative "lib/lm/t1_abi"
+
+USAGE = "usage: tools/gen-t1-abi [--version] JIT-DIR"
+version_only = ARGV.first == "--version"
+args = version_only ? ARGV.drop(1) : ARGV
+abort USAGE unless args.size == 1
+begin
+  print version_only ? "#{LM::T1Abi.version(args.first).unpack1('H*')}\n" : LM::T1Abi.header(args.first)
+rescue LM::Error, JSON::ParserError, NoMatchingPatternError, NoMatchingPatternKeyError, SystemCallError => e
+  abort "gen-t1-abi: #{e.message}"
+end

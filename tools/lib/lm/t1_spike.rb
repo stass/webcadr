@@ -47,9 +47,14 @@ module LM
     SEED = 1
 
     SHAPES = %i[block instruction].freeze
-    Options = Data.define(:shape, :weight) do
-      def initialize(shape: :block, weight: 1)
+    # Where a block is entered: at its first address only, the other slots
+    # holding the stub; or at any of its addresses through a br_table on
+    # upc (T1's design 4.3, P4), every slot of the block holding its function.
+    ENTRIES = %i[first any].freeze
+    Options = Data.define(:shape, :weight, :entry) do
+      def initialize(shape: :block, weight: 1, entry: :first)
         raise SpikeError, "shape #{shape} is not one of #{SHAPES.join(', ')}" unless SHAPES.include?(shape)
+        raise SpikeError, "entry #{entry} is not one of #{ENTRIES.join(', ')}" unless ENTRIES.include?(entry)
         raise SpikeError, "weight #{weight} is not 1 to 8" unless (1..8).cover?(weight)
 
         super
@@ -60,7 +65,7 @@ module LM
     FUNCREF = 0x70
     # Opcodes (WebAssembly core 1.0, 5.4).
     OP = { unreachable: 0x00, block: 0x02, loop: 0x03, if: 0x04, else: 0x05, end: 0x0b, br_if: 0x0d, call_indirect: 0x11,
-           local_get: 0x20, local_set: 0x21, local_tee: 0x22, load: 0x28, store: 0x36, const: 0x41,
+           local_get: 0x20, local_set: 0x21, local_tee: 0x22, load: 0x28, store: 0x36, const: 0x41, br_table: 0x0e, return: 0x0f,
            lt_u: 0x49, add: 0x6a, sub: 0x6b, mul: 0x6c, and: 0x71, or: 0x72, xor: 0x73, shl: 0x74, rotl: 0x77 }.freeze
     ALU = %i[add sub and or xor].freeze
     VOID = 0x40
@@ -125,9 +130,9 @@ module LM
       random = Random.new(SEED)
       blocks = cut(random, options.shape)
       regions = blocks.map(&:first).partition { _1 < HOT_WORDS }
-      functions = blocks.map { slot_function(random, _1, regions, options.weight) }
+      functions = blocks.map { slot_function(random, _1, regions, options) }
       stub = body([], op(:unreachable))
-      slots = slot_functions(blocks, stub_index: functions.size)
+      slots = slot_functions(blocks, stub_index: functions.size, entry: options.entry)
       bytes = module_bytes([types,
                             section(2, vec([name("core") + name("memory") + [2, 0].pack("C*") + uleb(MEMORY_PAGES),
                                             name("core") + name("table") + [1, FUNCREF, 0].pack("C*") +
@@ -152,21 +157,41 @@ module LM
     end
     
     # The slot of every control-store address: its block's function at the
-    # block's first address, the stub elsewhere.
-    def slot_functions(blocks, stub_index:)
-      blocks.each_with_index.flat_map { |(_, length), index| [index, *Array.new(length - 1, stub_index)] }
+    # block's first address and, entered anywhere, at its other addresses;
+    # the stub elsewhere.
+    def slot_functions(blocks, stub_index:, entry: :first)
+      blocks.each_with_index.flat_map do |(_, length), index|
+        [index, *Array.new(length - 1, entry == :any ? index : stub_index)]
+      end
     end
 
-    def slot_function(random, block, regions, weight)
+    # A block's function. Entered anywhere, it begins with the prologue,
+    # local 1 holding the entry's index, and returns the instructions it ran.
+    def slot_function(random, block, regions, options)
       first, length = block
-      code = Array.new(length) { |i| instruction(random, weight, call: ((first + i) % CALL_EVERY).zero?) }.join
+      steps = Array.new(length) { |i| instruction(random, options.weight, call: ((first + i) % CALL_EVERY).zero?) }
+      code = options.entry == :any ? entry_prologue(first, steps) : steps.join
       fall, branch = successors(random, block, regions)
       bit = 1 << random.rand(31)
       count = store(COUNTER_AT, load(COUNTER_AT) + const(1) + op(:add))
       mixed = op(:local_get, uleb(0)) + load(COUNTER_AT) + const(MIX) + op(:mul) + op(:xor)
       ending = count + mixed + const(bit) + op(:and) + op(:if, [VOID].pack("C")) +
                store(UPC_AT, const(branch)) + op(:else) + store(UPC_AT, const(fall)) + op(:end) + const(length)
-      body([[I32, 1]], code + ending)
+      return body([[I32, 1]], code + ending) if options.entry == :first
+
+      body([[I32, 2]], code + ending + op(:local_get, uleb(1)) + op(:sub))
+    end
+
+    # T1's entry at any address (design 4.3): one block for each step and
+    # one innermost. The br_table on upc minus the first address branches
+    # out of block i + 1, so step i's code follows and the later steps fall
+    # through; an index outside the block reaches the innermost block's
+    # end, which returns 0, nothing done.
+    def entry_prologue(first, steps)
+      index = load(UPC_AT) + const(first) + op(:sub) + op(:local_tee, uleb(1))
+      table = op(:br_table, vec((1..steps.size).map { uleb(_1) }), uleb(0))
+      opened = op(:block, [VOID].pack("C")) * (steps.size + 1)
+      opened + index + table + op(:end) + const(0) + op(:return) + steps.map { op(:end) + _1 }.join
     end
 
     # The fall-through and branch addresses of a block: block starts in

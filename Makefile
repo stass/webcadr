@@ -74,11 +74,22 @@ WASM_VALIDATE_FEATURES := \
 WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-Wframe-larger-than=24576 \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
-WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
+# T1's block region (docs/design-ucode-compiler.md 6.1, P6): the exported
+# table's slots LM_T1_SLOT_BASE to LM_T1_SLOT_BASE + LM_T1_SLOT_COUNT - 1,
+# left empty because the core's own functions are placed after them;
+# check-wasm reads the region back.
+T1_SLOT_BASE  := $(shell $(AWK) '$$2 == "LM_T1_SLOT_BASE" { print $$3 }' include/lm/t1_abi.h)
+T1_SLOT_COUNT := $(shell $(AWK) '$$2 == "LM_T1_SLOT_COUNT" { print $$3 }' include/lm/t1_abi.h)
+T1_TABLE_BASE := $(shell echo $$(($(T1_SLOT_BASE) + $(T1_SLOT_COUNT))))
+WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings \
+	--export-table --table-base=$(T1_TABLE_BASE)
 
 CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/cadr/*.c \
 	src/peer/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
+# T1's emitter (docs/design-ucode-compiler.md 6.5): in lm and the unit
+# tests, never in the core library or the Wasm core.
+JIT_SRCS  := $(wildcard src/jit/*.c)
 # The native host's parts (docs/chaosnet-peer.md section 2): the CHUDP
 # socket. src/host/wasm.c is the Wasm core's.
 HOST_SRCS := src/host/chudp_socket.c
@@ -86,7 +97,7 @@ TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
-LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o) $(HOST_SRCS:%.c=$(O)/%.o)
+LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o) $(HOST_SRCS:%.c=$(O)/%.o) $(JIT_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the lockstep record, trace, event log, the
 # micro-record machine and the CHUDP front end (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
@@ -96,7 +107,7 @@ TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/peer_chudp.c $(HOST_SRCS) tests/unit/small_disk.c \
 	tests/unit/peer_guest.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
-	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
+	$(TEST_TOOL_SRCS:%.c=$(O)/%.o) $(JIT_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
 
 CORE_LIB   := $(O)/liblm-core.a
@@ -125,6 +136,7 @@ GENERATED += tools/lm/catalog_rows.h
 GENERATED += profiles/100/evidence/H12-census.md
 GENERATED += web/asset-manifest.ts
 GENERATED += web/cadet-keys.ts
+GENERATED += include/lm/t1_abi.h
 
 # The layout table with its rules (docs/profile-datalog.md section 4),
 # which tools/gen-address-layout and tools/gen-objects-table read.
@@ -166,7 +178,7 @@ STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.d
 STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
 
-.PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
+.PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
@@ -189,7 +201,7 @@ $(O)/%.o: %.c
 # so a deleted file's object does not linger in them.
 $(O)/sources.list $(W)/sources.list: FORCE
 	@mkdir -p $(@D)
-	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(HOST_SRCS) $(TEST_SRCS)) > $@.tmp
+	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(HOST_SRCS) $(JIT_SRCS) $(TEST_SRCS)) > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 $(CORE_LIB): $(CORE_OBJS) $(O)/sources.list
@@ -321,6 +333,12 @@ $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/str
 	$(RUBY) tools/gen-keymap profiles/100 > $@.tmp
 	mv $@.tmp $@
 
+# Every file of src/jit is an input: the version is their SHA-256.
+$(BUILD)/gen/include/lm/t1_abi.h: tools/gen-t1-abi tools/lib/lm/t1_abi.rb tools/lib/lm/error.rb FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-t1-abi src/jit > $@.tmp
+	mv $@.tmp $@
+
 generate: $(GENERATED:%=$(BUILD)/gen/%)
 	@for f in $(GENERATED); do \
 		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
@@ -353,7 +371,7 @@ check-asan:
 check-unit: $(TEST_BIN) $(LM_BIN)
 	rm -rf $(O)/state-image-seeds
 	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
-	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
+	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds WASM_TOOLS=$(WASM_TOOLS) $(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
@@ -363,11 +381,18 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb \
 		tests/integration/test_lm_state_diff.rb tests/integration/test_lm_trace_compare.rb \
 		tests/integration/test_lm_peer.rb
+	LM=$(LM_BIN) WASM_TOOLS=$(WASM_TOOLS) $(RUBY) tests/integration/test_lm_compile.rb
 
-check-wasm: $(WASM_CORE)
+# The self-test also instantiates T1's module for a control store of zeros
+# (lm compile) against the core's memory and table.
+check-wasm: $(WASM_CORE) $(LM_BIN)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
-	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr
+	rm -f $(W)/t1-zero.wasm
+	head -c 131072 /dev/zero > $(W)/t1-zero.imem
+	$(LM_BIN) compile --control-store $(W)/t1-zero.imem -o $(W)/t1-zero.wasm
+	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr \
+		$(T1_SLOT_BASE) $(T1_SLOT_COUNT) $(W)/t1-zero.wasm
 
 # The browser page and the machine's worker (web/; design.md 10.3): each
 # entry type-checked under its own library (DOM for the page, WebWorker
@@ -475,6 +500,36 @@ listener-checkpoint-build:
 		--disk $(LISTENER_WORK)/disk.img --pin web/listener-checkpoint.json --work $(LISTENER_WORK) \
 		--out $(LISTENER_CHECKPOINT) $(LISTENER_REPIN)
 	rm -f $(LISTENER_WORK)/disk.img
+
+# T1's module (docs/design-ucode-compiler.md 6.5): emitted by two boots of
+# the release disk, which must give the same bytes, the same as the
+# control-store form gives for MCR1's committed contents, and validated
+# against WebAssembly 1.0. lm compile refuses a module over the bound,
+# which fails the build.
+T1_WORK   := $(BUILD)/t1
+T1_MODULE := $(T1_WORK)/lm-t1.wasm
+T1_COMPILE = $(LM_BIN) compile --prom tests/fixtures/100/microload/promh.mcr
+
+# The release disk is decompressed into a private directory that mktemp
+# makes, never a predictable path, and the trap removes it whether the two
+# compiles succeed, fail or are interrupted.
+t1-module: $(LM_BIN)
+	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
+		echo "t1-module: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
+	@mkdir -p $(T1_WORK)
+	rm -f $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm $(T1_WORK)/mcr1.wasm $(T1_MODULE)
+	disk=$$(mktemp -d "$(T1_WORK)/disk.XXXXXX") || exit 1; \
+	trap 'rm -f "$$disk/disk.img"; rmdir "$$disk"' EXIT; \
+	trap 'exit 1' HUP INT TERM; \
+	gzip -dc "$(LM_SOURCES)/disk-sys-100-0.img.gz" > "$$disk/disk.img" && \
+	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/first.wasm && \
+	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/second.wasm
+	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/mcr1.wasm
+	cmp $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm
+	cmp $(T1_WORK)/first.wasm $(T1_WORK)/mcr1.wasm
+	$(WASM_TOOLS) validate --features=-all,wasm1 $(T1_WORK)/first.wasm
+	mv $(T1_WORK)/first.wasm $(T1_MODULE)
+	rm -f $(T1_WORK)/second.wasm $(T1_WORK)/mcr1.wasm
 
 # The worker's run loop and message checks under Node, over a scripted
 # core, and the bundles' check that the page never runs the core. The page
