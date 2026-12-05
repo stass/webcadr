@@ -272,7 +272,7 @@ fails rather than write output from a malformed one. The set:
   `include/lm/word.h` builds and reads words with it. The header states
   its naming rule and how entries the table marks unverified appear.
 * `include/lm/disk_layout.h`, which `tools/gen-disk-layout` writes from
-  `profiles/100/disk.dl`: the block size, pack types, label and
+  `profiles/100/strata/disk.dl`: the block size, pack types, label and
   partition-descriptor layout, the band-header words the label reader
   (`src/image/disk.c`) uses, and the band layout numbers, space types and
   table areas the band decoder (`src/image/band.c`) uses. The generator

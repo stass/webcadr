@@ -74,6 +74,6 @@ begin
   else
     write(files, lock)
   end
-rescue LM::Error, OptionParser::ParseError, SystemCallError => e
+rescue LM::Error, Strata::Error, OptionParser::ParseError, SystemCallError => e
   abort "extract-microload: #{e.message}"
 end

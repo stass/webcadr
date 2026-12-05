@@ -7,7 +7,7 @@ require_relative "error"
 module LM
   # Decodes a saved band (a LOD partition's blocks) into the virtual pages
   # it holds, using only the band section of the profile's disk table
-  # (profiles/100/disk.dl; docs/band-format.md states the format). The
+  # (profiles/100/strata/disk.dl; docs/band-format.md states the format). The
   # band is untrusted: every header word, table address, region extent and
   # block number is checked before use, every virtual page is placed at
   # most once, and the work is bounded by the band's size.

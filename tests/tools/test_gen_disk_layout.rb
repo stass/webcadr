@@ -7,7 +7,7 @@ require "minitest/autorun"
 load File.expand_path("../../tools/gen-disk-layout", __dir__)
 
 # The generator writes every C string literal through one check, whatever
-# the rules of disk.dl let through.
+# strata/rules/disk.dl lets through.
 class TestGenDiskLayout < Minitest::Test
   def test_a_printable_name_is_written_quoted = assert_equal '"Trident T-80"', GenDiskLayout.literal("Trident T-80")
 

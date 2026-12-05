@@ -150,6 +150,11 @@ STRATA_STATE_IMAGE := profiles/100/strata/state-image.dl profiles/100/strata/dev
 STRATA_WORD := profiles/100/strata/word.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl word.dl)
 
+# The disk table with its rules (docs/strata-trial.md), which
+# tools/gen-disk-layout reads.
+STRATA_DISK := profiles/100/strata/disk.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl disk.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -220,10 +225,9 @@ $(BUILD)/gen/include/lm/word_table.h: $(STRATA_WORD) FORCE
 	$(RUBY) tools/gen-word-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/disk_layout.h: profiles/100/disk.dl profiles/100/documents.dl \
-		profiles/100/rules/disk.dl profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/include/lm/disk_layout.h: $(STRATA_DISK) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
+	$(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/src/isa/decode_tables.h: profiles/100/isa.dl profiles/100/documents.dl \
@@ -684,7 +688,7 @@ measure-boot: $(LM_BIN) $(WASM_CORE)
 check-microload-fixtures:
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ] && \
 	    [ -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
-		AWK="$(AWK)" $(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
+		$(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
 	else \
 		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi

@@ -258,9 +258,9 @@ that falls outside or between its packages.
   (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr`, `keyboard`, `state-image` and `word` live only
-  in Strata; the remaining tables move one change at a time (section 4):
-  `isa`, `fef`, `disk` and `objects`, then the awklog paths of `devices`
+  document) and `cadr`, `keyboard`, `state-image`, `word` and `disk` live
+  only in Strata; the remaining tables move one change at a time
+  (section 4): `isa`, `fef` and `objects`, then the awklog paths of `devices`
   and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
@@ -277,10 +277,11 @@ that falls outside or between its packages.
   generated from strata/layout.dl; their text follows at `layout`'s step 4.
   include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
   and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
-  and include/lm/state_layout.h names profiles/100/state-image.dl, which are
-  profiles/100/strata/cadr.dl and strata/state-image.dl: change the source
-  text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census and
-  tools/lib/lm/gen/state_layout.rb write, and
+  include/lm/state_layout.h names profiles/100/state-image.dl and
+  include/lm/disk_layout.h profiles/100/disk.dl, which are
+  profiles/100/strata/cadr.dl, strata/state-image.dl and strata/disk.dl:
+  change the source text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census,
+  tools/lib/lm/gen/state_layout.rb and tools/gen-disk-layout write, and
   regenerate, in one change.
   include/lm/word_table.h names profiles/100/word.dl, which is
   profiles/100/strata/word.dl: change the text
@@ -413,13 +414,13 @@ that falls outside or between its packages.
   `PHT2-MAP-ACCESS-AND-STATUS-CODE` are the same bits under two names and
   are not paired. The control- and dispatch-memory sizes in `constants`
   have no layout consumer.
-- [Low] profiles/100/rules/disk.dl, tools/lib/lm/profile/disk.rb: checks
+- [Low] profiles/100/strata/rules/disk.dl, tools/lib/lm/profile/disk.rb: checks
   neither form makes. Fixed descriptor fields may overlap; nothing ties the
   version test to the high halfword or to the label's `written` value;
   `disk_read_check_characters` may sit on a test that is not of the check
   word; `disk_cited_text` and `disk_cited_halfword` are not tied to the
   check word and tests they mirror.
-- [Low] tools/lib/lm/disk.rb, profiles/100/rules/disk.dl: descriptor
+- [Low] tools/lib/lm/disk.rb, profiles/100/strata/rules/disk.dl: descriptor
   field order is not checked (the loader sorts the fields by offset), and
   the loader takes `geometry.list` from the first pack's list rather than
   checking every pack names one list.
@@ -432,7 +433,7 @@ that falls outside or between its packages.
 - [Low] tools/gen-disk-layout: the module lives in the script behind a
   `$PROGRAM_NAME` guard so its test can load it; move it to
   `tools/lib/lm/gen/disk_layout.rb` like the other generators.
-- [Low] profiles/100/rules/disk.dl: `disk_partition_table` names its count
+- [Low] profiles/100/strata/rules/disk.dl: `disk_partition_table` names its count
   and stride fields by symbol; typing those columns by the label field ids
   would let a declaration make the check `partition_count_field` makes.
 - [Low] tools/lib/lm/profile/ucode.rb: the error-table annotation names
@@ -1214,7 +1215,7 @@ that falls outside or between its packages.
   values are not type-checked (for example `allocates` should be a
   boolean); add per-field checks when the first contracts are written.
 
-- [Medium] src/image/disk.c, profiles/100/disk.dl: band pages in the
+- [Medium] src/image/disk.c, profiles/100/strata/disk.dl: band pages in the
   compressed (512) and incremental (513) formats are not decoded;
   `lm_band_check_page_format` reports them as unsupported. `LOD2` is
   compressed, so direct boot needs this. Needs a specification-role table
@@ -1224,7 +1225,7 @@ that falls outside or between its packages.
   docs/band-format.md describes the layout, but no incremental band has
   been checked against data (E11 open item). Decode them once `usim` has
   saved one and E11 records it.
-- [Low] tools/lm/label.c, profiles/100/disk.dl: `lm label` prints band
+- [Low] tools/lm/label.c, profiles/100/strata/disk.dl: `lm label` prints band
   headers for partitions named `LOD...`, the release disk's naming. The
   table does not say how the system tells a band partition from others;
   extract that rule and use it instead of the prefix.

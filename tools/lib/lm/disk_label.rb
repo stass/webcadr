@@ -7,7 +7,7 @@ require_relative "error"
 
 module LM
   # Reads the label and partition table of a raw disk image using only the
-  # layout in the profile's disk table (profiles/100/disk.dl). The image
+  # layout in the profile's disk table (profiles/100/strata/disk.dl). The image
   # is untrusted: every word read is bounds-checked against the image and
   # the label, and only the label's blocks and band header blocks are read.
   # The table is checked for the shapes the reader relies on (Layout).

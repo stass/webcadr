@@ -82,7 +82,7 @@ module LM
 
     # The bytes of the partition named name of the gzip-compressed raw disk
     # image disk_gz, and a description of where they lie. table is the
-    # disk table LM::Disk loads (profiles/100/disk.dl).
+    # disk table LM::Disk loads (profiles/100/strata/disk.dl).
     def partition(disk_gz, table:, name: PARTITION)
       layout = DiskLabel::Layout.new(table)
       label_end = (layout.blocks.max + 1) * layout.block_bytes

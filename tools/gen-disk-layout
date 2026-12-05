@@ -11,7 +11,8 @@
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output. The table is read by
-# LM::Disk, whose rules (profiles/100/rules/disk.dl) check its consistency
+# LM::Disk with the vendored Strata, whose rules
+# (profiles/100/strata/rules/disk.dl) check its consistency
 # and the shape the C reader implements (a word of four characters low
 # byte first, the four band header words and how each is read, a page that
 # is one block, every field within a word, the decoder's layouts and
@@ -220,7 +221,7 @@ if $PROGRAM_NAME == __FILE__
   abort "usage: tools/gen-disk-layout PROFILE-DIR" unless ARGV.size == 1
   begin
     print GenDiskLayout.call(ARGV.first)
-  rescue LM::Error, KeyError, SystemCallError => e
+  rescue LM::Error, Strata::Error, KeyError, SystemCallError => e
     abort "gen-disk-layout: #{e.message}"
   end
 end

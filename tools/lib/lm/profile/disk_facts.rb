@@ -8,8 +8,9 @@ require_relative "../disk"
 
 module LM
   module Profile
-    # The disk table as Datalog facts, disk.dl: the record LM::Profile::Disk
-    # extracts, mapped to the relations of rules/disk.dl by
+    # The disk table as Strata facts, strata/disk.dl: the record
+    # LM::Profile::Disk extracts, mapped to the relations of
+    # strata/rules/disk.dl by
     # docs/profile-datalog.md section 2 ("Extracted tables") and written by
     # LM::Profile::Facts. Every value of the record lands in a fact, a
     # citation or a mark; a key no mapping reads fails the extraction.
@@ -66,8 +67,10 @@ module LM
 
       module_function
 
-      # The text of disk.dl for document, the disk table's record.
-      def write(document)
+      # The text of strata/disk.dl for document, the disk table's record,
+      # written with schema, the columns the Strata program declares
+      # (LM::StrataTable.schema).
+      def write(document, schema:)
         record = Record.new(document)
         table = record["table"]
         raise ExtractError, "disk: the record is of table #{table.inspect}" unless table == "disk"
@@ -77,7 +80,8 @@ module LM
         unread = record.unread
         raise ExtractError, "disk: no fact holds #{unread.map { _1.join('.') }.join(', ')}" if unread.any?
 
-        Facts.write(table: "disk", archive:, files: record.files, schema: LM::Disk::COLUMNS, sections:)
+        Facts.write(table: "disk", archive:, files: record.files, schema:, sections:, about: LM::Disk::ABOUT,
+                    syntax: Facts::STRATA)
       end
 
       def sections(record)

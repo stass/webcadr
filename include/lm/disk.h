@@ -5,7 +5,7 @@
  * The disk label and band-header reader. It reads a disk through a
  * caller-supplied block-read function, so it does no I/O of its own and
  * builds freestanding. Everything it reads is untrusted: every field is
- * validated against the layout in profiles/100/disk.dl (generated into
+ * validated against the layout in profiles/100/strata/disk.dl (generated into
  * lm/disk_layout.h) before it is returned, and a failure names the first
  * rule broken.
  *

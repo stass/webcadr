@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/disk.dl, the disk table: the block and word
+# encoding, the label editor's pack types, the label (its blocks, check
+# word, READ-DISK-LABEL's tests and fields), the partition descriptors,
+# the band header words and the band's data layout (profiles/100/README.md,
+# docs/band-format.md). The table is extracted, so its program loads
+# strata/rules/metadata.dl and strata/rules/extracted.dl; the design of
+# facts and rules is docs/profile-datalog.md; the loader is
+# tools/lib/lm/disk.rb, and tools/gen-disk-layout, LM::DiskLabel and
+# LM::Band read what it loads.
+#
+# Besides the table's own consistency, the constraints state the shape
+# the readers implement (src/image/disk.c, src/image/band.c and the Ruby
+# readers): a word of two halfwords and four characters, low byte first;
+# the four band header words read as the reader reads them; the two band
+# layouts and the six region-table areas by role; a page that is one
+# block; every field within a 32-bit word. A table of another shape fails
+# here, before a reader runs.
+
+# ---- Closed vocabularies ----
+
+# The cited constants of the table, each one disk_value row, with the
+# range its readers accept: tools/lib/lm/band.rb takes the block size,
+# the header block, the band's page and region numbers and the free space
+# type below 2^16 (a block below 2^16 words also keeps the generator's
+# block size in bytes a 32-bit value), tools/lib/lm/disk_label.rb the
+# first descriptor word up to 2^16. A constant no reader bounds is a
+# 32-bit value, as the C header holds it; the encoding constraints pin
+# the halfwords and characters of a word.
+relation disk_constant_range(constant: symbol, low: 0..4294967295, high: 0..4294967295) lone per constant.
+disk_constant_range(constant: :disk_block_words, low: 1, high: 65535).
+disk_constant_range(constant: :disk_halfwords_per_word, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_characters_per_word, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_label_pages, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_label_prom_words, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_partition_first_word, low: 0, high: 65536).
+disk_constant_range(constant: :disk_band_header_block, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_valid_size_floor, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_band_system_communication_address, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_low_pages, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_first_region, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_page_round, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_band_table_window_first_page, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_table_window_end_page, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_space_type_free, low: 0, high: 65535).
+disk_constant_range(constant: :disk_band_incremental_base_data_block, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_band_incremental_bitmap_size_word, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_band_incremental_base_free_pointers_block, low: 0, high: 4294967295).
+disk_constant_range(constant: :disk_band_incremental_bitmap_block, low: 0, high: 4294967295).
+relation disk_constant(name: symbol).
+disk_constant(name: i) if disk_constant_range(constant: i).
+
+# The bit fields of a band word the table places, each one disk_bits row.
+relation disk_bit_field(name: symbol).
+disk_bit_field(name: :disk_band_page_field).
+disk_bit_field(name: :disk_band_pointer_field).
+disk_bit_field(name: :disk_band_space_type).
+
+# How a label or descriptor field is stored: a whole word, or characters.
+relation disk_field_kind(name: symbol).
+disk_field_kind(name: :fixnum).
+disk_field_kind(name: :string).
+
+# The partition descriptor's fields: the comment runs to the descriptor's
+# end, the others are fixed.
+relation disk_descriptor_field(name: symbol).
+disk_descriptor_field(name: :name).
+disk_descriptor_field(name: :start).
+disk_descriptor_field(name: :size).
+disk_descriptor_field(name: :comment).
+
+# How the reader reads a band header word, and the four words it reads.
+relation disk_header_read(name: symbol).
+disk_header_read(name: :low_halfword).
+disk_header_read(name: :page_number).
+relation disk_header_reading(name: string, read: disk_header_read) lone per name.
+disk_header_reading(name: "%SYS-COM-BAND-FORMAT", read: :low_halfword).
+disk_header_reading(name: "%SYS-COM-VALID-SIZE", read: :page_number).
+disk_header_reading(name: "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS", read: :page_number).
+disk_header_reading(name: "%SYS-COM-DESIRED-MICROCODE-VERSION", read: :low_halfword).
+
+# The band format flags the reader names.
+relation disk_format_flag(flag: string).
+disk_format_flag(flag: "COMPRESSED-FORMAT-P").
+disk_format_flag(flag: "INCREMENTAL-BAND-P").
+
+# The band layouts the decoder implements; any other format value is a
+# page image.
+relation disk_layout_kind(name: symbol).
+disk_layout_kind(name: :regionwise).
+disk_layout_kind(name: :incremental).
+
+# The areas whose regions the decoder reads, by role.
+relation disk_area_role(name: symbol).
+disk_area_role(name: :system_communication).
+disk_area_role(name: :microcode).
+disk_area_role(name: :origin).
+disk_area_role(name: :length).
+disk_area_role(name: :bits).
+disk_area_role(name: :free_pointer).
+
+# Text a C string literal may not hold: a quote, a backslash, or "??",
+# which begins a trigraph. A name the generator writes as a literal is
+# printable ASCII (c_string_printable), holds none of these
+# (c_string_safe), and is no longer than byte_position reaches, the
+# bytes c_string_printable checks (c_string_length).
+relation c_unsafe(text: string).
+c_unsafe(text: "\"").
+c_unsafe(text: "\\").
+c_unsafe(text: "??").
+
+# Each printable ASCII character with its code, to compare a halfword
+# READ-DISK-LABEL tests with the characters of the check word, and to
+# keep the check word and C string literals printable.
+relation code_point(code: 32..126).
+code_point(code: 32).
+code_point(code: c + 1) if code_point(code: c), c < 126.
+relation character_code(character: string, code: code_point) lone per character, one per code.
+character_code(character: x, code: c) if code_point(code: c),
+    x = substr(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", c - 31, 1).
+
+# ---- The facts of strata/disk.dl ----
+
+# A cited constant: disk_value(id: :disk_block_words, value: 256) is the
+# block size. Every value the C header holds is a non-negative 32-bit
+# integer, and each lies in its constant's range (constant_range).
+relation disk_value(id: disk_constant, value: 0..4294967295) lone per id.
+
+# The word encoding: the high halfword's bits (the low halfword is the
+# rest) and the order of a word's characters, derived from the check word
+# and the halfwords READ-DISK-LABEL tests, each a cited value.
+relation disk_high_halfword(position: 0..31, size: 1..32) one.
+relation disk_character_order(id: symbol, order: symbol) one.
+relation disk_cited_text(id: symbol, text: string) lone per id.
+relation disk_cited_halfword(id: symbol, halfword: 0..65535) lone per id.
+
+# A pack type of the label editor's list (list names the source), in
+# the list's order.
+relation disk_pack(id: symbol, list: source, ordinal: 0..255, name: string, cylinders: 1..65535, heads: 1..255,
+                   blocks_per_track: 1..255, blocks_per_cylinder: 1..65535, blocks: 1..4294967295)
+    lone per id, lone per ordinal, lone per name.
+
+# The label: the disk blocks READ-DISK-LABEL reads, in order (cited as
+# one fact); the check word; the halfword tests, with the characters a
+# test of the check word spells; the fields LE-INITIALIZE-LABEL writes.
+relation disk_label_blocks(id: symbol) one.
+relation disk_label_block(ordinal: 0..255, block: 0..65536) lone per ordinal, lone per block.
+relation disk_label_check(id: symbol, word: 0..65535, characters: 1..65535, value: string) one.
+relation disk_read_check(id: symbol, halfword: 0..65535, value: 0..65535) lone per id, lone per halfword.
+relation disk_read_check_characters(check: disk_read_check, high: string, low: string) lone per check.
+relation disk_label_field(id: symbol, field: symbol, word: 0..65535, kind: disk_field_kind)
+    lone per id, lone per field, lone per word.
+
+# The partition descriptors: the label fields that hold their count and
+# stride, and their fields at an offset from a descriptor's first word.
+relation disk_partition_table(count_field: symbol, stride_field: symbol) one.
+relation disk_partition_field(id: symbol, field: disk_descriptor_field, offset: 0..65535, kind: disk_field_kind)
+    lone per id, lone per field, lone per offset.
+
+# A label or descriptor field's optional keys: a string's length, the
+# integer the editor writes, the name the label printer shows, and a
+# string that runs from from_offset to the descriptor's end.
+relation disk_field(field: symbol).
+disk_field(field: i) if disk_label_field(id: i).
+disk_field(field: i) if disk_partition_field(id: i).
+relation field_kind(field: disk_field, kind: disk_field_kind) one per field.
+field_kind(field: i, kind: k) if disk_label_field(id: i, kind: k).
+field_kind(field: i, kind: k) if disk_partition_field(id: i, kind: k).
+relation disk_field_characters(field: disk_field, characters: 1..65535) lone per field.
+relation disk_field_written(field: disk_field, value: 0..4294967295) lone per field.
+relation disk_field_editor_name(field: disk_field, name: string) lone per field.
+relation disk_field_to_end(field: disk_field, from_offset: 1..65535, characters_per_word: 1..255) lone per field.
+
+# A band header word, in the order DESCRIBE-PARTITION reads them: its word
+# (listed_at names it where SYSTEM-COMMUNICATION-AREA-QS places it) and
+# how it is read. The page-number rule: (word AND mask) shifted right by
+# shift, the position of the release field shift_field names.
+relation disk_header_word(id: symbol, ordinal: 0..255, listed_at: source, word: 0..65535, read: disk_header_read)
+    lone per id, lone per ordinal, lone per listed_at.
+relation disk_page_number(id: symbol, mask: 0..0o37777777777, shift: 0..31, shift_field: source) one.
+relation disk_band_format(id: symbol, flag: string, value: 0..4294967295) lone per id, lone per flag, lone per value.
+
+# The band's data layout: the restore routine each format value selects;
+# the page, pointer and space-type fields, with their release names; the
+# areas whose regions the decoder reads; the system-communication word
+# that points at the region tables; the region space types.
+relation disk_band_layout(id: symbol, layout: disk_layout_kind, value: 0..4294967295, label: string)
+    lone per id, lone per layout, lone per value.
+relation disk_bits(id: disk_bit_field, position: 0..31, size: 1..32) lone per id.
+relation disk_bits_name(bits: disk_bits, name: string) lone per bits.
+relation disk_area(id: symbol, role: disk_area_role, name: string, region: 0..65535)
+    lone per id, lone per role, lone per region.
+relation disk_origin_pointer(id: symbol, name: string, word: 0..65535) one.
+relation disk_space_kind(id: symbol, name: string, value: 0..65535) lone per id, lone per name, lone per value.
+
+# ---- Citations and marks ----
+
+fact(name: i, relation: :disk_value) if disk_value(id: i).
+fact(name: i, relation: :disk_character_order) if disk_character_order(id: i).
+fact(name: i, relation: :disk_cited_text) if disk_cited_text(id: i).
+fact(name: i, relation: :disk_cited_halfword) if disk_cited_halfword(id: i).
+fact(name: i, relation: :disk_pack) if disk_pack(id: i).
+fact(name: i, relation: :disk_label_blocks) if disk_label_blocks(id: i).
+fact(name: i, relation: :disk_label_check) if disk_label_check(id: i).
+fact(name: i, relation: :disk_read_check) if disk_read_check(id: i).
+fact(name: i, relation: :disk_label_field) if disk_label_field(id: i).
+fact(name: i, relation: :disk_partition_field) if disk_partition_field(id: i).
+fact(name: i, relation: :disk_header_word) if disk_header_word(id: i).
+fact(name: i, relation: :disk_page_number) if disk_page_number(id: i).
+fact(name: i, relation: :disk_band_format) if disk_band_format(id: i).
+fact(name: i, relation: :disk_band_layout) if disk_band_layout(id: i).
+fact(name: i, relation: :disk_bits) if disk_bits(id: i).
+fact(name: i, relation: :disk_area) if disk_area(id: i).
+fact(name: i, relation: :disk_origin_pointer) if disk_origin_pointer(id: i).
+fact(name: i, relation: :disk_space_kind) if disk_space_kind(id: i).
+
+# The names the table quotes from the release are required texts.
+text(owner: i, text: t) if disk_pack(id: i, name: t).
+text(owner: i, text: t) if disk_label_check(id: i, value: t).
+text(owner: i, text: t) if disk_field_editor_name(field: i, name: t).
+text(owner: i, text: t) if disk_band_format(id: i, flag: t).
+text(owner: i, text: t) if disk_band_layout(id: i, label: t).
+text(owner: i, text: t) if disk_bits_name(bits: i, name: t).
+text(owner: i, text: t) if disk_area(id: i, name: t).
+text(owner: i, text: t) if disk_origin_pointer(id: i, name: t).
+text(owner: i, text: t) if disk_space_kind(id: i, name: t).
+
+# ---- Derived relations ----
+
+relation block_words(words: 0..4294967295).
+block_words(words: w) if disk_value(id: :disk_block_words, value: w).
+relation characters_per_word(characters: 0..4294967295).
+characters_per_word(characters: k) if disk_value(id: :disk_characters_per_word, value: k).
+# The label's words: its blocks read in order as one array.
+relation label_words(words: 0..4294967295).
+label_words(words: n * w) if n = count { disk_label_block() }, block_words(words: w).
+# The words READ-DISK-LABEL's tests may read: the check word and the
+# word whose low halfword it tests against a number, the version.
+relation tested_word(word: 0..65535).
+tested_word(word: w) if disk_label_check(word: w).
+tested_word(word: w) if disk_label_field(field: :version, word: w).
+relation tested_halfword(halfword: 0..131071).
+tested_halfword(halfword: 2 * w) if tested_word(word: w).
+tested_halfword(halfword: 2 * w + 1) if tested_word(word: w).
+relation version_word(word: 0..65535).
+version_word(word: w) if disk_label_field(field: :version, word: w).
+relation label_word(word: 0..65535).
+label_word(word: w) if disk_label_field(word: w).
+# Where a field's characters start and end, counted in characters from
+# the start of the label (a label field) or of the descriptor (a
+# descriptor field): a fixnum takes one word, a string its characters.
+relation label_extent(field: disk_field, first: 0..4294967295, end: 0..4294967295).
+label_extent(field: i, first: w * k, end: w * k + k) if disk_label_field(id: i, word: w, kind: :fixnum),
+    characters_per_word(characters: k).
+label_extent(field: i, first: w * k, end: w * k + c) if disk_label_field(id: i, word: w, kind: :string),
+    disk_field_characters(field: i, characters: c), characters_per_word(characters: k).
+relation descriptor_extent(field: disk_field, first: 0..4294967295, end: 0..4294967295).
+descriptor_extent(field: i, first: o * k, end: o * k + k) if disk_partition_field(id: i, offset: o, kind: :fixnum),
+    characters_per_word(characters: k).
+descriptor_extent(field: i, first: o * k, end: o * k + c) if disk_partition_field(id: i, offset: o, kind: :string),
+    disk_field_characters(field: i, characters: c), characters_per_word(characters: k).
+# The names the generator writes as C string literals.
+relation c_string(text: string).
+c_string(text: t) if disk_pack(name: t).
+c_string(text: t) if disk_space_kind(name: t).
+relation header_word_name(name: string).
+header_word_name(name: n) if disk_header_word(listed_at: s), source(id: s, name: n).
+relation format_value(value: 0..4294967295).
+format_value(value: v) if disk_band_format(value: v).
+relation space_value(value: 0..65535).
+space_value(value: v) if disk_space_kind(value: v).
+
+# ---- Constraints ----
+
+# Every constant and bit field is stated.
+forbid constant_missing if disk_constant(name: i), not disk_value(id: i).
+relation constant_outside(id: disk_constant).
+constant_outside(id: i) if disk_value(id: i, value: v), disk_constant_range(constant: i, low: l), v < l.
+constant_outside(id: i) if disk_value(id: i, value: v), disk_constant_range(constant: i, high: h), v > h.
+forbid constant_range if constant_outside(id: i).
+forbid bits_missing if disk_bit_field(name: i), not disk_bits(id: i).
+
+# The word encoding the readers implement: two halfwords, the high one
+# bits 16 to 31; four characters, low byte first, derived from
+# READ-DISK-LABEL's tests.
+forbid encoding_halfwords if disk_value(id: :disk_halfwords_per_word, value: h), h != 2.
+forbid encoding_high_position if disk_high_halfword(position: p), p != 16.
+forbid encoding_high_size if disk_high_halfword(size: s), s != 16.
+forbid encoding_characters if characters_per_word(characters: k), k != 4.
+forbid encoding_order if disk_character_order(id: i, order: o), o != :low_byte_first.
+forbid order_derived if disk_character_order(id: i), not status(fact: i, status: :derived).
+
+# A pack's geometry: LE-INITIALIZE-LABEL's product, and the pack's size.
+# The editor lists at least one pack; its name is a C string literal of
+# printable ASCII.
+forbid pack_cylinder if disk_pack(id: i, heads: h, blocks_per_track: t, blocks_per_cylinder: c), c != h * t.
+forbid pack_blocks if disk_pack(id: i, cylinders: y, blocks_per_cylinder: c, blocks: b), b != y * c.
+forbid no_pack if n = count { disk_pack() }, n = 0.
+forbid c_string_safe if c_string(text: t), c_unsafe(text: b), index(t, b) != 0.
+forbid c_string_printable if c_string(text: t), byte_position(position: p), p <= length(t), x = substr(t, p, 1),
+    not character_code(character: x).
+forbid c_string_length if c_string(text: t), l = length(t), l > 0, not byte_position(position: l).
+
+# The label is read from as many blocks as it has pages.
+forbid label_pages if disk_value(id: :disk_label_pages, value: p), n = count { disk_label_block() }, n != p.
+
+# A string field states its length, a whole number of words; a fixnum
+# has none. Label fields do not overlap and end before the partition
+# table's first word.
+forbid string_length if disk_label_field(id: i, kind: :string), not disk_field_characters(field: i).
+forbid string_words if disk_field_characters(field: i, characters: c), characters_per_word(characters: k), c mod k != 0.
+forbid fixnum_length if disk_field_characters(field: i), field_kind(field: i, kind: :fixnum).
+forbid label_overlap if label_extent(field: i, first: a, end: e), label_extent(field: j, first: b), i != j, a <= b,
+    b < e.
+forbid label_past_table if label_extent(field: i, end: e), disk_value(id: :disk_partition_first_word, value: f),
+    characters_per_word(characters: k), e > f * k.
+
+# The check word: one word of printable characters at a label field.
+forbid check_length if disk_label_check(id: i, characters: c), characters_per_word(characters: k), c != k.
+forbid check_text if disk_label_check(id: i, characters: c, value: t), length(t) != c.
+forbid check_printable if disk_label_check(id: i, value: t), byte_position(position: p), p <= length(t),
+    x = substr(t, p, 1), not character_code(character: x).
+forbid check_field if disk_label_check(id: i, word: w), not label_word(word: w).
+
+# READ-DISK-LABEL tests halfwords of the check word or the version word
+# (the reader reports a failed test as one or the other). A test of the
+# check word compares the halfword with the check word's two characters
+# there, read low byte first, and the characters it records are those.
+# It tests both halfwords of the check word and the low halfword of the
+# version word.
+forbid version_field if disk_label_check(id: i), not version_word().
+relation read_check_at(halfword: 0..65535).
+read_check_at(halfword: h) if disk_read_check(halfword: h).
+forbid check_tested if disk_label_check(id: i, word: w), h = 2 * w, not read_check_at(halfword: h).
+forbid check_high_tested if disk_label_check(id: i, word: w), h = 2 * w + 1, not read_check_at(halfword: h).
+forbid version_tested if version_word(word: w), h = 2 * w, not read_check_at(halfword: h).
+forbid read_check_word if disk_read_check(id: i, halfword: h), not tested_halfword(halfword: h).
+forbid check_halfword if disk_read_check(id: i, halfword: h, value: v), disk_label_check(word: w, value: t),
+    h - h mod 2 = 2 * w, l = substr(t, 2 * (h mod 2) + 1, 1), u = substr(t, 2 * (h mod 2) + 2, 1),
+    character_code(character: l, code: a), character_code(character: u, code: b), v != b * 256 + a.
+forbid check_low_character if disk_read_check_characters(check: i, low: l), disk_read_check(id: i, halfword: h),
+    disk_label_check(word: w, value: t), h - h mod 2 = 2 * w, substr(t, 2 * (h mod 2) + 1, 1) != l.
+forbid check_high_character if disk_read_check_characters(check: i, high: u), disk_read_check(id: i, halfword: h),
+    disk_label_check(word: w, value: t), h - h mod 2 = 2 * w, substr(t, 2 * (h mod 2) + 2, 1) != u.
+
+# The partition table: its count and stride are label fields; the
+# descriptor has every field; the comment, a string, alone runs to the
+# end, from its own offset, a word at a time; the fixed fields end at the
+# comment's offset; a descriptor fits in the label after its first word.
+forbid partition_count_field if disk_partition_table(count_field: c), not disk_label_field(field: c).
+forbid partition_stride_field if disk_partition_table(stride_field: s), not disk_label_field(field: s).
+forbid descriptor_missing if disk_descriptor_field(name: f), not disk_partition_field(field: f).
+forbid comment_to_end if disk_partition_field(id: i, field: :comment), not disk_field_to_end(field: i).
+forbid comment_string if disk_partition_field(id: i, field: :comment, kind: k), k != :string.
+forbid to_end_comment if disk_field_to_end(field: i), not disk_partition_field(id: i, field: :comment).
+forbid to_end_start if disk_field_to_end(field: i, from_offset: f), disk_partition_field(id: i, offset: o), f != o.
+forbid to_end_word if disk_field_to_end(field: i, characters_per_word: c), characters_per_word(characters: k), c != k.
+forbid descriptor_string_length if disk_partition_field(id: i, field: f, kind: :string), f != :comment,
+    not disk_field_characters(field: i).
+forbid descriptor_fixed if descriptor_extent(field: i, end: e), disk_field_to_end(from_offset: f),
+    characters_per_word(characters: k), e > f * k.
+forbid descriptor_room if disk_value(id: :disk_partition_first_word, value: f), label_words(words: n),
+    disk_field_to_end(from_offset: o), n - f < o.
+
+# The band header words are the four the reader reads, each named once
+# and read its way, in the header block; the format flags are the two it
+# names.
+forbid header_word_unread if disk_header_word(id: i, listed_at: s), source(id: s, name: n),
+    not disk_header_reading(name: n).
+forbid header_word_missing if disk_header_reading(name: n), not header_word_name(name: n).
+forbid header_word_twice if disk_header_word(id: i, listed_at: s), disk_header_word(id: j, listed_at: t), i != j,
+    source(id: s, name: n), source(id: t, name: n).
+forbid header_read if disk_header_word(id: i, listed_at: s, read: r), source(id: s, name: n),
+    disk_header_reading(name: n, read: e), r != e.
+forbid header_in_block if disk_header_word(id: i, word: w), block_words(words: b), w >= b.
+forbid format_flag if disk_band_format(id: i, flag: f), not disk_format_flag(flag: f).
+forbid format_missing if disk_format_flag(flag: f), not disk_band_format(flag: f).
+
+# The band's layout: each layout the decoder implements is a format value
+# the band reader recognizes; a page is one block, its number field
+# starting at the page-number shift; rounding is to whole pages; every
+# field lies in a 32-bit word.
+forbid layout_missing if disk_layout_kind(name: l), not disk_band_layout(layout: l).
+forbid layout_format if disk_band_layout(id: i, value: v), not format_value(value: v).
+forbid page_shift if disk_bits(id: :disk_band_page_field, position: p), disk_page_number(shift: s), p != s.
+forbid page_is_block if disk_bits(id: :disk_band_page_field, position: p), block_words(words: w), shl(1, p) != w.
+forbid page_round if disk_value(id: :disk_band_page_round, value: r), block_words(words: w), r != w - 1.
+forbid bits_fit if disk_bits(id: i, position: p, size: s), p + s > 32.
+
+# The restore reads the system-communication page among the low pages,
+# then the region tables from the window, which follows the low pages
+# and is not empty; the word that points at the tables lies in the
+# system-communication page.
+forbid table_window if disk_value(id: :disk_band_table_window_first_page, value: f),
+    disk_value(id: :disk_band_table_window_end_page, value: e), f >= e.
+forbid window_low_pages if disk_value(id: :disk_band_table_window_first_page, value: f),
+    disk_value(id: :disk_band_low_pages, value: l), f < l.
+forbid system_communication_page if disk_value(id: :disk_band_system_communication_address, value: a),
+    disk_bits(id: :disk_band_page_field, position: p), disk_value(id: :disk_band_low_pages, value: l),
+    shr(a, p) >= l.
+forbid origin_in_page if disk_value(id: :disk_band_system_communication_address, value: a),
+    disk_value(id: :disk_band_page_round, value: r), disk_origin_pointer(word: o),
+    disk_bits(id: :disk_band_page_field, position: p), band(a, r) + o >= shl(1, p).
+
+# Every area the decoder reads has its region; the space types fit their
+# field, one of them the free value.
+forbid area_missing if disk_area_role(name: r), not disk_area(role: r).
+forbid space_kind_fits if disk_space_kind(id: i, value: v), disk_bits(id: :disk_band_space_type, size: s),
+    v >= shl(1, s).
+forbid space_free if disk_value(id: :disk_band_space_type_free, value: f), not space_value(value: f).

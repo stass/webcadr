@@ -155,7 +155,7 @@ class TestMicroload < Minitest::Test
 
   def gzip(bytes) = StringIO.new.tap { |io| Zlib::GzipWriter.wrap(io) { _1.write(bytes) } }.string
 
-  # A 1024-byte-block image with the label of profiles/100/disk.dl in
+  # A 1024-byte-block image with the label of profiles/100/strata/disk.dl in
   # block 0 and one partition, MCR1, of two blocks at start holding STREAM.
   def disk(start: 8)
     label = Array.new(256, 0)

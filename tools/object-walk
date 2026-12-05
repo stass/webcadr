@@ -18,8 +18,8 @@
 #
 # BAND defaults to the label's current band, AREA to
 # MACRO-COMPILED-PROGRAM, NAMES (how many FEF names to print) to 8. Reads
-# the profile's disk, layout, word, objects and fef tables through the
-# vendored awklog, run with $AWK.
+# the profile's disk and word tables with the vendored Strata, and its
+# layout, objects and fef tables through the vendored awklog, run with $AWK.
 
 require_relative "lib/lm/band"
 require_relative "lib/lm/disk"

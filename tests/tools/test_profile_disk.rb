@@ -10,7 +10,6 @@ require_relative "../../tools/lib/lm/band"
 require_relative "../../tools/lib/lm/disk_label"
 require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/disk_facts"
-require_relative "fact_text"
 
 # Runs the disk extractor on invented miniatures of the constants file, the
 # disk tools and the label editor: the function and list names are the ones
@@ -158,15 +157,17 @@ class TestProfileDisk < Minitest::Test
     assert_equal P::Disk::ORDER, table.keys
   end
 
-  # The declared columns, to read written facts one per line (FactText).
-  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+  # The Strata program the written facts are read by, and the columns it
+  # declares, which the writer takes (profiles/100/extract).
+  PROGRAM = LM::Disk.program(File.expand_path("../../profiles/100", __dir__))
+  SCHEMA = LM::StrataTable.schema(PROGRAM)
 
   # The extractor writes the record as facts (profiles/100/extract); a
   # value no fact holds would fail the write.
   def test_the_record_is_written_as_facts
-    facts = FactText.flatten(LM::Profile::DiskFacts.write(written_record), columns: COLUMNS)
-    assert_includes facts, "disk_value(disk_block_words, 64).\n"
-    assert_match(/^status\(disk_character_order, derived\)\.$/, facts)
+    facts = PROGRAM.database(text: LM::Profile::DiskFacts.write(written_record, schema: SCHEMA))
+    assert_includes facts.rows(:disk_value).map(&:to_h), { id: :disk_block_words, value: 64 }
+    assert_includes facts.rows(:status).map(&:to_h), { fact: :disk_character_order, status: :derived }
   end
 
   def written_record = JSON.parse(JSON.generate({ "table" => "disk",
@@ -174,19 +175,19 @@ class TestProfileDisk < Minitest::Test
 
   def test_a_key_inside_a_citation_no_fact_holds_fails_the_write
     record = written_record.tap { _1.dig("block", "citation")["note"] = "dropped" }
-    error = assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
+    error = assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record, schema: SCHEMA) }
     assert_match(/no fact holds block\.citation\.note/, error.message)
   end
 
   def test_a_key_inside_to_end_no_fact_holds_fails_the_write
     record = written_record
     record.dig("partition_table", "fields").find { _1.key?("to_end") }.fetch("to_end")["note"] = "dropped"
-    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
+    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record, schema: SCHEMA) }
   end
 
   def test_a_record_of_another_table_fails_the_write
     record = written_record.merge("table" => "word")
-    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
+    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record, schema: SCHEMA) }
   end
 
   def test_block_size_is_page_size

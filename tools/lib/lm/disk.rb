@@ -2,32 +2,37 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "datalog"
+require_relative "strata_table"
 require_relative "profile/facts"
 
 module LM
-  # The disk table, read from the facts profiles/100/disk.dl (written by
-  # profiles/100/extract) with the documents of the release,
-  # profiles/100/documents.dl. Loading runs rules/metadata.dl and
-  # rules/disk.dl over them (LM::Datalog): their declarations and
-  # constraints check the citations, the derivation of the character order
-  # and every rule of the layout the readers implement (the pack geometry,
-  # the check word against READ-DISK-LABEL's tests, the label fields, the
-  # partition descriptor, the band header words and the band layout), so
-  # the readers take the table as checked.
+  # The disk table, read with the vendored Strata from the facts
+  # profiles/100/strata/disk.dl, which profiles/100/extract writes, and the
+  # documents its archive is checked against, strata/documents.dl.
+  # strata/rules/metadata.dl, extracted.dl and disk.dl check them: the
+  # citations, the derivation of the character order and every rule of the
+  # layout the readers implement (the pack geometry, the check word against
+  # READ-DISK-LABEL's tests, the label fields, the partition descriptor, the
+  # band header words and the band layout), so the readers take the table
+  # as checked. A table with findings raises Strata::Rejected, which
+  # carries them. Strata reads the files with its own parser and never
+  # evaluates their text as Ruby. The rows reach the reader as each row's
+  # to_h, so no column is listed here: the declarations of
+  # strata/rules/disk.dl are the table's one list of columns, and the
+  # extractor writes the facts by them (StrataTable.schema).
   #
   # The model's table is the layout as one nested Hash with String keys,
   # the shape tools/gen-disk-layout, LM::DiskLabel and LM::Band read:
   # the facts' values without their citations and marks, except the
   # character order's status, which LM::DiskLabel reads. Lists come in the
-  # order their ordinal or their key gives (rules/disk.dl).
+  # order their ordinal or their key gives (strata/rules/disk.dl).
   module Disk
     Archive = Data.define(:name, :sha256)
     Model = Data.define(:table, :metadata)
 
     # The cited constants, by fact id: where the table holds each value and
     # the citation that supports it. The facts state each as
-    # disk_value(Id, Value); rules/disk.dl names the same ids.
+    # disk_value(id:, value:); strata/rules/disk.dl names the same ids.
     CONSTANTS = {
       disk_block_words: [%w[block words], %w[block citation]],
       disk_halfwords_per_word: [%w[word_encoding halfwords_per_word], %w[word_encoding halfword_citation]],
@@ -60,58 +65,31 @@ module LM
     BIT_FIELDS = { disk_band_page_field: %w[band page_field], disk_band_pointer_field: %w[band pointer_field],
                    disk_band_space_type: %w[band space_type] }.freeze
 
-    # The table's own relations (rules/disk.dl declares them), with
-    # Facts::METADATA the columns the extractor writes and the loader reads.
-    TABLE = {
-      "disk_value" => { id: Symbol, value: Integer },
-      "disk_high_halfword" => { position: Integer, size: Integer },
-      "disk_character_order" => { id: Symbol, order: Symbol },
-      "disk_cited_text" => { id: Symbol, text: String },
-      "disk_cited_halfword" => { id: Symbol, halfword: Integer },
-      "disk_pack" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, cylinders: Integer, heads: Integer,
-                       blocks_per_track: Integer, blocks_per_cylinder: Integer, blocks: Integer },
-      "disk_label_blocks" => { id: Symbol },
-      "disk_label_block" => { ordinal: Integer, block: Integer },
-      "disk_label_check" => { id: Symbol, word: Integer, characters: Integer, value: String },
-      "disk_read_check" => { id: Symbol, halfword: Integer, value: Integer },
-      "disk_read_check_characters" => { check: Symbol, high: String, low: String },
-      "disk_label_field" => { id: Symbol, field: Symbol, word: Integer, kind: Symbol },
-      "disk_partition_field" => { id: Symbol, field: Symbol, offset: Integer, kind: Symbol },
-      "disk_field_characters" => { field: Symbol, characters: Integer },
-      "disk_field_written" => { field: Symbol, value: Integer },
-      "disk_field_editor_name" => { field: Symbol, name: String },
-      "disk_field_to_end" => { field: Symbol, from_offset: Integer, characters_per_word: Integer },
-      "disk_partition_table" => { count_field: Symbol, stride_field: Symbol },
-      "disk_header_word" => { id: Symbol, ordinal: Integer, listed_at: Symbol, word: Integer, read: Symbol },
-      "disk_page_number" => { id: Symbol, mask: Datalog::Octal, shift: Integer, shift_field: Symbol },
-      "disk_band_format" => { id: Symbol, flag: String, value: Integer },
-      "disk_band_layout" => { id: Symbol, layout: Symbol, value: Integer, label: String },
-      "disk_bits" => { id: Symbol, position: Integer, size: Integer },
-      "disk_bits_name" => { bits: Symbol, name: String },
-      "disk_area" => { id: Symbol, role: Symbol, name: String, region: Integer },
-      "disk_origin_pointer" => { id: Symbol, name: String, word: Integer },
-      "disk_space_kind" => { id: Symbol, name: String, value: Integer }
-    }.freeze
-
-    COLUMNS = { **TABLE, **Profile::Facts::METADATA }.freeze
-
-    # The relations documents.dl and disk.dl state; every other relation
-    # is derived by the rules, so the facts cannot hold its rows.
-    STATED = [*%w[document release_file commit pin document_note cites_by cite_lines cite_section cite_file
-                  cite_bytes], *Profile::Facts::METADATA.keys, *TABLE.keys].freeze
+    # The header of strata/disk.dl.
+    ABOUT = ["The disk table, written by profiles/100/extract from the System 100",
+             "release; do not edit. strata/rules/disk.dl, extracted.dl and metadata.dl",
+             "say what must hold of these facts; docs/profile-datalog.md is the design."].freeze
 
     module_function
 
-    # The facts files of the table, disk.dl with the documents of the
-    # release, and its rules files. A test passes edited copies.
-    def facts(profile_dir, disk: File.join(profile_dir, "disk.dl"),
-              documents: File.join(profile_dir, "documents.dl")) = [documents, disk]
+    def rules(profile_dir) = %w[metadata.dl extracted.dl disk.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def rules(profile_dir) = %w[metadata.dl disk.dl].map { File.join(profile_dir, "rules", _1) }
+    def facts(profile_dir) = %w[documents.dl disk.dl].map { File.join(profile_dir, "strata", _1) }
 
-    def load(profile_dir, **files)
-      relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: COLUMNS)
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of the table; a test passes an edited database.
+    def load(profile_dir, database: database(profile_dir)) = build(database.check!)
+
+    # The model of a checked table. The reader below takes every relation
+    # as a list of rows by column, keyed by the relation's name.
+    def build(model)
+      StrataTable.check_ids_are_facts(model)
+      relations = model.program.relations.keys.to_h { [_1.to_s, model.rows(_1).map(&:to_h)] }
       Model.new(table: table(relations), metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
     end
 

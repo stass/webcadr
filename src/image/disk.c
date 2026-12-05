@@ -3,7 +3,7 @@
 
 /*
  * The disk label and band-header reader (include/lm/disk.h). The layout
- * comes from lm/disk_layout.h, generated from profiles/100/disk.dl.
+ * comes from lm/disk_layout.h, generated from profiles/100/strata/disk.dl.
  *
  * Validation order, each step relying only on the ones before it:
  *   1. the label blocks lie on the disk and read;
