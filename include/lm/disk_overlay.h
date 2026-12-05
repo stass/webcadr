@@ -3,7 +3,7 @@
 
 /*
  * The disk layer behind the disk controller (docs/device-contract.md
- * section 2): the attached image and the write overlay that holds the
+ * 6.6): the attached image and the write overlay that holds the
  * blocks written since. One per process (one per Wasm instance), held in
  * module state; the functions are not reentrant across threads.
  */
@@ -18,7 +18,7 @@
 #include "lm/disk_layout.h"
 
 /*
- * The disk (contract 2.4). The disk is the drive of `label`'s
+ * The disk (contract 6.6). The disk is the drive of `label`'s
  * geometry: a read-only base image, `base`, with a write overlay held in
  * caller-owned memory: `slots` has one entry per block of the label
  * (label->blocks) and `overlay` room for `capacity` blocks. A block's

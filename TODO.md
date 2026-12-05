@@ -731,7 +731,11 @@ that falls outside or between its packages.
   image code replaced (spec role). Appendix A.2 of microcode-engine.md
   also lists as kept or to be rewritten code that is deleted: the TV,
   mouse and clock registers of src/dev/devices.c, src/dev/chaos.c,
-  src/core/mem.c and src/core/pht.c (the engine's are in src/cadr).
+  src/core/mem.c and src/core/pht.c (the engine's are in src/cadr); and
+  design.md's source tree puts the physical store and bus access in
+  src/core and the device registers in src/dev, where src/cadr holds
+  them and src/dev only the disk layer. Decide the layout and make the
+  two agree.
 
 - [Medium] profiles/100/devices.dl `devs_fields`, src/image/state_image.c
   `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and

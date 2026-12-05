@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The disk layer (src/dev/disk.c; docs/device-contract.md section 2):
+ * The disk layer (src/dev/disk.c; docs/device-contract.md 6.6):
  * whole-block writes into the overlay.
  */
 

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The disk layer (docs/device-contract.md section 2; lm/disk_overlay.h): the
+ * The disk layer (docs/device-contract.md 6.6; lm/disk_overlay.h): the
  * attached image, the overlay that holds the blocks written since, and
  * whole-block reads and writes. Every block number is checked against the
  * geometry before use.
@@ -27,10 +27,6 @@ _Static_assert(LM_DISK_BLOCK_WORDS == LM_PAGE_SIZE,
 
 static struct disk {
 	bool attached;
-	uint32_t heads;
-	uint32_t blocks_per_track;
-	uint32_t blocks_per_cylinder;
-	uint32_t cylinders;
 	uint32_t blocks;
 	const lm_disk_t *base;
 	uint32_t *slots;
@@ -66,10 +62,7 @@ lm_disk_attach(const lm_disk_config_t *c)
 	    (c->base != NULL && c->base->blocks > l->blocks))
 		return false;
 	disk = (struct disk){
-		.attached = true, .heads = l->heads,
-		.blocks_per_track = l->blocks_per_track,
-		.blocks_per_cylinder = l->blocks_per_cylinder,
-		.cylinders = l->cylinders, .blocks = l->blocks, .base = c->base,
+		.attached = true, .blocks = l->blocks, .base = c->base,
 		.slots = c->slots, .overlay = c->overlay, .capacity = c->capacity,
 		.write_generation = c->write_generation,
 	};
