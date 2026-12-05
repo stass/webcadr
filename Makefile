@@ -86,7 +86,8 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/tv_dump.c tools/lm/file.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c \
-	tools/lm/cut.c tools/lm/measure.c tests/unit/small_disk.c
+	tools/lm/cut.c tools/lm/measure.c tests/unit/small_disk.c \
+	tests/unit/peer_guest.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
@@ -554,7 +555,7 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step $(F)/fuzz-pack
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -582,6 +583,11 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h src/cadr/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
+
+$(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
+		include/lm/peer.h
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h

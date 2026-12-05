@@ -1,0 +1,211 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The Chaosnet peer (docs/chaosnet-peer.md): the host MIT-OZ on the
+ * machine's virtual Chaosnet. It answers the guest's TIME request and,
+ * through the FILE contact, serves files read-only. This header is the
+ * host's interface (section 7); the NCP that the FILE layer builds on is
+ * src/peer/ncp.h.
+ *
+ * Data flow. The host's transmit service copies each packet the guest
+ * sends into the peer with lm_peer_receive(), which checks it (section
+ * 3.3) and queues it. At a macroinstruction boundary the run loop calls
+ * lm_peer_step(), which consumes the queue, and then, while the interface
+ * can take a packet, offers what lm_peer_next() returns and reports a
+ * taken packet with lm_peer_taken(). The peer never reads a clock: the
+ * virtual time comes with each packet and the time of day from the
+ * host's callback.
+ *
+ * Bounds. Every store is fixed in this structure, at the limits of
+ * section 10: 16 inbound packets, 8 stateless replies, 16 connections of
+ * 128 outbound packets each. The peer allocates nothing; the caller
+ * provides the structure (about 1 MiB) and the peer never grows it.
+ */
+
+#ifndef LM_PEER_H
+#define LM_PEER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* The limits of section 10. */
+#define LM_PEER_INBOUND 16u     /* packets the guest sent, not yet consumed */
+#define LM_PEER_STATELESS 8u    /* ANS, refusing CLS and LOS replies */
+#define LM_PEER_CONNECTIONS 16u /* connection slots 1 to 16 */
+#define LM_PEER_RING 128u       /* outbound packets per connection (section 3.6) */
+
+/* A packet's sizes in 16-bit words (section 3.3). */
+#define LM_PEER_HEADER_WORDS 8u
+#define LM_PEER_MAX_BYTES 488u
+#define LM_PEER_BODY_WORDS (LM_PEER_HEADER_WORDS + LM_PEER_MAX_BYTES / 2u) /* 252 */
+#define LM_PEER_TRAILER_WORDS 3u /* hardware destination, source, check word */
+#define LM_PEER_PACKET_WORDS (LM_PEER_BODY_WORDS + LM_PEER_TRAILER_WORDS) /* 255 */
+
+/* How the peer answers TIME (section 4). */
+typedef enum lm_peer_time_mode {
+	LM_PEER_TIME_INTERACTIVE,  /* the host's time of day, from time_of_day */
+	LM_PEER_TIME_DETERMINISTIC /* start_time plus virtual seconds, or no answer */
+} lm_peer_time_mode_t;
+
+/*
+ * A peer's configuration. Addresses are Chaosnet addresses, subnet in
+ * bits 15-8 and host in bits 7-0: the peer's own (3060 for MIT-OZ) and
+ * the guest's (the interface's host_address). Times of day are seconds
+ * since 1900-01-01 00:00 GMT; the answer keeps their low 32 bits.
+ * time_of_day is called once for each TIME request an interactive peer
+ * handles, never by a deterministic one.
+ */
+typedef struct lm_peer_config {
+	uint32_t address;
+	uint32_t guest_address;
+	lm_peer_time_mode_t time_mode;
+	bool has_start_time;   /* deterministic only */
+	uint64_t start_time;   /* the time of day at virtual time 0 */
+	uint64_t (*time_of_day)(void *context); /* interactive only */
+	void *context;
+} lm_peer_config_t;
+
+/* A packet the peer holds to send: header and data words, 16 bits each. */
+typedef struct lm_peer_packet {
+	uint64_t stamp; /* the order in which packets became deliverable */
+	uint32_t count; /* header and data words, 8 to LM_PEER_BODY_WORDS */
+	uint16_t words[LM_PEER_BODY_WORDS];
+} lm_peer_packet_t;
+
+/* A connection's state (section 3.5). */
+typedef enum lm_peer_conn_state {
+	LM_PEER_CONN_FREE,
+	LM_PEER_CONN_RFC_SENT, /* the peer's RFC is outstanding: no guest index yet */
+	LM_PEER_CONN_OPEN
+} lm_peer_conn_state_t;
+
+/* What a connection carries (section 5). */
+typedef enum lm_peer_conn_kind {
+	LM_PEER_CONN_CONTROL, /* the guest's FILE connection */
+	LM_PEER_CONN_DATA     /* a data connection the peer opened for a control connection */
+} lm_peer_conn_kind_t;
+
+/*
+ * One connection. The ring holds every controlled packet the peer sent
+ * on it and the guest has not acknowledged, oldest at head: the first
+ * `sent` of them have reached the guest at least once, the rest wait for
+ * the guest's window. A retransmission (SNS, lm_peer_resend) delivers
+ * ring positions again_next to again_end - 1 once more, whatever the
+ * window; again_end is 0 when none is due. Invariants: sent <= count;
+ * again_next < again_end <= sent or both are 0. received is R of section
+ * 3.6.
+ */
+typedef struct lm_peer_conn {
+	lm_peer_conn_state_t state;
+	lm_peer_conn_kind_t kind;
+	uint32_t owner;       /* DATA: the slot of the control connection */
+	uint16_t index;       /* the peer's index: reuse count in bits 15-7, slot in 6-0 */
+	uint16_t guest_index; /* OPEN: the guest's index */
+	uint16_t received;    /* R: the last controlled packet consumed in order */
+	uint16_t next_number; /* the number the next controlled packet gets */
+	uint16_t rfc_number;  /* CONTROL: the number of the guest's RFC, which OPN echoes */
+	uint32_t window;      /* the guest's window, at most LM_PEER_RING */
+	uint32_t head;        /* ring index of the oldest packet */
+	uint32_t count;       /* packets in the ring */
+	uint32_t sent;        /* of those, how many have reached the guest */
+	uint32_t again_next;  /* the next ring position to retransmit */
+	uint32_t again_end;   /* the end of the retransmission, 0 when none is due */
+	uint64_t again_stamp;
+	bool sts_pending;     /* an STS is due */
+	uint64_t sts_stamp;
+	bool opn_pending;     /* CONTROL: the OPN is due again, for a repeated RFC */
+	uint64_t opn_stamp;
+	lm_peer_packet_t ring[LM_PEER_RING];
+} lm_peer_conn_t;
+
+/* A packet the guest sent, checked, waiting for lm_peer_step(). */
+typedef struct lm_peer_inbound {
+	uint64_t vtime; /* the virtual time it was sent at, in microseconds */
+	uint32_t count;
+	uint16_t words[LM_PEER_PACKET_WORDS];
+} lm_peer_inbound_t;
+
+/* Which packet lm_peer_next() returned, for lm_peer_taken(). */
+typedef enum lm_peer_source {
+	LM_PEER_SOURCE_NONE,
+	LM_PEER_SOURCE_STATELESS, /* the stateless ring's oldest */
+	LM_PEER_SOURCE_STS,       /* a connection's pending STS */
+	LM_PEER_SOURCE_OPN,       /* a control connection's OPN, again */
+	LM_PEER_SOURCE_AGAIN,     /* a connection's next packet to retransmit */
+	LM_PEER_SOURCE_RING       /* a connection's first packet not yet sent */
+} lm_peer_source_t;
+
+/* The peer. Initialise it with lm_peer_init(); nothing else is valid before. */
+typedef struct lm_peer {
+	lm_peer_config_t config;
+	uint64_t stamp; /* the next stamp */
+
+	lm_peer_inbound_t inbound[LM_PEER_INBOUND];
+	uint32_t inbound_head, inbound_count;
+
+	lm_peer_packet_t stateless[LM_PEER_STATELESS];
+	uint32_t stateless_head, stateless_count;
+
+	/* Slot s (1 to 16) is conns[s - 1]; reuses[s - 1] counts its reuses. */
+	lm_peer_conn_t conns[LM_PEER_CONNECTIONS];
+	uint16_t reuses[LM_PEER_CONNECTIONS];
+
+	/* What lm_peer_next() composed, valid until the next call into the peer. */
+	lm_peer_source_t out_source;
+	uint32_t out_conn; /* the connection's position in conns, 0 to 15 */
+	uint32_t out_count;
+	uint32_t out[LM_PEER_PACKET_WORDS];
+} lm_peer_t;
+
+/*
+ * Initialises peer from config. False, with the peer unusable, when an
+ * address is 0 or wider than 16 bits, the addresses are equal, a
+ * deterministic peer has a time_of_day callback, or an interactive peer
+ * has none or has a start time.
+ */
+bool lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config);
+
+/* What happened to a packet the guest sent. */
+typedef enum lm_peer_receive {
+	LM_PEER_QUEUED,   /* checked and queued for lm_peer_step() */
+	LM_PEER_FULL,     /* the inbound queue is full: dropped, as on a network */
+	LM_PEER_REJECTED  /* not a packet for the peer (section 3.3): dropped */
+} lm_peer_receive_t;
+
+/*
+ * Queues one packet the guest transmitted: the transmit service's count
+ * words, its header and data then the hardware destination, source and
+ * check words, sent at virtual time vtime (microseconds). The words are
+ * copied. A packet is accepted only when count is exactly
+ * 8 + ceil(n/2) + 3 for its byte count n of at most 488, every word fits
+ * in 16 bits, the low byte of word 0 is 0, and the hardware destination
+ * and header destination are the peer's address and the header source the
+ * guest's. It may run inside a bus access: it only copies.
+ */
+lm_peer_receive_t lm_peer_receive(lm_peer_t *peer, const uint32_t *words, uint32_t count,
+                                  uint64_t vtime);
+
+/* Consumes the inbound queue, in order: everything the guest's packets produce is queued to send. */
+void lm_peer_step(lm_peer_t *peer);
+
+/*
+ * The oldest packet waiting to be delivered, as the words to offer with
+ * lm_cadr_chaos_offer() (header, data and the three trailer words), or
+ * NULL with *count 0 when none waits. The words stay valid until the next
+ * call into the peer. Calling it again without lm_peer_taken() composes
+ * the same packet afresh.
+ */
+const uint32_t *lm_peer_next(lm_peer_t *peer, uint32_t *count);
+
+/*
+ * Records that the interface took the packet the immediately preceding
+ * lm_peer_next() returned. False, with nothing changed, when no packet
+ * was returned or another call into the peer came between.
+ */
+bool lm_peer_taken(lm_peer_t *peer);
+
+/* Marks each connection's oldest delivered, unacknowledged packet for delivery again. */
+void lm_peer_resend(lm_peer_t *peer);
+
+#endif

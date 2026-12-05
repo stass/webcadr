@@ -753,7 +753,7 @@ The peer's C interface, in `include/lm/peer.h`:
 
 | Entry | Effect | Refuses |
 |---|---|---|
-| `lm_peer_init` | A peer with its address (3060), the guest's address, the time mode, the start time, a time-of-day callback (interactive only) and its limits | an address of 0 or wider than 16 bits; equal addresses; a deterministic peer with a time-of-day callback |
+| `lm_peer_init` | A peer with its address (3060), the guest's address, the time mode, the start time, a time-of-day callback (interactive only) and its limits | an address of 0 or wider than 16 bits; equal addresses; a deterministic peer with a time-of-day callback; an interactive peer without one or with a start time |
 | `lm_peer_mount` | Attaches a store at `/tree/` or `/user/` | a second store at one mount; `/user/` on a deterministic peer |
 | `lm_peer_receive` | Queues one packet the guest transmitted (the transmit service's words) with the virtual time | a full queue (the packet is dropped, as on a network) |
 | `lm_peer_step` | Consumes the inbound queue at a boundary | |
