@@ -76,10 +76,11 @@ interfaces; [the implementation plan](plan.md) orders the work.
   except the boot PROM and the microload's control-store and
   dispatch-memory contents, which are committed as AGPL test fixtures with
   their notice and `sources.lock` digests. Build products such as the
-  compiled microload are never committed. The public page ships four
+  compiled microload are never committed. The public page ships five
   separate, digest-verified assets, each with its AGPL notice and
   corresponding source: the release disk, the boot PROM, the compiled
-  microload and the Listener checkpoint. Nothing else is bundled without
+  microload, the Listener checkpoint and the release pack the file peer
+  fetches on demand. Nothing else is bundled without
   review. Test fixtures are small, provenance-aware extracts.
   `profiles/100/sources.lock` records URL, revision/hash, license and role
   for every artifact.

@@ -264,7 +264,7 @@ and S3.5i pair.
 | S7.1 | In-process Chaosnet switch beyond the S4.4 peer: other services and hosts | Impl | S4.4 | Guest sends and receives packets to a test peer |
 | S7.2 | File peer: MINI and the FILE commands beyond the S4.4 peer's subset (directory listing, properties) | Impl | S7.1 | Guest lists a directory on the peer and copies a binary file from it; traversal rejected |
 | S7.3 | Boot `LOD1`, build the world from pinned sources, save, boot the result | Impl | G3, S7.2 | Rebuilt band passes the G3 suite |
-| S7.4 | File import and export in the browser beyond uploads and downloads (`docs/chaosnet-peer.md` 6.3, 6.4, built by P7): whole directories, and the local `FILE` system's files | Impl | S7.2, G4 | Browser test |
+| S7.4 | File import and export in the browser beyond uploads and downloads (`docs/chaosnet-peer.md` 6.3, 6.4, built by P7): whole directories in and out | Impl | S7.2, G4 | Browser test |
 | S7.5 | Release: reproducible build, static deploy with content-hashed names that keeps the previous deploy's files, per-component licenses, compatibility and limitation report, benchmark method | Impl | S7.3, G4, G5 | A second machine reproduces the build |
 
 **Gate G6.**
