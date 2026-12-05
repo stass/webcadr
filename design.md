@@ -828,7 +828,7 @@ virtual Chaosnet),
 [`reference.md`](docs/reference.md),
 [`compatibility.md`](docs/compatibility.md),
 [`profile-datalog.md`](docs/profile-datalog.md),
-[`e1-strata.md`](docs/e1-strata.md) (experiment E1: the external Strata
+[`strata-trial.md`](docs/strata-trial.md) (the Strata trial: the external Strata
 Datalog engine as a replacement for awklog),
 [`build.md`](docs/build.md). T1 and T2 each get a design document before
 they are built.

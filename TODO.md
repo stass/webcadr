@@ -237,8 +237,8 @@ that falls outside or between its packages.
   control bytes in strings, a comment between a column name and its
   colon); none gets past awklog. The isa round-trip test compares sorted
   lines, so it would not notice a fact moving between blocks. Both go
-  away with Strata (docs/e1-strata.md); fix them only if E1 loses.
-- [Medium] docs/e1-strata.md: experiment E1. When Strata's Ruby
+  away with Strata (docs/strata-trial.md); fix them only if the trial loses.
+- [Medium] docs/strata-trial.md: the Strata trial. When Strata's Ruby
   interface lands in /Users/stas/projects/strata, vendor it at a
   pinned commit with digests (pattern: vendor/awklog), port `devices` and
   `layout` with their loaders and rules tests, and measure against
@@ -246,7 +246,7 @@ that falls outside or between its packages.
   rules-test harness (today each table's `assert_violates` only checks
   that its label appears, so a case whose edit also breaks something else
   still passes) and adopting awklog's named arguments, blocks, `matches`
-  and `distinct`. If E1 wins, both come with the migration (section 4 of
+  and `distinct`. If the trial wins, both come with the migration (section 4 of
   that document); if it loses, both are done on awklog.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which

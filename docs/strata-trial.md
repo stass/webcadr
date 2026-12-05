@@ -1,4 +1,4 @@
-# Experiment E1: Strata for the profile tables
+# The Strata trial: Strata for the profile tables
 
 Strata is a stratified Datalog engine written in Ruby and run in the
 process that uses it, with a language of its own in which a row is the
@@ -7,14 +7,14 @@ It is an external project, at `/Users/stas/projects/strata`; its design
 is its `docs/design.md`, its language is its `LANGUAGE.md`, and nothing
 of the engine is described here.
 
-Experiment E1 decides whether lispm adopts it for the profile tables
+The Strata trial decides whether lispm adopts it for the profile tables
 ([profile tables as Datalog facts](profile-datalog.md)) in place of
 awklog, the AWK interpreter whose subprocess the Ruby loaders run
 (`tools/lib/lm/datalog.rb`). Every claim here about Strata's speed or
-size is **provisional** until E1 has run. If E1 loses or cannot answer,
+size is **provisional** until the trial has run. If the trial loses or cannot answer,
 awklog stays the engine and nothing else changes.
 
-## 1. What E1 is
+## 1. What the trial is
 
 lispm ports two tables to Strata and measures them against the awklog
 arrangement, which stays in place beside them:
@@ -54,7 +54,7 @@ measured") and section 8 (the negative suite's time).
 | rules | `rules/metadata.dl` 104 lines, `rules/devices.dl` 70, `rules/layout.dl` 299 | lines after the rewrite |
 | the engine | `LM::Datalog` 167 lines and the vendored awklog | lines of Strata, of its reference and of its tests |
 
-E1 wins if all of these hold:
+the trial wins if all of these hold:
 
 * the ported loaders' models equal today's;
 * `make check-generated` leaves every header byte-identical;
@@ -66,7 +66,7 @@ E1 wins if all of these hold:
   baseline.
 
 The engine's size is reported beside the gates and is not one of them.
-If E1 loses or cannot answer, the two ported tables are discarded and
+If the trial loses or cannot answer, the two ported tables are discarded and
 the shared rules-test harness of `TODO.md` is built on awklog as written
 there.
 
@@ -91,7 +91,7 @@ rules, at most seven columns per relation, twelve functions, four
 aggregates, and no queries in files. Table text is untrusted input and
 is never evaluated as Ruby.
 
-## 4. Migration if E1 wins
+## 4. Migration if the trial wins
 
 Each remaining table moves in its own change, the hand-written tables
 first:
