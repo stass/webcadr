@@ -1,0 +1,548 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The page's failure surface and test hook (web/page.ts,
+// web/main.ts) under Node, through fake elements and a fake worker: every
+// failure the page has ends in Page.fail and shows its message, the first
+// failure stays on the status line, a frame is acknowledged only once it
+// is painted, the tier line says only T0 runs, and the hook reports the
+// screen's digest and held input and injects input through the page's own
+// keyboard and mouse. web/main.ts itself is loaded over fake globals to
+// show its wiring: the hook only with ?test-hook, and a page with no 2D
+// canvas failing visibly.
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { after, test } from "node:test";
+import { Keyboard, Mouse } from "../../web/input.ts";
+import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
+import { AssetError } from "../../web/assets.ts";
+import { fileBytes, NOTICES_KEPT, Page, RESTART_HINT, T0_NOTICE, TEST_HOOK_GLOBAL, testHookWanted } from "../../web/page.ts";
+import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
+import { Screen } from "../../web/screen.ts";
+
+/* An element as far as the page and the input wiring use one. */
+class FakeElement extends EventTarget {
+  textContent = "";
+  className = "";
+  title = "";
+  disabled = false;
+  style = {};
+  children = [];
+  attributes = new Set();
+  get firstElementChild() {
+    return this.children.length === 0 ? null : { remove: () => this.children.shift() };
+  }
+  append(child) { this.children.push(child); }
+  setAttribute(name) { this.attributes.add(name); }
+  hasAttribute(name) { return this.attributes.has(name); }
+  focus() {}
+  setPointerCapture() {}
+  hasPointerCapture() { return false; }
+  getBoundingClientRect() { return { top: 0 }; }
+}
+
+const RESTART = RESTART_HINT;
+
+/* A page over fake elements, a recording worker and a keyboard and mouse that record what they send. */
+function fakePage() {
+  const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
+    startButtons: [new FakeElement(), new FakeElement()] };
+  els.startButtons.forEach((button) => (button.disabled = true));
+  const pending = [];
+  const drawn = [];
+  const view = {
+    ...els,
+    document: { createElement: () => ({ textContent: "" }) },
+    requestFrame: (paint) => pending.push(paint),
+    draw: (span) => drawn.push(span),
+  };
+  const page = new Page(view, (send, notice) => {
+    const keyboard = new Keyboard(send, (name) => notice(`no word for ${name}`));
+    const mouse = new Mouse(send);
+    return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()) };
+  });
+  const posted = [];
+  const worker = { postMessage: (message) => posted.push(message), onmessage: null, onmessageerror: null, onerror: null };
+  page.connect(worker);
+  const fromWorker = (data) => worker.onmessage({ data });
+  const paintAll = () => pending.splice(0).forEach((paint) => paint());
+  const notices = () => els.notices.children.map((item) => item.textContent);
+  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices };
+}
+
+/* Asserts the page failed, showing text on its status line. */
+function assertFailed(p, text) {
+  assert.equal(p.els.status.textContent, text + RESTART);
+  assert.equal(p.els.status.className, "failed");
+  assert.ok(p.els.startButtons.every((button) => button.disabled), "neither start button is enabled");
+  assert.equal(p.page.testHook().status().phase, "failed");
+  assert.equal(p.page.testHook().status().failure, text);
+}
+
+const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
+  type: "frame", serial, blackOnWhite, rows: Uint16Array.from(rows), words: new Uint32Array(rows.length * LINE_WORDS).fill(fill),
+});
+const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false };
+const running = () => {
+  const p = fakePage();
+  p.fromWorker({ type: "started" });
+  return p;
+};
+const word = (name) => CADET_KEYS.get(name);
+/* A worker's ErrorEvent; prevented records that the page kept it from being reported again. */
+const errorEvent = (message) => {
+  const event = { message, prevented: false };
+  event.preventDefault = () => (event.prevented = true);
+  return event;
+};
+
+test("a frame is painted at the next animation frame and acknowledged only once painted", () => {
+  const p = running();
+  p.fromWorker(frame(1, [2, 5], 1));
+  assert.equal(p.posted.length, 0, "no acknowledgement before the paint");
+  assert.equal(p.page.testHook().status().frames, 0);
+  p.paintAll();
+  assert.deepEqual(p.drawn, [{ top: 2, bottom: 6 }]);
+  assert.deepEqual(p.posted, [{ type: "shown", serial: 1 }]);
+  p.fromWorker(frame(2, []));
+  p.paintAll();
+  assert.deepEqual(p.drawn.length, 1, "a frame with no rows draws nothing");
+  assert.deepEqual(p.posted.at(-1), { type: "shown", serial: 2 });
+  assert.equal(p.page.testHook().status().frames, 2);
+  assert.equal(p.page.testHook().status().phase, "running");
+});
+
+test("a frame that fails its check fails the page and is not acknowledged", () => {
+  const p = running();
+  p.fromWorker(frame(2, [0]));
+  assertFailed(p, "the worker sent a bad frame: a frame's serial is not 1");
+  assert.equal(p.pending.length, 0);
+  assert.equal(p.posted.length, 0);
+});
+
+test("a frame before the last one is painted fails the page", () => {
+  const p = running();
+  p.fromWorker(frame(1, [0]));
+  p.fromWorker(frame(2, [0]));
+  assertFailed(p, "the worker sent frame 2 before frame 1 was shown");
+});
+
+test("each stop report fails the page with what stopped it", () => {
+  for (const [report, text] of [
+    [{ kind: "halt", upc: 0o1234, steps: 7n }, "stopped after 7 steps: halted at micro-PC 1234"],
+    [{ kind: "error", message: "the machine did not start: Error: lm-core.wasm: 404 Not Found", steps: 0n },
+      "stopped after 0 steps: the machine did not start: Error: lm-core.wasm: 404 Not Found"],
+    [{ kind: "budget", steps: 100n }, "stopped after 100 steps: the step limit is reached"],
+  ]) {
+    const p = running();
+    p.fromWorker({ type: "stop", report });
+    assertFailed(p, text);
+  }
+});
+
+test("frames after a stop still paint the screen the stop left", () => {
+  const p = running();
+  p.fromWorker({ type: "stop", report: { kind: "budget", steps: 1n } });
+  p.fromWorker(frame(1, [0], 1));
+  p.paintAll();
+  assert.deepEqual(p.posted, [{ type: "shown", serial: 1 }]);
+});
+
+test("a message of no known type, or not an object, fails the page", () => {
+  const p = running();
+  p.fromWorker({ type: "dance" });
+  assertFailed(p, "the worker sent an unknown message dance");
+  const q = running();
+  q.fromWorker(null);
+  assertFailed(q, "the worker sent a message that is not an object");
+});
+
+test("the worker's errors fail the page, a script that did not load included", () => {
+  const p = running();
+  p.worker.onerror(errorEvent("Uncaught RangeError: out of bounds"));
+  assertFailed(p, "the worker failed: Uncaught RangeError: out of bounds");
+  const handled = errorEvent("again");
+  p.worker.onerror(handled);
+  assert.ok(handled.prevented, "the page handles the worker's error, so the window does not report it again");
+  const q = fakePage();
+  q.worker.onerror(errorEvent(""));
+  assertFailed(q, "the worker failed: its script did not load or stopped with no message");
+  const r = running();
+  r.worker.onmessageerror({});
+  assertFailed(r, "a message from the worker could not be read");
+});
+
+test("a page error and an unhandled rejection fail the page", () => {
+  const p = fakePage();
+  const global = new EventTarget();
+  p.page.watch(global);
+  global.dispatchEvent(Object.assign(new Event("error"), { message: "Uncaught TypeError: x is not a function" }));
+  assertFailed(p, "page error: Uncaught TypeError: x is not a function");
+  const q = fakePage();
+  const other = new EventTarget();
+  q.page.watch(other);
+  other.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new TypeError("no such thing") }));
+  assertFailed(q, "page error: TypeError: no such thing");
+  const r = fakePage();
+  const third = new EventTarget();
+  r.page.watch(third);
+  third.dispatchEvent(Object.assign(new Event("error"), { message: "" }));
+  assertFailed(r, "page error: an error with no message");
+});
+
+test("the first failure stays on the status line and later ones become notices", () => {
+  const p = running();
+  p.fromWorker({ type: "stop", report: { kind: "budget", steps: 5n } });
+  p.worker.onerror(errorEvent("late"));
+  p.fromWorker({ type: "status", status });
+  p.fromWorker({ type: "started" });
+  assertFailed(p, "stopped after 5 steps: the step limit is reached");
+  assert.deepEqual(p.notices(), ["also failed: the worker failed: late"]);
+});
+
+test("input reaches the worker only while the machine runs and the page has not failed", () => {
+  const p = fakePage();
+  const hook = p.page.testHook();
+  hook.key("A", true);
+  assert.equal(p.posted.length, 0, "nothing posts before the machine starts");
+  p.fromWorker({ type: "started" });
+  assert.deepEqual(hook.heldWords(), [], "a key held before the start is released by it");
+  hook.key("A", true);
+  assert.deepEqual(p.posted, [{ type: "key", word: word("A") }]);
+  p.fromWorker({ type: "stop", report: { kind: "budget", steps: 1n } });
+  hook.key("A", false);
+  assert.equal(p.posted.length, 1, "nothing posts after a failure");
+});
+
+test("the tier line says that only T0 runs once the machine starts", () => {
+  const p = fakePage();
+  assert.equal(p.els.tier.textContent, "");
+  p.fromWorker({ type: "started" });
+  assert.equal(p.els.tier.textContent, T0_NOTICE);
+  assert.match(T0_NOTICE, /T0/);
+  assert.equal(p.page.testHook().status().tier, T0_NOTICE);
+});
+
+test("the worker's status and its storage notices are shown and do not fail the page", () => {
+  const p = running();
+  p.fromWorker({ type: "status", status });
+  assert.equal(p.els.status.textContent,
+    `steps 12, macroinstructions 3, vtime 40 us, ${(1000).toLocaleString()} steps/s, frames 0`);
+  const storage = "disk changes are not saved this session: the browser's storage quota is exhausted";
+  p.fromWorker({ type: "notice", text: storage });
+  assert.deepEqual(p.notices(), [storage]);
+  const s = p.page.testHook().status();
+  assert.equal(s.phase, "running");
+  assert.deepEqual(s.run, { steps: "12", icount: "3", vtime: "40", idle: false });
+  assert.deepEqual(s.notices, [storage]);
+  assert.doesNotThrow(() => JSON.stringify(s), "the hook's status is plain JSON");
+});
+
+test("notices past the kept count drop the oldest and say how many", () => {
+  const p = fakePage();
+  for (let i = 0; i < NOTICES_KEPT + 2; i++) p.page.notice(`n${i}`);
+  assert.equal(p.notices().length, NOTICES_KEPT);
+  assert.equal(p.notices()[0], "n2");
+  assert.equal(p.els.notices.title, "2 older notices dropped");
+  assert.deepEqual(p.page.testHook().status().notices, p.notices());
+});
+
+/* A picked file as far as the page reads one. */
+const file = (name, size) => ({ name, size, arrayBuffer: async () => new ArrayBuffer(size) });
+
+test("a ready page waits for a disk choice, and a missing pick is a prompt, not a failure", async () => {
+  const p = fakePage();
+  p.page.ready();
+  assert.equal(p.els.status.textContent, "start with the release disk, or pick a disk image");
+  assert.ok(p.els.startButtons.every((button) => !button.disabled));
+  assert.equal(p.page.testHook().status().phase, "waiting");
+  await p.page.startPicked(undefined);
+  assert.equal(p.els.status.textContent, "pick a disk image first");
+  assert.equal(p.posted.length, 0);
+  const q = fakePage();
+  q.page.fail("page error: early");
+  q.page.ready();
+  assertFailed(q, "page error: early");
+});
+
+test("the release disk and a picked disk are handed to the worker, the picked one's buffer transferred", async () => {
+  const p = fakePage();
+  p.page.ready();
+  await p.page.startRelease();
+  assert.deepEqual(p.posted, [{ type: "start", disk: { kind: "release" }, stepLimit: 0 }]);
+  assert.equal(p.els.status.textContent, "loading the assets and starting");
+  assert.ok(p.els.startButtons.every((button) => button.disabled));
+  assert.equal(p.page.testHook().status().phase, "starting");
+  const q = fakePage();
+  const transfers = [];
+  q.worker.postMessage = (message, transfer) => transfers.push([message, transfer]);
+  await q.page.startPicked(file("disk.img", 1024));
+  const [[message, transfer]] = transfers;
+  assert.deepEqual([message.disk.kind, message.disk.bytes.byteLength], ["user", 1024]);
+  assert.deepEqual(transfer, [message.disk.bytes]);
+});
+
+test("an asset the worker cannot fetch or check fails the page with the worker's reason", async () => {
+  for (const reason of ["promh.mcr: 404 Not Found", "disk-sys-100-0.img: its SHA-256 is 00, not the manifest's 11",
+    "the disk file is not whole 1024-byte blocks"]) {
+    const p = fakePage();
+    await p.page.startRelease();
+    const message = `the machine did not start: ${String(new AssetError(reason))}`;
+    p.fromWorker({ type: "stop", report: { kind: "error", message, steps: 0n } });
+    assertFailed(p, `stopped after 0 steps: ${message}`);
+  }
+});
+
+test("a picked disk too large or empty, or a page with no worker, fails the page as not started", async () => {
+  const p = fakePage();
+  await p.page.startPicked(file("big.img", DISK_MAX_BYTES + 1));
+  assertFailed(p, `not started: Error: big.img: larger than ${DISK_MAX_BYTES} bytes`);
+  assert.equal(p.posted.length, 0);
+  const q = fakePage();
+  await q.page.startPicked(file("empty.img", 0));
+  assertFailed(q, `not started: Error: the worker would refuse it: the disk image is empty or larger than ${DISK_MAX_BYTES} bytes`);
+  assert.equal(q.posted.length, 0, "the page refuses what the worker would refuse with only a notice");
+  const r = new Page({ ...fakePage().els, document: { createElement: () => ({}) }, requestFrame() {}, draw() {} },
+    () => ({ keyboard: null, mouse: null, releaseAll() {} }));
+  await r.startRelease();
+  assert.equal(r.testHook().status().failure, "not started: Error: the page has no worker");
+});
+
+test("a failure while a picked disk is read leaves the page failed and starts nothing", async () => {
+  const p = fakePage();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const reading = p.page.startPicked({ name: "disk.img", size: 8, arrayBuffer: () => held });
+  p.page.fail("page error: boom");
+  release(new ArrayBuffer(8));
+  await reading;
+  assert.equal(p.posted.length, 0, "no machine starts behind a failed page");
+  assertFailed(p, "page error: boom");
+});
+
+test("a worker message whose fields are malformed fails the page, and the hook still answers", () => {
+  for (const [data, type] of [
+    [{ type: "status" }, "status"],
+    [{ type: "status", status: { ...status, steps: 12 } }, "status"],
+    [{ type: "status", status: { ...status, stepsPerSecond: "fast" } }, "status"],
+    [{ type: "status", status: { ...status, idle: 0 } }, "status"],
+    [{ type: "notice", text: 7 }, "notice"],
+    [{ type: "stop" }, "stop"],
+    [{ type: "stop", report: { kind: "halt", steps: 1n } }, "stop"],
+    [{ type: "stop", report: { kind: "error", message: 3, steps: 1n } }, "stop"],
+    [{ type: "stop", report: { kind: "budget", steps: "1" } }, "stop"],
+    [{ type: "stop", report: { kind: "melt", steps: 1n } }, "stop"],
+  ]) {
+    const p = running();
+    p.fromWorker(data);
+    assertFailed(p, `the worker sent a malformed ${type} message`);
+    const s = p.page.testHook().status();
+    assert.equal(s.run, null, "a malformed status is not kept");
+    assert.doesNotThrow(() => JSON.stringify(s));
+  }
+});
+
+test("a picked disk that cannot be read, or a worker that refuses the post, fails the page with the reason", async () => {
+  const p = fakePage();
+  p.page.ready();
+  await p.page.startPicked({ name: "disk.img", size: 8, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotReadableError")) });
+  assertFailed(p, "not started: NotReadableError: gone");
+  const q = fakePage();
+  q.page.ready();
+  q.worker.postMessage = () => { throw new DOMException("cannot clone", "DataCloneError"); };
+  await q.page.startRelease();
+  assertFailed(q, "not started: DataCloneError: cannot clone");
+});
+
+test("fileBytes refuses a file by its size before reading it", async () => {
+  let read = false;
+  await assert.rejects(fileBytes({ name: "f", size: 9, arrayBuffer: async () => (read = true) }, 8), /^Error: f: larger than 8 bytes$/);
+  assert.equal(read, false);
+});
+
+test("the screen digest is SHA-256 of the screen's PBM, the form lm boot --screen writes", async () => {
+  const p = running();
+  const blank = createHash("sha256").update(new Screen().pbm()).digest("hex");
+  assert.equal(await p.page.testHook().screenDigest(), blank);
+  p.fromWorker(frame(1, [0], 0b101));
+  const digest = await p.page.testHook().screenDigest();
+  assert.notEqual(digest, blank);
+  assert.equal(digest, createHash("sha256").update(p.page.screen.pbm()).digest("hex"));
+});
+
+test("the screen's PBM is P1 with a 1 for a 1 bit under either polarity, 70 pixels a line", () => {
+  for (const blackOnWhite of [false, true]) {
+    const screen = new Screen();
+    screen.apply(frame(1, [0], 0b101, blackOnWhite));
+    const text = new TextDecoder().decode(screen.pbm());
+    const header = `P1\n${SCREEN_WIDTH} ${SCREEN_HEIGHT}\n`;
+    assert.ok(text.startsWith(header));
+    const body = text.slice(header.length);
+    assert.equal(body.replaceAll("\n", "").length, SCREEN_WIDTH * SCREEN_HEIGHT);
+    assert.equal(body.slice(0, 6), "101000");
+    assert.equal(body.split("\n")[0].length, 71, "the first line ends after pixel 70");
+    assert.ok(!body.endsWith("\n"));
+  }
+});
+
+test("the hook injects keys and the mouse through the page's own keyboard and mouse and reports what is held", () => {
+  const p = running();
+  const hook = p.page.testHook();
+  assert.equal(hook.key("Shift", true), true);
+  assert.equal(hook.key("A", true), true);
+  assert.deepEqual(hook.heldWords(), [word("Shift"), word("A")]);
+  hook.mouse(3.5, -2, 1);
+  assert.equal(hook.heldSwitches(), 1);
+  hook.key("A", false);
+  hook.key("Shift", false);
+  hook.mouse(0.5, 0, 0);
+  assert.deepEqual(hook.heldWords(), []);
+  assert.equal(hook.heldSwitches(), 0);
+  assert.deepEqual(p.posted, [
+    { type: "key", word: word("Shift") }, { type: "key", word: word("A") },
+    { type: "mouse", dx: 3, dy: -2, switches: 1 },
+    { type: "key", word: word("A") | RELEASE_BIT }, { type: "key", word: word("Shift") | RELEASE_BIT },
+    { type: "mouse", dx: 1, dy: 0, switches: 0 },
+  ]);
+});
+
+test("the hook refuses a key it cannot name and a mouse event out of range", () => {
+  const hook = running().page.testHook();
+  assert.throws(() => hook.key("NoSuchKey", true), RangeError);
+  assert.throws(() => hook.key({}, true), RangeError);
+  assert.throws(() => hook.key("A", "yes"), TypeError);
+  assert.throws(() => hook.mouse(Infinity, 0, 0), RangeError);
+  assert.throws(() => hook.mouse(0, 0, 8), RangeError);
+  assert.throws(() => hook.mouse(0, 0, 1.5), RangeError);
+});
+
+test("the test hook is wanted only when the query string names it", () => {
+  assert.equal(testHookWanted(""), false);
+  assert.equal(testHookWanted("?prom=x"), false);
+  assert.equal(testHookWanted("?test-hook"), true);
+  assert.equal(testHookWanted("?a=1&test-hook=1"), true);
+});
+
+/* Runs web/index.html's early handler over a fake document and window; answers the status element and the window. */
+function earlyHandler() {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const status = new FakeElement();
+  const window = new EventTarget();
+  new Function("document", "addEventListener", script)(
+    { getElementById: (id) => (id === "status" ? status : null) }, window.addEventListener.bind(window));
+  return { status, window };
+}
+
+test("before any module runs the early handler shows a failure, and it stands down once the page owns the status", () => {
+  const { status, window } = earlyHandler();
+  window.dispatchEvent(Object.assign(new Event("error"), { message: "Uncaught Error: the page has no #tier" }));
+  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #tier" + RESTART);
+  assert.equal(status.className, "failed");
+  window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "later" }));
+  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #tier" + RESTART, "the first failure stays");
+  const unloaded = earlyHandler();
+  unloaded.window.dispatchEvent(new Event("error"));
+  assert.equal(unloaded.status.textContent, "page error: a script or resource did not load" + RESTART,
+    "main.js not loading has no message");
+  const rejected = earlyHandler();
+  rejected.window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "boom" }));
+  assert.equal(rejected.status.textContent, "page error: boom" + RESTART);
+  const owned = earlyHandler();
+  owned.status.textContent = "running";
+  owned.status.setAttribute("data-page");
+  owned.window.dispatchEvent(Object.assign(new Event("error"), { message: "later" }));
+  assert.equal(owned.status.textContent, "running", "the page's own handlers own the status line");
+});
+
+/* The globals the loads below replace, restored once the file's tests end. */
+const GLOBALS = ["document", "window", "addEventListener", "location", "requestAnimationFrame", "scrollY", "innerHeight",
+  "devicePixelRatio", "ImageData", "Worker", "self", "reportError", "MessageChannel"];
+const saved = Object.fromEntries(GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+after(() => {
+  for (const [name, descriptor] of Object.entries(saved)) {
+    if (descriptor === undefined) delete globalThis[name];
+    else Object.defineProperty(globalThis, name, descriptor);
+  }
+});
+
+test("the worker reports a rejection nothing handles as an uncaught error, which reaches the page's Worker.onerror", async () => {
+  const scope = Object.assign(new EventTarget(), { postMessage() {} });
+  const reported = [];
+  /* A channel that holds no port open, so the test process can end. */
+  const MessageChannel = class { port1 = {}; port2 = { postMessage() {} }; };
+  Object.assign(globalThis, { self: scope, reportError: (error) => reported.push(error), MessageChannel });
+  await import("../../web/worker.ts");
+  const reason = new Error("lost");
+  const event = Object.assign(new Event("unhandledrejection", { cancelable: true }), { reason });
+  scope.dispatchEvent(event);
+  assert.deepEqual(reported, [reason]);
+  assert.ok(event.defaultPrevented, "not also logged as an unhandled rejection");
+});
+
+/*
+ * Loads web/main.ts afresh over fake globals: a document holding the
+ * page's elements, a window and a worker that records its messages.
+ * Answers the globals for inspection.
+ */
+let loads = 0;
+async function loadMain({ search = "", context = {} } = {}) {
+  const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "palette", "screen"];
+  const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
+  elements.screen.getContext = () => context;
+  const document = Object.assign(new EventTarget(), {
+    getElementById: (id) => elements[id] ?? null,
+    createElement: () => new FakeElement(),
+    documentElement: { clientWidth: 1024 },
+    activeElement: null, visibilityState: "visible", pointerLockElement: null,
+  });
+  const window = new EventTarget();
+  const workers = [];
+  Object.assign(globalThis, {
+    document, window,
+    addEventListener: window.addEventListener.bind(window),
+    location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
+    requestAnimationFrame: () => 0, scrollY: 0, innerHeight: 800, devicePixelRatio: 1,
+    ImageData: class { constructor(data) { this.data = data; } },
+    Worker: class {
+      constructor(url) { this.url = String(url); this.posted = []; workers.push(this); }
+      postMessage(message) { this.posted.push(message); }
+    },
+  });
+  await import(`../../web/main.ts?load=${++loads}`);
+
+  return { elements, window, workers };
+}
+
+test("the page wires its worker, shows the assets and waits for a disk choice, with no hook unless asked", async () => {
+  const { elements, window, workers } = await loadMain();
+  assert.equal(workers.length, 1);
+  assert.match(workers[0].url, /worker\.js$/);
+  assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
+  assert.equal(elements.assets.children.length, 2, "the release disk's and the boot PROM's notices");
+  assert.equal(elements.start.disabled, false);
+  assert.equal(elements["start-file"].disabled, false);
+  assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
+  assert.equal(TEST_HOOK_GLOBAL in window, false);
+  window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "boom" }));
+  assert.equal(elements.status.textContent, "page error: boom" + RESTART);
+  workers[0].onerror(errorEvent("late"));
+  assert.equal(elements.notices.children.at(-1).textContent, "also failed: the worker failed: late");
+});
+
+test("with ?test-hook the page exposes a frozen hook and says so", async () => {
+  const { elements, window } = await loadMain({ search: "?test-hook" });
+  const hook = window[TEST_HOOK_GLOBAL];
+  assert.ok(Object.isFrozen(hook));
+  assert.equal(hook.status().phase, "waiting");
+  assert.throws(() => { window[TEST_HOOK_GLOBAL] = {}; }, TypeError);
+  assert.ok(elements.notices.children.some((item) => /test hook/.test(item.textContent)));
+});
+
+test("a page with no 2D canvas fails visibly and starts no worker", async () => {
+  const { elements, workers } = await loadMain({ context: null });
+  assert.equal(elements.status.textContent, "the page has no 2D canvas, so it cannot show the screen" + RESTART);
+  assert.equal(workers.length, 0);
+});

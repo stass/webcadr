@@ -151,3 +151,14 @@ scope.onmessage = (event: MessageEvent) => {
 };
 
 scope.onmessageerror = () => post({ type: "notice", text: "message refused: it could not be deserialised" });
+
+/*
+ * A rejection nothing handles is reported as an uncaught error, which the
+ * page's worker error handler shows as it fails (web/page.ts
+ * Page.connect); an unhandled rejection in a worker would otherwise reach
+ * no one.
+ */
+scope.addEventListener("unhandledrejection", (event) => {
+  event.preventDefault();
+  reportError(event.reason);
+});

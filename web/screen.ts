@@ -57,6 +57,28 @@ export class Screen {
     return frame.rows.length === 0 ? null : { top: frame.rows[0], bottom: frame.rows[frame.rows.length - 1] + 1 };
   }
 
+  /*
+   * The canvas pixels as lm_cadr_tv_pbm writes the TV memory, so its bytes
+   * equal what `lm boot --screen` dumps at the same boundary: a plain PBM,
+   * '1' for a pixel in a 1 bit's colour under the shown polarity, a newline
+   * after pixel i whenever i is a positive multiple of 70, none after the
+   * last. It reads the pixels, not the bits, so a fault in the expansion
+   * shows in it.
+   */
+  pbm(): Uint8Array<ArrayBuffer> {
+    const header = `P1\n${SCREEN_WIDTH} ${SCREEN_HEIGHT}\n`;
+    const pixels = SCREEN_WIDTH * SCREEN_HEIGHT;
+    const out = new Uint8Array(header.length + pixels + Math.floor((pixels - 1) / 70));
+    const one = this.blackOnWhite ? BLACK : WHITE;
+    let n = 0;
+    for (const c of header) out[n++] = c.charCodeAt(0);
+    for (let i = 0; i < pixels; i++) {
+      out[n++] = this.rgba[i] === one ? 0x31 : 0x30;
+      if (i !== 0 && i % 70 === 0) out[n++] = 0x0a;
+    }
+    return out;
+  }
+
   /* Expands one row: pixel i is bit i mod 32 of word i / 32, a 1 bit black on white or white on black. */
   private paintRow(row: number): void {
     const [one, zero] = this.blackOnWhite ? [BLACK, WHITE] : [WHITE, BLACK];

@@ -3,15 +3,14 @@
 
 // S5.3's browser test: a session typed and clicked through in a real
 // browser, with no key left down after focus loss. It waits for a
-// browser runner over the DevTools protocol (S5.7b) and the page's test
-// hook (S5.7a); tests/web/input.test.mjs checks the same logic in Node
-// through a fake DOM meanwhile.
+// browser runner over the DevTools protocol (S5.7b), which drives the
+// page's test hook (web/page.ts TestHook); tests/web/input.test.mjs
+// checks the same logic in Node through a fake DOM meanwhile.
 //
-// What it does once they exist, through the hook (which S5.7a defines:
-// a screen digest, injected events, and here also the held keys, from
-// Input.keyboard.heldWords() and Input.mouse.heldSwitches()):
-// 1. Serve the page with the release disk (make serve-web) and open it
-//    in headless Chromium, starting the release disk.
+// What it does once the runner exists, through the hook's screenDigest(),
+// status(), heldWords() and heldSwitches():
+// 1. Serve the page with the release disk (make serve-web) and open it,
+//    with ?test-hook, in headless Chromium, starting the release disk.
 // 2. Wait for the date prompt's screen digest; click the screen
 //    (Input.dispatchMouseEvent pressed and released), then type a date
 //    and Return with Input.dispatchKeyEvent (trusted keydown and keyup
@@ -24,4 +23,4 @@
 import { test } from "node:test";
 
 test("a browser session is typed and clicked through, and no key stays down after focus loss",
-  { skip: "needs the S5.7b browser runner and the S5.7a page hook; no browser runner is installed here" }, () => {});
+  { skip: "needs the S5.7b browser runner; no browser runner is installed here" }, () => {});

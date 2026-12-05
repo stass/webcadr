@@ -1012,9 +1012,18 @@ that falls outside or between its packages.
   names SUSPEND.
 - [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
   click through a session, nothing held after focus loss) is skipped: it
-  needs the S5.7b DevTools runner and the S5.7a page hook, which should
-  report `Input.keyboard.heldWords()` and `Input.mouse.heldSwitches()`.
-  The file lists its steps.
+  needs the S5.7b DevTools runner, which drives the page's test hook
+  (`?test-hook`, web/page.ts `TestHook`). The file lists its steps.
+- [Low] web/page.ts, web/worker.ts: a stalled fetch (the worker's assets
+  or `lm-core.wasm`) leaves the status line on its progress message
+  ("loading the assets and starting") with no
+  failure, since no step has a deadline. The page is not blank, but it
+  never says the load is stuck; give each load a deadline that fails the
+  page.
+- [Low] web/page.ts `T0_NOTICE`: the page says only T0 runs whenever the
+  machine starts, since no faster tier exists. Once the worker can load a
+  T1 module, its started message reports the tier it runs, and the page
+  shows the T0 notice only when that is T0 (design.md 10.3).
 - [Medium] web/machine.ts `RunLoop.input`: at twice `queueLimit` a key
   or switch change is dropped, a release included, which leaves that key
   or button down in the guest while the page thinks it up. Motion is

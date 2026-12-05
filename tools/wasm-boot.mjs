@@ -24,7 +24,8 @@
 // (web/protocol.ts checkFrame, web/screen.ts) checks and applies each
 // frame, received through a structured clone, and acknowledges it a chunk
 // later, so some chunks find the credit out. At the stop the last rows are
-// posted, and the page's pixels are written as a PBM in --screen's form.
+// posted, and the page's pixels are written as a PBM in --screen's form
+// (web/screen.ts Screen.pbm, which the page's test hook digests).
 //
 // The disk image stays on disk: the core reads its blocks through the
 // lm_host.disk_read import, which reads them from the file. The overlay
@@ -37,8 +38,8 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFi
 import { BLOCK_BYTES, CoreError, diskReader, place as placeIn, readCString } from "../web/core.ts";
 import { ScreenRows } from "../web/display.ts";
 import { DEFAULT_OPTIONS } from "../web/machine.ts";
-import { checkFrame, SCREEN_HEIGHT, SCREEN_WIDTH } from "../web/protocol.ts";
-import { BLACK, Screen, WHITE } from "../web/screen.ts";
+import { checkFrame } from "../web/protocol.ts";
+import { Screen } from "../web/screen.ts";
 
 // The core's limits (include/lm/cadr.h LM_CADR_PROM_IMAGE_BYTES,
 // include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
@@ -213,27 +214,9 @@ function pageDisplay(core) {
       acknowledge();
       post();
       acknowledge();
-      return pbmOf(screen);
+      return screen.pbm();
     },
   };
-}
-
-// The page's pixels as lm_cadr_tv_pbm writes the memory: '1' for a 1 bit
-// under the screen's polarity, a newline after pixel i whenever i is a
-// positive multiple of 70, none after the last.
-function pbmOf(screen) {
-  const header = `P1\n${SCREEN_WIDTH} ${SCREEN_HEIGHT}\n`;
-  const pixels = SCREEN_WIDTH * SCREEN_HEIGHT;
-  const rgba = new Uint32Array(screen.pixels.buffer);
-  const one = screen.blackOnWhiteShown ? BLACK : WHITE;
-  const out = new Uint8Array(header.length + pixels + Math.floor((pixels - 1) / 70));
-  let n = 0;
-  for (const c of header) out[n++] = c.charCodeAt(0);
-  for (let i = 0; i < pixels; i++) {
-    out[n++] = rgba[i] === one ? 0x31 : 0x30;
-    if (i !== 0 && i % 70 === 0) out[n++] = 0x0a;
-  }
-  return out;
 }
 
 function writeNew(path, bytes) {

@@ -739,7 +739,14 @@ file when the guest reads it, verified against the index
 missing checkpoint means a cold boot. The page never stays blank: error
 handlers are installed before any module loads, and every failure, in
 page or worker, ends in one function that shows what happened, including
-that the machine is running T0.
+that the machine is running T0. Browser tests drive the page through a
+test hook that exists only when the page's URL carries the `test-hook`
+query parameter: it reports the page's status, the keys and buttons the
+guest holds and the SHA-256 of the screen in the PBM form `lm boot
+--screen` writes, and it injects keys and mouse events through the
+page's own input. It is a property of the page's window, so only script
+on the page's origin reaches it, and it grants that script nothing it
+could not already do through the document.
 
 ## 11. Files, network and persistence
 

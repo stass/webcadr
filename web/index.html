@@ -8,25 +8,38 @@
 <style>
   body { font-family: system-ui, sans-serif; margin: 1em; }
   #status { font-family: ui-monospace, monospace; }
+  #status.failed { color: #b00000; font-weight: bold; }
   canvas { display: block; outline: 1px solid #888; image-rendering: pixelated; }
 </style>
 <script>
-  // Installed before any module loads, so a failure to load one is shown.
-  addEventListener("error", (event) => {
-    const status = document.getElementById("status");
-    if (status !== null) status.textContent = "page error: " + (event.message || event.type);
-  }, true);
+  // Installed before any module loads, so a module that fails to load or
+  // to run is shown. Once web/main.ts runs, web/page.ts owns the status
+  // line (main.ts marks it data-page) and every failure, and this stands
+  // down.
+  (function () {
+    function early(text) {
+      var status = document.getElementById("status");
+      /* The first failure stays, as web/page.ts Page.fail keeps it. */
+      if (status === null || status.hasAttribute("data-page") || status.className === "failed") return;
+      status.textContent = "page error: " + text + " (reload the page to start again)";
+      status.className = "failed";
+    }
+    addEventListener("error", function (event) { early(event.message || "a script or resource did not load"); }, true);
+    addEventListener("unhandledrejection", function (event) { early(String(event.reason)); });
+  })();
 </script>
 <script type="module" src="main.js"></script>
 </head>
 <body>
-<p id="status">loading the page</p>
+<p id="status" role="status">loading the page</p>
+<noscript><p>This page runs the machine with JavaScript, which is off.</p></noscript>
 <p>
   <button id="start" disabled>Start with the release disk</button>
   or <label>a disk image <input id="disk" type="file"></label>
   <button id="start-file" disabled>Start with this disk</button>
 </p>
 <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
+<p id="tier"></p>
 <ul id="notices"></ul>
 <p id="palette" title="Space Cadet keys: hold one with the pointer while typing"></p>
 <canvas id="screen" width="768" height="963" tabindex="0"></canvas>
