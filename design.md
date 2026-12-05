@@ -719,8 +719,9 @@ The release band does not contain the local file system, and the release
 loads it only through a Chaosnet file server (E11). The first release
 therefore includes a virtual Chaosnet: an in-process switch connecting the
 machine's Chaosnet interface to a host-side peer that answers as the
-site's file server for the MINI and FILE protocols the guest already
-speaks, and as its time server. Through it the guest loads `LOCAL-FILE`,
+site's system host MIT-OZ: its file server for the FILE protocol the guest
+already speaks, and its time server
+([`chaosnet-peer.md`](docs/chaosnet-peer.md)). Through it the guest loads `LOCAL-FILE`,
 initialises the disk's `FILE` partition once and keeps its files there, so
 they persist with the overlay; a band saved with the file system loaded,
 in a free `LOD` partition, avoids loading it at each cold boot. That the
@@ -816,6 +817,8 @@ sections summarise), `machine-contract.md` (the hardware facts of the step),
 [`band-format.md`](docs/band-format.md),
 [`lockstep.md`](docs/lockstep.md),
 [`micro-record.md`](docs/micro-record.md), [`fixtures.md`](docs/fixtures.md),
+[`chaosnet-peer.md`](docs/chaosnet-peer.md) (the time and file peer on the
+virtual Chaosnet),
 [`reference.md`](docs/reference.md),
 [`compatibility.md`](docs/compatibility.md),
 [`profile-datalog.md`](docs/profile-datalog.md),

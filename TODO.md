@@ -131,7 +131,15 @@ that falls outside or between its packages.
   `LOCAL-FILE`: a confined peer serving the release tree as MIT-OZ, not
   upstream's removed host-wide server. Packets move in the reference (the
   fork's level Chaosnet interrupt); how far `make-system` gets without a
-  server is in E11 part 3.
+  server is in E11 part 3. The peer and the fork changes it needs are
+  `docs/chaosnet-peer.md` section 9, built by packages P6a-P6c of its
+  section 13.
+- [Medium] docs/chaosnet-peer.md section 6.3: the peer serves the user
+  directory read-only, so files cannot be written out of the machine
+  (design 11.1, getting files out). Design `OPEN WRITE`, the write
+  `CLOSE` reply, `DELETE`, `RENAME` and `DIRECTORY` for the user store,
+  confined to new regular files inside the directory with bounded sizes,
+  with S4.5 or S7.1.
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v microseconds of virtual time after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
@@ -1024,7 +1032,8 @@ the cursor, move it,
   `lm_cadr_chaos_offer`), so the machine sees only its own loopback and
   self-addressed packets, while the reference's local backend answers
   STATUS, TIME and UPTIME (docs/reference.md). Add the peer and logged
-  packets with the event package (plan S3.4, S4.4).
+  packets with the event package (plan S3.4, S4.4;
+  `docs/chaosnet-peer.md` packages P1 and P5).
 - [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
   tests/fuzz/fuzz_events.c: the event source's function pointer and its
   cache of the last event served a run that asked for one event at each
