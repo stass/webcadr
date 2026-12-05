@@ -6,9 +6,8 @@ require_relative "../error"
 
 module LM
   module Gen
-    # The table readers and C emitters the word-table, FEF-layout and
-    # transport-table generators share (LM::Gen::WordTable, FefLayout,
-    # TransportTable). Its public functions are exactly that shared set:
+    # The table readers and C emitters the word-table and FEF-layout
+    # generators share (LM::Gen::WordTable, FefLayout). Its public functions are exactly that shared set:
     # entries, find_field, fetch_field, find_note and heading read a
     # profile table; c_name, c_int, comment, field_block, check_unique and
     # render_block build the C text, field_defines a byte field's defines.

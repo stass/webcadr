@@ -247,13 +247,18 @@ that falls outside or between its packages.
   a_memory_variables and meters (about 14,000 lines) are read by nothing
   kept. Decide whether tools still need them, else drop them from the
   extractor.
-- [Low] profiles/100/transport.json, tools/gen-transport-table, the typed
-  access funnel in src/core/mem.c and include/lm/mem.h: the table is not
-  converted to Datalog; it is deleted with its generator, the typed funnel
-  and tests/unit/test_transport.c as part of plan S2.6a's rewrite of mem.c
-  (the microcode does transport; docs/microcode-engine.md A.1, A.2). The
-  extractor tools/lib/lm/profile/transport.rb may stay as tool input
-  (design.md section "Profiles"); decide then.
+- [Low] profiles/100/transport.json, tools/lib/lm/profile/transport.rb:
+  nothing in the build reads the transport table since its C header,
+  generator and the typed access funnel were deleted (the microcode does
+  transport; docs/microcode-engine.md A.1, A.2). Decide whether tools need
+  the table (design.md section "Profiles"), else delete it with its
+  extractor, tests/tools/test_profile_transport.rb and its README section.
+- [Low] include/lm/address_layout.h, tools/lib/lm/gen/address_layout.rb:
+  the windows (`LM_WINDOW_BASE`, `LM_WINDOWS`, `LM_WINDOW_ALIASES`), the
+  M-memory size and the page hash table entry fields were emitted for the
+  deleted access funnel and page hash table search; no C code reads them.
+  Drop them from the generator and its checks, or name the engine code
+  that will read them.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
   tools/lib/lm/profile/isa_facts.rb, rules/isa.dl (`lap_repeated`): the
   extractor keeps a fields or lap_symbols name defined twice, marked
@@ -683,18 +688,6 @@ that falls outside or between its packages.
   a site's effective I-ARG is not in the table. Scan every instruction
   naming an access kind or one of the tables, across the microcode files,
   and list or refuse each effective I-ARG.
-- [Medium] src/core/mem.c `lm_mem_fetch_code`: the code fetch checks the PC
-  against a `limit_pc` its caller supplies, while design 4.5 at 52fa4de bounds it
-  against the FEF, so every caller must derive the limit correctly. Once
-  the FEF reader (S1.6) exists, take the bound from a validated FEF instead.
-- [Medium] src/core/mem.c `store_word`, design.md 4.5 at 52fa4de: the store routine
-  is where a write to a `code` page drops compiled-code lookups and dirty
-  state is recorded, but it sees only a physical address, while `code`
-  lives on virtual `xlate` entries; a physical write would miss the
-  invalidation. The pager and compiler need per-frame code and dirty state
-  the routine can read.
-- [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
-  reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
   `layout.dl` `page_hash_table` status marks are not checked, so an
   unverified alias would be routed without a mark.
@@ -708,19 +701,6 @@ that falls outside or between its packages.
   the constant's register to the map write or bound it by the field;
   nothing checks that every `forward` kind has an address rule; only a
   `(LISP-BYTE f) MD` test counts as testing the word.
-- [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
-  the resident fill takes the oldspace and extra-PDL flags from the
-  entry's second word, as the microcode's map reload does (layout.dl
-  `map_loads` `reload`). A meta-bit check on a page whose map is not
-  loaded reads the region's bits instead (`GET-MAP-BITS`), which equal
-  the entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`).
-  The pager contract (docs/microcode-notes/pager-contract.md 13) keeps the entry's bits
-  for a fillable page and the region's for any other; close P2 there
-  with a check over both S0.7 exports that every resident entry's meta
-  bits 19 and 18 equal its region's map bits.
-- [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
-  it clears the guard that stops the handler's virtual accesses. Refuse it
-  with `LM_MEM_UNSUPPORTED` while a handler runs.
 
 ### Boot
 
@@ -998,49 +978,9 @@ that falls outside or between its packages.
 
 ### Kept code awaiting its rewrite
 
-- [Low] src/core/mem.c, include/lm/mem.h: the engine has its own
-  physical store, `lm_cadr_physical_t` (include/lm/cadr_memory.h,
-  src/cadr/memory.c), beside the kept memory layer, where plan S2.13
-  has the store rewritten in place. The version 3 loader does not use
-  the kept layer, but the kept device layer (src/dev, whose disk overlay
-  the loader and the tools use), include/lm/interp.h, include/lm/state.h,
-  tools/lm/lockstep.c and their unit tests still include it. Delete
-  src/core/mem.c and include/lm/mem.h with the rewrite that removes the
-  last of these, so the tree has one physical store. Removal plan, one
-  commit each, nothing the engine runs changing:
-  1. Delete the kept device models (src/dev/devices.c, chaos.c,
-     dev_internal.h, include/lm/device_record.h, their half of
-     include/lm/devices.h, tests/unit/test_dev_devices.c and
-     test_dev_chaos.c): nothing outside them calls them; src/cadr has
-     the register-level models and the version 3 DEVS section. The rest
-     of include/lm/devices.h, the disk overlay, becomes
-     include/lm/disk_overlay.h, without include/lm/interp.h.
-  2. Delete the disk overlay's paging partition (`lm_disk_set_paging`,
-     `lm_disk_paging`), which only the deleted pager read.
-  3. Delete `lm_record_take` from tools/lm/lockstep.c (the
-     macroinstruction boundary record, no caller; the micro lockstep
-     uses tools/lm/micro_record.c), move the event types to
-     include/lm/events.h, and delete include/lm/interp.h and
-     include/lm/state.h.
-  4. Delete src/core/mem.c, include/lm/mem.h, src/core/pht.c,
-     include/lm/pht.h, tests/unit/test_mem.c, test_resident.c,
-     test_transport.c and test_pht.h, and the transport table only
-     mem.c reads (include/lm/transport_table.h and its generator).
-- [Medium] src/core/mem.c `lm_mem_set_device`, src/dev/devices.c: a device
-  installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
-  the funnel does not stop a handler that writes from inside such a read.
-  Check the declaration, or drop the flag, in S2.6a's rewrite of mem.c.
-- [Low] src/core/mem.c `lm_mem_write_tested`, `lm_mem_write_test`: which
-  raw stores run the write test is a list of call sites each caller must
-  remember. S2.6a's rewrite gives the memory layer one tested store and
-  one untested store, named for what they do.
 - [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
-- [Low] src/core/mem.c, include/lm/mem.h: the pager hooks
-  (`lm_mem_set_pager`, `lm_mem_stop_pager`, `pager_takes`, `LM_MEM_PAGER`,
-  `lm_xlate_get`) are unreached; S2.6a's rewrite of mem.c removes them,
-  and with them src/core/pht.c.
 
 ## Security residuals
 

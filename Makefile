@@ -104,7 +104,6 @@ GENERATED += include/lm/disk_layout.h
 GENERATED += src/isa/decode_tables.h
 GENERATED += include/lm/address_layout.h
 GENERATED += include/lm/fef_layout.h
-GENERATED += include/lm/transport_table.h
 GENERATED += include/lm/objects_table.h
 GENERATED += include/lm/state_layout.h
 GENERATED += include/lm/cadr_table.h
@@ -210,11 +209,6 @@ $(BUILD)/gen/include/lm/fef_layout.h: profiles/100/fef.dl profiles/100/documents
 		profiles/100/rules/fef.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-fef-layout profiles/100 > $@.tmp
-	mv $@.tmp $@
-
-$(BUILD)/gen/include/lm/transport_table.h: FORCE
-	@mkdir -p $(@D)
-	$(RUBY) tools/gen-transport-table profiles/100/transport.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.dl profiles/100/rules/objects.dl \
@@ -555,11 +549,10 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
-		tools/lm/lockstep.h $(CORE_SRCS) \
-		$(wildcard include/lm/*.h src/core/*.h)
+		tools/lm/lockstep.h $(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_trace.c \
-		tools/lm/lockstep.c $(CORE_SRCS)
+		tools/lm/lockstep.c
 
 $(F)/fuzz-events: tests/fuzz/fuzz_events.c src/core/events.c \
 		include/lm/events.h $(wildcard include/lm/*.h)

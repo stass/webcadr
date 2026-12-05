@@ -11,8 +11,7 @@ module LM
     # profiles/*/layout.dl), the window aliases of its io table
     # (profiles/*/io.json `windows`) and the instruction-fetch rule of its
     # fef table (the LM::Fef table), both with symbolized keys,
-    # into the C header include/lm/address_layout.h that the access funnel
-    # (src/core/mem.c) routes with.
+    # into the C header include/lm/address_layout.h.
     #
     # The virtual address space it describes (design.md sections 4.3, 4.4):
     #
