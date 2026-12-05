@@ -12,6 +12,7 @@
 #ifndef LM_TESTS_JIT_MODULE_H
 #define LM_TESTS_JIT_MODULE_H
 
+#include <errno.h>
 #include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -49,8 +50,11 @@ validates(const uint8_t *bytes, size_t length)
 		char *argv[] = { (char *)(tool != NULL ? tool : "wasm-tools"), "validate",
 		    "--features=-all,wasm1", path, NULL };
 
+		/* libFuzzer's timer signals interrupt waitpid; retry so the
+		 * file is not unlinked while the validator still reads it. */
 		if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) == 0)
-			(void)waitpid(pid, &status, 0);
+			while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+				;
 	}
 	unlink(path);
 	return written && WIFEXITED(status) && WEXITSTATUS(status) == 0;
