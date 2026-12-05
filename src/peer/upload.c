@@ -48,11 +48,9 @@ lm_upload_open(lm_upload_t *upload)
 }
 
 lm_upload_error_t
-lm_upload_add(lm_upload_t *upload, const char *name, size_t name_len, const uint8_t *bytes,
-              size_t length, uint64_t mtime)
+lm_upload_check(const lm_upload_t *upload, const char *name, size_t name_len, size_t length, uint64_t mtime)
 {
-	lm_store_t *store = &upload->store;
-	lm_upload_file_t *f;
+	const lm_store_t *store = &upload->store;
 
 	/* One component under the name rules, as the guest would ask for it, and not hidden. */
 	if (!lm_store_name_valid(name, name_len) || name[0] == '.')
@@ -70,6 +68,19 @@ lm_upload_add(lm_upload_t *upload, const char *name, size_t name_len, const uint
 		return LM_UPLOAD_TOTAL;
 	if (mtime >= LM_STORE_MTIME_LIMIT)
 		return LM_UPLOAD_BAD_TIME;
+	return LM_UPLOAD_OK;
+}
+
+lm_upload_error_t
+lm_upload_add(lm_upload_t *upload, const char *name, size_t name_len, const uint8_t *bytes,
+              size_t length, uint64_t mtime)
+{
+	lm_store_t *store = &upload->store;
+	lm_upload_file_t *f;
+	lm_upload_error_t refused = lm_upload_check(upload, name, name_len, length, mtime);
+
+	if (refused != LM_UPLOAD_OK)
+		return refused;
 	f = &upload->files[store->count];
 	for (size_t i = 0; i < name_len; i++)
 		f->name[i] = name[i];

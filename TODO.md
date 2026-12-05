@@ -157,9 +157,6 @@ that falls outside or between its packages.
 - [Low] web/pack.ts PackFetcher: each request posts a notice, and the
   page keeps a bounded list, so a long session pushes out the start's
   notices; count requests in the status line instead.
-- [Medium] docs/chaosnet-peer.md sections 6.3 and 6.4: the browser's side
-  of uploads (drop and pick) and downloads (its sink and the save
-  question) are package P7b; the native side is built.
 - [Low] src/peer/file.c, docs/chaosnet-peer.md 5.3 and 5.6: OPEN READ
   and an input `CLOSE` find their data connection by either handle, so
   a `CLOSE` on `O<nnnn>` with no output open stops an input streaming on
@@ -1055,6 +1052,16 @@ that falls outside or between its packages.
   step on the boot (the S6.2 cache's gain). Extracting only the fields a
   word's class reads, with no cache, may recover part of it; measure on
   the boot workload before and after.
+- [Low] web/transfers.ts `uploadOne`, web/worker.ts `onmessageerror`: an
+  upload message the worker cannot deserialise is never answered, so the
+  page's upload queue waits for good. Give uploads a serial the worker
+  answers from `onmessageerror`, or a page-side deadline.
+- [Low] web/transfers.ts, web/protocol.ts: the page's upload limits
+  (`UPLOAD_FILES_MAX`, `UPLOAD_TOTAL_MAX`, `UPLOAD_SIZE_MAX`, `NAME_MAX`)
+  copy `include/lm/upload.h` and the store's, and the page keeps its own
+  count of the store; nothing checks they agree. Have the worker's
+  `uploaded` answer carry the store's count and total, or test the
+  constants against a core export.
 - [Medium] web/worker.ts (design 8.2, engine 9.2): an idle guest takes a
   full browser core, since the default is no throttling. The trace the
   policy waited for exists: S6.1 (engine 11.5, H13) shows the idle

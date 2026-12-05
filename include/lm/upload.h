@@ -65,6 +65,13 @@ void lm_upload_open(lm_upload_t *upload);
 lm_upload_error_t lm_upload_add(lm_upload_t *upload, const char *name, size_t name_len,
                                 const uint8_t *bytes, size_t length, uint64_t mtime);
 
+/*
+ * Why lm_upload_add() would refuse a file of length bytes named name,
+ * modified at mtime, before its bytes exist, or LM_UPLOAD_OK; a host that
+ * allocates a file's memory only once it passes calls this first.
+ */
+lm_upload_error_t lm_upload_check(const lm_upload_t *upload, const char *name, size_t name_len, size_t length,
+                                  uint64_t mtime);
 const char *lm_upload_strerror(lm_upload_error_t error);
 
 #endif

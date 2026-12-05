@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { ASSETS } from "../../web/asset-manifest.ts";
-import { attachPeer, BLOCK_BYTES, CoreError, KeyOffer, loadState, place, readCString, Status } from "../../web/core.ts";
+import { attachPeer, BLOCK_BYTES, CoreError, KeyOffer, loadState, NO_DOWNLOADS, place, readCString, Status, upload } from "../../web/core.ts";
 import { openPackIndex, PackFetcher } from "../../web/pack.ts";
 import { LOADED, pieces } from "./peer-session.mjs";
 
@@ -40,7 +40,7 @@ async function instance(disk) {
     return TIME_OF_DAY;
   };
   ({ exports: core } = (await WebAssembly.instantiate(readFileSync(join(dir, "lm-core.wasm")),
-    { lm_host: { disk_read: read, time_of_day: time } })).instance);
+    { lm_host: { disk_read: read, time_of_day: time, ...NO_DOWNLOADS } })).instance);
   const prom = readFileSync(join(dir, ASSETS.prom.path));
   const blocks = disk.length / BLOCK_BYTES;
   assert.ok(core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, 0n), readCString(core.memory, core.lm_error() >>> 0));
@@ -81,6 +81,32 @@ test("the peer attaches once, to an interactive machine, after any load, over a 
   const checkpoint = readFileSync(files[1]);
   assert.ok(!other.lm_load_state(place(other, checkpoint), checkpoint.length));
   assert.match(error(other), /before the peer is attached/);
+});
+
+test("the upload export needs the peer and refuses a range outside the memory and each name and size rule", { skip }, async () => {
+  const disk = gunzipSync(readFileSync(files[0]));
+  const index = readFileSync(files[2]).subarray(0, ASSETS.pack.index.size);
+  const { core: bare } = await instance(disk);
+  assert.ok(bare.lm_set_interactive());
+  assert.throws(() => upload(bare, "notes.text", new Uint8Array(3)), /need the Chaosnet peer/);
+  const { core } = await instance(disk);
+  assert.ok(core.lm_set_interactive());
+  attachPeer(core, index, ASSETS.pack.size);
+  const size = core.memory.buffer.byteLength;
+  const name = place(core, new TextEncoder().encode("notes.text"));
+  assert.equal(core.lm_upload_reserve(size - 4, 10, 1), 0);
+  assert.match(error(core), /outside the memory/);
+  assert.equal(core.lm_upload_reserve(name, 10, 16 * 1024 * 1024 + 1), 0);
+  assert.match(error(core), /over 16 MiB/);
+  assert.equal(core.memory.buffer.byteLength, size, "a refused upload allocates nothing");
+  assert.ok(!core.lm_upload_add());
+  assert.match(error(core), /no upload is reserved/);
+  for (const bad of ["", ".hidden", "a b", "a/b", "caf\u00e9", "x".repeat(256)])
+    assert.throws(() => upload(core, bad, new Uint8Array(1)), /the upload is refused: the name is not one component/, JSON.stringify(bad));
+  upload(core, "notes.text", new TextEncoder().encode("hi\n"));
+  assert.equal(error(core), "");
+  assert.throws(() => upload(core, "NOTES.TEXT", new Uint8Array(1)), /is uploaded already/);
+  upload(core, "empty", new Uint8Array(0));
 });
 
 test("from the Listener the peer answers TIME with the host's time of day and serves a QFASL file from the lazy pack",

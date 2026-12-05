@@ -14,6 +14,11 @@ export const KEY_WORD_MAX = 0xffffff; /* a keyboard word is 24 bits (device cont
 export const MOUSE_COUNT_MIN = -2048; /* LM_CADR_IOB_MOUSE_COUNT_MIN and _MAX (device contract 7.3) */
 export const MOUSE_COUNT_MAX = 2047;
 export const MOUSE_SWITCHES_MAX = 7;
+/* An upload's size and name length (docs/chaosnet-peer.md 6.1, 10): the entry size and the name limit. */
+export const UPLOAD_SIZE_MAX = 16 * 1024 * 1024;
+export const NAME_MAX = 255;
+/* A download's handle: the core's lm_host.download_begin answer, a nonzero 32-bit count. */
+export const DOWNLOAD_ID_MAX = 0xffff_ffff;
 
 /*
  * A frame is the TV memory (lm_framebuffer): pixel i in display order is
@@ -60,7 +65,18 @@ export type ShownMessage = { type: "shown"; serial: number };
  * disk-image message; discard the saved changes (the user confirmed).
  */
 export type DiskMessage = { type: "hidden" } | { type: "export" } | { type: "reset" };
-export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage;
+/*
+ * Page to worker, for the Chaosnet peer's files (docs/chaosnet-peer.md
+ * 6.3, 6.4): add a file the user handed over to the upload store, which
+ * the page checked before reading it; and the user's answer to the
+ * question about a finished download.
+ */
+export type DownloadAnswer = "save" | "discard" | "refuse";
+export const DOWNLOAD_ANSWERS: readonly DownloadAnswer[] = ["save", "discard", "refuse"];
+export type FileMessage =
+  | { type: "upload"; name: string; bytes: ArrayBuffer }
+  | { type: "download-answer"; id: number; answer: DownloadAnswer };
+export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage | FileMessage;
 
 /* Worker to page. */
 export type WorkerMessage =
@@ -72,7 +88,13 @@ export type WorkerMessage =
   /* Whether the disk's changes are saved in the browser now, and what the user should know about it. */
   | { type: "storage"; saved: boolean; text: string }
   /* The answer to an export message: the disk as it stood, every block in order, or why there is none. */
-  | { type: "disk-image"; image: ArrayBuffer } | { type: "disk-image"; image: null; reason: string };
+  | { type: "disk-image"; image: ArrayBuffer } | { type: "disk-image"; image: null; reason: string }
+  /* The answer to an upload message: null when the file is in the upload store, else why it is not. */
+  | { type: "uploaded"; name: string; refused: string | null }
+  /* The guest completed a file under /download/, which awaits the user's answer. */
+  | { type: "download"; id: number; name: string; size: number }
+  /* The bytes of the download the user chose to save, in order. */
+  | { type: "download-file"; id: number; parts: Uint8Array<ArrayBuffer>[] };
 
 /* The checked message, or the reason it is refused. */
 export type Checked = { ok: true; message: PageMessage } | { ok: false; reason: string };
@@ -125,9 +147,29 @@ export function checkPageMessage(data: unknown): Checked {
     case "export":
     case "reset":
       return { ok: true, message: { type: data.type } };
+    case "upload":
+      if (typeof data.name !== "string" || data.name.length === 0 || data.name.length > NAME_MAX)
+        return refuse(`an upload's name is not 1 to ${NAME_MAX} characters`);
+      if (!(data.bytes instanceof ArrayBuffer) || data.bytes.byteLength > UPLOAD_SIZE_MAX)
+        return refuse(`an upload's bytes are not a buffer of at most ${UPLOAD_SIZE_MAX} bytes`);
+      return { ok: true, message: { type: "upload", name: data.name, bytes: data.bytes } };
+    case "download-answer":
+      if (!intIn(data.id, 1, DOWNLOAD_ID_MAX)) return refuse("a download answer's file is not a download's handle");
+      if (!DOWNLOAD_ANSWERS.includes(data.answer as DownloadAnswer)) return refuse("a download answer is not save, discard or refuse");
+      return { ok: true, message: { type: "download-answer", id: data.id, answer: data.answer as DownloadAnswer } };
     default:
       return refuse("a message of unknown type");
   }
+}
+
+/*
+ * The worker's answer to a page message its check refused, or null: a
+ * refused upload is still answered as refused, so the page's upload
+ * queue, which waits for each upload's answer, moves on.
+ */
+export function refusalAnswer(data: unknown, reason: string): WorkerMessage | null {
+  if (!isRecord(data) || data.type !== "upload") return null;
+  return { type: "uploaded", name: typeof data.name === "string" ? data.name : "", refused: reason };
 }
 
 /* The checked frame, or the reason it is refused. */

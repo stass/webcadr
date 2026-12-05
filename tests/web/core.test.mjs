@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BlockStore } from "../../web/block-store.ts";
-import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, KeyOffer, place, readCString, Status } from "../../web/core.ts";
+import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, KeyOffer, NO_DOWNLOADS, place, readCString, Status } from "../../web/core.ts";
 import { MemoryStorage } from "./memory-storage.mjs";
 import { DEFAULT_OPTIONS, RunLoop } from "../../web/machine.ts";
 
@@ -42,7 +42,7 @@ test("a deterministic machine refuses the host's time and input", { skip }, asyn
     new Uint8Array(core.memory.buffer, dst >>> 0, n * 1024).set(bytes.subarray(block * 1024, (block + n) * 1024));
     return 0;
   };
-  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n } })).instance);
+  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n, ...NO_DOWNLOADS } })).instance);
   const image = prom();
   const log = new TextEncoder().encode("1000000 key 76200121\n");
   assert.ok(core.lm_create(place(core, image), image.length, bytes.length / 1024, place(core, log), log.length, 1000, 0n),

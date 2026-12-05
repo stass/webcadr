@@ -55,7 +55,7 @@ const RESTART = RESTART_HINT;
  * browser's save records what it is handed, and persistence stands for
  * navigator.storage.
  */
-function fakePage({ answer = true, persistence = undefined } = {}) {
+function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined } = {}) {
   const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
     startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement() };
   els.startButtons.forEach((button) => (button.disabled = true));
@@ -70,7 +70,8 @@ function fakePage({ answer = true, persistence = undefined } = {}) {
     requestFrame: (paint) => pending.push(paint),
     draw: (span) => drawn.push(span),
     confirm: (question) => (questions.push(question), answer),
-    save: (bytes, name) => saved.push({ bytes, name }),
+    ask: async (question) => (questions.push(question), downloadAnswer),
+    save: (parts, name) => saved.push({ parts, name }),
     persistence,
   };
   const page = new Page(view, (send) => {
@@ -558,7 +559,7 @@ test("export is enabled once the machine runs, one at a time, and its image is h
   assert.equal(p.els.exportButton.disabled, true, "one export at a time");
   const image = new ArrayBuffer(3 * 2 ** 20);
   p.fromWorker({ type: "disk-image", image });
-  assert.deepEqual(p.saved, [{ bytes: image, name: EXPORT_NAME }]);
+  assert.deepEqual(p.saved, [{ parts: [image], name: EXPORT_NAME }]);
   assert.equal(p.els.exportButton.disabled, false);
   assert.deepEqual(p.notices(), [`the disk image, ${image.byteLength.toLocaleString()} bytes (3.0 MiB), ` +
     `is offered for saving as ${EXPORT_NAME}`]);
@@ -633,7 +634,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
 let loads = 0;
 async function loadMain({ search = "", context = {} } = {}) {
   const ids = ["status", "tier", "notices", "start", "start-file", "assets", "disk", "cold-boot", "palette", "screen", "storage", "export",
-    "reset", "screen-area"];
+    "reset", "screen-area", "upload", "download-question", "download-text"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {

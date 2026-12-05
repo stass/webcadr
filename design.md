@@ -732,7 +732,8 @@ host. The worker contains no DOM or canvas code, which keeps the Node host
 and the browser host the same program. After a slice it posts the changed
 framebuffer rows, one bit per pixel, with at most one frame
 unacknowledged; the page expands them and paints. Input arrives as
-messages and is never coalesced, so a recorded session replays exactly.
+messages and is never coalesced. The page keeps no event log, so a page
+session runs under interactive time and does not replay (8.2).
 
 The worker calls `lm_run` in slices bounded by both the budget and elapsed
 time, and yields to its event loop between slices through a

@@ -29,7 +29,11 @@
 // load and before the first slice it attaches the Chaosnet peer, which serves the pack at MIT-OZ: /tree/;
 // between slices it fetches the entries the peer's reads want
 // (web/pack.ts; docs/chaosnet-peer.md 6.5). Without the index the machine
-// runs with no peer and the page says why.
+// runs with no peer and the page says why. The peer also serves the
+// files the user uploads at /upload/, which the worker adds between
+// slices, and writes /download/ to the worker's download sink
+// (web/downloads.ts), which holds each file until the user answers the
+// page's question about it (docs/chaosnet-peer.md 6.3, 6.4).
 
 import { ASSETS } from "./asset-manifest.ts";
 import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
@@ -37,11 +41,12 @@ import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, r
   WriteBehind } from "./block-store.ts";
 import { CheckpointSlots, Checkpointer, resume, type StartPoint } from "./checkpoint.ts";
 import { attachPeer, type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState,
-  setOverlay } from "./core.ts";
+  setOverlay, upload } from "./core.ts";
+import { DownloadSink } from "./downloads.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
 import { opfsRoot } from "./opfs.ts";
 import { type FetchHost, openPackIndex, PackFetcher } from "./pack.ts";
-import { checkPageMessage, type StartMessage, type WorkerMessage } from "./protocol.ts";
+import { checkPageMessage, type FileMessage, refusalAnswer, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -180,7 +185,8 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     await pruneCache(assets);
     overlayDirectory = images.overlay;
     store = await openSavedDisk(claim, images);
-    const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation);
+    const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation,
+      (memory) => downloads.imports(memory));
     const slots = store !== undefined && claim.root !== null
       ? new CheckpointSlots(await claim.root.directory(images.overlay)) : undefined;
     const started = await startPoint(core, images, store, slots, message.coldBoot, assets);
@@ -206,8 +212,34 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
   }
 }
 
-/* The release pack's fetches, once the peer is attached. */
+/* The release pack's fetches, and the core whose peer serves uploads, once the peer is attached. */
 let packFetcher: PackFetcher | undefined;
+let peerCore: CoreExports | undefined;
+
+/* The guest's downloads, each held until the user answers the page's question about it. */
+const downloads = new DownloadSink((download) => post({ type: "download", ...download }));
+
+/*
+ * A file message, taken between slices: an upload is added to the peer's
+ * upload store and answered; a save answer sends the file's bytes to the
+ * page, moving them, so the sink keeps no copy.
+ */
+function takeFile(message: FileMessage): void {
+  if (message.type === "download-answer") {
+    const parts = downloads.answer(message.id, message.answer);
+    if (parts === null) return notice(`download answer refused: no finished download ${message.id} awaits one`);
+    if (message.answer === "save") post({ type: "download-file", id: message.id, parts }, parts.map((part) => part.buffer));
+    return;
+  }
+  let refused: string | null = null;
+  try {
+    if (peerCore === undefined) throw new Error("no Chaosnet peer is attached");
+    upload(peerCore, message.name, new Uint8Array(message.bytes));
+  } catch (error) {
+    refused = error instanceof Error ? error.message : String(error);
+  }
+  post({ type: "uploaded", name: message.name, refused });
+}
 
 const packHost: FetchHost = { fetch: (url, init) => fetch(url, init), now: () => performance.now() };
 const packUrl = () => new URL(ASSETS.pack.path, scope.location.href).href;
@@ -224,6 +256,7 @@ async function servePack(core: CoreExports, opened: ReturnType<typeof openPackIn
     const { index, validator } = await opened;
     attachPeer(core, index, ASSETS.pack.size);
     packFetcher = new PackFetcher(core, packHost, packUrl(), ASSETS.pack.size, validator, notice);
+    peerCore = core;
     notice(`the Chaosnet peer serves the release pack at MIT-OZ: /tree/ (its index, ${index.length} bytes, checked)`);
   } catch (error) {
     notice(`no Chaosnet peer: ${error instanceof Error ? error.message : String(error)}; ` +
@@ -305,6 +338,8 @@ scope.onmessage = (event: MessageEvent) => {
   const checked = checkPageMessage(event.data);
   if (!checked.ok) {
     notice(`message refused: ${checked.reason}`);
+    const answer = refusalAnswer(event.data, checked.reason);
+    if (answer !== null) post(answer);
     return;
   }
   const message = checked.message;
@@ -326,6 +361,10 @@ scope.onmessage = (event: MessageEvent) => {
       return;
     case "reset":
       withStorage(reset);
+      return;
+    case "upload":
+    case "download-answer":
+      takeFile(message);
       return;
   }
   if (loop === undefined) notice(`message refused: no machine runs yet for the ${message.type} message`);

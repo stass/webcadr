@@ -38,9 +38,12 @@ function instantiate(broken = false) {
     new Uint8Array(core.memory.buffer, dst >>> 0, (count >>> 0) * BLOCK_BYTES).fill(0);
     return 0;
   };
-  core = new WebAssembly.Instance(module, { lm_host: { disk_read: diskRead, time_of_day: () => 0n } }).exports;
+  core = new WebAssembly.Instance(module, { lm_host: { disk_read: diskRead, time_of_day: () => 0n, ...REFUSING_SINK } }).exports;
   return core;
 }
+
+/* The download sink's imports (src/host/wasm.c), refusing every file. */
+const REFUSING_SINK = { download_begin: () => 0, download_append: () => 0, download_finish: () => {}, download_discard: () => {} };
 
 function place(core, bytes) {
   const address = core.lm_alloc(bytes.length) >>> 0;

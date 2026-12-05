@@ -17,7 +17,8 @@
  * with a replayed event log, or interactive time with the host's input
  * between slices (lm_set_interactive), with the Chaosnet peer serving the
  * release pack fetched on demand (lm_peer_attach; docs/chaosnet-peer.md
- * 6.5). docs/build.md, The Wasm machine interface,
+ * 6.5), the user's uploads (lm_upload) and the host's download sink
+ * (lm_host.download_*). docs/build.md, The Wasm machine interface,
  * lists the exports and how a host drives them.
  *
  * Memory comes from a bump allocator over memory.grow and is never freed:
@@ -26,7 +27,7 @@
  * defined in every byte before the core writes it. The host owns the
  * whole linear memory and is trusted with it; what is checked here is
  * what the host passes as data (the PROM image, the disk's contents, the
- * event log, the pack's index and fetched bytes), which the core validates as it does natively, and that
+ * event log, the pack's index and fetched bytes, the uploads), which the core validates as it does natively, and that
  * every range the host names lies inside the memory.
  */
 
@@ -46,8 +47,10 @@
 #include "lm/events.h"
 #include "lm/pack.h"
 #include "lm/peer.h"
+#include "lm/sink.h"
 #include "lm/state_core.h"
 #include "lm/t1_abi.h"
+#include "lm/upload.h"
 
 #define LM_WASM_EXPORT(name) __attribute__((export_name(name)))
 #define LM_WASM_IMPORT(module, name) __attribute__((import_module(module), import_name(name)))
@@ -69,6 +72,25 @@ int32_t lm_host_disk_read(uint32_t block, uint32_t count, void *dst);
  */
 LM_WASM_IMPORT("lm_host", "time_of_day")
 int64_t lm_host_time_of_day(void);
+
+/*
+ * The browser's download sink (docs/chaosnet-peer.md 6.4; lm/sink.h),
+ * which the peer calls only inside lm_run. download_begin answers a
+ * nonzero handle for a new file named by the name_len bytes at name, in
+ * lm_sink_mode_t mode, or 0 to refuse it. download_append copies the
+ * count bytes at bytes into the file and answers nonzero, or 0 to refuse
+ * them. download_finish hands over a complete file and download_discard
+ * drops one; the handle is dead after either. None throws or calls into
+ * the module.
+ */
+LM_WASM_IMPORT("lm_host", "download_begin")
+uint32_t lm_host_download_begin(const char *name, uint32_t name_len, uint32_t mode);
+LM_WASM_IMPORT("lm_host", "download_append")
+uint32_t lm_host_download_append(uint32_t file, const uint8_t *bytes, uint32_t count);
+LM_WASM_IMPORT("lm_host", "download_finish")
+void lm_host_download_finish(uint32_t file);
+LM_WASM_IMPORT("lm_host", "download_discard")
+void lm_host_download_discard(uint32_t file);
 
 LM_WASM_EXPORT("lm_version") const char *lm_wasm_version(void);
 LM_WASM_EXPORT("lm_selftest") int lm_wasm_selftest(void);
@@ -109,6 +131,8 @@ LM_WASM_EXPORT("lm_peer_attach") bool lm_wasm_peer_attach(const uint8_t *index, 
 LM_WASM_EXPORT("lm_pack_next_fetch") const uint32_t *lm_wasm_pack_next_fetch(void);
 LM_WASM_EXPORT("lm_pack_fetched") int32_t lm_wasm_pack_fetched(uint32_t first);
 LM_WASM_EXPORT("lm_pack_fetch_failed") bool lm_wasm_pack_fetch_failed(uint32_t first);
+LM_WASM_EXPORT("lm_upload_reserve") uint8_t *lm_wasm_upload_reserve(const char *name, size_t name_len, size_t length);
+LM_WASM_EXPORT("lm_upload_add") bool lm_wasm_upload_add(void);
 
 /* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
 #define MEMORY_FRAMES 8192u
@@ -160,13 +184,23 @@ typedef struct wasm_machine {
 	char *screen;
 	size_t screen_size;
 	/*
-	 * The Chaosnet peer and the lazy pack it serves at /tree/ (lm_peer_attach),
-	 * NULL until attached; fetches[i] is the fetch lm_pack_next_fetch last
-	 * handed out headed by entry i, and fetch_out its words for the host.
+	 * The Chaosnet peer, the lazy pack it serves at /tree/ and the upload
+	 * store it serves at /upload/ (lm_peer_attach), NULL until attached;
+	 * fetches[i] is the fetch lm_pack_next_fetch last handed out headed by
+	 * entry i, and fetch_out its words for the host.
 	 */
 	bool peer_tried;
 	lm_peer_t *peer;
 	lm_pack_t *pack;
+	lm_upload_t *uploads;
+	/* The upload lm_upload_reserve checked and allocated, which lm_upload_add adds; length 0 and NULL when none. */
+	struct {
+		char name[LM_STORE_NAME_MAX];
+		size_t name_len;
+		uint8_t *bytes;
+		size_t length;
+		uint64_t mtime;
+	} reserved;
 	lm_pack_fetch_t *fetches;
 	uint32_t fetch_out[5];
 } wasm_machine_t;
@@ -872,6 +906,40 @@ host_time_of_day(void *context)
 	return (seconds < 0 ? 0u : (uint64_t)seconds) + LM_PEER_SECONDS_1900_TO_1970;
 }
 
+/* The download sink's callbacks: each passes the peer's call to the host's import of the same name. */
+static void *
+sink_begin(const lm_sink_t *sink, const char *name, uint32_t name_len, lm_sink_mode_t mode)
+{
+	(void)sink;
+	return (void *)(uintptr_t)lm_host_download_begin(name, name_len, (uint32_t)mode);
+}
+
+static bool
+sink_append(const lm_sink_t *sink, void *file, const uint8_t *bytes, uint32_t count)
+{
+	(void)sink;
+	return lm_host_download_append((uint32_t)(uintptr_t)file, bytes, count) != 0;
+}
+
+/* The browser saves a file with the time the user answers, so the peer's time is not passed on. */
+static void
+sink_finish(const lm_sink_t *sink, void *file, uint64_t time)
+{
+	(void)sink;
+	(void)time;
+	lm_host_download_finish((uint32_t)(uintptr_t)file);
+}
+
+static void
+sink_discard(const lm_sink_t *sink, void *file)
+{
+	(void)sink;
+	lm_host_download_discard((uint32_t)(uintptr_t)file);
+}
+
+static const lm_sink_t browser_sink = {
+	.begin = sink_begin, .append = sink_append, .finish = sink_finish, .discard = sink_discard};
+
 /*
  * Attaches the Chaosnet peer at MIT-OZ, serving the release pack at
  * /tree/ from a lazy store (lm_pack_open_index): the index_size bytes at
@@ -881,7 +949,9 @@ host_time_of_day(void *context)
  * each fetch (lm_pack_next_fetch). The peer answers TIME with the host's
  * time of day (lm_host.time_of_day), so it needs interactive time; it
  * attaches after any load (lm_load_state is refused from then on) and
- * takes the interface's address as the guest's. One attempt per machine
+ * takes the interface's address as the guest's. It also serves an empty
+ * upload store at /upload/ (lm_upload) and writes /download/ to the
+ * host's sink (lm_host.download_*). One attempt per machine
  * past the arguments' checks, whatever its result, since nothing
  * allocated is freed. False, with the
  * reason in lm_error, on a refusal: the machine then runs without a peer.
@@ -891,10 +961,13 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 {
 	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS,
 	                           .time_mode = LM_PEER_TIME_INTERACTIVE,
-	                           .time_of_day = host_time_of_day};
+	                           .time_of_day = host_time_of_day,
+	                           .sink = &browser_sink,
+	                           .limits = LM_PEER_DOWNLOAD_LIMITS};
 	lm_pack_error_t refused;
 	lm_pack_t *pack;
 	lm_peer_t *peer;
+	lm_upload_t *uploads;
 	uint8_t *copy, *buffer;
 	uint32_t bad;
 	char number[21];
@@ -915,8 +988,9 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 	buffer = heap_alloc(file_size - index_size, 16u);
 	pack = heap_alloc(sizeof *pack, 16u);
 	peer = heap_alloc(sizeof *peer, 16u);
+	uploads = heap_alloc(sizeof *uploads, 16u);
 	vm->fetches = heap_alloc(LM_STORE_ENTRIES_MAX * sizeof vm->fetches[0], 16u);
-	if (copy == NULL || buffer == NULL || pack == NULL || peer == NULL || vm->fetches == NULL)
+	if (copy == NULL || buffer == NULL || pack == NULL || peer == NULL || uploads == NULL || vm->fetches == NULL)
 		return fail("out of memory for the pack", "");
 	__builtin_memcpy(copy, index, index_size);
 	if ((refused = lm_pack_open_index(copy, index_size, file_size, buffer, file_size - index_size, pack,
@@ -927,10 +1001,13 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 		               lm_pack_strerror(refused));
 	}
 	config.guest_address = vm->chaos.state.host_address;
-	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &pack->store))
+	lm_upload_open(uploads);
+	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &pack->store) ||
+	    !lm_peer_mount(peer, LM_PEER_MOUNT_UPLOAD, &uploads->store))
 		return fail("the peer refuses its configuration", "");
 	vm->pack = pack;
 	vm->peer = peer;
+	vm->uploads = uploads;
 	vm->chaos.host = (lm_cadr_chaos_host_t){.transmit = transmit_to_peer, .context = vm};
 	error_text[0] = '\0';
 	return true;
@@ -1015,4 +1092,71 @@ bool
 lm_wasm_pack_fetch_failed(uint32_t first)
 {
 	return fetch_outstanding(first) && lm_pack_fetch_failed(vm->pack, &vm->fetches[first]);
+}
+
+/* --- Uploads (docs/chaosnet-peer.md 6.3) --- */
+
+/*
+ * The first of an upload's two steps, between slices: checks the user's
+ * file, named by the name_len bytes at name (its own last name component
+ * as the browser gave it), of length bytes and modified now
+ * (lm_host.time_of_day), against every rule of section 6.3
+ * (lm_upload_check), and only then allocates its length bytes for the
+ * host to fill: the buffer's address, which lm_upload_add then adds. A
+ * refused file allocates nothing, so the memory uploads take, which is
+ * never freed, is the store's at most. NULL, with the reason in lm_error,
+ * with no peer attached, a range outside the memory, a refusal, or no
+ * memory; a reservation not yet added is dropped (its buffer stays
+ * allocated and unused, as a host that does not add it chose).
+ */
+uint8_t *
+lm_wasm_upload_reserve(const char *name, size_t name_len, size_t length)
+{
+	lm_upload_error_t refused;
+	int64_t seconds;
+	uint64_t mtime;
+
+	if (vm == NULL || vm->uploads == NULL)
+		return fail("uploads need the Chaosnet peer, which is not attached", ""), NULL;
+	vm->reserved.bytes = NULL;
+	vm->reserved.length = 0;
+	if (!in_memory(name, name_len))
+		return fail("a buffer lies outside the memory", ""), NULL;
+	seconds = lm_host_time_of_day();
+	mtime = seconds < 0 ? 0u : (uint64_t)seconds;
+	if ((refused = lm_upload_check(vm->uploads, name, name_len, length, mtime)) != LM_UPLOAD_OK)
+		return fail("the upload is refused: ", lm_upload_strerror(refused)), NULL;
+	if ((vm->reserved.bytes = heap_alloc(length, 16u)) == NULL)
+		return fail("out of memory for the upload", ""), NULL;
+	/* lm_upload_check bounded name_len by the name rules. */
+	__builtin_memcpy(vm->reserved.name, name, name_len);
+	vm->reserved.name_len = name_len;
+	vm->reserved.length = length;
+	vm->reserved.mtime = mtime;
+	error_text[0] = '\0';
+	return vm->reserved.bytes;
+}
+
+/*
+ * The second step: adds the file lm_upload_reserve reserved, whose bytes
+ * the host has written to the buffer it returned and never writes again;
+ * the store serves them for the machine's life. False, with the reason in
+ * lm_error, when nothing is reserved.
+ */
+bool
+lm_wasm_upload_add(void)
+{
+	lm_upload_error_t refused;
+
+	if (vm == NULL || vm->reserved.bytes == NULL)
+		return fail("no upload is reserved", "");
+	refused = lm_upload_add(vm->uploads, vm->reserved.name, vm->reserved.name_len, vm->reserved.bytes,
+	                        vm->reserved.length, vm->reserved.mtime);
+	vm->reserved.bytes = NULL;
+	vm->reserved.length = 0;
+	/* Nothing changed the store since the reservation's check, so this holds; checked all the same. */
+	if (refused != LM_UPLOAD_OK)
+		return fail("the upload is refused: ", lm_upload_strerror(refused));
+	error_text[0] = '\0';
+	return true;
 }

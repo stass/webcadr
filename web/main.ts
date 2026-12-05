@@ -9,6 +9,9 @@
 // worker's status, notices, stop report and frames, and whether the
 // disk's changes are saved; it exports the disk to the browser's save,
 // resets the saved disk and tells the worker when the page is hidden.
+// It takes uploads from the file picker and from files dropped anywhere on
+// the page, and asks each download's question in a modal dialog
+// (web/transfers.ts).
 // It also shows each
 // asset's licence notice and source link from the manifest
 // (web/asset-manifest.ts). It never runs the core: the worker fetches and
@@ -20,7 +23,7 @@
 import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
 import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
-import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
+import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { screenScale } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -39,10 +42,32 @@ const palette = byId<HTMLElement>("palette");
 const assets = byId<HTMLUListElement>("assets");
 const exportButton = byId<HTMLButtonElement>("export");
 const resetButton = byId<HTMLButtonElement>("reset");
+const uploadInput = byId<HTMLInputElement>("upload");
+const question = byId<HTMLDialogElement>("download-question");
+const questionText = byId<HTMLElement>("download-text");
 
-/* Hands bytes to the browser's save through a download link. */
-function saveFile(bytes: ArrayBuffer, name: string): void {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+/*
+ * Asks a download's question in the modal dialog, the question as text
+ * only; its buttons answer, and Escape or any other close answers discard.
+ * Discard has the focus (autofocus), so a key the user meant for the
+ * machine, which the guest can prompt for, never answers Save.
+ * web/transfers.ts asks one question at a time.
+ */
+function ask(text: string): Promise<DownloadAnswer> {
+  questionText.textContent = text;
+  question.returnValue = "";
+  /* The canvas may hold pointer lock, which hides the pointer and keeps it from the question's buttons. */
+  if (document.pointerLockElement !== null) document.exitPointerLock();
+  question.showModal();
+  return new Promise((resolve) => question.addEventListener("close", () => {
+    const answer = question.returnValue;
+    resolve(answer === "save" || answer === "refuse" ? answer : "discard");
+  }, { once: true }));
+}
+
+/* Hands bytes, the parts in order, to the browser's save through a download link. */
+function saveFile(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string): void {
+  const url = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -62,7 +87,8 @@ const page = new Page({
   draw: (span) => context?.putImageData(image, 0, 0, 0, span.top, SCREEN_WIDTH, span.bottom - span.top),
   storage: byId<HTMLElement>("storage"),
   exportButton,
-  confirm: (question) => confirm(question),
+  confirm: (text) => confirm(text),
+  ask,
   save: saveFile,
   persistence: navigator.storage,
 }, (send) => attachInput({ screen: canvas, document, window, palette }, send));
@@ -146,6 +172,23 @@ if (context !== null) {
   startFileButton.onclick = () => void page.startPicked(diskInput.files?.[0], coldBoot.checked);
   exportButton.onclick = () => page.exportDisk();
   resetButton.onclick = () => page.resetDisk();
+  uploadInput.onchange = () => {
+    const files = [...(uploadInput.files ?? [])];
+    /* Cleared so that picking the same file again is a change. */
+    uploadInput.value = "";
+    void page.upload(files);
+  };
+  /* Files dropped anywhere on the page are uploads; anything else dropped is left to the browser. */
+  const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
+  document.addEventListener("dragover", (event) => {
+    if (carriesFiles(event)) event.preventDefault();
+  });
+  document.addEventListener("drop", (event) => {
+    /* A file input takes its own drops: a disk image dropped on the disk picker is not an upload. */
+    if (!carriesFiles(event) || (event.target instanceof HTMLInputElement && event.target.type === "file")) return;
+    event.preventDefault();
+    void page.upload([...(event.dataTransfer?.files ?? [])]);
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") page.hidden();
   });

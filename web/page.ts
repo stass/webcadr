@@ -12,17 +12,19 @@
 // the tier line says that only T0 runs. The storage line says whether the
 // disk's changes are saved in the browser (design.md 10.2), and the page
 // exports the disk, discards its saved changes and tells the worker when
-// it is hidden, all through the worker. The test hook (Page.testHook) is
+// it is hidden, all through the worker. It takes the user's uploads and
+// asks about the guest's downloads (web/transfers.ts). The test hook (Page.testHook) is
 // a narrow interface a browser test drives the page through; web/main.ts
 // exposes it only when the page's URL asks for it (testHookWanted).
 
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
-import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type PageMessage,
-  type WorkerMessage } from "./protocol.ts";
+import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
+  type FileMessage, type PageMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
+import { Transfers, type UserFile } from "./transfers.ts";
 
 /* The notices the page keeps; older ones are dropped, and the list's title says how many. */
 export const NOTICES_KEPT = 50;
@@ -65,8 +67,10 @@ export interface PageView {
   exportButton: Pick<HTMLButtonElement, "disabled">;
   /* Asks the user a yes-or-no question (window.confirm). */
   confirm(question: string): boolean;
-  /* Hands the bytes to the browser's save, offered under name. */
-  save(bytes: ArrayBuffer, name: string): void;
+  /* Asks the user about a finished download (web/transfers.ts); closing the question answers discard. */
+  ask(question: string): Promise<DownloadAnswer>;
+  /* Hands the bytes, the parts in order, to the browser's save, offered under name. */
+  save(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string): void;
   /* navigator.storage, absent where the browser has none. */
   persistence: PersistenceManager | undefined;
 }
@@ -175,11 +179,18 @@ export class Page {
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
+  private readonly transfers: Transfers;
 
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
     this.input = makeInput((event) => this.send(event));
+    this.transfers = new Transfers({
+      post: (message, transfer) => this.postFile(message, transfer),
+      notice: (text) => this.notice(text),
+      ask: (question) => this.view.ask(question),
+      save: (parts, name) => this.view.save(parts, name),
+    });
   }
 
   /*
@@ -266,13 +277,23 @@ export class Page {
         this.view.exportButton.disabled = false;
         if (message.image === null) return this.notice(`export refused: ${message.reason}`);
         try {
-          this.view.save(message.image, EXPORT_NAME);
+          this.view.save([message.image], EXPORT_NAME);
         } catch (error) {
           /* Not a page failure: in a session whose disk is in memory only, export is the way to keep it. */
           return this.notice(`export failed: the browser did not take the disk image (${describe(error)})`);
         }
         return this.notice(`the disk image, ${message.image.byteLength.toLocaleString()} bytes ` +
           `(${mebibytes(message.image.byteLength)}), is offered for saving as ${EXPORT_NAME}`);
+      case "uploaded":
+        if (typeof message.name !== "string" || (message.refused !== null && typeof message.refused !== "string"))
+          return this.fail("the worker sent a malformed uploaded message");
+        return this.transfers.uploadAnswered(message.refused);
+      case "download":
+        if (!Number.isInteger(message.id) || typeof message.name !== "string" || typeof message.size !== "number")
+          return this.fail("the worker sent a malformed download message");
+        return this.transfers.downloadFinished(message.id, message.name, message.size);
+      case "download-file":
+        return this.transfers.downloadBytes(message.id, message.parts);
       case "stop": {
         if (!isStopReport(message.report)) return this.fail("the worker sent a malformed stop message");
         const r = message.report;
@@ -348,6 +369,11 @@ export class Page {
     if (this.view.confirm(RESET_QUESTION)) this.postDisk({ type: "reset" });
   }
 
+  /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
+  upload(files: Iterable<UserFile>): Promise<void> {
+    return this.transfers.upload(files);
+  }
+
   /* The page is hidden and may be closed at any time: the worker saves the disk's changes at once rather than within a second. */
   hidden(): void {
     if (this.progress === "running") this.postDisk({ type: "hidden" });
@@ -374,6 +400,13 @@ export class Page {
         this.input.mouse.pointer({ movementX: dx, movementY: dy, buttons });
       },
     };
+  }
+
+  /* A file message; a page with no worker refuses it with a notice, and an upload is then answered as refused. */
+  private postFile(message: FileMessage, transfer: Transferable[] = []): void {
+    if (this.worker !== null) return this.worker.postMessage(message, transfer);
+    this.notice(`${message.type} refused: the page has no worker`);
+    if (message.type === "upload") this.transfers.uploadAnswered("the page has no worker");
   }
 
   /* A disk message; a page with no worker (it failed before one started) refuses it with a notice. */

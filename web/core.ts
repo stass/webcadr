@@ -9,6 +9,7 @@
 // Node runs it unchanged by stripping its types.
 
 import type { DiskSource } from "./block-store.ts";
+import { NAME_MAX } from "./protocol.ts";
 
 /* The disk's block size in bytes (LM_DISK_BLOCK_BYTES). */
 export const BLOCK_BYTES = 1024;
@@ -59,6 +60,8 @@ export interface CoreExports {
   lm_pack_next_fetch(): number;
   lm_pack_fetched(first: number): number;
   lm_pack_fetch_failed(first: number): number;
+  lm_upload_reserve(name: number, nameSize: number, size: number): number;
+  lm_upload_add(): number;
 }
 
 /*
@@ -66,6 +69,52 @@ export interface CoreExports {
  * 1970-01-01 GMT, which the interactive peer answers TIME with.
  */
 export const timeOfDay = (): bigint => BigInt(Math.floor(Date.now() / 1000));
+
+/*
+ * The lm_host.download_* imports, the browser's download sink
+ * (src/host/wasm.c; web/downloads.ts): begin answers a nonzero handle or
+ * 0 to refuse the file, append nonzero to take the bytes or 0 to refuse
+ * them. None throws.
+ */
+export interface DownloadImports {
+  download_begin(name: number, nameSize: number, mode: number): number;
+  download_append(file: number, bytes: number, count: number): number;
+  download_finish(file: number): void;
+  download_discard(file: number): void;
+}
+
+/* A sink that refuses every file, so each write under /download/ gets NMR: for a core with no page. */
+export const NO_DOWNLOADS: DownloadImports = {
+  download_begin: () => 0,
+  download_append: () => 0,
+  download_finish: () => undefined,
+  download_discard: () => undefined,
+};
+
+/* Each core's buffer for an upload's name, allocated once: room for the longest name the core takes (NAME_MAX) and one byte more. */
+const nameBuffers = new WeakMap<CoreExports, number>();
+const NAME_BUFFER_BYTES = NAME_MAX + 1;
+
+/*
+ * Adds the user's file, named name and holding bytes, to the peer's
+ * upload store at /upload/ (docs/chaosnet-peer.md 6.3), between slices:
+ * the core checks it and only then allocates its bytes
+ * (lm_upload_reserve), which are copied in and added (lm_upload_add).
+ * Throws CoreError with the core's reason on a refusal. The name goes to
+ * the core as UTF-8, whose bytes past 0x7f the core's name rule refuses,
+ * through one buffer per core, so a refused upload takes no memory.
+ */
+export function upload(core: CoreExports, name: string, bytes: Uint8Array): void {
+  const encoded = new TextEncoder().encode(name);
+  if (encoded.length > NAME_BUFFER_BYTES) throw new CoreError(`the name is longer than ${NAME_BUFFER_BYTES} bytes`);
+  const buffer = nameBuffers.get(core) ?? place(core, new Uint8Array(NAME_BUFFER_BYTES));
+  nameBuffers.set(core, buffer);
+  new Uint8Array(core.memory.buffer, buffer, encoded.length).set(encoded);
+  const address = core.lm_upload_reserve(buffer, encoded.length, bytes.length) >>> 0;
+  if (address === 0) throw refusal(core);
+  new Uint8Array(core.memory.buffer, address, bytes.length).set(bytes);
+  if (!core.lm_upload_add()) throw refusal(core);
+}
 
 /*
  * Attaches the Chaosnet peer, serving the pack whose checked index is
@@ -127,10 +176,12 @@ export function diskReader(blocks: number, memory: () => WebAssembly.Memory,
  * write generation starts at writeGeneration: the saved overlay's when
  * disk is the base with that overlay applied (design.md 10.2). The core
  * reads disk until it is discarded, so the caller does not change it.
+ * downloads makes the download sink's imports over the core's memory.
  * Throws CoreError with the core's reason on a refusal.
  */
 export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: Uint8Array, disk: Uint8Array,
-  writeGeneration = 0n): Promise<CoreExports> {
+  writeGeneration = 0n, downloads: (memory: () => WebAssembly.Memory) => DownloadImports = () => NO_DOWNLOADS,
+): Promise<CoreExports> {
   if (writeGeneration < 0n || writeGeneration >= 1n << 63n)
     throw new CoreError("the write generation is not below 2^63");
   if (disk.length === 0 || disk.length % BLOCK_BYTES !== 0)
@@ -141,7 +192,9 @@ export async function createInteractive(module: Uint8Array<ArrayBuffer>, prom: U
     view.set(disk.subarray(offset, offset + view.length));
     return true;
   });
-  const { instance } = await WebAssembly.instantiate(module, { lm_host: { disk_read: read, time_of_day: timeOfDay } });
+  const { instance } = await WebAssembly.instantiate(module, {
+    lm_host: { disk_read: read, time_of_day: timeOfDay, ...downloads(() => core!.memory) },
+  });
   core = instance.exports as unknown as CoreExports;
   const refused = () => refusal(core!);
   if (!core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration)) throw refused();

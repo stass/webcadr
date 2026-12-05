@@ -1123,7 +1123,10 @@ Under deterministic time the uploads are inputs of the run: `lm boot`
 prints each one's name and SHA-256 with the pack's index digest, and
 needs `--start-time` with `--upload`, since the entries' time comes from
 it. A recorded session replays without them, as it does without the
-pack.
+pack. The page runs under interactive time with no event log or record
+(design.md section 8.2: its inputs are placed between slices, and
+its clock follows the host's), so its uploads, like its keys, are not
+logged and a page session does not replay.
 
 ### 6.4 Downloads
 
@@ -1145,11 +1148,13 @@ reach a saved file.
   closes a complete file, the page asks "Save NAME (SIZE) from the
   guest?", one question at a time, in order. NAME is the guest's name
   shown as text only, never as markup or a URL, and SIZE the length in
-  bytes. Yes saves a copy of exactly the file's bytes through the
+  bytes. Save saves a copy of exactly the file's bytes through the
   browser's own download, as `application/octet-stream` with NAME as the
-  suggested name; No, or closing the question, drops them. A third
-  answer, refusing further downloads, makes the sink refuse every later
-  `begin` for the rest of the session. Downloads are otherwise always
+  suggested name; Discard, or closing the question, drops them. A third
+  answer, Refuse further downloads, drops them and makes the sink refuse every later
+  `begin` for the rest of the session; the page discards, without asking,
+  each download already waiting for its question, and each file still
+  open then once it finishes. Downloads are otherwise always
   enabled in the page. The sink holds a file from its `begin` until the
   user answers or the peer discards it, open and awaiting files alike,
   and counts what it holds: it refuses a `begin` while it holds 16
@@ -1161,7 +1166,7 @@ reach a saved file.
   the user refused further downloads, and that is the contract: both
   tell it how the user handles the session's downloads, not what
   became of a file. It cannot
-  learn whether the user saved a file or dropped it, since Yes and No
+  learn whether the user saved a file or dropped it, since Save and Discard
   give the peer the same replies.
 * **Natively** downloads are enabled only by `lm boot --download-dir
   DIR`; without it every write gets `ACC`. Under deterministic time it
@@ -1748,7 +1753,7 @@ committed.
 | Value | Settled by | Until then |
 |---|---|---|
 | Recovery after a resumed checkpoint (3.8) | P5 resumes with a file open | LOS to unknown indexes |
-| Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory | 16 MiB, four times the largest release file |
+| Download file limit, 16 MiB (10) | P7's page session fills the sink to its 32 MiB with two files of the limit and measures the page's memory. The worker's sink alone is measured (`tests/web/downloads.test.mjs`, under Node): two files of the limit, appended 488 bytes at a time as the peer appends them, hold 33,554,432 bytes of array buffers, the bytes themselves, since each file fills 64 KiB blocks and holds at most one partly filled block past its bytes. The page's share, the `Blob` each save makes, which lives until its object URL is revoked 60 s later, is not measured | 16 MiB, four times the largest release file |
 | Read-ahead window, 256 KiB (6.5) | P7's page session (`tests/browser/peer.test.mjs`, Chromium) loads `file/fsacc.qfasl`, 10,244 bytes, in 1 request of 252,730 bytes, entries 261-267; by the index, the S4.4 load's four files take 2 requests | 256 KiB |
 | Fetch deadline, 30 s an attempt (6.5) | The same session's slowest request takes 48 ms from 127.0.0.1, which bounds nothing on a slow link | 30 s |
 | How the guest packs 8-bit binary packets (5.6) | a study of the guest's binary output stream (`qfile.lisp` 1628, `chuse.lisp`) | 8-bit binary gets `IBS` |

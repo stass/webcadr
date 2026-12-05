@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { BlockStore, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-store.ts";
 import { Checkpointer, CheckpointSlots, resume } from "../../web/checkpoint.ts";
-import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, declareBase, loadState, place, readCString, saveState,
+import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, declareBase, loadState, NO_DOWNLOADS, place, readCString, saveState,
   setOverlay } from "../../web/core.ts";
 import { MemoryStorage } from "./memory-storage.mjs";
 
@@ -44,7 +44,7 @@ async function deterministic(writeGeneration = 0n) {
     new Uint8Array(core.memory.buffer, dst >>> 0, n * BLOCK_BYTES).set(disk.subarray(block * BLOCK_BYTES, (block + n) * BLOCK_BYTES));
     return 0;
   };
-  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n } })).instance);
+  ({ exports: core } = (await WebAssembly.instantiate(module(), { lm_host: { disk_read: read, time_of_day: () => 0n, ...NO_DOWNLOADS } })).instance);
   const prom = readFileSync(PROM);
   const blocks = disk.length / BLOCK_BYTES;
   assert.ok(core.lm_create(place(core, prom), prom.length, blocks, 0, 0, blocks, writeGeneration),

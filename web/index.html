@@ -35,6 +35,9 @@
       <input id="disk" type="file">
       <button id="start-file" disabled>Start with this disk</button>
       <label class="check" title="Start from power-on rather than from a saved or shipped checkpoint"><input id="cold-boot" type="checkbox"> cold boot</label>
+      <p>
+        <label title="Files for the guest to read at MIT-OZ: /upload/NAME; a file can also be dropped on the page">Upload files <input id="upload" type="file" multiple></label>
+      </p>
       <hr>
       <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export disk</button>
       <button id="reset" title="Discard the disk's changes saved in this browser">Reset saved disk</button>
@@ -62,5 +65,13 @@
   <h3>The System 100.0 assets and their licences</h3>
   <ul id="assets" title="The System 100.0 assets the machine runs, each a separate AGPL work"></ul>
 </section>
+<dialog id="download-question">
+  <form method="dialog">
+    <p id="download-text"></p>
+    <button value="save">Save</button>
+    <button value="discard" autofocus>Discard</button>
+    <button value="refuse" title="Discard this file and refuse every later download this session">Refuse further downloads</button>
+  </form>
+</dialog>
 </body>
 </html>

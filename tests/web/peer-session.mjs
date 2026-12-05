@@ -57,10 +57,10 @@ const fail = (c) => {
   throw new Error(`no key types ${JSON.stringify(c)}`);
 };
 
-/* SCRIPT as pieces, each with its boundary after the start and its key words. */
-export function pieces(start) {
+/* A script (SCRIPT by default) as pieces, each with its boundary after the start and its key words. */
+export function pieces(start, script = SCRIPT) {
   let at = start;
-  return SCRIPT.flatMap(({ after, text }) => {
+  return script.flatMap(({ after, text }) => {
     at += after - SPACING;
     return Array.from({ length: Math.ceil(text.length / CHUNK) }, (_, i) => {
       at += SPACING;

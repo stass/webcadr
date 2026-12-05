@@ -35,7 +35,7 @@
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFileSync } from "node:fs";
 // The pieces every host of the core shares with the browser worker.
-import { BLOCK_BYTES, CoreError, diskReader, place as placeIn, readCString } from "../web/core.ts";
+import { BLOCK_BYTES, CoreError, diskReader, NO_DOWNLOADS, place as placeIn, readCString } from "../web/core.ts";
 import { ScreenRows } from "../web/display.ts";
 import { DEFAULT_OPTIONS } from "../web/machine.ts";
 import { checkFrame } from "../web/protocol.ts";
@@ -238,7 +238,7 @@ let core;
 const disk = openDisk(o.disk, () => core.memory);
 const { instance } = await WebAssembly.instantiate(readBounded(o.module, MODULE_MAX_BYTES, "the module"), {
   /* A deterministic machine attaches no peer, so the time of day is never asked for. */
-  lm_host: { disk_read: disk.read, time_of_day: () => 0n },
+  lm_host: { disk_read: disk.read, time_of_day: () => 0n, ...NO_DOWNLOADS },
 });
 core = instance.exports;
 
