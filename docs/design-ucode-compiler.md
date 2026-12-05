@@ -178,13 +178,14 @@ Obligations added, each failing loudly when missed:
 | A field added to the pending group | The quiet test says which value is quiet | A static assertion on the pending group's size beside the quiet test fails the build when the size changes. A field that fits in padding passes it, and shows in the harness's quiet row once the field has the test of a step that reads it |
 | A working value that `step()` sets at the start of every step | Compiled rules 1 and 3 store it, or only the first step of a block may read it (5.2) | The interface table records the size of the working values, so the Wasm build fails until the table is revisited |
 | A new way to change what a fetch returns | Nothing: it increments the generation in `fetch.c`, as the engine's invariant already requires | The fetch-source seeds of engine 12 |
-| A helper of `execute()` that has an effect | It is an operation: it takes its fields as arguments and returns a status through the one funnel (5.3) | The code ABI version changes, so an old module is refused; the equivalence harness |
+| A helper of `execute()` that has an effect | It is an operation: it decodes the working values' word, takes the step's values it consumes as arguments and returns a status through the one funnel (5.2, 5.3) | The code ABI version changes, so an old module is refused; the equivalence harness |
 | A change to the order of `step()`'s or `execute()`'s effects | The emitter's step follows (5.1) | The equivalence harness compares the whole state at every exit; the edit to the emitter changes the code ABI version (6.2) |
 | A field moved in the machine structure | Nothing by hand: the offset table is asserted against the Wasm build's layout and is part of the code ABI version (6.2) | The Wasm build fails |
 
 Nothing is removed from T0. Its helpers have one shape that serves both
-callers (5.2): they take field values as arguments, so the interpreter
-and compiled code call the same functions.
+callers (5.2): they decode the word the working values hold and take the
+step's values as arguments, so the interpreter and compiled code call the
+same functions.
 
 T2 (engine 11.4) has its own design. What it takes from this one is the
 step of section 5 and the operations.
@@ -457,7 +458,7 @@ A step at address X whose word is W, from a quiet state:
 
 | Rule | In compiled code |
 |---|---|
-| 1 | Two stores of constants to the working values: the executing address X and the word W, which a stop report reads |
+| 1 | Two stores of constants to the working values: the executing address X and the word W, which a stop report reads and every operation decodes (5.2) |
 | 2 | Nothing. OA is zero; the word's forms were tested by `compiled`; no advance is due |
 | 3 | Three stores of constants: `upc = X + 1`, `unpc = X + 2` (both modulo 16,384), OPC slot 0 `= X` |
 | 4 | Nothing: none is due |
@@ -480,29 +481,93 @@ returns before it, as in T0.
 
 ### 5.2 Operations
 
-An *operation* is a helper of `execute()` in `src/cadr/step.c`, called
-with the field values it needs as arguments. `execute()` passes the
-fields it decoded; compiled code passes the same values as constants.
-There is one body for each, and no helper reads a field from the decoded
-word behind its caller's back.
+An *operation* is a helper of `execute()` in `src/cadr/step.c`, given
+one C type so that `execute()` and compiled code call the same function
+with the same arguments. There is one body for each.
 
-| Operation | T0's function | Arguments from the word |
-|---|---|---|
-| Read a functional source | `lm_cadr_read_functional`, or the map read through `bus_request` | the source code |
-| Write a destination | `write_destination`: `lm_cadr_write_functional`, the write mark, the memory cycle it starts, the M and A scratchpad copies | the destination field |
-| Test a JUMP condition that asks the bus | `jump_condition`, conditions 5 and 6 | the condition |
-| Call | `call` | N, the target |
-| Return | `transfer_return` | none |
-| DISPATCH | `dispatch`, then `transfer_return` for a POPJ bit the dispatch did not cancel, then `advance` when the word advances the stream | the DISPATCH fields and the POPJ bit |
-| ALU | `lm_cadr_alu_word` | the ALU fields |
-| BYTE | `lm_cadr_byte` with `rotation_count` | the BYTE fields |
-| Rotate, and test a bit | `lm_cadr_rotate` | the count |
+**The word.** An operation reads the step's word from the working values
+and decodes it with `lm_cadr_decode`, T0's extractor, keeping the fields
+it uses. `step()` stores the word there when it fetches it, and compiled
+rule 1 stores it at every step (5.1). No field is an argument, and the
+working values hold no decoded field. So:
 
-Every operation has one Wasm type, `(i32, i32, i32, i32) -> i32`: the
-working values, three arguments, a status. A value an operation yields
-is left in the working values (a source value or the result) and loaded
-from there. One type and one result convention give the emitter one
-routine that emits a call, and that routine emits the status test (5.3).
+* The interface has no packing. DISPATCH reads nine fields from both
+  halves of the word, the ALU six and BYTE four, and the last two also
+  take both source values, so no operation's fields fit three arguments
+  one field each. A packing would be a second layout of the word's
+  fields, written in the emitter and read back in the core. The word is
+  the layout T0 already decodes.
+* An operation cannot decode a word other than the one a stop report
+  names. They are one stored value, and no call site states it again.
+* Nothing decoded outlives a step, so a later step of a block cannot
+  read the fields of an earlier one.
+
+`step()` and `execute()` decode the word for what they test themselves,
+such as its forms and its class.
+
+The decode costs an operation one 64-bit load, and a shift and a mask
+for each field it reads, beside the 17 to 24 ns of the call's crossing
+(5.4). `lm_cadr_decode` is an inline function that fills a local
+structure, and the fields a function does not read are dead code. That
+the compiler removes them, in the Wasm core's operations and in T0's
+step, is provisional (P11).
+
+**The arguments.** An argument is a value the step computed, one of the
+three the emitter holds in locals (5.1): `M`, the M source's value; `A`,
+the A source's value; `RESULT`, the output of the ALU or of the byte
+extractor. The values a row names fill the parameters that
+follow the working values' address, in the row's order: the first named
+is the second parameter. A parameter left over is passed zero and is
+not read.
+
+**What an operation yields.** The two source values or one result. It
+leaves them in the working values' members `M_VALUE` and `A_VALUE`, or
+`RESULT`, and its caller loads them from there: the emitter into the
+locals it passes as `M`, `A` and `RESULT`.
+
+| k | Operation | T0's function | Arguments | Yields |
+|---|---|---|---|---|
+| 0 | `READ_SOURCES` | `read_sources`: the M source from M memory, from the map through `bus_request` or from `lm_cadr_read_functional`, and the A source from A memory | none | `M_VALUE` and `A_VALUE` |
+| 1 | `WRITE_DESTINATION` | `write_destination`: the A-memory write, or `lm_cadr_write_functional`, the write mark, the memory cycle it starts, and the M and A scratchpad copies | `RESULT` | nothing |
+| 2 | `JUMP_CONDITION` | The condition of `jump()`: the bit test through `lm_cadr_rotate` or `jump_condition`, then the word's inversion | `M`, `A` | `RESULT`: 1 when the JUMP transfers, 0 when it does not |
+| 3 | `JUMP_TRANSFER` | The transfer of a taken `jump()`: the branch, `call` or `transfer_return` the word selects, and `inhibit` for its N bit | none | nothing |
+| 4 | `RETURN` | `transfer_return` | none | nothing |
+| 5 | `DISPATCH` | `dispatch`, then `transfer_return` for a POPJ bit the dispatch did not cancel, then `advance` when the word advances the stream | `M`, `A` | nothing |
+| 6 | `ALU` | `lm_cadr_alu_word` | `M`, `A` | `RESULT` |
+| 7 | `BYTE` | `lm_cadr_byte` with `rotation_count` | `M`, `A` | `RESULT` |
+
+`READ_SOURCES`, `JUMP_CONDITION` and `JUMP_TRANSFER` are whole parts of
+T0's functions, so that every part of a step has an operation behind it
+(4.1) and an inline row only ever replaces a call (rule 1 of 5.4). A
+scratchpad read, a bit test, a comparison of the two sources or a
+branch that has no row is made by its operation. `JUMP_CONDITION`
+yields the condition after the word's inversion, so the emitter never
+inverts an operation's result. `JUMP_TRANSFER` sets `inhibit` for the
+word's N bit in each of its three cases, as `jump()` does; `RETURN` is
+the return of a POPJ bit, which never inhibits. `DISPATCH` takes A for
+the dispatch-memory write, a word compiled code never holds (4.1); the
+emitter reads both sources for every class, so neither its read nor
+its call has a case for DISPATCH.
+
+The POPJ bit is the word's. `DISPATCH` decodes it; for the other
+classes `execute()` and the emitter each test it and call `RETURN`. The
+working values hold no POPJ state that a block would have to set.
+
+A step makes one stream advance, whether one is due from the step
+before, the word is a DISPATCH that advances the stream, or both.
+`DISPATCH` makes it for such a word. `step()` makes a due advance
+itself only when the step was inhibited or its word is not such a
+DISPATCH. Compiled code has none due (3.1).
+
+Every operation has one Wasm type, `(i32, i32, i32, i32) -> i32`, and
+one C type: the working values' address, three 32-bit arguments, a
+status. One type and one table of rows give the emitter one routine
+that emits a call. From the operation's row it pushes the working
+values' address, the local of each value the row names in the row's
+order, and a constant zero for each parameter left over; it makes the
+call; it emits the
+status test (5.3); and it loads into its locals what the row says the
+operation yields.
 
 The core lists the operations in one vector of function pointers,
 `lm_t1_ops`, in the order of the interface table. In Wasm a C function
@@ -516,8 +581,8 @@ link or the host place every one; the vector needs no slot placed, at the
 cost of one load a call.
 
 **Working values in a block.** `step()` builds its working values anew
-for every step: zero, but for the executing address, the word and the
-stream's state as the step began. `retire` builds them the same way
+for every step: zero, but for its pointers, the executing address, the
+word and the stream's state as the step began. `retire` builds them the same way
 once and adds the bus's count of device work, which the funnel reads
 (5.3); one structure then serves every step of the block. Three rules make that equal to a fresh structure for
 each step:
@@ -537,6 +602,39 @@ each step:
 What else the structure holds is not read by a later step: a stopped
 access ends the block, and the write marks are the measurement
 structure's.
+
+**The structure.** The working values are `step_t`, declared in
+`src/cadr/step.h`, a header private to the machine. `step.c` includes
+it, and so does the native test whose C block stands for a module
+(section 11). The host and the emitter do not: a block receives the
+structure's address and uses the offsets of the interface table.
+Compiled code reaches seven members. They lead the structure in this
+order, so that their offsets do not depend on the members T0 keeps
+after them:
+
+| Field | Member | Offset | Width | Compiled code |
+|---|---|---|---|---|
+| `MACHINE` | `m` | 0 | 4 | loads the machine structure's address |
+| `OPS` | `ops` | 4 | 4 | loads the address of `lm_t1_ops` |
+| `WORD` | `word` | 8 | 8 | stores the word (rule 1) |
+| `PC` | `pc` | 16 | 4 | stores the executing address (rule 1) |
+| `M_VALUE` | `m_value` | 20 | 4 | loads after `READ_SOURCES` |
+| `A_VALUE` | `a_value` | 24 | 4 | loads after `READ_SOURCES` |
+| `RESULT` | `result` | 28 | 4 | loads after `JUMP_CONDITION`, `ALU` and `BYTE` |
+
+Offsets and widths are bytes in the Wasm32 C layout, where a pointer is
+four bytes and a 64-bit integer is aligned to eight. The interface
+table records each row with its member, and the structure's size. In
+the Wasm build, the one compiled code runs against, `step.c` asserts
+every offset, every width and the size against the compiler's (6.2).
+The native build asserts none of them: its layout is another, and no
+module runs against it.
+
+The size is in the table so that a member added to the structure fails
+the build until the table is revisited, which is when to ask whether
+compiled code must store the member (2.2). No emitted code uses the
+number, which is the compiler's for the seven members and the members
+T0 keeps after them.
 
 ### 5.3 The status
 
@@ -591,7 +689,7 @@ added later is covered without being named. The transfers the emitter
 does see, it handles itself (4.4).
 
 `unpc` and `inhibit` are written only by `call`, `transfer_return`,
-`dispatch` and the JUMP's branch, and by rule 3; no source read and no
+`dispatch` and the JUMP's transfer, and by rule 3; no source read and no
 destination write touches them. That is a property of `step.c` the
 emitter relies on when it stores the next step's constants, and the
 whole-state comparison at every exit tests it.
@@ -624,7 +722,9 @@ This table is the one place where the emitter says again what T0's C
 says. Four rules keep it honest:
 
 1. It is closed. A part of a step with no row is an operation call, so a
-   missing row costs speed and never correctness.
+   missing row costs speed and never correctness. `lm compile` has an
+   option only tests pass, `--no-inline-forms`, that uses no row at
+   all, so that compiled code calls every operation (section 11).
 2. Whatever depends on the word alone is computed at build time by T0's
    function, not restated: field extraction, the word's classification,
    a byte mask.
@@ -643,21 +743,24 @@ word, or a masked one, as T0 does (engine 3.1).
 
 Each is `execute()` with the word's fields as constants. "Read" and
 "write" mean the inline form where a row exists and the operation
-otherwise. A source read that has an effect, such as a pop, is made
-whether or not the word uses its value, as `read_sources` makes it.
+otherwise. The two sources are read inline when a row covers each of
+them, and otherwise by one call of `READ_SOURCES`, which reads both. A
+source is therefore read once, and a read that has an effect, such as a
+pop, is made whether or not the word uses its value, as `read_sources`
+makes it.
 
 **ALU and BYTE.** Read the M source and the A source. Compute. Write the
 destination. If the word has the POPJ bit, call the return operation,
 then go to the tail. Otherwise fall into the next step.
 
 **JUMP.** Read the sources. Evaluate the condition. If it holds: make
-the transfer (a branch stores the target in `unpc` and, with N, sets
-`inhibit`; a call or a return is its operation, a return with N also
-setting `inhibit`), then go to the tail. A taken JUMP cancels its POPJ
+the transfer, by the branch's inline row or by `JUMP_TRANSFER`, which
+makes the branch, call or return the word selects and sets `inhibit`
+for its N bit; then go to the tail. A taken JUMP cancels its POPJ
 bit. If it does not hold and the word has the POPJ bit, call the return
 operation and go to the tail. Otherwise fall into the next step.
 
-**DISPATCH.** Read the M source and call the DISPATCH operation, which
+**DISPATCH.** Read the sources and call the DISPATCH operation, which
 reads the map bit and dispatch memory, sets the dispatch constant and
 makes the transfer, then the POPJ unless the dispatch transferred, then
 the stream advance. Whether a dispatch transfers is in the dispatch
@@ -729,26 +832,32 @@ state the interface:
 
 * **The interface table.** The status values; the two function types;
   `LM_T1_SLOT_BASE` and `LM_T1_BLOCK_STEPS`; the operations in vector
-  order, each with its arguments, what each argument means and how wide
-  it is, and what each field of its result means; the size of the
-  working values; and, for every field compiled code reads or writes in
-  the machine structure and in the working values, its offset in the
-  Wasm build and its width.
+  order, each with the T0 function it is, the arguments it takes in
+  order, at most three and each one of `M`, `A` and `RESULT`, and what
+  it yields: the two source values, the result or nothing (5.2); the
+  size of the working values; and, for every field compiled code reads
+  or writes in the machine structure and in the working values, its
+  member, its offset in the Wasm build and its width.
 * **The table of inline forms** (5.4), each row with the T0 function it
   stands for.
 
 A generator writes `include/lm/t1_abi.h` from the interface table and
-puts the version in it. The header is the only place the core and the
+puts the version in it. It refuses an operation's argument or yield
+outside the sets of 5.2. The header is the only place the core and the
 emitter take the interface from. The core declares its operations and
 fills `lm_t1_ops` from it, so an operation whose C type or position
 differs from the table fails the build. The emitter, which runs
 natively, takes offsets from it and never from `offsetof`. The Wasm
 build asserts each offset, each width and the size against the
-compiler's and fails on a difference.
+compiler's and fails on a difference: the machine's fields in
+`src/host/wasm.c`, the working values in `step.c` (5.2).
 
 Why the directory is enough: the bytes of a module depend on three
 things, which are the emitter's source, the control store, and what
-T0's functions return for a word at build time (rule 2 of 5.4). The key
+T0's functions return for a word at build time (rule 2 of 5.4). A test's
+module depends on a fourth, the option that uses no inline row (rule 1
+of 5.4): the harness compares the module of either setting with T0, and
+the build never passes the option. The key
 holds the first two. So a module whose key matches is, byte for byte,
 the module this tree emits, and the equivalence harness has compared
 that module with T0. An operation whose behaviour changed with no edit
@@ -1046,12 +1155,13 @@ checked by `wasm-tools validate` only (section 14).
 | Area | Passing case | Seeded failure it must catch |
 |---|---|---|
 | Framing | A control store of zeros, every word declined, emits a module that validates and instantiates against the core; the routine that emits an operation call and its status test, emitted into a one-function module by a test entry, validates; two emissions are identical; a capacity below the module's size gives `TOO_LARGE` and no file | The process id written into the module, so two emissions differ; the append check removed, so the oversized module is written |
-| Key and ABI | The module's key section holds the core's ABI version and the control store's digest; the Wasm build's offset, width and size assertions hold; the generator run on a copy of `src/jit` with one edit gives another version, for an edit to each of an operation's argument text, a field's width, an inline row and the code that emits a step; a module that carries the unedited copy's version is refused by the loader at step 3 of section 7 and writes no slot | One offset of the table changed: the Wasm build fails, and the ABI version differs. The generator hashing only the offsets and function types: the edited copies keep the version, and the loader admits the module emitted before the edit |
+| Key and ABI | The module's key section holds the core's ABI version and the control store's digest; the Wasm build's offset, width and size assertions hold; the generator run on a copy of `src/jit` with one edit gives another version, for an edit to each of an operation's argument row, a field's width, an inline row and the code that emits a step; a module that carries the unedited copy's version is refused by the loader at step 3 of section 7 and writes no slot | One offset of the table changed: the Wasm build fails, and the ABI version differs. The generator hashing only the offsets and function types: the edited copies keep the version, and the loader admits the module emitted before the edit |
 | Inline forms | Each row against the function it stands for, over every value of its fields and the vector set | One row emitting its neighbour's function: a wrong ALU function, a mask index off by one, a condition inverted |
 | A step's stores | Whole-state equality at every exit of the microprograms | Each store of rules 1, 3 and 11 omitted in turn; MD not delivered in a tail |
-| Transfers | Every JUMP transfer type with and without N, taken and not taken, with and without POPJ; a DISPATCH of each transfer type in the dispatch word, with and without N and push-own-address, including a fall-through with both, after which the next address is inhibited once and then executed, and a call with both, which returns to the DISPATCH; a transfer at address 16,383, whose tail is address 0; a tail whose word is declined; a tail that a constant N inhibits over a declined word | The tail emitted with constant `unpc` after a return; the POPJ made by the emitter after a DISPATCH; the inhibited tail executing its word |
+| Transfers | Every JUMP transfer type with and without N, taken and not taken, with and without POPJ; a DISPATCH of each transfer type in the dispatch word, with and without N, push-own-address and POPJ, including a fall-through with both, after which the next address is inhibited once and then executed, and a call with both, which returns to the DISPATCH; a transfer at address 16,383, whose tail is address 0; a tail whose word is declined; a tail that a constant N inhibits over a declined word | The tail emitted with constant `unpc` after a return; the POPJ made by the emitter after a DISPATCH; the inhibited tail executing its word |
 | Status | A microprogram whose bus access answers `UNIMPLEMENTED`, and one whose bus faults on its Nth access: the stop record, the step count and the state digest equal T0's | The status test omitted after one operation call; *fault* handled as *exit*; *exit* returning before the instruction's POPJ; a register stored before a faulting call in one emitted step, which leaves the report and the count right |
 | Working values | Two words that read the map through the M source, the first answered with a nonzero value and the second with `UNIMPLEMENTED`: the second computes with zero, as in T0 | The operation's write of zero on a stopped access removed |
+| Operation arguments | The generated microprograms run a second time against a module emitted with `--no-inline-forms` (rule 1 of 5.4), so that compiled code calls every operation: whole-state equality at every exit, for words whose M source, A source and result all differ, and for consecutive steps of a block that call one operation with different words. The generator refuses a row whose argument or yield is outside the sets of 5.2 | Two arguments of one operation's row exchanged; an operation's yield loaded from the member beside it; rule 1 storing the word of the block's first step at every step |
 | The funnel | A nonzero OA write followed by its modified word; an OA write of zero, which stays compiled; a return through the main loop's address, whose delay slot runs in T0; a mode-register write that clears PROM-disable | Each condition of the funnel removed in turn |
 | Quiet | A block's first address reached inhibited, in a delay slot, with OA set, with an advance due, with a control-store write due, with a PROM-disable change due; with `upc` above 16,383 from a state image; and, set directly in the machine, a write address that is nonzero but not due | Each condition of `quiet()` removed in turn |
 | `retire` | The PROM-disable change of the funnel's row completes one step later, as in T0; a declined slot runs T0 | The call of `lm_cadr_fetch_end_step` removed |
@@ -1134,6 +1244,7 @@ plan.md's.
 | P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
 | P9 | `lm compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
 | P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | Not measured | S6.4c: executions per second of the target with the validation on | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
+| P11 | An operation's decode of the working values' word costs a 64-bit load and a shift and a mask for each field it reads, and T0's step is no slower for its helpers decoding the word themselves | `lm_cadr_decode` is an inline function and an operation reads at most nine of its fields; that the compiler removes the others is expected of it and not measured | S6.7: T0's time for a step in Wasm against the 70 ns of section 12, and the cost of a step with one operation call (P7) | An operation extracts each field it reads with the profile table's `LM_CADR_F_*_POS` and `LM_CADR_F_*_SIZE` constants, the values `lm_cadr_decode` is generated from. If T0's step is slower, `execute()` passes the fields it decoded to the helpers inside the core, and each operation's entry decodes for compiled code alone. The interface table changes in neither case |
 
 ## 14. Build order
 
@@ -1146,9 +1257,9 @@ emitted module is that it validates.
 | Stage | What it delivers of this design |
 |---|---|
 | S6.4a | The interface table, its generator and `include/lm/t1_abi.h` (6.2); the writer and the module's framing (6.1, 6.3, 6.4); the routine that emits an operation call and its status test; `compiled` false for every word; `lm compile` in both forms (6.5); the module build with its two-emission check and `wasm-tools validate`, documented in `docs/build.md`; the table's reserved region in the Wasm link (P6); P4's measurement |
-| S6.4b | ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
+| S6.4b | The interface table's operations, with their arguments and yields, and its working-values rows (5.2, 6.2); the call routine reading an operation's row; `lm compile --no-inline-forms`; ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
 | S6.4c | JUMP and DISPATCH words compiled: the transfer and the tail, rule 2 of the cut; the generator for the two classes; the fuzz target, which validates every module it emits (section 10), and P10's measurement; P1's histogram and P2's size |
-| S6.5 | In `step.c`: the helpers as operations with field arguments, total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
+| S6.5 | In `step.c`: `step_t` in `src/cadr/step.h` with the members compiled code reaches leading it, its size in the interface table and the Wasm build's assertions of the working values; the helpers as the operations of 5.2, which decode the working values' word and take the step's values as arguments, with total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
 | S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` |
 | S6.7 | The measurement of section 12; if T1 lands, the worker's loading of section 7, the asset with its notice and source, and the `tier=0` switch of section 7 |
 
@@ -1174,3 +1285,6 @@ emitted module is that it validates.
 | Hashing the machine's source into the ABI version | A second set of files to name and a new version on every edit to the machine; the build and the manifest pair a module with its core (6.2) |
 | The page's module built from the committed control-store fixture | The asset's provenance would not be the release disk's (6.5) |
 | A validator library linked into the fuzz target | A new development dependency; the child process validates every module and the iteration budget is reduced if it is slow (section 10, P10) |
+| A word's fields passed to an operation as packed arguments | No operation's fields fit three arguments one field each, so each operation would need a packing: a second layout of the word's fields, written in the emitter and read back in the core. The word is the layout T0 already decodes (5.2) |
+| The word passed to an operation as two argument halves | A second copy of the value rule 1 stores, which a call site could state wrongly; and one argument left for the step's values, where the ALU and BYTE operations take two (5.2) |
+| Source values stored in the working values by the inline reads, and read from there by operations | Two stores in every step, for the sake of the steps that call an operation; arguments cost a step that calls none nothing (5.2) |
