@@ -15,7 +15,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "lm/store.h"
+#include "lm/pack.h"
 
 /* The peer's address, MIT-OZ's (docs/chaosnet-peer.md 3.2). */
 #define LM_PEER_OZ_ADDRESS 03060u
@@ -28,11 +28,12 @@ uint64_t lm_peer_host_time_of_day(void *context);
 
 /*
  * Reads the pack at path whole into memory and checks it (lm_pack_open),
- * setting *store over those bytes, and returns them; the caller frees
- * them after the store's last use. NULL, with a message in error, when
- * the file cannot be read or the pack is refused.
+ * setting *pack to serve those bytes, and returns them; the caller frees
+ * them after the store's last use and must not move *pack while it is
+ * mounted. NULL, with a message in error, when the file cannot be read or
+ * the pack is refused.
  */
-uint8_t *lm_peer_load_pack(const char *path, lm_store_t *store, char *error, size_t size);
+uint8_t *lm_peer_load_pack(const char *path, lm_pack_t *pack, char *error, size_t size);
 
 /*
  * Writes one line to trace for a packet's count words: the direction

@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "digest"
 require "minitest/autorun"
 require "rubygems/package"
 require "stringio"
@@ -20,16 +21,24 @@ class TestPack < Minitest::Test
   def built(items = [file("sys/b.lisp", "bb"), file("sys/A.lisp", "a", mtime: 7)]) = Pack.build(items)
 
   # The fields of entry i of a pack, decoded straight from its bytes.
-  def entry_fields(bytes, index) = bytes.byteslice(20 + (32 * index), 32).unpack("VVQ<VVQ<")
+  def entry_fields(bytes, index) = bytes.byteslice(20 + (32 * index), 32).unpack("VVQ<VVVV")
 
-  def test_build_lays_out_header_entries_names_and_data
+  def test_build_lays_out_header_entries_names_digests_and_data
     bytes = built.bytes
-    assert_equal ["LMPK", 1, 2, 12, 3], bytes.unpack("a4V4")
-    assert_equal [0, 6, 7, 0, 1, 0], entry_fields(bytes, 0)
-    assert_equal [6, 6, 1000, 1, 2, 0], entry_fields(bytes, 1)
-    assert_equal "A.lispb.lispabb", bytes.byteslice(20 + 64, 15)
-    assert_equal 20 + 64 + 12 + 3, bytes.bytesize
+    assert_equal ["LMPK", 2, 2, 12, 3], bytes.unpack("a4V4")
+    assert_equal [0, 6, 7, 0, 1, 0, 0], entry_fields(bytes, 0)
+    assert_equal [6, 6, 1000, 1, 2, 0, 0], entry_fields(bytes, 1)
+    assert_equal "A.lispb.lispabb".b, (bytes.byteslice(20 + 64, 12) + bytes.byteslice(20 + 64 + 12 + 64, 3))
+    assert_equal Digest::SHA256.digest("a") + Digest::SHA256.digest("bb"), bytes.byteslice(20 + 64 + 12, 64)
+    assert_equal 20 + 64 + 12 + 64 + 3, bytes.bytesize
     assert_equal Encoding::BINARY, bytes.encoding
+  end
+
+  def test_build_flags_files_that_start_with_the_qfasl_check_words
+    qfasl = "\x68\xc6\xb0\x73rest".b
+    bytes = Pack.build([file("sys/a.qfasl", qfasl), file("sys/b.qfasl", qfasl.byteslice(0, 3)),
+                        file("sys/c.lisp", "\x68\xc6\xb0\x74")]).bytes
+    assert_equal [1, 0, 0], (0..2).map { entry_fields(bytes, _1)[5] }
   end
 
   def test_build_sorts_names_ignoring_ascii_case
@@ -47,7 +56,7 @@ class TestPack < Minitest::Test
   end
 
   def test_empty_archive_gives_header_only_pack
-    assert_equal ["LMPK", 1, 0, 0, 0].pack("a4V4"), Pack.build([]).bytes
+    assert_equal ["LMPK", 2, 0, 0, 0].pack("a4V4"), Pack.build([]).bytes
   end
 
   def test_build_drops_and_lists_what_it_cannot_serve

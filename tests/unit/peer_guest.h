@@ -43,6 +43,9 @@ extern lm_peer_t test_peer;
 /* A deterministic peer with start time start, or none when has_start is false. */
 lm_peer_t *peer_deterministic(bool has_start, uint64_t start);
 
+/* An interactive peer whose time of day is always 0. */
+lm_peer_t *peer_interactive(void);
+
 /* Builds packet's words with the trailer (hardware destination 3060); returns the count. */
 uint32_t guest_build(uint32_t *words, const guest_packet_t *packet);
 

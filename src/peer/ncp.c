@@ -863,7 +863,9 @@ lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store)
 	peer->out_source = LM_PEER_SOURCE_NONE;
 	if (store == NULL || (uint32_t)mount >= LM_PEER_MOUNTS || peer->mounts[mount] != NULL)
 		return false;
-	if (mount == LM_PEER_MOUNT_USER && peer->config.time_mode == LM_PEER_TIME_DETERMINISTIC)
+	/* A pending answer depends on the host's timing, which a deterministic run must not see. */
+	if ((mount == LM_PEER_MOUNT_USER || store->can_pend) &&
+	    peer->config.time_mode == LM_PEER_TIME_DETERMINISTIC)
 		return false;
 	peer->mounts[mount] = store;
 	return true;

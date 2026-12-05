@@ -23,7 +23,7 @@ lm_peer_host_time_of_day(void *context)
 }
 
 uint8_t *
-lm_peer_load_pack(const char *path, lm_store_t *store, char *error, size_t size)
+lm_peer_load_pack(const char *path, lm_pack_t *pack, char *error, size_t size)
 {
 	lm_file_bytes_t file;
 	lm_pack_error_t refused;
@@ -33,7 +33,7 @@ lm_peer_load_pack(const char *path, lm_store_t *store, char *error, size_t size)
 		snprintf(error, size, "cannot read the pack %s", path);
 		return NULL;
 	}
-	if ((refused = lm_pack_open(file.bytes, file.size, store, &bad)) != LM_PACK_OK) {
+	if ((refused = lm_pack_open(file.bytes, file.size, pack, &bad)) != LM_PACK_OK) {
 		if (bad == LM_PACK_NO_ENTRY)
 			snprintf(error, size, "%s: %s", path, lm_pack_strerror(refused));
 		else

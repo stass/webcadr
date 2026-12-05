@@ -7,7 +7,7 @@
 # into DIR: packs that tools/lib/lm/pack.rb builds from invented files, so
 # the fuzzer starts from valid headers, tables and names. One is empty, one
 # holds a single file, one names of every rule's edge (8 components, 255
-# bytes, case-folded order), one empty files.
+# bytes, case-folded order), one empty files, one QFASL files.
 #
 #   tests/fuzz/pack-seeds DIR
 
@@ -23,7 +23,8 @@ SEEDS = {
   "one" => [file("file/fs.lisp", "(defun f ()\n\t1)\n")],
   "edges" => [file("a/b/c/d/e/f/g/h", "x"), file("n" * 255, "y" * 40, mtime: LM::Pack::MTIME_LIMIT - 1),
               file("_", "\x08\x0c\r\x7f"), file("B.TEXT", "b"), file("a.lisp", "a", mtime: 0)],
-  "empty-files" => [file("x", ""), file("Y", ""), file("z/z", "")]
+  "empty-files" => [file("x", ""), file("Y", ""), file("z/z", "")],
+  "qfasl" => [file("file/fsdefs.qfasl", "\x68\xc6\xb0\x73\x01\x00"), file("file/short.qfasl", "\x68\xc6")]
 }.freeze
 
 dir = ARGV.fetch(0) { abort "usage: tests/fuzz/pack-seeds DIR" }

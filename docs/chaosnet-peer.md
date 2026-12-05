@@ -1043,6 +1043,8 @@ The reader, shared by every host, checks the index before use:
 * that names are strictly ascending in that order, so no two are equal
   under the peer's comparison;
 * that every flag bit but bit 0, and every reserved bit, is zero;
+* that the QFASL flag is clear on an entry under 4 bytes, which cannot
+  hold the check words;
 * the limits of section 10.
 
 It refuses the pack whole on any failure. An entry of length 0 is
@@ -1275,7 +1277,7 @@ The peer's C interface, in `include/lm/peer.h`:
 | `lm_peer_next` | The oldest packet not yet delivered, for the run loop to offer; `lm_peer_taken` after the interface took it | |
 | `lm_peer_resend` | Marks each connection's oldest unacknowledged packet for delivery again; the CHUDP front end's timer calls it | |
 | `lm_pack_open` (`include/lm/pack.h`; the store interface is `include/lm/store.h`) | Validates a whole pack in caller memory and returns its store, whose reads never answer pending | any check of section 6.2 |
-| `lm_pack_open_index` | Validates a pack's index in caller memory, with the file's size, and returns a lazy store in which every nonempty entry is absent (section 6.5) | any check of section 6.2 |
+| `lm_pack_open_index` | Validates a pack's index in caller memory, with the file's size and a host buffer of the data area's size into which supplied bytes are copied, and returns a lazy store in which every nonempty entry is absent (section 6.5) | any check of section 6.2; a buffer of another size |
 | `lm_pack_wanted` | Takes the oldest wanted entry of a lazy store and returns its fetch: the first and last entry and the byte range in the file, read-ahead included (section 6.5); every entry in it becomes fetching | |
 | `lm_pack_supply` | Copies and verifies one fetching entry's bytes; it becomes present, or failed on a mismatch | an entry that is not fetching; a length other than the entry's |
 | `lm_pack_fetch_failed` | The host could not fetch a range that `lm_pack_wanted` returned: its first entry becomes failed and the rest, still fetching, absent | a range it did not return |

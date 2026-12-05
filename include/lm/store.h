@@ -38,22 +38,35 @@ typedef struct lm_store_entry {
 	uint32_t name_len;
 	uint32_t length;  /* bytes, at most LM_STORE_ENTRY_SIZE_MAX */
 	uint64_t mtime;   /* seconds since 1970-01-01 GMT */
+	/* Whether the first two 16-bit elements are the QFASL check words
+	 * (section 5.3). The table says so; OPEN never reads the file. */
+	bool qfasl;
 } lm_store_entry_t;
+
+/* What a store read answers (section 5.4). */
+typedef enum lm_store_read {
+	LM_STORE_BYTES,   /* exactly the bytes asked for are in dst */
+	LM_STORE_FAILED,  /* no bytes, now or for this request: lose the file */
+	LM_STORE_PENDING  /* not here yet; the host has been asked: ask again */
+} lm_store_read_t;
 
 typedef struct lm_store lm_store_t;
 
 struct lm_store {
-	const void *ctx;  /* the implementation's own state */
+	void *ctx;        /* the implementation's own state */
 	uint32_t count;   /* entries, at most LM_STORE_ENTRIES_MAX */
+	/* Whether read can answer LM_STORE_PENDING at all; a deterministic
+	 * peer refuses such a store (section 7). */
+	bool can_pend;
 	/* The entry at index; an index at or past count gives an entry with
 	 * an empty name. */
 	lm_store_entry_t (*entry)(const lm_store_t *store, uint32_t index);
-	/* Copies the entry's bytes from offset, at most count of them, to dst
-	 * and returns how many it copied: fewer than count only at the end of
-	 * the entry, none at or past it. Returns -1 when the read fails, as a
-	 * host file changed since the store was made can (section 6.3), and
-	 * for an index at or past count. */
-	int32_t (*read)(const lm_store_t *store, uint32_t index,
+	/* Reads count bytes of the entry from offset into dst. LM_STORE_BYTES
+	 * only when all count bytes were copied; a range past the entry's end
+	 * or an index at or past count answers LM_STORE_FAILED, so a read never
+	 * comes back short. A read may change the store's own state (a lazy
+	 * entry becomes wanted, a verified entry present), never the table. */
+	lm_store_read_t (*read)(const lm_store_t *store, uint32_t index,
 	    uint32_t offset, uint32_t count, uint8_t *dst);
 };
 

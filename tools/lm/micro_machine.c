@@ -73,7 +73,7 @@ struct lm_micro_machine {
 	/* The Chaosnet peer, the pack bytes its /tree/ store reads, and the store. */
 	lm_peer_t *peer;
 	uint8_t *pack;
-	lm_store_t pack_store;
+	lm_pack_t pack_store;
 	/* Where delivered inputs are recorded, the bytes written there, and where packets are traced, or NULL. */
 	FILE *record;
 	uint64_t recorded_bytes;
@@ -427,7 +427,7 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const char *pack_path, bool
 		return false;
 	vm->peer = calloc(1, sizeof *vm->peer);
 	if (vm->peer == NULL || !lm_peer_init(vm->peer, &config) ||
-	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store)) {
+	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store.store)) {
 		snprintf(error, size, "%s", vm->peer == NULL ? "out of memory" : "the peer refuses its configuration");
 		free(vm->peer);
 		vm->peer = NULL;

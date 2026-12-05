@@ -25,9 +25,10 @@ class TestReleasePack < Minitest::Test
   # name => [mtime, bytes] for every entry of the pack.
   def pack_entries
     bytes = File.binread(pack_path)
-    _, _, count, names_size = bytes.unpack("a4V3")
+    _, version, count, names_size = bytes.unpack("a4V3")
+    assert_equal 2, version
     names = 20 + (32 * count)
-    data = names + names_size
+    data = names + names_size + (32 * count)
     (0...count).to_h do |i|
       name_at, name_length, mtime, data_at, length = bytes.byteslice(20 + (32 * i), 32).unpack("VVQ<VV")
       [bytes.byteslice(names + name_at, name_length), [mtime, bytes.byteslice(data + data_at, length)]]

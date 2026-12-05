@@ -274,7 +274,7 @@ int
 lm_peer_main(int argc, char **argv)
 {
 	peer_options_t o;
-	lm_store_t store;
+	static lm_pack_t store; /* about 20 KiB; its store points at it */
 	lm_peer_t *peer = NULL;
 	lm_chudp_socket_t socket = {.fd = -1};
 	lm_chudp_front_t front = {.socket = &socket};
@@ -299,7 +299,7 @@ lm_peer_main(int argc, char **argv)
 		return 1;
 	}
 	if ((peer = calloc(1, sizeof *peer)) == NULL || !lm_peer_init(peer, &config) ||
-	    !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &store)) {
+	    !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &store.store)) {
 		fprintf(stderr, "lm peer: %s\n", peer == NULL ? "out of memory" : "the peer refuses its configuration");
 		free(peer);
 		free(pack);

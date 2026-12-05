@@ -20,6 +20,7 @@
 
 #include "../../src/peer/ncp.h"
 #include "lm/pack.h"
+#include "lm/sha256.h"
 #include "lm/peer.h"
 #include "lm/store.h"
 
@@ -75,14 +76,14 @@ static char big[BIG_LENGTH];
 
 static const pack_file_t pack_files[] = {
 	{"a/b.lisp", "(x)\n\t\010\014\015\177\032", 10},
-	{"a/c.qfasl", "\150\306\260\163\001", 5},
+	{"a/c.qfasl", "\150\306\260\163\001\002", 6},
 	{"BIG", big, BIG_LENGTH},
 	{"e", "", 0},
 };
 #define PACK_FILES (sizeof(pack_files) / sizeof(pack_files[0]))
 
 static uint8_t pack_bytes[4096];
-static lm_store_t pack_store;
+static lm_pack_t pack;
 
 static void
 put32(uint8_t *at, uint32_t v)
@@ -96,9 +97,9 @@ static void
 open_pack(void)
 {
 	uint32_t names = 0, data = 0, name_at = 0, data_at = 0, bad;
-	uint8_t *name_area, *data_area;
+	uint8_t *name_area, *digests, *data_area;
 
-	if (pack_store.count != 0)
+	if (pack.store.count != 0)
 		return;
 	for (uint32_t i = 0; i < BIG_LENGTH; i++)
 		big[i] = (char)('a' + i % 26u);
@@ -108,14 +109,16 @@ open_pack(void)
 		data += pack_files[i].length;
 	}
 	__builtin_memcpy(pack_bytes, "LMPK", 4);
-	put32(pack_bytes + 4, 1);
+	put32(pack_bytes + 4, 2);
 	put32(pack_bytes + 8, PACK_FILES);
 	put32(pack_bytes + 12, names);
 	put32(pack_bytes + 16, data);
 	name_area = pack_bytes + 20u + 32u * PACK_FILES;
-	data_area = name_area + names;
+	digests = name_area + names;
+	data_area = digests + 32u * PACK_FILES;
 	for (uint32_t i = 0; i < PACK_FILES; i++) {
 		uint8_t *e = pack_bytes + 20u + 32u * i;
+		const uint8_t *d = (const uint8_t *)pack_files[i].data;
 		uint32_t nl = 0;
 
 		while (pack_files[i].name[nl] != '\0')
@@ -125,13 +128,15 @@ open_pack(void)
 		put32(e + 8, 536457600u);
 		put32(e + 16, data_at);
 		put32(e + 20, pack_files[i].length);
+		put32(e + 24, pack_files[i].length >= 4u && d[0] == 0150 && d[1] == 0306 && d[2] == 0260 &&
+		                  d[3] == 0163);
 		__builtin_memcpy(name_area + name_at, pack_files[i].name, nl);
-		__builtin_memcpy(data_area + data_at, pack_files[i].data, pack_files[i].length);
+		lm_sha256(d, pack_files[i].length, digests + 32u * i);
+		__builtin_memcpy(data_area + data_at, d, pack_files[i].length);
 		name_at += nl;
 		data_at += pack_files[i].length;
 	}
-	check(lm_pack_open(pack_bytes, (size_t)(data_area + data - pack_bytes), &pack_store, &bad) ==
-	      LM_PACK_OK);
+	check(lm_pack_open(pack_bytes, (size_t)(data_area + data - pack_bytes), &pack, &bad) == LM_PACK_OK);
 }
 
 /* The FILE state a connection may hold (lm_peer_file_t). */
@@ -150,8 +155,8 @@ check_file(const lm_peer_conn_t *c)
 	if (f->stream == LM_PEER_STREAM_NONE)
 		return;
 	check(f->stream == LM_PEER_STREAM_DATA || f->stream == LM_PEER_STREAM_EOF);
-	check(f->store == &pack_store && f->entry < pack_store.count);
-	check(f->offset <= f->end && f->end <= pack_store.entry(&pack_store, f->entry).length);
+	check(f->store == &pack.store && f->entry < pack.store.count);
+	check(f->offset <= f->end && f->end <= pack.store.entry(&pack.store, f->entry).length);
 	check(!f->binary || f->end % 2u == 0);
 	check(f->stream == LM_PEER_STREAM_DATA || f->offset == f->end);
 }
@@ -445,8 +450,8 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
 	check(lm_peer_init(&peer, &config));
 	open_pack();
-	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack_store));
-	check(lm_peer_mount(&peer, LM_PEER_MOUNT_USER, &pack_store) == (bool)(mode & 1u));
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack.store));
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_USER, &pack.store) == (bool)(mode & 1u));
 	while (in.at < in.size) {
 		uint8_t op = byte(&in);
 		lm_peer_conn_t *c = &peer.conns[(op >> 4) % LM_PEER_CONNECTIONS];

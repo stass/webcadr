@@ -704,12 +704,12 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 $(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
 		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c) src/core/sha256.c
 
 $(F)/fuzz-chudp: tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c src/peer/*.h) \
 		$(wildcard include/lm/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c) src/core/sha256.c
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h
@@ -723,11 +723,11 @@ $(F)/fuzz-events: tests/fuzz/fuzz_events.c src/core/events.c \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_events.c \
 		src/core/events.c
 
-$(F)/fuzz-pack: tests/fuzz/fuzz_pack.c src/peer/pack.c src/peer/store.c \
+$(F)/fuzz-pack: tests/fuzz/fuzz_pack.c src/peer/pack.c src/peer/store.c src/core/sha256.c \
 		include/lm/pack.h include/lm/store.h
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_pack.c src/peer/pack.c \
-		src/peer/store.c
+		src/peer/store.c src/core/sha256.c
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

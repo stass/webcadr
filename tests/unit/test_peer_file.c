@@ -7,7 +7,8 @@
  * DATA-CONNECTION and UNDATA-CONNECTION, OPEN's probe and reads with
  * their reply fields, character translation, binary packing, chunking
  * within the window, CLOSE and its mark, the error replies, the name
- * rules and the limits.
+ * rules and the limits; and reads that pend (section 5.4), over a store
+ * the test answers for and over a lazy pack the test supplies.
  */
 
 #include <stdbool.h>
@@ -16,15 +17,17 @@
 #include <string.h>
 
 #include "../../src/peer/ncp.h"
+#include "lm/pack.h"
 #include "lm/peer.h"
+#include "lm/sha256.h"
 #include "lm/store.h"
 #include "lm_test.h"
 #include "peer_guest.h"
 
 /*
  * The in-memory store: a NULL bytes pointer makes every read fail; a
- * nonzero fail_at makes reads come back short at that offset and fail
- * past it.
+ * nonzero fail_at makes a read that reaches past it fail. qfasl is the
+ * table's flag, which OPEN takes without reading. reads counts the reads.
  */
 typedef struct mem_entry {
 	const char *name;
@@ -32,23 +35,27 @@ typedef struct mem_entry {
 	const uint8_t *bytes;
 	uint32_t length;
 	uint32_t fail_at;
+	bool qfasl;
 } mem_entry_t;
 
 #define BIG_LENGTH 70000u
 static uint8_t big[BIG_LENGTH];
+static uint32_t reads;
 
 static const uint8_t fs_lisp[] = "(a)\n\tb\010\014\015\177\032";
-static const uint8_t fsdefs[] = {0150, 0306, 0260, 0163, 0001};
+static const uint8_t fsdefs[] = {0150, 0306, 0260, 0163, 0001, 0002};
 
 /* 536457600 is 1987-01-01 00:00 GMT, 12/31/86 19:00 at UTC-5. */
 static const mem_entry_t entries[] = {
-	{"file/bad.lisp", 0, NULL, 10, 0},
-	{"file/big.text", 0, big, BIG_LENGTH, 0},
-	{"file/cut.text", 0, big, 1000, 600},
-	{"file/empty.bad", 0, NULL, 0, 0},
-	{"file/fs.lisp", 536457600u, fs_lisp, sizeof(fs_lisp) - 1u, 0},
-	{"file/fsdefs.qfasl", 0, fsdefs, sizeof(fsdefs), 0},
-	{"sys.translations", 0, fs_lisp, 0, 0},
+	{"file/bad.lisp", 0, NULL, 10, 0, false},
+	{"file/big.text", 0, big, BIG_LENGTH, 0, false},
+	{"file/cut.text", 0, big, 1000, 600, false},
+	{"file/empty.bad", 0, NULL, 0, 0, false},
+	{"file/fs.lisp", 536457600u, fs_lisp, sizeof(fs_lisp) - 1u, 0, false},
+	{"file/fsdefs.qfasl", 0, fsdefs, sizeof(fsdefs), 0, true},
+	{"file/odd.qfasl", 0, fsdefs, sizeof(fsdefs) - 1u, 0, true},
+	{"file/unread.qfasl", 0, NULL, 4, 0, true},
+	{"sys.translations", 0, fs_lisp, 0, 0, false},
 };
 #define ENTRIES (uint32_t)(sizeof(entries) / sizeof(entries[0]))
 
@@ -61,31 +68,59 @@ mem_entry(const lm_store_t *store, uint32_t index)
 	return (lm_store_entry_t){.name = entries[index].name,
 	                          .name_len = (uint32_t)strlen(entries[index].name),
 	                          .length = entries[index].length,
-	                          .mtime = entries[index].mtime};
+	                          .mtime = entries[index].mtime,
+	                          .qfasl = entries[index].qfasl};
 }
 
-static int32_t
+static lm_store_read_t
 mem_read(const lm_store_t *store, uint32_t index, uint32_t offset, uint32_t count, uint8_t *dst)
 {
-	uint32_t n;
+	const mem_entry_t *e;
 
 	(void)store;
-	if (index >= ENTRIES || entries[index].bytes == NULL)
-		return -1;
-	if (offset >= entries[index].length)
-		return 0;
-	n = entries[index].length - offset;
-	n = n < count ? n : count;
-	if (entries[index].fail_at != 0 && offset + n > entries[index].fail_at) {
-		if (offset >= entries[index].fail_at)
-			return -1;
-		n = entries[index].fail_at - offset;
-	}
-	memcpy(dst, entries[index].bytes + offset, n);
-	return (int32_t)n;
+	reads++;
+	if (index >= ENTRIES)
+		return LM_STORE_FAILED;
+	e = &entries[index];
+	if (e->bytes == NULL || offset > e->length || count > e->length - offset ||
+	    (e->fail_at != 0 && offset + count > e->fail_at))
+		return LM_STORE_FAILED;
+	memcpy(dst, e->bytes + offset, count);
+	return LM_STORE_BYTES;
 }
 
 static const lm_store_t mem_store = {.count = ENTRIES, .entry = mem_entry, .read = mem_read};
+
+/*
+ * A store whose one file, slow.text, is not here until the test delivers
+ * it (section 5.4): each read answers slow_answer, and counts itself.
+ */
+#define SLOW_LENGTH 600u
+static lm_store_read_t slow_answer;
+static uint32_t slow_reads;
+
+static lm_store_entry_t
+slow_entry(const lm_store_t *store, uint32_t index)
+{
+	(void)store;
+	if (index != 0)
+		return (lm_store_entry_t){.name = "", .name_len = 0};
+	return (lm_store_entry_t){.name = "file/slow.text", .name_len = 14, .length = SLOW_LENGTH};
+}
+
+static lm_store_read_t
+slow_read(const lm_store_t *store, uint32_t index, uint32_t offset, uint32_t count, uint8_t *dst)
+{
+	(void)store;
+	slow_reads++;
+	if (index != 0 || offset > SLOW_LENGTH || count > SLOW_LENGTH - offset)
+		return LM_STORE_FAILED;
+	if (slow_answer == LM_STORE_BYTES)
+		memcpy(dst, big + offset, count);
+	return slow_answer;
+}
+
+static const lm_store_t slow_store = {.count = 1, .can_pend = true, .entry = slow_entry, .read = slow_read};
 
 /* A guest with one FILE control connection and at most one data connection. */
 typedef struct session {
@@ -95,17 +130,25 @@ typedef struct session {
 	uint16_t dgi, di;     /* the data connection's guest and peer indexes */
 } session_t;
 
+/* A session with the FILE connection open on peer, store at /tree/. */
 static session_t
-session_open(void)
+session_on(lm_peer_t *peer, const lm_store_t *store)
 {
-	session_t s = {.gi = 0201};
+	session_t s = {.gi = 0201, .peer = peer};
 
-	s.peer = peer_deterministic(false, 0);
-	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_TREE, &mem_store));
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_TREE, store));
 	s.ci = guest_open_file(s.peer, s.gi);
 	for (uint32_t i = 0; i < BIG_LENGTH; i++)
 		big[i] = (uint8_t)('a' + i % 26u);
+	reads = 0;
+	slow_reads = 0;
 	return s;
+}
+
+static session_t
+session_open(void)
+{
+	return session_on(peer_deterministic(false, 0), &mem_store);
 }
 
 /*
@@ -267,12 +310,17 @@ LM_TEST(peer_file_qfasl_and_characters_flags_and_the_date_at_utc_minus_5)
 
 	command(&s, "T0001  OPEN PROBE DEFAULT\215/tree/file/fsdefs.qfasl\215");
 	LM_CHECK(reply_is(&s,
-	                  "T0001  OPEN 12/31/69 19:00:00 2 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
+	                  "T0001  OPEN 12/31/69 19:00:00 3 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
 	command(&s, "T0002  OPEN PROBE CHARACTER\215/tree/file/fsdefs.qfasl\215");
 	LM_CHECK(reply_is(&s,
-	                  "T0002  OPEN 12/31/69 19:00:00 5 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
+	                  "T0002  OPEN 12/31/69 19:00:00 6 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
 	command(&s, "T0003  OPEN PROBE DEFAULT\215/tree/sys.translations\215");
 	LM_CHECK(reply_is(&s, "T0003  OPEN 12/31/69 19:00:00 0 NIL T LISPM\215/tree/sys.translations\215"));
+	/* The QFASL flag is the table's: OPEN reads nothing. */
+	command(&s, "T0004  OPEN PROBE DEFAULT\215/tree/file/unread.qfasl\215");
+	LM_CHECK(reply_is(&s,
+	                  "T0004  OPEN 12/31/69 19:00:00 2 T NIL LISPM\215/tree/file/unread.qfasl\215"));
+	LM_CHECK(reads == 0);
 }
 
 LM_TEST(peer_file_read_character_translates_by_the_table)
@@ -297,12 +345,34 @@ LM_TEST(peer_file_read_binary_sends_elements_low_byte_first)
 	data_connection(&s, 5);
 	command(&s, "T0003 I0001 OPEN READ BINARY BYTE-SIZE 16\215/tree/file/fsdefs.qfasl\215");
 	LM_CHECK(reply_is(&s,
-	                  "T0003 I0001 OPEN 12/31/69 19:00:00 2 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
-	/* Odd length: the last byte is not sent. */
-	LM_CHECK(take(&s, &out) && out.opcode == 0300 && out.nbytes == 4);
+	                  "T0003 I0001 OPEN 12/31/69 19:00:00 3 T NIL LISPM\215/tree/file/fsdefs.qfasl\215"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0300 && out.nbytes == 6);
 	LM_CHECK((out.data[0] | out.data[1] << 8) == 0143150);
 	LM_CHECK((out.data[2] | out.data[3] << 8) == 071660);
+	LM_CHECK((out.data[4] | out.data[5] << 8) == 01001);
 	LM_CHECK(take(&s, &out) && out.opcode == 014);
+}
+
+/* The guest would drop an odd last byte, so a binary read of an
+ * odd-length file is refused (section 5.4); a probe still answers. */
+LM_TEST(peer_file_binary_read_of_an_odd_length_file_gets_ibs)
+{
+	session_t s = session_open();
+	peer_out_t out;
+
+	data_connection(&s, 5);
+	command(&s, "T0003 I0001 OPEN READ DEFAULT\215/tree/file/odd.qfasl\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 ERROR IBS F "));
+	command(&s, "T0004 I0001 OPEN READ BINARY\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_starts(&s, "T0004 I0001 ERROR IBS F "));
+	LM_CHECK(data_conn(&s)->file.stream == LM_PEER_STREAM_NONE);
+	command(&s, "T0005  OPEN PROBE DEFAULT\215/tree/file/odd.qfasl\215");
+	LM_CHECK(reply_starts(&s, "T0005  OPEN 12/31/69 19:00:00 2 T NIL LISPM\215"));
+	/* Character mode streams every byte. */
+	command(&s, "T0006 I0001 OPEN READ CHARACTER\215/tree/file/odd.qfasl\215");
+	LM_CHECK(reply_starts(&s, "T0006 I0001 OPEN 12/31/69 19:00:00 5 T NIL LISPM\215"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == 5);
+	LM_CHECK(reads == 1);
 }
 
 LM_TEST(peer_file_read_default_streams_by_the_qfasl_check)
@@ -312,8 +382,8 @@ LM_TEST(peer_file_read_default_streams_by_the_qfasl_check)
 
 	data_connection(&s, 5);
 	command(&s, "T0003 I0001 OPEN READ DEFAULT\215/tree/file/fsdefs.qfasl\215");
-	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN 12/31/69 19:00:00 2 T NIL LISPM\215"));
-	LM_CHECK(take(&s, &out) && out.opcode == 0300 && out.nbytes == 4);
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN 12/31/69 19:00:00 3 T NIL LISPM\215"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0300 && out.nbytes == 6);
 	LM_CHECK(take(&s, &out) && out.opcode == 014);
 	command(&s, "T0004 I0001 CLOSE");
 	LM_CHECK(reply_is(&s, "T0004 I0001 CLOSE"));
@@ -467,7 +537,7 @@ LM_TEST(peer_file_error_replies_ukc_acc_and_ibs)
 		{"T0019  OPEN PROBE CHARACTER ESTIMATED-LENGTH 12345678901\215/tree/file/fs.lisp\215",
 		 "T0019  ERROR UKC F "},
 		{"T0020  OPEN PROBE BINARY\215/tree/file/fsdefs.qfasl\215",
-		 "T0020  OPEN 12/31/69 19:00:00 2 T NIL LISPM\215"},
+		 "T0020  OPEN 12/31/69 19:00:00 3 T NIL LISPM\215"},
 	};
 	session_t s = session_open();
 
@@ -544,8 +614,13 @@ LM_TEST(peer_mount_refuses_a_second_store_and_user_on_a_deterministic_peer)
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, NULL));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNTS, &mem_store));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_USER, &mem_store));
+	/* A store that can answer pending would make the run depend on the
+	 * host's timing (section 7). */
+	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &slow_store));
 	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &mem_store));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &mem_store));
+	peer = peer_interactive();
+	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &slow_store));
 }
 
 LM_TEST(peer_file_login_accepts_a_32_character_user)
@@ -588,7 +663,8 @@ LM_TEST(peer_file_write_on_the_o_handle_gets_acc)
 	LM_CHECK(reply_starts(&s, "T0003 O0001 ERROR ACC F "));
 }
 
-LM_TEST(peer_file_unreadable_empty_file_loses_instead_of_eof)
+/* An empty file has no bytes to read: EOF follows the reply at once. */
+LM_TEST(peer_file_empty_file_streams_eof_without_reading)
 {
 	session_t s = session_open();
 	peer_out_t out;
@@ -596,8 +672,94 @@ LM_TEST(peer_file_unreadable_empty_file_loses_instead_of_eof)
 	data_connection(&s, 5);
 	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/file/empty.bad\215");
 	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
-	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di);
+	LM_CHECK(take(&s, &out) && out.opcode == 014 && out.src_index == s.di);
+	LM_CHECK(reads == 0);
+	LM_CHECK(!take(&s, &out));
+}
+
+/* An interactive session over the slow store, with a data connection of
+ * window 5 reading slow.text, whose reply has been taken. */
+static session_t
+slow_session(void)
+{
+	session_t s = session_on(peer_interactive(), &slow_store);
+
+	slow_answer = LM_STORE_PENDING;
+	data_connection(&s, 5);
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/file/slow.text\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
+	return s;
+}
+
+/* Sends the guest's SNS on the data connection; true when the peer
+ * answers with an STS and nothing else. */
+static bool
+probe_answered(session_t *s)
+{
+	guest_packet_t sns = {.opcode = LM_PEER_OP_SNS, .dst_index = s->di, .src_index = s->dgi,
+	                      .number = 100, .ack = 0};
+	peer_out_t out;
+	bool sts;
+
+	LM_CHECK(guest_send(s->peer, &sns, 0) == LM_PEER_QUEUED);
+	lm_peer_step(s->peer);
+	sts = guest_take(s->peer, &out) && out.opcode == LM_PEER_OP_STS && out.src_index == s->di;
+	return sts && !guest_take(s->peer, &out);
+}
+
+/* A pending read holds the file's data back, keeps the connection and
+ * its probes answered, and streams the file once the bytes arrive. */
+LM_TEST(peer_file_pending_read_streams_once_the_bytes_arrive)
+{
+	session_t s = slow_session();
+	peer_out_t out;
+	uint32_t asked;
+
+	LM_CHECK(slow_reads >= 1);
+	LM_CHECK(!take(&s, &out));
+	asked = slow_reads;
+	LM_CHECK(probe_answered(&s));
+	/* Each step asks again. */
+	LM_CHECK(slow_reads > asked);
+	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_OPEN);
+	LM_CHECK(data_conn(&s)->file.stream == LM_PEER_STREAM_DATA);
+	LM_CHECK(data_conn(&s)->file.offset == 0);
+
+	slow_answer = LM_STORE_BYTES;
+	lm_peer_step(s.peer);
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.src_index == s.di && out.nbytes == 488 &&
+	         out.number == 1);
+	LM_CHECK(memcmp(out.data, big, 488) == 0);
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == SLOW_LENGTH - 488u);
+	LM_CHECK(take(&s, &out) && out.opcode == 014);
+	LM_CHECK(!take(&s, &out));
+}
+
+/* A read that fails after pending loses the data connection. */
+LM_TEST(peer_file_failed_read_after_pending_loses_the_connection)
+{
+	session_t s = slow_session();
+	peer_out_t out;
+
+	LM_CHECK(probe_answered(&s));
+	slow_answer = LM_STORE_FAILED;
+	lm_peer_step(s.peer);
+	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di && out.dst_index == s.dgi);
 	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
+	LM_CHECK(!take(&s, &out));
+}
+
+/* A CLOSE while the read is pending stops the file and sends the mark. */
+LM_TEST(peer_file_close_while_pending_sends_the_mark)
+{
+	session_t s = slow_session();
+	peer_out_t out;
+
+	command(&s, "T0004 I0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 I0001 CLOSE"));
+	LM_CHECK(take(&s, &out) && out.opcode == 0201 && out.src_index == s.di);
+	slow_answer = LM_STORE_BYTES;
+	lm_peer_step(s.peer);
 	LM_CHECK(!take(&s, &out));
 }
 
@@ -703,4 +865,117 @@ LM_TEST(peer_mount_invalidates_an_offered_packet)
 	LM_CHECK(lm_peer_next(s.peer, &count) != NULL);
 	LM_CHECK(!lm_peer_mount(s.peer, LM_PEER_MOUNT_TREE, &mem_store));
 	LM_CHECK(!lm_peer_taken(s.peer));
+}
+
+/* A store that says it never pends but answers pending: the peer takes
+ * that as a failure, so a deterministic run never waits on the host. */
+LM_TEST(peer_file_pending_from_a_store_that_cannot_pend_loses)
+{
+	static const lm_store_t liar = {.count = 1, .entry = slow_entry, .read = slow_read};
+	session_t s = session_on(peer_deterministic(false, 0), &liar);
+	peer_out_t out;
+
+	slow_answer = LM_STORE_PENDING;
+	data_connection(&s, 5);
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/file/slow.text\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
+	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di);
+	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
+}
+
+/* A version 2 pack of one 600-byte file, file/lazy.text, and the lazy
+ * store over its index. */
+#define LAZY_LENGTH 600u
+#define LAZY_NAME "file/lazy.text"
+#define LAZY_INDEX (20u + 64u + sizeof(LAZY_NAME) - 1u)
+static uint8_t lazy_file[LAZY_INDEX + LAZY_LENGTH];
+static uint8_t lazy_buffer[LAZY_LENGTH];
+static lm_pack_t lazy_pack;
+
+static void
+put32(uint8_t *p, uint32_t v)
+{
+	for (uint32_t i = 0; i < 4u; i++)
+		p[i] = (uint8_t)(v >> (8u * i));
+}
+
+static void
+lazy_pack_open(void)
+{
+	uint32_t bad;
+
+	memset(lazy_file, 0, sizeof(lazy_file));
+	memcpy(lazy_file, "LMPK", 4);
+	put32(lazy_file + 4, 2);
+	put32(lazy_file + 8, 1);
+	put32(lazy_file + 12, sizeof(LAZY_NAME) - 1u);
+	put32(lazy_file + 16, LAZY_LENGTH);
+	put32(lazy_file + 24, sizeof(LAZY_NAME) - 1u);
+	put32(lazy_file + 40, LAZY_LENGTH);
+	memcpy(lazy_file + 52, LAZY_NAME, sizeof(LAZY_NAME) - 1u);
+	for (uint32_t i = 0; i < LAZY_LENGTH; i++)
+		lazy_file[LAZY_INDEX + i] = (uint8_t)('a' + i % 26u);
+	lm_sha256(lazy_file + LAZY_INDEX, LAZY_LENGTH, lazy_file + 52 + sizeof(LAZY_NAME) - 1u);
+	LM_CHECK(lm_pack_open_index(lazy_file, LAZY_INDEX, sizeof(lazy_file), lazy_buffer, sizeof(lazy_buffer),
+	                            &lazy_pack, &bad) == LM_PACK_OK);
+}
+
+/* An interactive session reading file/lazy.text from the lazy pack, the
+ * OPEN reply taken and the read pending; *f is the host's fetch. */
+static session_t
+lazy_session(lm_pack_fetch_t *f)
+{
+	session_t s;
+	peer_out_t out;
+
+	lazy_pack_open();
+	s = session_on(peer_interactive(), &lazy_pack.store);
+	data_connection(&s, 5);
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/" LAZY_NAME "\215");
+	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
+	LM_CHECK(!take(&s, &out));
+	LM_CHECK(lm_pack_wanted(&lazy_pack, f));
+	LM_CHECK(f->first == 0 && f->last == 0 && f->offset == LAZY_INDEX && f->length == LAZY_LENGTH);
+	LM_CHECK(probe_answered(&s));
+	return s;
+}
+
+/* The peer over a real lazy pack: the file streams once the host
+ * supplies its verified bytes. */
+LM_TEST(peer_file_lazy_pack_streams_once_supplied)
+{
+	lm_pack_fetch_t f;
+	session_t s = lazy_session(&f);
+	peer_out_t out;
+
+	LM_CHECK(lm_pack_supply(&lazy_pack, 0, lazy_file + f.offset, f.length));
+	lm_peer_step(s.peer);
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == 488);
+	LM_CHECK(memcmp(out.data, lazy_file + LAZY_INDEX, 488) == 0);
+	LM_CHECK(take(&s, &out) && out.opcode == 0200 && out.nbytes == LAZY_LENGTH - 488u);
+	LM_CHECK(take(&s, &out) && out.opcode == 014);
+}
+
+/* Bytes that do not match the digest fail the read: the guest sees LOS,
+ * never the wrong bytes; so does a fetch the host reports failed. */
+LM_TEST(peer_file_lazy_pack_mismatch_or_failed_fetch_loses)
+{
+	lm_pack_fetch_t f;
+	session_t s = lazy_session(&f);
+	peer_out_t out;
+	uint8_t wrong[LAZY_LENGTH];
+
+	memcpy(wrong, lazy_file + f.offset, LAZY_LENGTH);
+	wrong[100] ^= 1;
+	LM_CHECK(lm_pack_supply(&lazy_pack, 0, wrong, LAZY_LENGTH));
+	lm_peer_step(s.peer);
+	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di);
+	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
+	LM_CHECK(!take(&s, &out));
+
+	s = lazy_session(&f);
+	LM_CHECK(lm_pack_fetch_failed(&lazy_pack, &f));
+	lm_peer_step(s.peer);
+	LM_CHECK(take(&s, &out) && out.opcode == 011 && out.src_index == s.di);
+	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
 }

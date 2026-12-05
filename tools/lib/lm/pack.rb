@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "digest"
 require_relative "error"
 
 module LM
@@ -15,8 +16,13 @@ module LM
     class PackError < Error; end
 
     MAGIC = "LMPK"
-    VERSION = 1
-    ENTRY_LAYOUT = "VVQ<VVQ<"
+    VERSION = 2
+    # Name offset and length, time, data offset and length, flags, 32 zero bits.
+    ENTRY_LAYOUT = "VVQ<VVVV"
+    # The one flag: the data starts with the QFASL check words 143150 and
+    # 71660, low byte first (section 5.4).
+    FLAG_QFASL = 1
+    QFASL_CHECK = [0o143150, 0o71660].pack("v2").freeze
     # The archive's tree; names in the pack are relative to it.
     ROOT = "sys/"
     # Limits shared with the reader (include/lm/store.h, include/lm/pack.h).
@@ -129,11 +135,15 @@ module LM
       names = entries.map(&:name)
       data = entries.map(&:bytes)
       table = entries.zip(starts(names), starts(data)).map do |entry, name_at, data_at|
-        [name_at, entry.name.bytesize, entry.mtime, data_at, entry.bytes.bytesize, 0].pack(ENTRY_LAYOUT)
+        [name_at, entry.name.bytesize, entry.mtime, data_at, entry.bytes.bytesize, flags(entry.bytes), 0]
+          .pack(ENTRY_LAYOUT)
       end
+      digests = data.map { Digest::SHA256.digest(_1) }
       header = [MAGIC, VERSION, entries.size, names.sum(&:bytesize), data.sum(&:bytesize)].pack("a4V4")
-      [header, *table, *names, *data].map(&:b).join.b
+      [header, *table, *names, *digests, *data].map(&:b).join.b
     end
+
+    private_class_method def flags(bytes) = bytes.b.start_with?(QFASL_CHECK) ? FLAG_QFASL : 0
 
     # Where each of strings starts when they are laid end to end from 0.
     private_class_method def starts(strings) =

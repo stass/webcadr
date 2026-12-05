@@ -135,15 +135,21 @@ that falls outside or between its packages.
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
   `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
-- [Medium] docs/chaosnet-peer.md sections 5.6 and 6.2-6.5: pack
-  version 2 with per-file digests and the pending store, uploads and the
-  download sink with the FILE write subset are designed and not built.
-  Packages P9 and P10 of section 13 build them natively, P7 the browser
-  side.
+- [Medium] docs/chaosnet-peer.md sections 5.6, 6.3, 6.4 and 6.2: uploads
+  and the download sink with the FILE write subset are designed and not
+  built, nor is `lm boot` printing the pack's index digest (6.2).
+  Package P10 of section 13 builds them natively; P7 the browser side,
+  including the lazy pack's fetch over the store P9 built.
 - [Low] src/host/wasm.c: the Wasm core has no checkpoint load. The one
   it gains goes through `lm_load_state`, which sets the log's position,
   and refuses a log that does not fit it (`lm_cadr_log_fits`), as
   `lm_micro_machine_load_image` does (docs/chaosnet-peer.md 3.1).
+- [Medium] tests/fuzz/fuzz_pack.c, fuzz_peer.c: the lazy store's fuzzing
+  reads every entry before taking any fetch, so read-ahead is never
+  fuzzed, and completes fetches in order; `fuzz_peer` mounts only a whole
+  pack, so the FILE layer's pending path is not fuzzed. Interleave
+  input-chosen reads, fetches, supplies, failures and peer steps, and
+  mount a lazy pack in `fuzz_peer` (unit tests cover each path once).
 - [Low] docs/chaosnet-peer.md section 5.6: `COPY-FILE` from the peer with
   its default `:CHARACTERS :DEFAULT` first asks for the source's
   properties, which over the FILE protocol is a one-file `DIRECTORY`

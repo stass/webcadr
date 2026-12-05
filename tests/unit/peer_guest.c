@@ -25,6 +25,27 @@ peer_deterministic(bool has_start, uint64_t start)
 	return &test_peer;
 }
 
+static uint64_t
+fixed_time_of_day(void *context)
+{
+	(void)context;
+	return 0;
+}
+
+lm_peer_t *
+peer_interactive(void)
+{
+	lm_peer_config_t config = {
+		.address = OZ_ADDRESS,
+		.guest_address = GUEST_ADDRESS,
+		.time_mode = LM_PEER_TIME_INTERACTIVE,
+		.time_of_day = fixed_time_of_day,
+	};
+
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	return &test_peer;
+}
+
 uint32_t
 guest_build(uint32_t *words, const guest_packet_t *packet)
 {

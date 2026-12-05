@@ -224,7 +224,7 @@ make_text(char *path, size_t size, const char *text)
 }
 
 /* An empty release pack (lm/pack.h): the header, no files. */
-static const uint8_t empty_pack[LM_PACK_HEADER_BYTES] = {'L', 'M', 'P', 'K', 1};
+static const uint8_t empty_pack[LM_PACK_HEADER_BYTES] = {'L', 'M', 'P', 'K', LM_PACK_VERSION};
 
 /*
  * The machine's state image as a run that delivered 3 inputs by icount 10

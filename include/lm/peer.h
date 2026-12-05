@@ -211,7 +211,8 @@ bool lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config);
 /*
  * Attaches store at mount; the store must outlive the peer. False, with
  * nothing attached, for a NULL store or an unknown mount, a second store
- * at one mount, or /user/ on a deterministic peer (section 7).
+ * at one mount, or on a deterministic peer /user/ or a store that can
+ * answer pending (section 7).
  */
 bool lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store);
 

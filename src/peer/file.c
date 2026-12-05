@@ -54,10 +54,6 @@ _Static_assert(LM_STORE_NAME_MAX == 255u && LM_STORE_ENTRY_SIZE_MAX < 100000000u
 #define ZONE_SECONDS (5 * 3600)
 #define DAY_SECONDS 86400
 
-/* The QFASL check: the first two 16-bit elements (section 5.3). */
-#define QFASL_WORD_0 0143150u
-#define QFASL_WORD_1 0071660u
-
 static const uint8_t READ_FAILED[] = "Store read failed";
 
 /* A mount's name in a guest path, without its closing '/' (section 6.1). */
@@ -492,24 +488,6 @@ resolve(const lm_peer_t *peer, span_t path, found_t *f)
 	return false;
 }
 
-/* What the first bytes of a file say (section 5.3). */
-typedef enum kind { KIND_TEXT, KIND_QFASL, KIND_UNREADABLE } kind_t;
-
-/* A file is QFASL when it starts with the check words; a read that fails or comes back short is unreadable. */
-static kind_t
-kind_of(const found_t *f, uint32_t length)
-{
-	uint32_t n = length < 4u ? length : 4u;
-	uint8_t b[4];
-
-	if (f->store->read(f->store, f->entry, 0, n, b) != (int32_t)n)
-		return KIND_UNREADABLE;
-	return n == 4u && (uint32_t)(b[0] | b[1] << 8) == QFASL_WORD_0 &&
-	               (uint32_t)(b[2] | b[3] << 8) == QFASL_WORD_1
-	           ? KIND_QFASL
-	           : KIND_TEXT;
-}
-
 /* An error reply's code and message (section 5.1); code is NULL for none. */
 typedef struct refusal {
 	const char *code, *message;
@@ -592,9 +570,10 @@ open_request(text_t *t, open_request_t *r)
 
 /*
  * OPEN <direction> <mode> [options]<Return><path><Return> (section 5.3).
- * A READ installs the file on the handle's data connection for the pump;
- * one whose first bytes cannot be read loses the connection after the
- * reply, as any failed read does (section 5.4).
+ * The QFASL flag is the store table's, so OPEN reads nothing. A READ
+ * installs the file on the handle's data connection for the pump; one
+ * that would stream an odd-length file in binary gets IBS, since the
+ * guest would drop the last byte (section 5.4).
  */
 static void
 open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
@@ -604,7 +583,6 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	lm_peer_conn_t *d = NULL;
 	found_t f;
 	lm_store_entry_t e;
-	kind_t kind;
 	bool binary;
 	uint32_t length;
 	out_t o;
@@ -630,9 +608,12 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 		return;
 	}
 	e = f.store->entry(f.store, f.entry);
-	kind = kind_of(&f, e.length);
-	binary = r.mode == MODE_BINARY || (r.mode == MODE_DEFAULT && kind == KIND_QFASL);
-	/* Binary streams 16-bit elements; an odd last byte is not sent (section 5.4). */
+	binary = r.mode == MODE_BINARY || (r.mode == MODE_DEFAULT && e.qfasl);
+	if (binary && d != NULL && e.length % 2u != 0) {
+		fail(peer, control, c, BAD_BYTE_SIZE.code, BAD_BYTE_SIZE.message);
+		return;
+	}
+	/* Binary counts 16-bit elements; a probe's odd last byte is not counted. */
 	length = binary ? e.length / 2u : e.length;
 
 	begin(&o, c);
@@ -640,7 +621,7 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	put_date(&o, e.mtime);
 	put_byte(&o, ' ');
 	put_decimal(&o, length);
-	put_text(&o, kind == KIND_QFASL ? " T NIL LISPM" : " NIL T LISPM");
+	put_text(&o, e.qfasl ? " T NIL LISPM" : " NIL T LISPM");
 	put_byte(&o, RETURN);
 	put_text(&o, MOUNT_NAMES[f.mount]);
 	put_byte(&o, '/');
@@ -649,16 +630,12 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	send_reply(peer, control, &o);
 	if (d == NULL)
 		return;
-	if (kind == KIND_UNREADABLE) {
-		lm_peer_lose(peer, d, READ_FAILED, (uint32_t)(sizeof(READ_FAILED) - 1u));
-		return;
-	}
 	d->file.stream = LM_PEER_STREAM_DATA;
 	d->file.binary = binary;
 	d->file.store = f.store;
 	d->file.entry = f.entry;
 	d->file.offset = 0;
-	d->file.end = binary ? length * 2u : length;
+	d->file.end = e.length;
 }
 
 static bool
@@ -750,8 +727,10 @@ character(uint8_t b)
 
 /*
  * Generates conn's file within the guest's window, leaving the mark's
- * slot free: chunks of at most 488 bytes, then EOF. A read that fails or
- * comes back short loses the connection (section 5.4).
+ * slot free: chunks of at most 488 bytes, then EOF (section 5.4). A read
+ * that fails loses the connection. A pending read generates nothing more
+ * now; the next step's pump asks again from the same offset, so the file
+ * resumes where it stopped once the host has delivered its bytes.
  */
 static void
 stream(lm_peer_t *peer, lm_peer_conn_t *conn)
@@ -768,7 +747,18 @@ stream(lm_peer_t *peer, lm_peer_conn_t *conn)
 			return;
 		}
 		n = n < LM_PEER_MAX_BYTES ? n : LM_PEER_MAX_BYTES;
-		if (f->store->read(f->store, f->entry, f->offset, n, chunk) != (int32_t)n) {
+		switch (f->store->read(f->store, f->entry, f->offset, n, chunk)) {
+		case LM_STORE_BYTES:
+			break;
+		case LM_STORE_PENDING:
+			/* Only a store that said it can pend may wait: from any other,
+			 * a pending answer is a failure, so no deterministic run waits. */
+			if (f->store->can_pend)
+				return;
+			lm_peer_lose(peer, conn, READ_FAILED, (uint32_t)(sizeof(READ_FAILED) - 1u));
+			return;
+		case LM_STORE_FAILED:
+		default:
 			lm_peer_lose(peer, conn, READ_FAILED, (uint32_t)(sizeof(READ_FAILED) - 1u));
 			return;
 		}
