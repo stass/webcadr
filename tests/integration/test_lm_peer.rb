@@ -47,7 +47,7 @@ class TestLmPeer < Minitest::Test
   def with_pack
     Dir.mktmpdir("lm-peer") do |dir|
       pack = File.join(dir, "empty.pack")
-      File.binwrite(pack, ["LMPK", 1, 0, 0, 0].pack("a4V4"))
+      File.binwrite(pack, ["LMPK", 2, 0, 0, 0].pack("a4V4"))
       yield pack
     end
   end
@@ -57,18 +57,19 @@ class TestLmPeer < Minitest::Test
   # Starts the peer for a usim at client_port on a free port, trying
   # another when a different process took the chosen one first.
   def start_peer(pack, client_port, attempts: 3)
-    attempts.times do
+    said = attempts.times.map do
       port = free_port
       args = ["peer", "--chudp", "--peer-pack", pack, "--start-time", START, "--bridgeport", port.to_s,
               "--bridgeport-local", client_port.to_s, "--seconds", "30"]
       stdin, stdout, stderr, wait = Open3.popen3(LM, *args)
       [stdin, stdout].each(&:close)
-      return Peer.new(port:, stderr:, wait:) if stderr.gets&.include?("serving")
+      first = stderr.gets
+      return Peer.new(port:, stderr:, wait:) if first&.include?("serving")
 
       wait.join
-      stderr.close
+      [first, stderr.read].join.tap { stderr.close }
     end
-    flunk "lm peer could not bind a port in #{attempts} attempts"
+    flunk "lm peer did not serve in #{attempts} attempts; it said: #{said.last}"
   end
 
   def test_peer_answers_a_time_rfc_datagram_and_stops_on_a_signal
