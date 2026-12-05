@@ -999,17 +999,6 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [High] web/keymap.ts: the Space Cadet keys a PC keyboard lacks (Rubout,
-  Tab, Abort, Resume, Network, Help, Clear Input and the rest) and the
-  modifiers (Control, Meta, Super, Hyper, Top, Greek) have the word null,
-  so the page maps and shows them but sends nothing for them; without
-  Rubout and Control the Listener is barely usable. `profiles/100/keyboard.dl`
-  gives every key its words, left and right modifiers apart, and
-  `tests/fixtures/100/cadet-all-keys.events` records them: fill
-  `CADET_KEYS` from it, extend the input test to that recording, and
-  drop the null-word path once no key needs it. "Suspend" is not a
-  Space Cadet legend: the Break key types the character the reader also
-  names SUSPEND.
 - [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
   click through a session, nothing held after focus loss) is skipped: it
   needs the S5.7b DevTools runner, which drives the page's test hook
@@ -1031,15 +1020,13 @@ that falls outside or between its packages.
   while the keyboard is busy. Reserve room for releases, or reconcile
   after an overflow (the worker tells the page, which re-sends its held
   state).
-- [Medium] web/input.ts `attachInput`: pointer input has three loose ends
-  a browser test should settle. A captured `pointerup`, a palette event or
-  an uncaptured hover does not feed `BrowserKeys.observeCommand`, so a
-  lost Command keyup followed only by those events leaves a withheld key
-  down. `isPrimary` admits a mouse and a first touch or pen at once, so
-  both drive one `Mouse`; keep the accepted pointer's id and apply it to
-  move, up, cancel and capture loss. A palette button releases when a
-  chord's `pointermove` shows the primary button up but does not press
-  again when it shows it down (`buttons` 1, 3, 2, 3).
+- [Medium] web/input.ts `attachInput`: pointer input has two loose ends
+  a browser test should settle. `isPrimary` admits a mouse and a first
+  touch or pen at once, so both drive one `Mouse`; keep the accepted
+  pointer's id and apply it to move, up, cancel and capture loss. A
+  palette button releases when a chord's `pointermove` shows the primary
+  button up but does not press again when it shows it down (`buttons` 1,
+  3, 2, 3).
 
 - [Low] web/machine.ts `RunLoop.input`: after any stop the loop drops input,
   but engine 10 lets a boot signal restart a machine stopped HALT or

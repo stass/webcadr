@@ -64,7 +64,7 @@ const page = new Page({
   confirm: (question) => confirm(question),
   save: saveFile,
   persistence: navigator.storage,
-}, (send, notice) => attachInput({ screen: canvas, document, window, palette }, send, notice));
+}, (send) => attachInput({ screen: canvas, document, window, palette }, send));
 page.watch(window);
 /* The page's handlers own the status line from here on; web/index.html's early handler stands down. */
 statusLine.setAttribute("data-page", "");
@@ -86,8 +86,6 @@ if (testHookWanted(location.search)) {
   Object.defineProperty(window, TEST_HOOK_GLOBAL, { value: Object.freeze(page.testHook()) });
   page.notice(`The test hook is exposed as ${TEST_HOOK_GLOBAL} (the ${TEST_HOOK_PARAMETER} query parameter).`);
 }
-
-page.notice("Not built yet: the Space Cadet keys a PC keyboard lacks have no recorded words.");
 
 /* Each asset's name, file, size and digest, its licence notice, and links to its licence and corresponding source. */
 function showAssets(list: HTMLUListElement): void {

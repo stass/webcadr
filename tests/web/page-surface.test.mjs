@@ -72,8 +72,8 @@ function fakePage({ answer = true, persistence = undefined } = {}) {
     save: (bytes, name) => saved.push({ bytes, name }),
     persistence,
   };
-  const page = new Page(view, (send, notice) => {
-    const keyboard = new Keyboard(send, (name) => notice(`no word for ${name}`));
+  const page = new Page(view, (send) => {
+    const keyboard = new Keyboard(send);
     const mouse = new Mouse(send);
     return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()) };
   });
@@ -404,20 +404,20 @@ test("the screen's PBM is P1 with a 1 for a 1 bit under either polarity, 70 pixe
 test("the hook injects keys and the mouse through the page's own keyboard and mouse and reports what is held", () => {
   const p = running();
   const hook = p.page.testHook();
-  assert.equal(hook.key("Shift", true), true);
-  assert.equal(hook.key("A", true), true);
-  assert.deepEqual(hook.heldWords(), [word("Shift"), word("A")]);
+  hook.key("Left Shift", true);
+  hook.key("A", true);
+  assert.deepEqual(hook.heldWords(), [word("Left Shift"), word("A")]);
   hook.mouse(3.5, -2, 1);
   assert.equal(hook.heldSwitches(), 1);
   hook.key("A", false);
-  hook.key("Shift", false);
+  hook.key("Left Shift", false);
   hook.mouse(0.5, 0, 0);
   assert.deepEqual(hook.heldWords(), []);
   assert.equal(hook.heldSwitches(), 0);
   assert.deepEqual(p.posted, [
-    { type: "key", word: word("Shift") }, { type: "key", word: word("A") },
+    { type: "key", word: word("Left Shift") }, { type: "key", word: word("A") },
     { type: "mouse", dx: 3, dy: -2, switches: 1 },
-    { type: "key", word: word("A") | RELEASE_BIT }, { type: "key", word: word("Shift") | RELEASE_BIT },
+    { type: "key", word: word("A") | RELEASE_BIT }, { type: "key", word: word("Left Shift") | RELEASE_BIT },
     { type: "mouse", dx: 1, dy: 0, switches: 0 },
   ]);
 });

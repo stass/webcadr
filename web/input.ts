@@ -15,7 +15,7 @@
 // sends the release word.
 
 import type { InputEvent } from "./machine.ts";
-import { CADET_KEYS, DEFAULT_KEY_MAP, MODIFIER_CODES, PALETTE_KEYS, RELEASE_BIT } from "./keymap.ts";
+import { CADET_KEYS, DEFAULT_KEY_MAP, PALETTE_KEYS, RELEASE_BIT, REPORTED_UNDER_COMMAND } from "./keymap.ts";
 import { MOUSE_COUNT_MAX, MOUSE_COUNT_MIN } from "./protocol.ts";
 
 export type Send = (event: InputEvent) => void;
@@ -23,33 +23,23 @@ export type Send = (event: InputEvent) => void;
 /*
  * The Space Cadet keys held down, by source. A key is pressed when its
  * first source takes it and released when its last lets go, so two
- * browser keys mapped to one Space Cadet key (both Shifts) press it once.
+ * browser keys mapped to one Space Cadet key (Enter and the keypad's Enter) press it once.
  */
 export class Keyboard {
   private readonly send: Send;
-  private readonly unrecorded: (name: string) => void;
   /* Each held press word's sources, in the order the words were pressed. */
   private readonly holders = new Map<number, Set<string>>();
   private readonly held = new Map<string, number>();
 
-  /* unrecorded hears of each press of a key with no recorded word, which sends nothing. */
-  constructor(send: Send, unrecorded: (name: string) => void) {
+  constructor(send: Send) {
     this.send = send;
-    this.unrecorded = unrecorded;
   }
 
-  /*
-   * Source presses the key name; a source still holding a key releases
-   * it first. Answers whether the key has a word, so was pressed.
-   */
-  press(source: string, name: string): boolean {
+  /* Source presses the key name; a source still holding a key releases it first. */
+  press(source: string, name: string): void {
     const word = CADET_KEYS.get(name);
     if (word === undefined) throw new RangeError(`no Space Cadet key is named ${name}`);
     this.release(source);
-    if (word === null) {
-      this.unrecorded(name);
-      return false;
-    }
     const sources = this.holders.get(word) ?? new Set<string>();
     if (sources.size === 0) {
       this.holders.set(word, sources);
@@ -57,7 +47,6 @@ export class Keyboard {
     }
     sources.add(source);
     this.held.set(source, word);
-    return true;
   }
 
   /* Source lets go of its key, if it holds one. */
@@ -91,24 +80,32 @@ export class Keyboard {
 export interface KeyFields {
   code: string;
   repeat: boolean;
-  metaKey: boolean;
 }
 
-const keySource = (code: string) => `key:${code}`;
+const KEY_SOURCE = "key:";
+const keySource = (code: string) => KEY_SOURCE + code;
 
-/* A browser key other than a modifier: macOS withholds its keyup while Command is down. */
-const withheld = (source: string) => source.startsWith("key:") && !MODIFIER_CODES.has(source.slice(4));
+/*
+ * A browser key let go when Command is seen up, as its keyup may never
+ * come: macOS withholds a key's keyup while Command is down, and
+ * Command's own may be lost; the other modifiers' keyups it reports.
+ */
+const releasedWithCommand = (source: string) =>
+  source.startsWith(KEY_SOURCE) && !REPORTED_UNDER_COMMAND.has(source.slice(KEY_SOURCE.length));
 
 /*
  * The browser's keys over a Keyboard, through a map from
  * KeyboardEvent.code to Space Cadet key names. Auto-repeat is dropped:
  * the guest sees the physical presses and releases.
  *
- * On macOS a key released while Command is down sends no keyup. Every
- * key and pointer event says whether Command is down (metaKey), so when
- * one shows Command up after one showed it down, every non-modifier
- * browser key still held is released: that covers Command's own keyup, a
- * keyup the page never saw, and Command held before the screen had focus.
+ * On macOS a key released while Command is down sends no keyup. The
+ * page tells observeCommand whether each key and pointer event shows
+ * Command down (metaKey) before it acts on the event (attachInput). When
+ * one shows Command up after one showed it down, every browser key still
+ * held is released except Shift, Control, Alt and Caps Lock, Command's
+ * own keys included. That covers Command's own keyup, a keyup the page
+ * never saw (Command's own among them, so Super is not left down), and
+ * Command held before the screen had focus.
  */
 export class BrowserKeys {
   private readonly keyboard: Keyboard;
@@ -122,30 +119,24 @@ export class BrowserKeys {
     this.map = map;
   }
 
-  /*
-   * A keydown: whether the page took it, so the caller prevents the
-   * browser's action. A key with no recorded word is left to the browser.
-   */
+  /* A keydown: whether the page took it, so the caller prevents the browser's action. */
   keyDown(event: KeyFields): boolean {
-    this.observeCommand(event.metaKey);
     const name = this.map.get(event.code);
     if (name === undefined) return false;
-    if (event.repeat) return CADET_KEYS.get(name) !== null;
-    return this.keyboard.press(keySource(event.code), name);
+    if (!event.repeat) this.keyboard.press(keySource(event.code), name);
+    return true;
   }
 
   /* A keyup: whether the page took it. */
   keyUp(event: KeyFields): boolean {
-    this.observeCommand(event.metaKey);
-    const name = this.map.get(event.code);
-    if (name === undefined) return false;
+    if (!this.map.has(event.code)) return false;
     this.keyboard.release(keySource(event.code));
-    return CADET_KEYS.get(name) !== null;
+    return true;
   }
 
   /* An event's word on Command: down or up. */
   observeCommand(command: boolean): void {
-    if (this.command && !command) this.keyboard.releaseWhere(withheld);
+    if (this.command && !command) this.keyboard.releaseWhere(releasedWithCommand);
     this.command = command;
   }
 }
@@ -231,7 +222,7 @@ export interface Input {
 
 /*
  * Wires the screen's keys, the pointer and the palette to send. While
- * the screen has focus every mapped key with a word goes to the guest,
+ * the screen has focus every mapped key goes to the guest,
  * and the page and the browser act on it no further, Command and Control shortcuts on
  * those keys included; keys the browser keeps for itself (Command-W,
  * Command-Tab) are what the palette is for. A click on the screen
@@ -242,21 +233,27 @@ export interface Input {
  * or the window losing focus, or the page hidden, releases every key and
  * button.
  */
-export function attachInput(targets: InputTargets, send: Send, notice: (text: string) => void,
+export function attachInput(targets: InputTargets, send: Send,
                             map: ReadonlyMap<string, string> = DEFAULT_KEY_MAP): Input {
   const { screen, document, window, palette } = targets;
-  const told = new Set<string>();
-  const keyboard = new Keyboard(send, (name) => {
-    if (told.has(name)) return;
-    told.add(name);
-    notice(`the Space Cadet key ${name} has no recorded keyboard word, so pressing it sends nothing`);
-  });
+  const keyboard = new Keyboard(send);
   const keys = new BrowserKeys(keyboard, map);
   const mouse = new Mouse(send);
   const releaseAll = () => {
     keyboard.releaseAll();
     mouse.releaseAll();
   };
+
+  /*
+   * Every keydown, keyup, pointerdown, pointermove and pointerup, wherever
+   * on the page, first tells keys whether Command is down: registered
+   * before every other listener of the page and in the document's capture
+   * phase, this runs before any of them acts on the event. A pointercancel
+   * or a capture loss is not asked: each follows an event already asked,
+   * and a wrong reading there could only release Super while it is held.
+   */
+  for (const type of ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"] as const)
+    document.addEventListener(type, (event) => keys.observeCommand(event.metaKey), true);
 
   /* In the capture phase, so the page's own handlers see no key the guest takes. */
   const focused = () => document.activeElement === screen;
@@ -274,7 +271,6 @@ export function attachInput(targets: InputTargets, send: Send, notice: (text: st
   const active = (event: PointerEvent) => locked() || screen.hasPointerCapture(event.pointerId);
   screen.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
-    keys.observeCommand(event.metaKey);
     screen.focus({ preventScroll: true });
     /* Capture throws while a pointer is locked; locked, every event reaches the screen anyway. */
     if (!locked()) {
@@ -285,7 +281,6 @@ export function attachInput(targets: InputTargets, send: Send, notice: (text: st
   });
   screen.addEventListener("pointermove", (event) => {
     if (!event.isPrimary || !active(event)) return;
-    keys.observeCommand(event.metaKey);
     const parts = event.getCoalescedEvents?.() ?? [];
     for (const part of parts.length > 0 ? parts : [event]) mouse.pointer(part);
   });
@@ -311,17 +306,13 @@ function requestLock(screen: HTMLElement): void {
 /*
  * A palette key: held while a pointer holds the button down with its
  * primary button (a chord's other buttons do not hold it), each pointer
- * its own source. Pressing it keeps the
- * focus where it was, so a palette modifier and a typed key combine.
+ * its own source. Pressing it keeps the focus where it was, so a palette
+ * modifier and a typed key combine.
  */
 function paletteButton(document: Document, keyboard: Keyboard, name: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = name;
-  if (CADET_KEYS.get(name) === null) {
-    button.disabled = true;
-    button.title = "no recorded keyboard word for this key";
-  }
   const source = (event: PointerEvent) => `palette:${name}:${event.pointerId}`;
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("contextmenu", (event) => event.preventDefault());

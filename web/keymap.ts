@@ -6,82 +6,83 @@
 // map from a browser key (KeyboardEvent.code, the key's position, never
 // the character it types) to a Space Cadet key.
 //
-// The words are evidence, never guesses. Each recorded word is the
-// reference's own: tests/fixtures/100/cadet-keys.events is the event log
-// the reference wrote while replaying `type` of the characters
-// "abcdefghijklmnopqrstuvwxyz():-'Y 0123456789" and `key return`
-// (tests/integration/peer_session.rb), one press word and one release
-// word for each key, the capital inside Shift's; tests/web/input.test.mjs
-// checks every word here against it. A key no recording has pressed has
-// the word null: the page names it, the palette shows it disabled, and
-// pressing it delivers nothing and says so. A reference recording of the
-// key (a `key NAME` script replayed and recorded as cadet-keys.events
-// was), or a profile key table, gives its word.
+// The words are evidence, never guesses: CADET_KEYS is generated from the
+// keyboard table profiles/100/keyboard.dl (web/cadet-keys.ts), which gives
+// every key of the Space Cadet its legend and words with citations, and
+// tests/web/input.test.mjs checks every word against the reference's
+// recording of every key (tests/fixtures/100/cadet-all-keys.events). A
+// key is named here by its legend as the table writes it.
+
+import { CADET_KEYS } from "./cadet-keys.ts";
+
+export { CADET_KEYS };
 
 /*
- * The release word is the press word with bit 8 set: so for every key
- * cadet-keys.events records (press 076200123, release 076200523 for A).
+ * The release word is the press word with bit 8 set (keyboard.dl's word
+ * rule). The page sends a key's own release word whenever it comes up, as
+ * the reference's keyboard adapter does, never the all-keys-up word the
+ * keyboard sends when the last ordinary key comes up (keyboard.dl's
+ * release rule); the guest takes either. A shifting key's release word
+ * clears its own hand's bit, so the two keys of a pair stay apart.
  */
 export const RELEASE_BIT = 0o400;
 
-/* The Space Cadet keys by legend: the press word, or null while unrecorded. */
-export const CADET_KEYS: ReadonlyMap<string, number | null> = new Map([
-  ["A", 0o76200123], ["B", 0o76200114], ["C", 0o76200164], ["D", 0o76200163],
-  ["E", 0o76200162], ["F", 0o76200013], ["G", 0o76200113], ["H", 0o76200053],
-  ["I", 0o76200032], ["J", 0o76200153], ["K", 0o76200033], ["L", 0o76200073],
-  ["M", 0o76200154], ["N", 0o76200054], ["O", 0o76200072], ["P", 0o76200172],
-  ["Q", 0o76200122], ["R", 0o76200012], ["S", 0o76200063], ["T", 0o76200112],
-  ["U", 0o76200152], ["V", 0o76200014], ["W", 0o76200062], ["X", 0o76200064],
-  ["Y", 0o76200052], ["Z", 0o76200124],
-  ["0", 0o76200171], ["1", 0o76200121], ["2", 0o76200061], ["3", 0o76200161],
-  ["4", 0o76200011], ["5", 0o76200111], ["6", 0o76200051], ["7", 0o76200151],
-  ["8", 0o76200031], ["9", 0o76200071],
-  ["(", 0o76200132], [")", 0o76200137], [":", 0o76200021], ["-", 0o76200131],
-  ["'", 0o76200133], ["Space", 0o76200134], ["Return", 0o76200136],
-  /* The Shift the reference's `type` holds for a capital; which of the two Shift keys it is, is not recorded. */
-  ["Shift", 0o76200024],
-  /* Unrecorded: the keys a PC keyboard lacks, and the modifiers. */
-  ["Rubout", null], ["Tab", null], ["Abort", null], ["Resume", null],
-  ["Suspend", null], ["Network", null], ["Help", null], ["Clear Input", null],
-  ["Control", null], ["Meta", null], ["Super", null], ["Hyper", null],
-  ["Top", null], ["Greek", null],
-]);
-
 /*
- * The Space Cadet keys the on-screen palette offers: those with no PC key
- * of their own, the modifiers, and the punctuation the Space Cadet types
- * without Shift where a PC keyboard needs it (the default map puts the
- * parentheses on the brackets, and the colon nowhere).
+ * The Space Cadet keys the on-screen palette offers: the modifiers whose
+ * chords a browser may keep for itself (Control, Meta, Super), and every
+ * key the default map does not reach, so that each Space Cadet key can be
+ * pressed one way or the other. Only the left hand's Control, Meta and
+ * Super are repeated here: one of each is enough for a chord. Rubout is
+ * here as well as on Backspace, which some keyboards label Delete. A
+ * button holds its key only while it is held, so a lock key (Caps Lock,
+ * Mode lock, Alt Lock) locks only for that long.
  */
 export const PALETTE_KEYS: readonly string[] = Object.freeze([
-  "Rubout", "Abort", "Resume", "Suspend", "Network", "Help", "Clear Input",
-  "Control", "Meta", "Super", "Hyper", "Top", "Greek",
-  "(", ")", ":",
+  "rubout", "Abort", "resume", "Break", "network", "Help", "Clear Input", "Call", "system", "terminal",
+  "status", "Line", "End", "Alt Mode", "macro", "clear screen", "Delete", "Overstrike", "Quote",
+  "hold output", "Stop Output",
+  "Left control", "Left Meta", "Left super", "Left Hyper", "Right Hyper", "Left Top", "Right Top",
+  "Left Greek", "Right Greek",
+  "Open parenthesis", "Close parenthesis", "plus-minus", "{", "}",
+  "Caps Lock", "Mode lock", "Alt Lock", "Repeat",
+  "Roman I", "Roman II", "Roman III", "Roman IV", "Hand Left", "Hand Right", "Up Thumb", "Down Thumb",
 ]);
-
-/* The modifier keys among the browser's codes: macOS reports their releases while Command is down (web/input.ts). */
-export const MODIFIER_CODES: ReadonlySet<string> = new Set([
-  "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
-  "MetaLeft", "MetaRight", "CapsLock",
-]);
-
-const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l): [string, string] => [`Key${l}`, l]);
-const digits = [..."0123456789"].map((d): [string, string] => [`Digit${d}`, d]);
 
 /*
- * The default map, by position: letters, digits, Space, Enter as Return,
- * the keys whose legend the Space Cadet shares, the brackets as the
- * parentheses (which the Space Cadet types without Shift), Backspace as
- * Rubout, Alt (Option) as Meta and Command as Super. A key the map does
- * not name goes to the browser untouched.
+ * The browser keys whose releases macOS reports while Command is down:
+ * every modifier but Command itself (web/input.ts).
+ */
+export const REPORTED_UNDER_COMMAND: ReadonlySet<string> = new Set([
+  "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "CapsLock",
+]);
+
+/* The letter keys whose legend also names the Greek letter they type with Greek. */
+const GREEK_LEGENDS: Readonly<Record<string, string>> = { D: "D/delta", G: "G/gamma", L: "L/lambda" };
+const DIGIT_LEGENDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l): [string, string] => [`Key${l}`, GREEK_LEGENDS[l] ?? l]);
+const digits = DIGIT_LEGENDS.map((legend, d): [string, string] => [`Digit${d}`, legend]);
+
+/*
+ * The default map, by position. The letters, the digits and the
+ * punctuation keys whose two characters (unshifted and with Shift, on a
+ * US layout) are the Space Cadet key's (keyboard.dl's cadet_key_char);
+ * Space; Enter and the keypad's Enter as Return; Tab; Backspace as
+ * Rubout; and each modifier to its own hand's key: Shift as Shift,
+ * Control as Control, Alt (Option) as Meta and Command (the Windows key)
+ * as Super. The brackets are not mapped: the Space Cadet has no bracket
+ * keys (it types them with Shift on its parenthesis keys, which are on
+ * the palette). A key the map does not name goes to the browser
+ * untouched.
  */
 export const DEFAULT_KEY_MAP: ReadonlyMap<string, string> = new Map([
   ...letters, ...digits,
-  ["Space", "Space"], ["Enter", "Return"], ["NumpadEnter", "Return"],
-  ["Minus", "-"], ["Quote", "'"], ["BracketLeft", "("], ["BracketRight", ")"],
-  ["ShiftLeft", "Shift"], ["ShiftRight", "Shift"],
-  ["Backspace", "Rubout"], ["Tab", "Tab"],
-  ["ControlLeft", "Control"], ["ControlRight", "Control"],
-  ["AltLeft", "Meta"], ["AltRight", "Meta"],
-  ["MetaLeft", "Super"], ["MetaRight", "Super"],
+  ["Minus", "Minus"], ["Equal", "Equals"], ["Backquote", "back quote"], ["Backslash", "Backslash"],
+  ["Semicolon", "Semicolon"], ["Quote", "Apostrophe/center-dot"], ["Comma", "comma"], ["Period", "period"],
+  ["Slash", "Question/Integral"],
+  ["Space", "Space"], ["Enter", "Return"], ["NumpadEnter", "Return"], ["Tab", "tab"], ["Backspace", "rubout"],
+  ["ShiftLeft", "Left Shift"], ["ShiftRight", "Right Shift"],
+  ["ControlLeft", "Left control"], ["ControlRight", "Right control"],
+  ["AltLeft", "Left Meta"], ["AltRight", "Right Meta"],
+  ["MetaLeft", "Left super"], ["MetaRight", "Right Super"],
 ]);

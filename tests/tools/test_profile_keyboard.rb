@@ -4,7 +4,7 @@
 
 require "minitest/autorun"
 require "tmpdir"
-require_relative "../../tools/lib/lm/datalog"
+require_relative "../../tools/lib/lm/keyboard"
 
 # The Space Cadet keyboard table (profiles/100/keyboard.dl) against the
 # reference's recording of every key (tests/fixtures/100/cadet-all-keys.events,
@@ -18,21 +18,7 @@ require_relative "../../tools/lib/lm/datalog"
 class TestProfileKeyboard < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   FIXTURES = File.expand_path("../fixtures/100", __dir__)
-  STATED = %w[archive document release_file commit pin document_note cites_by
-              cite_lines cite_section cite_file cite_bytes status confirm default default_basis safety census
-              discrepancy rule derived_from statement note
-              keyboard_rule cadet_key cadet_key_name cadet_key_raw cadet_key_char cadet_shift_key
-              cadet_key_usim].freeze
-  COLUMNS = {
-    "cadet_key" => { id: Symbol, code: Integer, label: String, press: Integer, release: Integer },
-    "cadet_shift_key" => { key: Symbol, bit: Integer, hand: Symbol },
-    "cadet_key_usim" => { key: Symbol, name: String }
-  }.freeze
-
-  def self.load(keyboard: File.join(PROFILE, "keyboard.dl")) =
-    LM::Datalog.load(facts: [File.join(PROFILE, "documents.dl"), keyboard],
-                     rules: %w[metadata.dl keyboard.dl].map { File.join(PROFILE, "rules", _1) },
-                     stated: STATED, columns: COLUMNS)
+  def self.load(keyboard: File.join(PROFILE, "keyboard.dl")) = LM::Keyboard.load(PROFILE, keyboard:)
 
   TABLE = load
   KEYS = TABLE.fetch("cadet_key").sort_by { _1[:code] }.freeze

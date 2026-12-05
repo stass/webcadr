@@ -125,6 +125,7 @@ GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
 GENERATED += profiles/100/evidence/H12-census.md
 GENERATED += web/asset-manifest.ts
+GENERATED += web/cadet-keys.ts
 
 .PHONY: all native wasm web web-release generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
@@ -287,6 +288,14 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: profiles/100/cadr.dl profiles/
 $(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock tools/gen-asset-manifest
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/web/cadet-keys.ts: profiles/100/keyboard.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/keyboard.dl tools/gen-keymap \
+		tools/lib/lm/keyboard.rb tools/lib/lm/datalog.rb tools/lib/lm/datalog/facts_text.rb \
+		tools/lib/lm/error.rb $(AWKLOG) vendor/awklog/awklog.awk
+	@mkdir -p $(@D)
+	AWK="$(AWK)" $(RUBY) tools/gen-keymap profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)

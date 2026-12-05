@@ -107,11 +107,10 @@ export interface TestHook {
   heldWords(): number[];
   heldSwitches(): number;
   /*
-   * Presses (down) or releases the Space Cadet key name; answers whether
-   * the key has a recorded word (one without sends nothing). Like the
-   * user's keys, a press reaches the worker only while the machine runs.
+   * Presses (down) or releases the Space Cadet key name. Like the user's
+   * keys, a press reaches the worker only while the machine runs.
    */
-  key(name: string, down: boolean): boolean;
+  key(name: string, down: boolean): void;
   /* A pointer event: whole or fractional motion, and PointerEvent.buttons (0 to 7). */
   mouse(dx: number, dy: number, buttons: number): void;
 }
@@ -172,10 +171,10 @@ export class Page {
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
 
-  /* makeInput wires the page's input to send, which posts only while the machine runs, and to the page's notices. */
-  constructor(view: PageView, makeInput: (send: Send, notice: (text: string) => void) => Input) {
+  /* makeInput wires the page's input to send, which posts only while the machine runs. */
+  constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
-    this.input = makeInput((event) => this.send(event), (text) => this.notice(text));
+    this.input = makeInput((event) => this.send(event));
   }
 
   /*
@@ -355,9 +354,8 @@ export class Page {
       key: (name, down) => {
         if (typeof name !== "string" || !CADET_KEYS.has(name)) throw new RangeError(`no Space Cadet key is named ${String(name)}`);
         if (typeof down !== "boolean") throw new TypeError("key(name, down): down is not a boolean");
-        if (down) return this.input.keyboard.press(`hook:${name}`, name);
-        this.input.keyboard.release(`hook:${name}`);
-        return CADET_KEYS.get(name) !== null;
+        if (down) this.input.keyboard.press(`hook:${name}`, name);
+        else this.input.keyboard.release(`hook:${name}`);
       },
       mouse: (dx, dy, buttons) => {
         if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw new RangeError("mouse(dx, dy, buttons): the motion is not finite");
