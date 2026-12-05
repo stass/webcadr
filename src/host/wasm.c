@@ -217,7 +217,7 @@ base_read(void *ctx, uint32_t block, uint32_t count, void *dst)
 	return lm_host_disk_read(block, count, dst) == 0 ? 0 : 1;
 }
 
-/* The disk controller's block store over the kept disk layer (lm/disk_overlay.h). */
+/* The disk controller's block store over the disk layer (lm/disk_overlay.h). */
 static bool
 store_read(void *context, uint32_t block, uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
 {

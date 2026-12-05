@@ -44,7 +44,7 @@ struct lm_micro_machine {
 	lm_cadr_chaos_t chaos;
 	void *fetch_storage;
 	uint32_t *words;
-	/* The disk: the image read through fd, the label, the kept layer's overlay. */
+	/* The disk: the image read through fd, the label, the disk layer's overlay. */
 	int fd;
 	lm_disk_t image;
 	lm_disk_label_t label;
@@ -66,7 +66,7 @@ struct lm_micro_machine {
 	lm_cadr_h18_counts_t *h18_by_address;
 };
 
-/* The disk controller's block store over the kept disk layer (lm/disk_overlay.h). */
+/* The disk controller's block store over the disk layer (lm/disk_overlay.h). */
 static bool
 store_read(void *context, uint32_t block, uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
 {
@@ -83,7 +83,7 @@ store_write(void *context, uint32_t block, const uint8_t bytes[LM_CADR_DISK_BLOC
 
 /*
  * Opens the disk image read-only, reads its label and attaches it to the
- * kept disk layer with an in-memory write overlay, so the guest's writes
+ * disk layer with an in-memory write overlay, so the guest's writes
  * never reach the file. The overlay holds one block per block of the
  * disk, so it never fills (design 10.2): the boot writes thousands of
  * paging-partition blocks. The layer fills overlay slots in first-write

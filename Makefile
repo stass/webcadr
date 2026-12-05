@@ -549,7 +549,7 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
-		tools/lm/lockstep.h $(wildcard include/lm/*.h src/core/*.h)
+		tools/lm/lockstep.h
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_trace.c \
 		tools/lm/lockstep.c

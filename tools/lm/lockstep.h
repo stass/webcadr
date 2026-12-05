@@ -5,10 +5,10 @@
 #define LM_TOOL_LOCKSTEP_H
 
 /*
- * The engine side of the lockstep differential (docs/lockstep.md): the
- * boundary record (section 3) and the trace text the
- * reference's adapter and `lm trace` write (sections 3 and 9). Pure but
- * for the trace reader, which reads a stream.
+ * The trace text of the lockstep differential (docs/lockstep.md sections 3
+ * and 9) that the reference's adapter and `lm trace` write: its boundary
+ * record, its parser and stream reader, and the comparison `lm
+ * trace-compare` runs. Pure but for the trace reader, which reads a stream.
  */
 
 #include <stdbool.h>
@@ -17,7 +17,7 @@
 
 /* The record of one boundary, in the adapter's fields. */
 typedef struct lm_record {
-	uint64_t count;   /* the boundary: icount + 1 */
+	uint64_t count;   /* the boundary's count */
 	uint32_t upc;     /* the dispatch's microinstruction address */
 	uint32_t pc;      /* byte address, 26 bits */
 	uint32_t inst;    /* the instruction halfword */

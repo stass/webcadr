@@ -248,17 +248,19 @@ that falls outside or between its packages.
   kept. Decide whether tools still need them, else drop them from the
   extractor.
 - [Low] profiles/100/transport.json, tools/lib/lm/profile/transport.rb:
-  nothing in the build reads the transport table since its C header,
-  generator and the typed access funnel were deleted (the microcode does
+  nothing in the build reads the transport table (the microcode does
   transport; docs/microcode-engine.md A.1, A.2). Decide whether tools need
   the table (design.md section "Profiles"), else delete it with its
   extractor, tests/tools/test_profile_transport.rb and its README section.
 - [Low] include/lm/address_layout.h, tools/lib/lm/gen/address_layout.rb:
   the windows (`LM_WINDOW_BASE`, `LM_WINDOWS`, `LM_WINDOW_ALIASES`), the
-  M-memory size and the page hash table entry fields were emitted for the
-  deleted access funnel and page hash table search; no C code reads them.
-  Drop them from the generator and its checks, or name the engine code
-  that will read them.
+  M-memory size and the page hash table entry fields: no C code reads
+  them, and the header's comment (address_layout.rb's emitted text, and
+  its `map_halts` justification) still describes an access funnel that
+  routes through xlate and windows. Drop them and their checks (among
+  them the unchecked `io.json` `windows` and `layout.dl`
+  `page_hash_table` status marks) from the generator, or name the engine
+  code that will read them and say so in the comment.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
   tools/lib/lm/profile/isa_facts.rb, rules/isa.dl (`lap_repeated`): the
   extractor keeps a fields or lap_symbols name defined twice, marked
@@ -593,8 +595,8 @@ that falls outside or between its packages.
   (`guard:`). Also in tools/lib/lm/gen: double blank lines left in
   `word_table.rb` where helpers moved out; `FefLayout#field_defines`
   shares a name with `Emit`'s but emits different defines; three
-  `c_string` helpers (catalog_rows, fef_layout, transport_table) apply
-  three escaping rules: pick one and move it into `Emit`.
+  `c_string` helpers (catalog_rows, fef_layout) apply two escaping
+  rules: pick one and move it into `Emit`.
 - [Low] tools/lm/census.c: the census decodes each counted halfword alone,
   as the catalog does, so an AREFI word with an extended address is
   counted under register 0's row (the decoder takes its register from the
@@ -688,9 +690,6 @@ that falls outside or between its packages.
   a site's effective I-ARG is not in the table. Scan every instruction
   naming an access kind or one of the tables, across the microcode files,
   and list or refuse each effective I-ARG.
-- [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
-  `layout.dl` `page_hash_table` status marks are not checked, so an
-  unverified alias would be routed without a mark.
 - [Low] tools/lib/lm/profile/transport.rb: the checks behind
   `direct_addresses` and `forward_addresses` are by name. `check_direct`
   trusts that a `transport` or `extra_pdl_check` outcome validates the
@@ -729,7 +728,10 @@ that falls outside or between its packages.
   profiles/100/README.md (the `state.json` description),
   docs/microcode-notes/*.md: still name src/image/load.c, save.c,
   load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
-  image code replaced (spec role).
+  image code replaced (spec role). Appendix A.2 of microcode-engine.md
+  also lists as kept or to be rewritten code that is deleted: the TV,
+  mouse and clock registers of src/dev/devices.c, src/dev/chaos.c,
+  src/core/mem.c and src/core/pht.c (the engine's are in src/cadr).
 
 - [Medium] profiles/100/devices.dl `devs_fields`, src/image/state_image.c
   `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and
@@ -975,9 +977,6 @@ that falls outside or between its packages.
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
   have one. Specify and add it with the browser host.
-
-### Kept code awaiting its rewrite
-
 - [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
@@ -1022,10 +1021,14 @@ the cursor, move it,
   self-addressed packets, while the reference's local backend answers
   STATUS, TIME and UPTIME (docs/reference.md). Add the peer and logged
   packets with the event package (plan S3.4, S4.4).
-- [Low] tests/fuzz/fuzz_events.c: asks the event source for ascending
-  indexes only, so the kept event of tools/lm/events.c (the same index
-  again, a lower index while one is kept) is not fuzzed. Drive the index
-  sequence from the fuzz input.
+- [Low] include/lm/events.h `lm_events_t`, `lm_event_log_t` `current`,
+  tests/fuzz/fuzz_events.c: the event source's function pointer and its
+  cache of the last event served a run that asked for one event at each
+  boundary; the one caller, `lm_event_log_keys`, walks the log once in
+  ascending order. Replace both with a direct walk inside src/core/events.c
+  (test_lockstep.c drives the source too); until then fuzz_events.c asks
+  for ascending indexes only, so the cache's paths (the same index again,
+  a lower index while one is kept) are not fuzzed.
 
 - [Low] profiles/100/catalog: `MISC 424 FLOAT` is declared with two
   arguments (`defmic` 308, "exist only for old code") but its routine
@@ -1085,8 +1088,8 @@ the cursor, move it,
   `catalog/decoder.rb` checks fields in `ldb` at decode time and lets a
   missing key or mistyped `mask`/`added`/`below` raise KeyError or
   TypeError rather than TableError (validate in `initialize`), and still
-  uses `find ... or raise` (also `gen/address_layout.rb`,
-  `gen/transport_table.rb`; `find(-> { raise ... })` reads better).
+  uses `find ... or raise` (also `gen/address_layout.rb`;
+  `find(-> { raise ... })` reads better).
   `profile/fef.rb`: `adl_walk` gathers its block by label name, not the
   contiguous stretch (equal for unique labels); its steps are positional
   triples (`stray[1]`); `adl_tag` uses `ops.index`; `qtag_definition`

@@ -6,8 +6,8 @@
 
 /*
  * A replayed event log (docs/reference.md, Deterministic mode;
- * docs/lockstep.md 2), checked whole before a run and offered to
- * the run as its event source (lm_events_t).
+ * docs/lockstep.md 2), checked whole before a run and turned into the
+ * run loop's logged events (lm_event_log_keys).
  *
  * The source yields each event in turn: `key CODE` as a key event with
  * its code, which the keyboard delivers (docs/device-contract.md 3.2);
@@ -58,9 +58,8 @@ typedef struct lm_event {
 /*
  * An event source: a reader of a replayed event log. next fills *event
  * with the log's event number `index` (from 0) and returns true, or
- * returns false when the log has no such event. The run asks for event
- * events_delivered, the first not yet delivered, at each boundary; next
- * changes nothing the machine can see.
+ * returns false when the log has no such event; next changes nothing
+ * the machine can see.
  */
 typedef struct lm_events {
 	bool (*next)(void *ctx, uint64_t index, lm_event_t *event);
@@ -80,7 +79,7 @@ typedef struct lm_events {
  * walking them with a cursor: event number `at` starts at byte `offset`.
  * It keeps the last event it yielded, number `at`, in `current` (when
  * `has_current`), with a chaos event's words in `words`, so asking for
- * the same event at each boundary while it waits parses its line once.
+ * the same event again parses its line once.
  */
 typedef struct lm_event_log {
 	const uint8_t *bytes;
