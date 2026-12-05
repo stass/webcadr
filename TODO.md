@@ -824,6 +824,13 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] tools/lm (`lm boot --measure`), docs/lockstep.md: at boundary
+  1,000,000 of the S6.1 boot workload `lm boot` reports vtime 1005602
+  where the reference log says 1005603, while steps and the record digest
+  agree. Specification role: establish whether the two count vtime from
+  different origins (a convention to document in the lockstep contract)
+  or the clock differs by one tick (a bug); S6.1's run data is in
+  /Volumes/Optaine/lispm/review/s61-run.
 - [Low] tests/unit/test_cadr_boundary.c
   `cadr_boundary_resumes_the_log_at_its_position_after_a_mouse_event`
   assigns the counters and the log's position instead of saving and loading a
@@ -999,6 +1006,13 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] web/worker.ts (design 8.2, engine 9.2): an idle guest takes a
+  full browser core, since the default is no throttling. The trace the
+  policy waited for exists: S6.1 (engine 11.5, H13) shows the idle
+  Listener is one macrocode loop of 36.87 steps per macroinstruction.
+  Choose the slices-without-input/output/screen-change threshold and the
+  reduced rate, measure the guest's response to a key after idling, and
+  set the policy in design 8.2 and engine 9.2.
 - [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
   click through a session, nothing held after focus loss) is skipped: it
   needs the S5.7b DevTools runner, which drives the page's test hook
