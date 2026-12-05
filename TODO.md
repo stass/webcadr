@@ -244,6 +244,17 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [Low] design.md 3.2 (table row for `isa`, and E2), docs/microcode-engine.md
+  appendix A.2: both name the lockstep divergence report as a consumer of
+  the isa tables, but no divergence-report code reads them
+  (tools/lm/micro_record.c includes no decode header). Specification role:
+  decide whether the report should show the macroinstruction a divergence
+  falls in (then it gains the decode need) or the documents drop it.
+- [Low] tests/tools/test_*_rules.rb, test_profile_keyboard.rb: the same
+  `test_every_constraint_has_a_case` body is copied into ten suites and
+  scans its own source text, so a commented-out case still counts. Move
+  it into tests/tools/strata_findings.rb as one helper that collects the
+  labels the cases assert at run time.
 - [Medium] tools/lib/lm/profile/facts.rb: `fill` decides how to continue a
   fact by reading back the text it has already laid out; build each
   fact's lines from its structured arguments instead (the output stays
