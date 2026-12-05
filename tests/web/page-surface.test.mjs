@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
-import { Keyboard, Mouse } from "../../web/input.ts";
+import { Keyboard, Latches, Mouse, TextInput } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { AssetError } from "../../web/assets.ts";
@@ -25,6 +25,8 @@ import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HIN
   from "../../web/page.ts";
 import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
 import { Screen } from "../../web/screen.ts";
+import { PIECE, SPACING } from "../../web/typing.ts";
+import { FIRST_AFTER } from "../../web/login.ts";
 
 /* An element as far as the page and the input wiring use one. */
 class FakeElement extends EventTarget {
@@ -40,6 +42,7 @@ class FakeElement extends EventTarget {
     return this.children.length === 0 ? null : { remove: () => this.children.shift() };
   }
   append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
   querySelectorAll() { return [...this.children]; }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
@@ -62,7 +65,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   login = { userName: "LISPM", autoLogin: true } } = {}) {
   const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
     startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement(),
-    light: new FakeElement() };
+    light: new FakeElement(), typeButtons: [new FakeElement(), new FakeElement()] };
   els.startButtons.forEach((button) => (button.disabled = true));
   els.exportButton.disabled = true;
   const pending = [];
@@ -84,7 +87,10 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   const page = new Page(view, (send) => {
     const keyboard = new Keyboard(send);
     const mouse = new Mouse(send);
-    return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()), type: (text) => typed.push(text) };
+    const text = new TextInput(null, new Latches(keyboard));
+    /* The page's own typing goes through the soft keyboard's text path, so its keys reach send as Input.type's do. */
+    return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()),
+      type: (piece) => (typed.push(piece), text.text(piece)) };
   });
   const posted = [];
   const worker = { postMessage: (message) => posted.push(message), onmessage: null, onmessageerror: null, onerror: null };
@@ -237,6 +243,61 @@ test("input reaches the worker only while the machine runs and the page has not 
   p.fromWorker({ type: "stop", report: { kind: "budget", steps: 1n } });
   hook.key("A", false);
   assert.equal(p.posted.length, 1, "nothing posts after a failure");
+});
+
+test("the Help panel's Type it buttons work only while the machine runs", () => {
+  const p = fakePage();
+  const disabled = () => p.els.typeButtons.map((button) => button.disabled);
+  assert.deepEqual(disabled(), [true, true], "disabled from the start");
+  p.page.typeText("(+ 1 2)");
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  assert.deepEqual(disabled(), [false, false]);
+  p.fromWorker({ type: "status", status });
+  assert.deepEqual(p.typed, [], "text given before the machine ran is not typed");
+  p.page.typeText("(+ 1 2)");
+  p.fromWorker({ type: "status", status });
+  assert.deepEqual(p.typed, ["(+ 1 2)"]);
+  p.fromWorker({ type: "stop", report: { kind: "budget", steps: 1n } });
+  assert.deepEqual(disabled(), [true, true], "disabled once the page has failed");
+  p.page.typeText("(room)");
+  p.fromWorker({ type: "status", status: { ...status, icount: status.icount + SPACING } });
+  assert.deepEqual(p.typed, ["(+ 1 2)"]);
+});
+
+test("Type it clicked while the login waits types after the login, and neither drops the other", () => {
+  const p = fakePage();
+  p.fromWorker({ type: "started", from: "listener", peer: true });
+  const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
+  at(0n);
+  p.page.typeText("(+ 1 2)");
+  at(1n);
+  assert.deepEqual(p.typed, [], "the login's form is first");
+  at(FIRST_AFTER);
+  at(FIRST_AFTER + 1n);
+  assert.deepEqual(p.typed, ["(login 'lispm)"], "SPACING after the login's piece, not sooner");
+  at(FIRST_AFTER + SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)", "(+ 1 2)"]);
+  assert.ok(p.notices().some((text) => text.startsWith("logged in as LISPM")));
+  assert.ok(!p.notices().some((text) => / did not log in|stopped typing/.test(text)), "the page's own keys drop nothing");
+  const words = [];
+  new TextInput(null, new Latches(new Keyboard((event) => words.push(event.word)))).text("(login 'lispm)(+ 1 2)");
+  assert.deepEqual(p.posted.filter((message) => message.type === "key").map((message) => message.word), words);
+});
+
+test("a key the user types drops what the page has not yet typed, the login and Type it alike", () => {
+  const p = fakePage();
+  p.fromWorker({ type: "started", from: "listener", peer: true });
+  const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
+  const long = "(with-open-file (s \"OZ: //download//hello.text\" ':direction ':output) (print 'hello s))";
+  at(0n);
+  p.page.typeText(long);
+  at(FIRST_AFTER);
+  at(FIRST_AFTER + SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)", long.slice(0, PIECE)]);
+  p.page.testHook().key("A", true);
+  at(FIRST_AFTER + 10n * SPACING);
+  assert.equal(p.typed.length, 2, "the user's key dropped what was not yet typed");
+  assert.ok(p.notices().includes("the page stopped typing: a key was typed first"));
 });
 
 test("the tier line says that only T0 runs once the machine starts", () => {
@@ -661,7 +722,7 @@ let loads = 0;
 async function loadMain({ search = "", context = {}, stored = [] } = {}) {
   const ids = ["status", "tier", "notices", "start", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light"];
+    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "help-body"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -696,6 +757,27 @@ async function loadMain({ search = "", context = {}, stored = [] } = {}) {
 
   return { elements, window, workers, kept };
 }
+
+/* The elements under element, depth first. */
+const descendants = (element) => (element.children ?? []).flatMap((child) => [child, ...descendants(child)]);
+
+test("Help's Type it types its form into the running machine as the soft keyboard's text path does", async () => {
+  const { elements, workers } = await loadMain();
+  const buttons = descendants(elements["help-body"]).filter((element) => element.textContent === "Type it");
+  assert.ok(buttons.length > 27, "a Type it button for every form of the tour");
+  assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
+  assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
+  /* The tour's first form is (+ 1 2). */
+  buttons[0].onclick();
+  workers[0].onmessage({ data: { type: "status", status } });
+  const words = [];
+  new TextInput(null, new Latches(new Keyboard((event) => words.push(event.word)))).text("(+ 1 2)");
+  assert.deepEqual(workers[0].posted.filter((message) => message.type === "key").map((message) => message.word), words);
+  assert.equal(globalThis.location.hash, "", "the panel closes");
+  workers[0].onmessage({ data: { type: "stop", report: { kind: "budget", steps: 1n } } });
+  assert.ok(buttons.every((button) => button.disabled), "disabled once the page has failed");
+});
 
 test("the page wires its worker and waits for a disk choice, with no hook unless asked", async () => {
   const { elements, window, workers } = await loadMain();

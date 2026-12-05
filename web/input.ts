@@ -485,7 +485,7 @@ export interface Input {
    * Types text as the text sink types it (TextInput.text), but through its
    * own Latches, so a modifier the user latched on a keycap does not apply
    * (a lock key or a key the user holds still does): the page's own typing
-   * (web/login.ts).
+   * (web/typing.ts).
    */
   type(text: string): void;
 }

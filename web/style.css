@@ -158,7 +158,7 @@ dialog button:hover {
 #menu .item:has(input:focus-visible),
 dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* ---- The pop-up windows: About, Settings, the download question, the keys on a narrow window ---- */
+/* ---- The pop-up windows: About, Help, Settings, the download question, the keys on a narrow window ---- */
 
 .window {
   color: var(--ink);
@@ -184,7 +184,7 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .window .label a:hover,
 .window .label a:focus-visible { background: var(--paper); color: var(--ink); outline: none; }
 
-/* About and Settings: pop-up windows over the console while the address names one. */
+/* About, Help and Settings: pop-up windows over the console while the address names one. */
 .panel {
   display: none;
   position: fixed;
@@ -224,6 +224,32 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .panel summary { cursor: pointer; color: var(--label); }
 .panel .fine { margin-top: 1.6em; font-size: 11px; }
 #tier:empty { display: none; }
+
+/* Help: the tour, each item's title, what to type or press, and what you see. */
+#help ol { padding-left: 2em; }
+#help li { margin: 0.9em 0; }
+#help li p { margin: 0.2em 0; }
+#help .see { color: var(--label); }
+#help code,
+#help kbd { font-family: var(--mono); font-size: 12px; }
+#help code { padding: 0 4px; background: rgba(20, 20, 20, 0.07); overflow-wrap: anywhere; }
+#help kbd { padding: 0 4px; border: 1px solid var(--ink); border-bottom-width: 2px; border-radius: 2px; white-space: nowrap; }
+#help .typed button {
+  margin-left: 4px;
+  padding: 0 5px;
+  font: 11px/1.4 var(--mono);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+}
+#help .typed button:hover:enabled,
+#help .typed button:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
+#help .typed button:disabled { cursor: default; opacity: 0.4; }
+#help table.keys { border-collapse: collapse; }
+#help table.keys th,
+#help table.keys td { padding: 2px 10px 2px 0; text-align: left; vertical-align: baseline; }
+#help table.keys th { font-weight: 600; white-space: nowrap; }
 
 /* The licences page (web/licenses.html): one window, read as a document. */
 .licenses main { max-width: 52em; margin: 24px auto; overflow-wrap: anywhere; }

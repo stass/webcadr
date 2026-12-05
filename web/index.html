@@ -44,6 +44,7 @@
     </div>
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks">Keys</button>
+      <a id="help-link" class="item" href="#help">Help</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
     </div>
@@ -102,6 +103,11 @@
     </details>
     <p class="fine"><a href="licenses.html">Licences</a></p>
   </div>
+</section>
+<!-- web/help.ts fills the body from the tour (web/tour.ts). -->
+<section id="help" class="window panel" aria-labelledby="help-title">
+  <div class="label"><h2 id="help-title">Help: things to try</h2><a class="close" href="#">Close</a></div>
+  <div id="help-body" class="body"></div>
 </section>
 <section id="settings" class="window panel" aria-labelledby="settings-title">
   <div class="label"><h2 id="settings-title">Settings</h2><a class="close" href="#">Close</a></div>

@@ -15,6 +15,11 @@ outside the repository, in `/Volumes/Optaine/lispm/review/try/`, one PNG
 per item, each named after its item's `run` name below. Items are in
 order, from first steps to show-offs.
 
+The page's Help panel shows the same tour, shortened, from
+`web/tour.ts`; `tests/web/help.test.mjs` checks it against this file
+(sections, item titles, every form it types, the Keys table), so a
+change here goes there too.
+
 ## Keys
 
 The page maps your keyboard by position: letters, digits and punctuation
@@ -229,14 +234,14 @@ to read it in Zmacs, or `(load "OZ: //upload//mine.lisp")` to load Lisp
 from it.
 Source: `tests/integration/test_s4_peer_files.rb` (the upload session).
 
-### 23. List a directory (needs directory listing)
+### 23. List a directory
 
 Type `(listf "OZ: //tree//demo//*")` for the files of the demo
 directory, or in Zmacs press CONTROL-X D and give `OZ: /tree/demo/*`
 for Dired, a directory editor. Zmacs's file-name prompts also complete
 a partly typed name on OZ.
 Source: `docs/chaosnet-peer.md` (directory listing and completion);
-not yet observed.
+not observed in a run.
 
 ## Show-offs
 

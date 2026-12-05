@@ -9,8 +9,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Keyboard, Latches, TextInput } from "../../web/input.ts";
-import { AUTO_LOGIN_KEY, AutoLogin, FIRST_AFTER, loginForm, PIECE, readLoginSettings, shouldLogIn, SPACING,
+import { AUTO_LOGIN_KEY, AutoLogin, FIRST_AFTER, loginForm, readLoginSettings, shouldLogIn,
   USER_NAME_DEFAULT, USER_NAME_KEY, validUserName, writeLoginSetting } from "../../web/login.ts";
+import { PacedTyping, PIECE, SPACING } from "../../web/typing.ts";
 import { KEY_WORDS } from "./peer-session.mjs";
 
 /* A Storage over a Map. */
@@ -19,12 +20,13 @@ const memoryStore = (entries = []) => {
   return { map, getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) };
 };
 
-/* An AutoLogin over settings that records what it types and its notices. */
+/* An AutoLogin over settings and a typing queue that records what it types; its notices recorded too. */
 const recording = (settings = { userName: USER_NAME_DEFAULT, autoLogin: true }) => {
   const typed = [];
   const notices = [];
-  const login = new AutoLogin(() => settings, (text) => typed.push(text), (text) => notices.push(text));
-  return { login, typed, notices };
+  const typing = new PacedTyping((text) => typed.push(text));
+  const login = new AutoLogin(() => settings, typing, (text) => notices.push(text));
+  return { login, typing, typed, notices };
 };
 
 test("the page logs in only from the shipped Listener checkpoint with the peer attached", () => {
@@ -37,13 +39,13 @@ test("the page logs in only from the shipped Listener checkpoint with the peer a
 test("from the Listener checkpoint with the peer the form is typed once, after the first boundaries pass", () => {
   const r = recording();
   r.login.started("listener", true);
-  r.login.status(5n);
-  r.login.status(5n + FIRST_AFTER - 1n);
+  r.typing.status(5n);
+  r.typing.status(5n + FIRST_AFTER - 1n);
   assert.deepEqual(r.typed, []);
-  r.login.status(5n + FIRST_AFTER);
+  r.typing.status(5n + FIRST_AFTER);
   assert.deepEqual(r.typed, ["(login 'lispm)"]);
   assert.match(r.notices[0], /^logged in as LISPM: the page typed \(login 'lispm\) into the Listener/);
-  r.login.status(5n + 10n * FIRST_AFTER);
+  r.typing.status(5n + 10n * FIRST_AFTER);
   assert.equal(r.typed.length, 1);
 });
 
@@ -52,8 +54,8 @@ test("a cold boot, a saved checkpoint, no peer or the setting off types nothing"
     ["listener", false, true], ["listener", true, false]]) {
     const r = recording({ userName: "LISPM", autoLogin });
     r.login.started(from, peer);
-    r.login.status(0n);
-    r.login.status(100n * FIRST_AFTER);
+    r.typing.status(0n);
+    r.typing.status(100n * FIRST_AFTER);
     assert.deepEqual(r.typed, [], `${from}, peer ${peer}, autoLogin ${autoLogin}`);
     assert.deepEqual(r.notices, []);
   }
@@ -62,11 +64,11 @@ test("a cold boot, a saved checkpoint, no peer or the setting off types nothing"
 test("a second start in the same machine's life types nothing more", () => {
   const r = recording();
   r.login.started("listener", true);
-  r.login.status(0n);
-  r.login.status(FIRST_AFTER);
+  r.typing.status(0n);
+  r.typing.status(FIRST_AFTER);
   r.login.started("listener", true);
-  r.login.status(10n * FIRST_AFTER);
-  r.login.status(20n * FIRST_AFTER);
+  r.typing.status(10n * FIRST_AFTER);
+  r.typing.status(20n * FIRST_AFTER);
   assert.deepEqual(r.typed, ["(login 'lispm)"]);
 });
 
@@ -74,13 +76,13 @@ test("a long form is typed in pieces, one a status, SPACING boundaries apart", (
   const name = "A23456789-123456789B";
   const r = recording({ userName: name, autoLogin: true });
   r.login.started("listener", true);
-  r.login.status(0n);
+  r.typing.status(0n);
   /* The count jumps past both boundaries at once: still one piece at this status. */
-  r.login.status(FIRST_AFTER + 5n * SPACING);
+  r.typing.status(FIRST_AFTER + 5n * SPACING);
   assert.deepEqual(r.typed, [loginForm(name).slice(0, PIECE)]);
-  r.login.status(FIRST_AFTER + 6n * SPACING - 1n);
+  r.typing.status(FIRST_AFTER + 6n * SPACING - 1n);
   assert.equal(r.typed.length, 1);
-  r.login.status(FIRST_AFTER + 6n * SPACING);
+  r.typing.status(FIRST_AFTER + 6n * SPACING);
   assert.deepEqual(r.typed, [loginForm(name).slice(0, PIECE), loginForm(name).slice(PIECE)]);
   assert.equal(r.typed.join(""), "(login 'a23456789-123456789b)");
   assert.equal(r.notices.length, 1);
@@ -89,14 +91,15 @@ test("a long form is typed in pieces, one a status, SPACING boundaries apart", (
 test("a key the user types before the form cancels what is not yet typed; the login's own keys do not", () => {
   const typed = [];
   const notices = [];
-  const login = new AutoLogin(() => ({ userName: "A23456789-123456789B", autoLogin: true }),
-    (text) => (typed.push(text), login.cancel()), (text) => notices.push(text));
+  const typing = new PacedTyping((text) => (typed.push(text), typing.cancel()));
+  const login = new AutoLogin(() => ({ userName: "A23456789-123456789B", autoLogin: true }), typing,
+    (text) => notices.push(text));
   login.started("listener", true);
-  login.status(0n);
-  login.status(FIRST_AFTER);
+  typing.status(0n);
+  typing.status(FIRST_AFTER);
   assert.equal(typed.length, 1, "the login's own keys do not cancel it");
-  login.cancel();
-  login.status(FIRST_AFTER + 10n * SPACING);
+  typing.cancel();
+  typing.status(FIRST_AFTER + 10n * SPACING);
   assert.equal(typed.length, 1);
   assert.match(notices.at(-1), /^the page did not log in/);
   assert.throws(() => loginForm("x) (evil"), RangeError);
@@ -137,7 +140,7 @@ test("the keys typed for the form are the reference recording's keys for that te
     const typist = new TextInput(null, new Latches(keyboard));
     const r = recording({ userName: name, autoLogin: true });
     r.login.started("listener", true);
-    for (let at = 0n; r.notices.length === 0; at += FIRST_AFTER) r.login.status(at);
+    for (let at = 0n; r.notices.length === 0; at += FIRST_AFTER) r.typing.status(at);
     r.typed.forEach((piece) => typist.text(piece));
     const form = loginForm(name);
     assert.deepEqual(words, [...form].flatMap((c) => KEY_WORDS.get(c) ?? assert.fail(`no recorded key types ${c}`)), form);

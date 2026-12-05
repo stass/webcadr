@@ -13,7 +13,8 @@
 // disk's changes are saved in the browser (design.md 10.2), and the page
 // exports the disk, discards its saved changes and tells the worker when
 // it is hidden, all through the worker. It takes the user's uploads and
-// asks about the guest's downloads (web/transfers.ts). The test hook (Page.testHook) is
+// asks about the guest's downloads (web/transfers.ts), and types the Help
+// panel's forms for the user (typeText). The test hook (Page.testHook) is
 // a narrow interface a browser test drives the page through; web/main.ts
 // exposes it only when the page's URL asks for it (testHookWanted).
 
@@ -26,6 +27,7 @@ import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type Dis
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
 import { Transfers, type UserFile } from "./transfers.ts";
+import { PacedTyping } from "./typing.ts";
 
 /* The notices the page keeps; older ones are dropped, and the list's title says how many. */
 export const NOTICES_KEPT = 50;
@@ -66,7 +68,7 @@ export interface PageView {
   storage: Pick<HTMLElement, "textContent">;
   /* Enabled once the machine runs while no export is outstanding. */
   exportButton: Pick<HTMLButtonElement, "disabled">;
-  /* The run light on the monitor's chin: its class and words follow the page's phase (Page.showLight). */
+  /* The run light on the monitor's chin: its class and words follow the page's phase (Page.showPhase). */
   light: Pick<HTMLElement, "className" | "title" | "setAttribute">;
   /* Asks the user a yes-or-no question (window.confirm). */
   confirm(question: string): boolean;
@@ -76,6 +78,8 @@ export interface PageView {
   save(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string): void;
   /* navigator.storage, absent where the browser has none. */
   persistence: PersistenceManager | undefined;
+  /* The Help panel's Type it buttons: enabled only while the machine runs (Page.showPhase). */
+  typeButtons: Pick<HTMLButtonElement, "disabled">[];
   /* Reads the login settings (web/login.ts) when the machine starts. */
   login: () => LoginSettings;
 }
@@ -200,12 +204,14 @@ export class Page {
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
   private readonly transfers: Transfers;
+  /* All the page's own typing, the login's and the Help panel's, in one queue (web/typing.ts). */
+  private readonly typing: PacedTyping;
   private readonly login: AutoLogin;
 
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
-    this.showLight();
+    this.showPhase();
     this.input = makeInput((event) => this.send(event));
     this.transfers = new Transfers({
       post: (message, transfer) => this.postFile(message, transfer),
@@ -213,7 +219,19 @@ export class Page {
       ask: (question) => this.view.ask(question),
       save: (parts, name) => this.view.save(parts, name),
     });
-    this.login = new AutoLogin(view.login, (text) => this.input.type(text), (text) => this.notice(text));
+    this.typing = new PacedTyping((text) => this.input.type(text));
+    this.login = new AutoLogin(view.login, this.typing, (text) => this.notice(text));
+  }
+
+  /*
+   * Types text into the machine for the user (the Help panel's Type it),
+   * after whatever the page is typing already (the login's form); while
+   * the machine is not running it types nothing, as its buttons are then
+   * disabled.
+   */
+  typeText(text: string): void {
+    if (this.phase === "running")
+      this.typing.add(text, { dropped: () => this.notice("the page stopped typing: a key was typed first") });
   }
 
   /*
@@ -229,7 +247,7 @@ export class Page {
     this.view.status.textContent = text + RESTART_HINT;
     this.view.status.title = "";
     this.view.status.className = "failed";
-    this.showLight();
+    this.showPhase();
   }
 
   notice(text: string): void {
@@ -286,8 +304,8 @@ export class Page {
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
         const s = (this.lastRun = message.status);
-        /* A failed page posts no keys, so it types no login. */
-        if (this.failure === null) this.login.status(s.icount);
+        /* A failed page posts no keys, so it types nothing. */
+        if (this.failure === null) this.typing.status(s.icount);
         /* The run state on the line; the counters behind it, for the curious, on hover. */
         this.setStatus(s.idle ? "running, idle" : "running", `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
@@ -470,18 +488,20 @@ export class Page {
     this.view.storage.textContent = `Disk: ${this.storage.text}${kept}`;
   }
 
-  /* The one way progress moves, so the run light always shows the phase. */
+  /* The one way progress moves, so the run light and the Type it buttons always show the phase. */
   private advance(progress: Progress): void {
     this.progress = progress;
-    this.showLight();
+    this.showPhase();
   }
 
   /*
    * The run light: lit while the machine runs, red once the page has
    * failed (a stop is a failure), dark before then. Its words are its
    * accessible name and tooltip; the status line stays the live region.
+   * The Help panel's Type it buttons work only while the machine runs.
    */
-  private showLight(): void {
+  private showPhase(): void {
+    for (const button of this.view.typeButtons) button.disabled = this.phase !== "running";
     const { state, words } = LIGHT[this.phase];
     this.view.light.className = state;
     this.view.light.title = words;
@@ -495,7 +515,7 @@ export class Page {
 
   /* Input reaches the worker only while its machine runs and the page has not failed. */
   private send(event: InputEvent): void {
-    if (event.type === "key") this.login.cancel();
+    if (event.type === "key") this.typing.cancel();
     if (this.phase === "running") this.post(event);
   }
 

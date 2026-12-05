@@ -22,6 +22,7 @@ import { attachInput } from "./input.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { arrangeKeys } from "./key-clusters.ts";
+import { renderHelp } from "./help.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { type Rendering, screenScale, storedRendering } from "./screen.ts";
 
@@ -90,6 +91,18 @@ const settingsStore: SettingsStore = (() => {
 })();
 const loginSettings = readLoginSettings(settingsStore);
 
+/*
+ * The Help panel (web/help.ts): a Type it button types its form through
+ * the page, then closes the panel and gives the screen the focus, so the
+ * user sees the machine take it. The buttons go into the page's view
+ * below; a click, which can only come after, reaches the page then made.
+ */
+const typeButtons = renderHelp(document, byId<HTMLElement>("help-body"), (text) => {
+  page.typeText(text);
+  location.hash = "";
+  canvas.focus();
+});
+
 const page = new Page({
   status: statusLine,
   tier: byId<HTMLElement>("tier"),
@@ -107,6 +120,7 @@ const page = new Page({
   save: saveFile,
   persistence: navigator.storage,
   login: () => readLoginSettings(settingsStore),
+  typeButtons,
 }, (send) => attachInput({ screen: canvas, sink: byId<HTMLTextAreaElement>("text-sink"), document, window, palette,
   scale: () => shownScale }, send));
 page.watch(window);

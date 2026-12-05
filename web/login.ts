@@ -7,13 +7,14 @@
 // the specification role observed). The shipped Listener checkpoint is built
 // without the peer, so nobody is logged in there; once the machine runs
 // from it with the Chaosnet peer attached, the page types (login 'name)
-// into the Listener once, as keys through the soft keyboard's text path
-// (web/input.ts Input.type), and the guest's LOGIN asks the peer for the
-// user's init file, whose absence it accepts. The user name and whether to
+// into the Listener once (web/typing.ts), and the guest's LOGIN asks the
+// peer for the user's init file, whose absence it accepts. The user name and whether to
 // log in at all are page settings (Settings), kept in the browser's
 // localStorage and read when the machine starts. A key the user types
 // before the form is typed cancels it, so the page never types into a
 // line the user has begun or a window the user has switched to.
+
+import { PacedTyping } from "./typing.ts";
 
 /* The user name the page logs in as when none is set. */
 export const USER_NAME_DEFAULT = "LISPM";
@@ -87,41 +88,28 @@ export function loginForm(userName: string): string {
 export const shouldLogIn = (from: string, peer: boolean) => from === "listener" && peer;
 
 /*
- * The form is typed in pieces of at most PIECE characters. Counting
- * boundaries (macroinstructions) from the machine's first status, the
- * first piece goes at the first status FIRST_AFTER boundaries on, and
- * each further piece at the first status SPACING boundaries after the
- * piece before:
- * the guest loses keys of a long line typed at one boundary
- * (tests/web/peer-session.mjs, whose pacing this is).
+ * The form's first piece goes at the first status FIRST_AFTER boundaries
+ * after the machine's first status; further pieces are paced as all the
+ * page's typing is (web/typing.ts SPACING).
  */
-export const PIECE = 24;
 export const FIRST_AFTER = 1_000_000n;
-export const SPACING = 1_000_000n;
 
 /*
- * The login of one machine's life. started reads the settings and arms it
- * when they and shouldLogIn allow and nothing has armed it before (the
- * worker sends started once, so this only makes a stray second one
- * harmless); each status then types the next piece once its boundary has
- * passed, and once the last is typed it tells the user. cancel drops what
- * is not yet typed.
+ * The login of one machine's life. started reads the settings and queues
+ * the form on the page's typing (web/typing.ts) when they and shouldLogIn
+ * allow and nothing has armed it before (the worker sends started once,
+ * so this only makes a stray second one harmless). Once the form is typed
+ * it tells the user; if a key the user types drops it first, it says so.
  */
 export class AutoLogin {
   private readonly settings: () => LoginSettings;
-  private readonly type: (text: string) => void;
+  private readonly typing: PacedTyping;
   private readonly notice: (text: string) => void;
   private armed = false;
-  private pieces: string[] = [];
-  private next = 0n;
 
-  private userName = "";
-  /* True while the login's own keys reach the page, which cancel leaves alone. */
-  private typing = false;
-
-  constructor(settings: () => LoginSettings, type: (text: string) => void, notice: (text: string) => void) {
+  constructor(settings: () => LoginSettings, typing: PacedTyping, notice: (text: string) => void) {
     this.settings = settings;
-    this.type = type;
+    this.typing = typing;
     this.notice = notice;
   }
 
@@ -129,36 +117,14 @@ export class AutoLogin {
   started(from: string, peer: boolean): void {
     if (this.armed || !shouldLogIn(from, peer)) return;
     this.armed = true;
-    const settings = this.settings();
-    if (!settings.autoLogin) return;
-    this.userName = settings.userName;
-    const form = loginForm(settings.userName);
-    this.pieces = Array.from({ length: Math.ceil(form.length / PIECE) }, (_, i) => form.slice(i * PIECE, (i + 1) * PIECE));
-    this.next = -1n;
-  }
-
-  /* The machine's macroinstruction count at a status. */
-  status(icount: bigint): void {
-    if (this.pieces.length === 0) return;
-    if (this.next < 0n) this.next = icount + FIRST_AFTER;
-    if (icount < this.next) return;
-    /* One piece a status, so two never reach the guest at one boundary however far the count jumped. */
-    this.typing = true;
-    try {
-      this.type(this.pieces.shift()!);
-    } finally {
-      this.typing = false;
-    }
-    this.next = icount + SPACING;
-    if (this.pieces.length === 0)
-      this.notice(`logged in as ${this.userName}: the page typed ${loginForm(this.userName)} ` +
-        "into the Listener (the user name is set in Settings)");
-  }
-
-  /* A key reached the page: unless it is the login's own, what is not yet typed is dropped and the guest asks for a login itself. */
-  cancel(): void {
-    if (this.typing || this.pieces.length === 0) return;
-    this.pieces = [];
-    this.notice("the page did not log in: a key was typed first; (login 'name) logs in");
+    const { userName, autoLogin } = this.settings();
+    if (!autoLogin) return;
+    const form = loginForm(userName);
+    this.typing.add(form, {
+      wait: FIRST_AFTER,
+      typed: () => this.notice(`logged in as ${userName}: the page typed ${form} ` +
+        "into the Listener (the user name is set in Settings)"),
+      dropped: () => this.notice("the page did not log in: a key was typed first; (login 'name) logs in"),
+    });
   }
 }
