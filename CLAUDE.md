@@ -3,9 +3,9 @@
 webcadr is a WebAssembly-native MIT CADR Lisp Machine: it runs the
 original System 100.0 world on a clean-room emulator of the CADR processor
 that executes the original PROM and microcode 323
-([the microcode engine design](docs/microcode-engine.md)). Faster tiers (a
-decode cache, and the microload compiled to Wasm at build time) must leave
-exactly the state the emulator would. Read the
+([the microcode engine design](docs/microcode-engine.md)). Faster tiers (the
+microload compiled to Wasm at build time) must leave exactly the state the
+emulator would. Read the
 [design specification](design.md) before changing architecture or
 interfaces; [the implementation plan](plan.md) orders the work.
 
