@@ -1,0 +1,51 @@
+Strata, a stratified Datalog engine in Ruby
+===========================================
+
+This directory is a vendored copy of Strata, a build tool on trial for the
+profile tables (docs/strata-trial.md): a table it holds is checked and
+read with it inside the Ruby process that loads the table. It is never
+part of the runtime and never shipped.
+
+  upstream   github.com/stass/ruby-strata (the author's repository)
+  commit     ca3bf784e630d5e6e94245d15c4730175d3c1c2b
+  licence    MIT, Copyright (c) 2026 Stanislav Sedov (LICENSE)
+  files      lib/ (the library), LICENSE, LANGUAGE.md (the language
+             reference, for reading only)
+
+The files are the upstream files at that commit, unmodified; the upstream
+tests, the strata command and the design documents are not copied. Their
+SHA-256 digests, which tests/tools/test_strata.rb checks together with
+the list of files itself:
+
+916485877639f2976407b853e5944c4483b4cfa29d128faeb48a6242323a9193  LANGUAGE.md
+2ef4c5842333fd8ca843444ebb3b7856b93dd7683de649454cbe82a623d5bc1e  LICENSE
+7c2f2b3ac4eb5d31b3f0053048d8c8073a6b2357d9b27df0804a8f0d9bdad428  lib/strata.rb
+c9ddaa640286e0dc22e1d70cb2defbc67a678734bb69b02857dfeee62c5a1e25  lib/strata/checker.rb
+b51a977ed2347b7f31e45a5dd64babf425dfbf103b57f5e5700373ccff3e5c1d  lib/strata/cli.rb
+ade7a97f8a5323b994297cf41d22b61d3e4c6eb42396aa791d369812354b7947  lib/strata/compile.rb
+d40d5e7acba3ee7253168949ef14dbf2c7c69c57bd8dd2ca2443c46f21ecef46  lib/strata/database.rb
+ca0383cabd00211c1258b4a29578667afa4c6425f1da2dcb029a076c477e1916  lib/strata/declarations.rb
+2497facd37a412635514c5024c720db9c0489406436254bf999f6d34a3f78e63  lib/strata/errors.rb
+06a73bf99e405ef8e07207c590c907aa2ffa307d2d2594d0f57e0a142388f25c  lib/strata/evaluator.rb
+e41416d03691dfee42ccf130ae41f37a2f517416d013381cfb6e8ad20ea80688  lib/strata/fact_reader.rb
+edd7320fd650ec60719d59ae7e55c6dc6316ad59a89ddacad0e5ea92d58837f6  lib/strata/findings.rb
+ab7f31823f6eddc3161dc1f257e1370fcb0003f18e093c585f75e712964dba53  lib/strata/lexer.rb
+1705e0364af37c010ba17635c4d8e69011d602d5c85891e3a287f349a1a8f67e  lib/strata/memo.rb
+bfab2531d5df56f0568354eaa6b7b3789212982eb12fb718beeb7d32b79d39e0  lib/strata/parser.rb
+e2e118ab4f188104cb3f52c5e1a5b689cee41ddd15c5b2becd5e26396c904e78  lib/strata/plan.rb
+aa02fb2ad14cf4c98c90806983a40dd548a4e6c0a62e982fc73ac69281de72cc  lib/strata/program.rb
+bec6eafb1fcc53775d91510c7dcec78b6c106723dfabbc3b6d9903da0d17d2ce  lib/strata/query.rb
+2e35f7598a1255b871a52282c907474087c2ced1d4b312113a2a6824e4a11ee9  lib/strata/reading.rb
+809f12cc228abb90c4cfff2f9d8ccd9b5d20f8c7e85882a34f5d5a99b3564629  lib/strata/source.rb
+16992654578fe1f2ae1ed5e44a8544d9f36c8bfef7c3824bb6ed2ab847078665  lib/strata/statements.rb
+2feefdddfa18741ec0605b615289d71c4dd81206188562e0a2aa905d873a8dda  lib/strata/store.rb
+f1db4004d8679ea0f6de55950a55d3372881a0b05fe8413a3c1d5b48f24bf863  lib/strata/syntax.rb
+8af8a0423ad3ac0dc2baf2ea72fc9164f0bc7da41966b44265ad2cdedf164f51  lib/strata/value.rb
+005f82c6469498f52afb2651831ebbd6c5d146a138ea148b31adff543b683013  lib/strata/version.rb
+
+The loaders require lib/strata.rb by its path here, never an installed
+gem. Strata needs Ruby 3.2 or later and the standard library only.
+
+To update: copy lib/, LICENSE and LANGUAGE.md from a new upstream commit
+unchanged, update the commit and the digests above, and rerun
+`make check-tools`.

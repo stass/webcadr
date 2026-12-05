@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of devices.dl, the device table: each device's registers
+# at their bus addresses, its behaviour, the interrupts and bus reset
+# devices take part in, and the device record DEVS the state image holds
+# (docs/device-contract.md, docs/microcode-engine.md 6.2). This is the
+# Strata rewrite of profiles/100/rules/devices.dl for the Strata trial
+# (docs/strata-trial.md), constraint for constraint and label for label
+# (tests/tools/test_strata_devices.rb compares the labels). The citations
+# and marks follow rules/metadata.dl; the table is hand-maintained, so
+# its program does not load rules/extracted.dl; the design is
+# docs/profile-datalog.md; the loader is tools/lib/lm/strata_devices.rb.
+#
+# A register, behaviour, interrupt or bus-reset entry is a fact with an
+# id (reg_, beh_, irq_ and rst_ prefixes), cited and possibly marked. A
+# device's record block lists its fields in order (ordinal from 0), each
+# count consecutive u32 of which width bits are used and mask may be set;
+# the word each starts at is derived. The checks of the table against
+# io.json and cadr.dl, the usim pin, TODO.md and docs/compatibility.md
+# are Ruby, in tests/tools/test_profile_devices.rb.
+
+# ---- Closed vocabularies ----
+
+relation bus(name: symbol).
+bus(name: :xbus).
+bus(name: :unibus).
+
+# ---- The facts of devices.dl ----
+
+# The record: its version, its reserved u32 count after the version, the
+# design section that defines it and its framing in prose; and one block
+# per device in the order the payload holds them.
+relation devs_record(version: 1..1, reserved_words: 1..1, design: string, statement: string) one.
+relation devs_block(device: device, tag: string, ordinal: 0..255) one per device, lone per tag, lone per ordinal.
+
+# A device, the cadr.dl address ranges its registers lie in and the
+# io.json devices that place its registers.
+relation device(name: symbol, bus: bus) lone per name.
+relation device_cadr(device: device, section: string, name: string).
+relation device_io(device: device, io_device: string).
+
+# The fields of a device's record block; a reserved field; a named flag
+# bit; the buffer an index field points into and its largest value. A
+# mask is written in octal, as findings quote it.
+relation devs_field(device: device, ordinal: 0..255, name: symbol, count: 1..65536, width: 1..32,
+                    mask: 0..0o37777777777, rule: string)
+    lone per (device, name), lone per (device, ordinal).
+relation devs_reserved(device: device, field: symbol).
+relation devs_bit(device: device, field: symbol, bit: 0..31, name: symbol)
+    lone per (device, field, bit), lone per (device, field, name).
+relation devs_bound(device: device, field: symbol, buffer: symbol, max: 1..65536) lone per (device, field).
+
+# A register: first address, width in bits and what it does on a read, a
+# write, at power-on and at bus reset; the last address of a range; the
+# io.json names that place it; the cadr.dl layout of its bits; the
+# record fields that hold its state. Addresses are written in octal.
+relation register(id: symbol, device: device, name: symbol, address: 0..0o77777777, width: 1..32,
+                  read: string, write: string, power_on: string, bus_reset: string)
+    lone per id, lone per (device, name).
+relation register_last(register: register, last: 0..0o77777777) lone per register.
+relation register_io(register: register, io: string).
+relation register_layout(register: register, layout: string) lone per register.
+relation register_devs(register: register, field: symbol).
+
+relation behaviour(id: symbol, device: device, name: symbol) lone per id, lone per (device, name).
+relation interrupt(id: symbol, name: symbol) lone per id, lone per name.
+relation bus_reset(id: symbol, name: symbol) lone per id, lone per name.
+
+# ---- Facts and texts, for rules/metadata.dl ----
+
+relation devices_fact(name: symbol, relation: symbol) lone per name.
+devices_fact(name: id, relation: :register) if register(id:).
+devices_fact(name: id, relation: :behaviour) if behaviour(id:).
+devices_fact(name: id, relation: :interrupt) if interrupt(id:).
+devices_fact(name: id, relation: :bus_reset) if bus_reset(id:).
+fact(name:, relation:) if devices_fact(name:, relation:).
+hand_fact(name:) if devices_fact(name:).
+# A record field's rule is a required text, owned by the field's name.
+text(owner: f, text: r) if devs_field(name: f, rule: r).
+
+# ---- Derived relations the loaders read ----
+
+# devs_start(device:, ordinal:, word:): the field at that ordinal of the
+# device's block starts at that word of the block's fields; the row one
+# past the last field gives their total.
+relation devs_start(device: device, ordinal: 0..256, word: 0..16777215) lone per (device, ordinal).
+devs_start(device: d, ordinal: 0, word: 0) if devs_block(device: d).
+devs_start(device: d, ordinal: i + 1, word: w + c) if devs_start(device: d, ordinal: i, word: w),
+    devs_field(device: d, ordinal: i, count: c).
+
+# register_range(register:, bus:, first:, last:): the addresses a
+# register takes.
+relation register_range(register: register, bus: bus, first: 0..0o77777777, last: 0..0o77777777) lone per register.
+register_range(register: i, bus: b, first: a, last: l) if register(id: i, device: d, address: a), device(name: d, bus: b),
+    register_last(register: i, last: l).
+register_range(register: i, bus: b, first: a, last: a) if register(id: i, device: d, address: a), device(name: d, bus: b),
+    not register_last(register: i).
+
+# ---- Constraints ----
+
+# Each unproven entry names the basis of the default the model takes
+# meanwhile. rules/metadata.dl requires the default itself, of every
+# hand-maintained table.
+forbid basis_needed if status(fact: i), devices_fact(name: i), not default_basis(fact: i).
+
+# Registers: a range ends at or after its start, no two ranges on one bus
+# share an address, and a Unibus range starts and ends on a word.
+forbid register_backwards if register(id: i, address: a), register_last(register: i, last: l), l < a.
+forbid register_overlap if register_range(register: i, bus: b, first: a1, last: l1),
+    register_range(register: j, bus: b, first: a2), i != j, a1 <= a2, a2 <= l1.
+forbid unibus_aligned if register_range(register: i, bus: :unibus, first: a), a mod 2 != 0.
+forbid unibus_aligned_last if register_range(register: i, bus: :unibus, last: l), l mod 2 != 0.
+
+# The record's blocks keep their order, and each tag is four capital
+# letters.
+forbid block_order if devs_block(ordinal: i), i > 0, j = i - 1, not devs_block(ordinal: j).
+forbid tag_length if devs_block(device: d, tag: t), length(t) != 4.
+forbid tag_letter if devs_block(device: d, tag: t), byte_position(position: p), p <= 4, c = substr(t, p, 1), lower(c) = c.
+
+# A block's fields keep their order, and the block (its tag and length
+# words and its fields) is an even number of u32, so the record is whole
+# 8-byte units.
+forbid field_order if devs_field(device: d, ordinal: i), i > 0, j = i - 1, not devs_field(device: d, ordinal: j).
+forbid devs_even if devs_block(device: d, tag: t), w = sum(c) { devs_field(device: d, count: c) }, w mod 2 != 0.
+
+# A mask holds no bit past its field's width; a reserved field is one u32
+# that is always 0; a named bit lies inside the width.
+forbid devs_mask_fits if devs_field(device: d, name: f, width: w, mask: m), shr(m, w) != 0.
+forbid reserved_field if devs_reserved(device: d, field: f), not devs_field(device: d, name: f).
+forbid reserved_zero if devs_reserved(device: d, field: f), devs_field(device: d, name: f, mask: m), m != 0.
+forbid reserved_single if devs_reserved(device: d, field: f), devs_field(device: d, name: f, count: c), c != 1.
+forbid bit_field if devs_bit(device: d, field: f), not devs_field(device: d, name: f).
+forbid bit_width if devs_bit(device: d, field: f, bit: b), devs_field(device: d, name: f, width: w), b >= w.
+
+# Every field but a reserved one holds some register's state, and a
+# register names only its own device's unreserved fields.
+relation used_field(device: device, field: symbol).
+used_field(device: d, field: f) if register(id: i, device: d), register_devs(register: i, field: f).
+forbid field_unused if devs_field(device: d, name: f), not devs_reserved(device: d, field: f),
+    not used_field(device: d, field: f).
+forbid register_field if register(id: i, device: d), register_devs(register: i, field: f),
+    not devs_field(device: d, name: f).
+forbid register_reserved if register(id: i, device: d), register_devs(register: i, field: f),
+    devs_reserved(device: d, field: f).
+
+# A buffer is a field of more than one u32. A guest-controlled index into
+# one is checked against its length when a record is read: the index
+# field names a buffer of its device, its bound fits the buffer and its
+# mask, and its rule states the bound. Every buffer is reached through
+# such an index, or as a register range exactly its length that holds it
+# alone.
+relation buffer(device: device, field: symbol).
+relation indexed(device: device, field: symbol).
+relation window(device: device, field: symbol).
+buffer(device: d, field: b) if devs_field(device: d, name: b, count: c), c > 1.
+indexed(device: d, field: b) if devs_bound(device: d, buffer: b).
+window(device: d, field: b) if register(id: i, device: d), register_range(register: i, first: a, last: l),
+    register_devs(register: i, field: b), n = count { register_devs(register: i) }, n = 1,
+    devs_field(device: d, name: b, count: c), l - a + 1 = c.
+forbid bound_field if devs_bound(device: d, field: f), not devs_field(device: d, name: f).
+forbid bound_buffer if devs_bound(device: d, field: f, buffer: b), not buffer(device: d, field: b).
+forbid bound_length if devs_bound(device: d, field: f, buffer: b, max: m), devs_field(device: d, name: b, count: c), m > c.
+forbid bound_mask if devs_bound(device: d, field: f, max: m), devs_field(device: d, name: f, mask: k), m > k.
+forbid bound_rule if devs_bound(device: d, field: f), devs_field(device: d, name: f, rule: r),
+    index(lower(r), "at most") = 0, index(lower(r), "indexes") = 0.
+forbid buffer_unreached if buffer(device: d, field: b), not indexed(device: d, field: b), not window(device: d, field: b).

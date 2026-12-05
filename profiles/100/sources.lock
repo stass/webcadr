@@ -1,5 +1,5 @@
 {
-  "comment": "System 100.0 release, https://tumbleweed.nu/system-100-0-release/ ; the release patch/ directory is not pinned (it changes after release). The reference simulator is pinned separately in reference/usim.pin, and the vendored awklog in vendor/awklog/README.",
+  "comment": "System 100.0 release, https://tumbleweed.nu/system-100-0-release/ ; the release patch/ directory is not pinned (it changes after release). The reference simulator is pinned separately in reference/usim.pin, the vendored awklog in vendor/awklog/README and the vendored Strata in vendor/strata/README.",
   "artifacts": [
     {
       "name": "README",

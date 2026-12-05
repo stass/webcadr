@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of the citations and marks of every profile table written
+# in Strata's language, and of the documents they cite (documents.dl):
+# the Strata rewrite of profiles/100/rules/metadata.dl for the Strata
+# trial (docs/strata-trial.md). With extracted.dl, which holds what only
+# an extracted table states, it has every constraint of that file under
+# the same label (tests/tools/test_strata_devices.rb compares the
+# labels). Every program that loads a cited table names this file, an
+# extracted table's program extracted.dl too, and every database
+# documents.dl once (docs/profile-datalog.md section 2 maps each rule
+# here to the Ruby check it replaces; README.md describes the marks). A
+# hand-maintained table's program does not declare the relations of
+# extracted.dl, so its facts cannot state them.
+#
+# A table's rules file feeds each of its cited relations into
+# fact(name:, relation:), so a fact id names one row of one relation
+# across the profile, and adds its own prose to text(owner:, text:). A citation or mark names its fact
+# in a column named fact, typed by fact, so it can only name a fact that
+# exists. The loader (tools/lib/lm/strata_devices.rb) checks that every
+# row of a relation whose first column is named id has its fact row, so
+# a cited relation left out of fact cannot pass unseen.
+#
+# Strata's language is its LANGUAGE.md (vendor/strata).
+
+# ---- Closed vocabularies ----
+
+# The form a document's citations take.
+relation form(name: symbol).
+form(name: :lines).
+form(name: :section).
+form(name: :file).
+form(name: :bytes).
+
+# An unproven fact's status. A table that admits fewer forbids the rest
+# in its own rules.
+relation status_kind(name: symbol).
+status_kind(name: :unverified).
+status_kind(name: :oracle_only).
+status_kind(name: :derived).
+
+# Why an unproven fact's default is what it is.
+relation basis(name: symbol).
+basis(name: :usim).
+basis(name: :unused).
+basis(name: :safety).
+basis(name: :deviation).
+basis(name: :documents_agree).
+
+relation hex_digit(digit: string).
+hex_digit(digit: "0").
+hex_digit(digit: "1").
+hex_digit(digit: "2").
+hex_digit(digit: "3").
+hex_digit(digit: "4").
+hex_digit(digit: "5").
+hex_digit(digit: "6").
+hex_digit(digit: "7").
+hex_digit(digit: "8").
+hex_digit(digit: "9").
+hex_digit(digit: "a").
+hex_digit(digit: "b").
+hex_digit(digit: "c").
+hex_digit(digit: "d").
+hex_digit(digit: "e").
+hex_digit(digit: "f").
+
+# The characters a required text may not start or end with.
+relation blank_byte(byte: string).
+blank_byte(byte: " ").
+blank_byte(byte: "\t").
+blank_byte(byte: "\n").
+blank_byte(byte: "\r").
+
+# Character positions 1 to 64 within a string, for checks character by
+# character.
+relation byte_position(position: 1..64).
+byte_position(position: 1).
+byte_position(position: p + 1) if byte_position(position: p), p < 64.
+
+# ---- The facts of documents.dl ----
+
+# The release archive every release file is read from.
+relation archive(name: string, sha256: string) one.
+
+# A document: a release file with its SHA-256, or the reference
+# simulator by its commit, which a pin file outside the profile fixes.
+relation document(doc: symbol, title: string) lone per doc.
+relation release_file(doc: document, file: string, sha256: string) lone per doc.
+relation commit(doc: document, commit: string) lone per doc.
+relation pin(doc: document, file: string) lone per doc.
+relation document_note(doc: document, note: string) lone per doc.
+relation cites_by(doc: document, form: form) one per doc.
+# ---- Citations and marks, joined by fact id ----
+
+relation fact(name: symbol, relation: symbol) lone per name.
+
+# hand_fact(name:): the fact is one of a hand-maintained table (devices,
+# cadr), whose rules file feeds it. Such a table derives nothing, and
+# guesses a value for each unproven fact; an extracted table guesses none.
+relation hand_fact(name: fact).
+
+# Lines from 1 of a document; of a named section of it; of a named file
+# of it; byte offsets from 0 of a binary document.
+relation cite_lines(fact: fact, doc: document, first: 1..10000000, last: 1..10000000).
+relation cite_section(fact: fact, doc: document, section: string, first: 1..10000000, last: 1..10000000).
+relation cite_file(fact: fact, doc: document, file: string, first: 1..10000000, last: 1..10000000).
+relation cite_bytes(fact: fact, doc: document, first: 0..10000000, last: 0..10000000).
+
+relation status(fact: fact, status: status_kind) lone per fact.
+relation confirm(fact: fact, text: string) lone per fact.
+relation default(fact: fact, text: string) lone per fact.
+relation default_basis(fact: fact, basis: basis) lone per fact.
+relation safety(fact: fact, text: string) lone per fact.
+relation census(fact: fact, text: string) lone per fact.
+relation discrepancy(fact: fact, text: string) lone per fact.
+relation rule(fact: fact, text: string) lone per fact.
+relation derived_from(fact: fact, source: fact).
+relation statement(fact: fact, text: string) lone per fact.
+relation note(fact: fact, text: string) lone per fact.
+
+# ---- Derived relations ----
+
+# cites(fact:, doc:, form:, first:, last:): every citation, whatever its
+# form.
+relation cites(fact: fact, doc: document, form: form, first: 0..10000000, last: 0..10000000).
+cites(fact:, doc:, form: :lines, first:, last:) if cite_lines(fact:, doc:, first:, last:).
+cites(fact:, doc:, form: :section, first:, last:) if cite_section(fact:, doc:, first:, last:).
+cites(fact:, doc:, form: :file, first:, last:) if cite_file(fact:, doc:, first:, last:).
+cites(fact:, doc:, form: :bytes, first:, last:) if cite_bytes(fact:, doc:, first:, last:).
+
+# text(owner:, text:): every text that must say something; tables add
+# theirs.
+relation text(owner: symbol, text: string).
+text(owner: i, text:) if confirm(fact: i, text:).
+text(owner: i, text:) if default(fact: i, text:).
+text(owner: i, text:) if rule(fact: i, text:).
+text(owner: i, text:) if safety(fact: i, text:).
+text(owner: i, text:) if census(fact: i, text:).
+text(owner: i, text:) if discrepancy(fact: i, text:).
+
+# evidenced(fact:): the fact is cited, or is derived from an evidenced
+# fact. A table whose unverified facts may have no source adds its own
+# rule over its facts (docs/profile-datalog.md section 2).
+relation evidenced(fact: fact).
+evidenced(fact:) if cites(fact:).
+evidenced(fact:) if status(fact:, status: :derived), derived_from(fact:, source: s), evidenced(fact: s).
+
+# digested(file:, sha256:): every release file, a document's or one an
+# extracted table cites by line; a file has one digest, whichever names it.
+relation digested(file: string, sha256: string) lone per file.
+digested(file:, sha256:) if release_file(file:, sha256:).
+
+# ---- Constraints ----
+
+# Documents: a release file or a commit, never both and never neither.
+# Every release file lies under sys/ and has a 64-digit hex digest.
+forbid two_sources if release_file(doc: d), commit(doc: d).
+forbid no_source if document(doc: d), not release_file(doc: d), not commit(doc: d).
+forbid release_path if digested(file: f), substr(f, 1, 4) != "sys/".
+forbid digest_length if digested(file: f, sha256: s), length(s) != 64.
+forbid digest_hex if digested(file: f, sha256: s), byte_position(position: p), c = substr(s, p, 1), not hex_digit(digit: c).
+
+# Every fact rests on evidence: it cites a document in its form, first
+# to last, or a line of a release file, or it is derived from a fact that
+# does, so a derivation that only loops back to itself has none.
+forbid cited if fact(name: i), not evidenced(fact: i).
+forbid cites_form if cites(fact: i, doc: d, form: f), not cites_by(doc: d, form: f).
+forbid range_order if cites(fact: i, doc: d, first: a, last: b), a > b.
+
+# An unproven fact names the experiment that would settle it; a settled
+# fact carries no default, basis, discrepancy or safety reason. A
+# hand-maintained table's fact is never derived, has a default while it
+# is unproven, and names no experiment once settled; an extracted table's
+# settled fact may name the experiment that checks it.
+forbid confirm_needed if status(fact: i), not confirm(fact: i).
+forbid no_derived if status(fact: i, status: :derived), hand_fact(name: i).
+forbid default_needed if status(fact: i), hand_fact(name: i), not default(fact: i).
+forbid settled_confirm if confirm(fact: i), hand_fact(name: i), not status(fact: i).
+forbid settled_default if default(fact: i), not status(fact: i).
+forbid settled_basis if default_basis(fact: i), not status(fact: i).
+forbid settled_discrepancy if discrepancy(fact: i), not status(fact: i).
+forbid settled_safety if safety(fact: i), not status(fact: i).
+
+# A derived fact states its rule and the facts it derives from.
+forbid derived_rule if status(fact: i, status: :derived), not rule(fact: i).
+forbid derived_sources if status(fact: i, status: :derived), not derived_from(fact: i).
+
+# A discrepancy is on an unverified fact, which names the basis of its
+# default.
+forbid disputed if discrepancy(fact: i), not status(fact: i, status: :unverified).
+forbid disputed_basis if discrepancy(fact: i), not default_basis(fact: i).
+
+# Each basis carries its evidence: a safety reason with the safety basis
+# and only with it; a usim citation; a census; no discrepancy where the
+# documents agree; usim's behaviour, as the discrepancy, for a deviation.
+forbid safety_basis if default_basis(fact: i, basis: :safety), not safety(fact: i).
+forbid safety_reason if safety(fact: i), not default_basis(fact: i, basis: :safety).
+forbid usim_basis if default_basis(fact: i, basis: :usim), not cite_file(fact: i, doc: :usim).
+forbid unused_basis if default_basis(fact: i, basis: :unused), not census(fact: i).
+forbid agree_basis if default_basis(fact: i, basis: :documents_agree), discrepancy(fact: i).
+forbid deviation_basis if default_basis(fact: i, basis: :deviation), not discrepancy(fact: i).
+
+# Only usim shows an oracle-only fact, so the fact cites it.
+forbid oracle_usim if status(fact: i, status: :oracle_only), not cite_file(fact: i, doc: :usim).
+
+# A required text is not empty and neither starts nor ends with a blank.
+forbid blank if text(owner: i, text: t), length(t) = 0.
+forbid blank_start if text(owner: i, text: t), e = substr(t, 1, 1), blank_byte(byte: e).
+forbid blank_end if text(owner: i, text: t), e = substr(t, length(t), 1), blank_byte(byte: e).

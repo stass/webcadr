@@ -251,11 +251,15 @@ that falls outside or between its packages.
   colon); none gets past awklog. The isa round-trip test compares sorted
   lines, so it would not notice a fact moving between blocks. Both go
   away with Strata (docs/strata-trial.md); fix them only if the trial loses.
-- [Medium] docs/strata-trial.md: the Strata trial. When Strata's Ruby
-  interface lands in /Users/stas/projects/strata, vendor it at a
-  pinned commit with digests (pattern: vendor/awklog), port `devices` and
-  `layout` with their loaders and rules tests, and measure against
-  profile-datalog.md sections 10 and 8. Two items wait on its outcome: the shared
+- [Medium] docs/strata-trial.md: the Strata trial. Strata is vendored
+  (vendor/strata) and `devices` is ported and measured (section 5 of that
+  document); `layout` remains, then the decision. Until it is made,
+  profiles/100/devices.dl, documents.dl, rules/metadata.dl and
+  rules/devices.dl have Strata copies under profiles/100/strata/ (the
+  metadata rules split into metadata.dl and extracted.dl) that every
+  edit must also make; tests/tools/test_strata_devices.rb fails when
+  their rows, relations or constraint labels differ, not when a
+  constraint's body does. Two items wait on its outcome: the shared
   rules-test harness (today each table's `assert_violates` only checks
   that its label appears, so a case whose edit also breaks something else
   still passes) and adopting awklog's named arguments, blocks, `matches`

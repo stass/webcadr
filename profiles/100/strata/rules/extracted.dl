@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What only an extracted table states besides its own facts, and what
+# must hold of it: the part of profiles/100/rules/metadata.dl that a
+# hand-maintained table never uses, split off for the Strata trial
+# (docs/strata-trial.md). An extracted table's program loads it with
+# rules/metadata.dl; a hand-maintained table's program (devices) does
+# not, so its facts cannot state these relations at all.
+
+# What a named source of an extracted table names: a symbol a form
+# defines or uses; a list a DEFCONST quotes; a microcode routine by its
+# first label; a microcode dispatch table; a microcode label; a variable
+# of a release function; a top-level form by its head.
+relation source_kind(name: symbol).
+source_kind(name: :name).
+source_kind(name: :list).
+source_kind(name: :block).
+source_kind(name: :dispatch).
+source_kind(name: :label).
+source_kind(name: :variable).
+source_kind(name: :form).
+
+# A release file an extracted table cites by line, with its SHA-256. The
+# extractor writes one row per file its citations name, and the archive
+# row of documents.dl, so two tables extracted from different releases
+# fail archive's one and cited_file's lone per file.
+relation cited_file(file: string, sha256: string) lone per file.
+digested(file:, sha256:) if cited_file(file:, sha256:).
+
+# A named source: the fact id is the thing of the given kind that the
+# release calls name, cited by line. A derived fact's derived_from, a
+# section's header and a conflict name one (docs/profile-datalog.md
+# section 2). It is a fact, and its name a required text.
+relation source(id: symbol, kind: source_kind, name: string) lone per id.
+fact(name: id, relation: :source) if source(id:).
+text(owner: i, text: n) if source(id: i, name: n).
+
+# A line from 1 of a release file an extracted table cites, which is
+# evidence for its fact.
+relation cite_line(fact: fact, file: cited_file, line: 1..10000000).
+evidenced(fact:) if cite_line(fact:).
+
+# A fact whose evidence another fact contradicts is kept as read,
+# unverified.
+relation conflicts_with(fact: fact, other: fact).
+forbid conflicted if conflicts_with(fact: i), not status(fact: i, status: :unverified).
