@@ -8,6 +8,8 @@
 // fetches and runs it, and this module imports nothing that instantiates
 // it (tests/web/page.test.mjs checks the bundle).
 
+import { attachInput } from "./input.ts";
+import type { InputEvent } from "./machine.ts";
 import { checkFrame, DISK_MAX_BYTES, PROM_MAX_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH, type ShownMessage, type StartMessage,
   type WorkerMessage } from "./protocol.ts";
 import { integerScale, Screen, type RowSpan } from "./screen.ts";
@@ -42,9 +44,12 @@ const image = new ImageData(screen.pixels, SCREEN_WIDTH, SCREEN_HEIGHT);
 let unpainted: { span: RowSpan | null; serial: number } | null = null;
 let frames = 0;
 let noticesDropped = 0;
+/* Input reaches the worker only while its machine runs. */
+let running = false;
 
 /* Every failure, in the page or the worker, ends here: it says what happened and how to go on. */
 function fail(text: string): void {
+  running = false;
   statusLine.textContent = `${text} (reload the page to start again)`;
   startButton.disabled = true;
 }
@@ -97,6 +102,9 @@ function fit(): void {
 function show(message: WorkerMessage): void {
   switch (message.type) {
     case "started":
+      /* A key or button held before the machine ran was never pressed in it. */
+      input.releaseAll();
+      running = true;
       statusLine.textContent = "running";
       return;
     case "status": {
@@ -184,9 +192,16 @@ async function start(load: () => [Promise<ArrayBuffer>, Promise<ArrayBuffer>], s
   statusLine.textContent = "starting";
 }
 
+/* Keys, the pointer and the palette (web/input.ts), each event posted as it happens. */
+const input = attachInput({ screen: canvas, document, window, palette: byId<HTMLElement>("palette") },
+  (event: InputEvent) => {
+    if (running) worker.postMessage(event);
+  }, notice);
+
 const notStarted = (error: unknown) => fail(`not started: ${String(error)}`);
 
-notice("Not built yet: the images are not digest-verified, and keys and the mouse are not forwarded.");
+notice("Not built yet: the images are not digest-verified, " +
+  "and the Space Cadet keys a PC keyboard lacks have no recorded words.");
 
 fit();
 addEventListener("resize", fit);

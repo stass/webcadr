@@ -104,7 +104,7 @@ test("the host's time is the starting vtime plus the elapsed host time in whole 
   assert.deepEqual(core.calls.slice(0, 2).map((c) => c[0]), ["time", "run"]);
 });
 
-test("input is offered one event per chunk, in order and uncoalesced", () => {
+test("before a chunk the leading motion is offered, then at most one key or switch change, in order and uncoalesced", () => {
   const host = manualHost();
   const core = scriptedCore(host.clock);
   const loop = new RunLoop(core, host, options());
@@ -112,9 +112,17 @@ test("input is offered one event per chunk, in order and uncoalesced", () => {
   loop.input({ type: "mouse", dx: 1, dy: 0, switches: 0 });
   loop.input({ type: "mouse", dx: 1, dy: 0, switches: 0 });
   loop.input({ type: "key", word: 0o42 });
+  loop.input({ type: "key", word: 0o442 });
+  loop.input({ type: "mouse", dx: 0, dy: 2, switches: 1 });
+  loop.input({ type: "mouse", dx: 3, dy: 0, switches: 1 });
+  loop.input({ type: "mouse", dx: 0, dy: 0, switches: 0 });
   host.run();
   const kinds = core.calls.map((c) => c[0]);
-  assert.deepEqual(kinds.slice(0, 8), ["time", "mouse", "run", "time", "mouse", "run", "time", "key"]);
+  /* A press and its release a chunk apart at least, as two keys are. */
+  assert.deepEqual(kinds.slice(0, 15), ["time", "mouse", "mouse", "key", "run", "time", "key", "run",
+    "time", "mouse", "run", "time", "mouse", "mouse", "run"]);
+  assert.deepEqual(core.calls.filter((c) => c[0] === "mouse").map((c) => c.slice(1)),
+    [[1, 0, 0], [1, 0, 0], [0, 2, 1], [3, 0, 1], [0, 0, 0]]);
 });
 
 test("a key the keyboard is busy with stays first and holds back the events behind it", () => {
@@ -142,11 +150,21 @@ test("a refused key or mouse event is dropped with a notice", () => {
   assert.equal(host.stops.length, 0);
 });
 
-test("an event beyond the queue's bound is dropped with a notice", () => {
+test("at the queue's bound motion is dropped with a notice, while keys and switch changes have as many places again", () => {
   const host = manualHost();
   const loop = new RunLoop(scriptedCore(host.clock), host, options({ queueLimit: 2 }));
-  for (let i = 0; i < 3; i++) loop.input({ type: "key", word: i });
-  assert.deepEqual(host.notices, ["the input queue holds 2 events: key event dropped"]);
+  loop.input({ type: "key", word: 1 });
+  loop.input({ type: "mouse", dx: 1, dy: 0, switches: 0 });
+  loop.input({ type: "mouse", dx: 1, dy: 0, switches: 0 });
+  loop.input({ type: "key", word: 0o401 });
+  loop.input({ type: "mouse", dx: 0, dy: 0, switches: 1 });
+  loop.input({ type: "mouse", dx: 1, dy: 0, switches: 1 });
+  loop.input({ type: "key", word: 2 });
+  assert.deepEqual(host.notices, [
+    "the input queue holds 2 events: mouse event dropped",
+    "the input queue holds 4 events: mouse event dropped",
+    "the input queue holds 4 events: key event dropped",
+  ]);
 });
 
 test("a halt stops the loop with the micro-PC and schedules nothing more", () => {

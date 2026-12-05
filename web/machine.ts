@@ -91,7 +91,7 @@ export interface RunOptions {
   statusMs: number;
   /* The steps after which the run stops with a budget report; 0n for none. */
   stepLimit: bigint;
-  /* The most input events waiting; one more is dropped with a notice. */
+  /* The most input events waiting before motion is dropped with a notice; keys and switch changes have twice as many. */
   queueLimit: number;
   idle: IdlePolicy | null;
 }
@@ -105,6 +105,9 @@ export const DEFAULT_OPTIONS: RunOptions = Object.freeze({
   queueLimit: 4096,
   idle: NO_THROTTLING,
 });
+
+/* The answer to offering input: nothing queued, an event taken, the keyboard busy, an event refused, no machine. */
+type Offered = "none" | "taken" | "busy" | "refused" | "no machine";
 
 /* What the chunks of one slice did: ran to the slice's end, or stopped. */
 type Chunks = { stopped: false; ran: bigint; tookInput: boolean } | { stopped: true; report: StopReport };
@@ -160,10 +163,19 @@ export class RunLoop {
       this.host.notice(`the machine has stopped: ${event.type} event dropped`);
       return;
     }
-    if (this.queue.length >= this.options.queueLimit) {
-      this.host.notice(`the input queue holds ${this.options.queueLimit} events: ${event.type} event dropped`);
+    /*
+     * Motion is dropped at the bound; a key or a switch change, which may
+     * be a release, has as many places again, so a release is lost only
+     * after more presses and releases than anyone makes while the
+     * keyboard is busy.
+     */
+    const motion = event.type === "mouse" && event.switches === this.queuedSwitches;
+    const bound = motion ? this.options.queueLimit : 2 * this.options.queueLimit;
+    if (this.queue.length >= bound) {
+      this.host.notice(`the input queue holds ${this.queue.length} events: ${event.type} event dropped`);
       return;
     }
+    if (event.type === "mouse") this.queuedSwitches = event.switches;
     this.queue.push(event);
     if (this.sleeping) this.scheduleSlice(0);
   }
@@ -216,7 +228,7 @@ export class RunLoop {
 
   /*
    * Runs chunks of lm_run, each after the step limit's check, the host's
-   * time and at most one queued event, until the slice's time is up (or,
+   * time and the queued input deliver() offers, until the slice's time is up (or,
    * idle, one chunk), or the machine stops.
    */
   private runChunks(begin: number, idle: boolean): Chunks {
@@ -230,7 +242,7 @@ export class RunLoop {
         const vtime = this.startVtime + BigInt(Math.floor((this.host.now() - this.startTime) * 1000));
         if (!this.core.lm_advance_time(vtime))
           return { stopped: true, report: this.error("the core is not under interactive time") };
-        const delivered = this.deliverOne();
+        const delivered = this.deliver();
         if (delivered === "no machine") return { stopped: true, report: this.error("the core took no key: no interactive machine") };
         tookInput ||= delivered === "taken";
         const status = this.core.lm_run(chunk, 0n);
@@ -259,17 +271,41 @@ export class RunLoop {
   }
 
   /*
+   * Offers the queue's leading motion (mouse events that keep the
+   * switches as they are), which the board always takes, and then at
+   * most one other event: a key or a switch change. Keys and button
+   * changes are so a chunk apart at least, and a press and its release
+   * never arrive together, while a fast pointer's motion never backs up
+   * behind the chunks. Answers "taken" when any event was taken, else
+   * the last offer's answer.
+   */
+  private deliver(): Offered {
+    let took = false;
+    for (let head = this.queue[0]; head?.type === "mouse" && head.switches === this.switches; head = this.queue[0])
+      took = this.deliverOne() === "taken" || took;
+    const answer = this.deliverOne();
+    return answer === "no machine" ? answer : took ? "taken" : answer;
+  }
+
+  /* The switches of the last mouse event the board took, and of the last one queued. */
+  private switches = 0;
+  private queuedSwitches = 0;
+
+  /*
    * Offers the queue's first event to the core, in arrival order and
    * never coalesced: a key the keyboard is busy with stays first and
    * holds back the events behind it. A refused event is dropped with a
    * notice.
    */
-  private deliverOne(): "none" | "taken" | "busy" | "refused" | "no machine" {
+  private deliverOne(): Offered {
     const event = this.queue[0];
     if (event === undefined) return "none";
     if (event.type === "mouse") {
       this.queue.shift();
-      if (this.core.lm_mouse(event.dx, event.dy, event.switches)) return "taken";
+      if (this.core.lm_mouse(event.dx, event.dy, event.switches)) {
+        this.switches = event.switches;
+        return "taken";
+      }
       this.host.notice(`the mouse refused the event ${event.dx} ${event.dy} ${event.switches}`);
       return "refused";
     }

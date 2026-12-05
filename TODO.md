@@ -993,6 +993,38 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [High] web/keymap.ts: the Space Cadet keys a PC keyboard lacks (Rubout,
+  Tab, Abort, Resume, Suspend, Network, Help, Clear Input) and the
+  modifiers (Control, Meta, Super, Hyper, Top, Greek) have no recorded
+  keyboard word, so the page maps and shows them but sends nothing for
+  them; without Rubout and Control the Listener is barely usable.
+  Specification role: replay a `key NAME` script for each through the
+  reference and commit its recording beside `cadet-keys.events`
+  (distinguishing left and right modifiers), or add a cited key table to
+  `profiles/100/`; then fill the words in `CADET_KEYS`, which the input
+  test checks against the recording.
+- [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
+  click through a session, nothing held after focus loss) is skipped: it
+  needs the S5.7b DevTools runner and the S5.7a page hook, which should
+  report `Input.keyboard.heldWords()` and `Input.mouse.heldSwitches()`.
+  The file lists its steps.
+- [Medium] web/machine.ts `RunLoop.input`: at twice `queueLimit` a key
+  or switch change is dropped, a release included, which leaves that key
+  or button down in the guest while the page thinks it up. Motion is
+  dropped at `queueLimit`, so this takes thousands of presses and releases
+  while the keyboard is busy. Reserve room for releases, or reconcile
+  after an overflow (the worker tells the page, which re-sends its held
+  state).
+- [Medium] web/input.ts `attachInput`: pointer input has three loose ends
+  a browser test should settle. A captured `pointerup`, a palette event or
+  an uncaptured hover does not feed `BrowserKeys.observeCommand`, so a
+  lost Command keyup followed only by those events leaves a withheld key
+  down. `isPrimary` admits a mouse and a first touch or pen at once, so
+  both drive one `Mouse`; keep the accepted pointer's id and apply it to
+  move, up, cancel and capture loss. A palette button releases when a
+  chord's `pointermove` shows the primary button up but does not press
+  again when it shows it down (`buttons` 1, 3, 2, 3).
+
 - [Low] web/machine.ts `RunLoop.input`: after any stop the loop drops input,
   but engine 10 lets a boot signal restart a machine stopped HALT or
   UNIMPLEMENTED, and boot words arrive as keyboard words
