@@ -81,8 +81,9 @@ Notes on `lm boot`:
   run, an image when it is saved. No file is overwritten.
 * `--measure OUT` writes the run's H18 count, total and by executing
   address, and H19 bus histogram
-  ([engine](microcode-engine.md) 4.5) as the measurement file below,
-  whatever ended the run. Neither count is machine state and no step reads
+  ([engine](microcode-engine.md) 4.5), and its steps by executing
+  address (H13), as the measurement file below, whatever ended
+  the run. No count is machine state and no step reads
   one, so the run's output lines, screen and images are those of the
   unmeasured run.
 
@@ -91,10 +92,11 @@ one space, counts in decimal:
 
 | Line | Record |
 |---|---|
-| 1 | `# lm-measure 2` |
+| 1 | `# lm-measure 3` |
 | 2 | `steps FROM TO`: the step counts from power-on where the measurement starts and where the run stopped; it covers steps `FROM` to `TO - 1`. A step that stops before it completes is not in the step count, but its access is counted (`h19`). `FROM` is 0 from power-on and the image's step count after `--load-state` |
 | 3 | `h18 COUNT`: the H18 count over that span: the reads of a PDL-buffer or SPC location the previous step wrote, and the map uses in the step after a map write (machine contract 2.4, 8.11) |
 | 4 on | `h18 SPACE ADDRESS COUNT`, one for each executing address the span counted, `SPACE` `prom` for a word fetched from the PROM and `control` for one from the control store, `ADDRESS` (`this`) as five octal digits, the `prom` records first, each space in increasing address order. The counts sum to the `h18 COUNT` of line 3. Addresses with a count of 0 have no record |
+| then | `h13 SPACE ADDRESS COUNT`: the steps the span executed at each address, `SPACE` and `ADDRESS` as for `h18`, an inhibited step at the address it would have executed, in the same order. The counts sum to `TO - FROM`. Addresses with a count of 0 have no record |
 | then | `h19 ADDRESS READS WRITES`, one for each physical bus address at or above Xbus I/O (17000000) the span reached, in increasing address order, `ADDRESS` as eight octal digits; an access that stopped the run is counted. Addresses the span never reached have no record |
 | last | `end`; a file without it was cut short and is not a measurement |
 

@@ -515,22 +515,28 @@ typedef struct lm_cadr_executed {
 } lm_cadr_executed_t;
 
 /*
- * The H18 count by the executing word's address (engine 4.5), which the
- * host may attach to the measurement structure (NULL: not counted). A
- * count goes to prom[this] for a word fetched from the PROM, to
- * control[this] for one from the control store; `this` is any 14-bit
- * address in either, a PROM-mode address past the PROM's words included.
- * The slots sum to what h18 counted since the host cleared both.
+ * A count by the executing word's address, which the host may attach to
+ * the measurement structure (NULL: not counted). A count goes to
+ * prom[this] for a word fetched from the PROM, to control[this] for one
+ * from the control store; `this` is any 14-bit address in either, a
+ * PROM-mode address past the PROM's words included.
  */
-typedef struct lm_cadr_h18_counts {
+typedef struct lm_cadr_address_counts {
 	uint64_t prom[LM_CADR_CONTROL_STORE_WORDS];
 	uint64_t control[LM_CADR_CONTROL_STORE_WORDS];
-} lm_cadr_h18_counts_t;
+} lm_cadr_address_counts_t;
 
 typedef struct lm_cadr_measure {
 	lm_cadr_marks_t marks;
 	uint64_t h18;             /* steps the CADR would see a stale word or map */
-	lm_cadr_h18_counts_t *h18_by_address;
+	lm_cadr_address_counts_t *h18_by_address; /* the H18 count by address; sums to h18 since the host cleared both */
+	/*
+	 * H13: the steps by executing address, an inhibited step at the
+	 * address it would have executed. A development measurement the host may
+	 * attach; while it is NULL, a step only tests the pointer.
+	 * Its slots sum to the steps counted since the host cleared it.
+	 */
+	lm_cadr_address_counts_t *steps_by_address;
 	/*
 	 * H12: for each form, the executed words that have it only through
 	 * OA modification: the word as modified has it, the fetched word not.

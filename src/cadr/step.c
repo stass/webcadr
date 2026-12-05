@@ -425,13 +425,13 @@ rotation_count(const lm_cadr_t *m, const lm_cadr_fields_t *f)
 
 /* Sources (2.2, 4.1) */
 
-_Static_assert(UPC_MASK + 1u == LM_CADR_CONTROL_STORE_WORDS, "`this` indexes a slot of lm_cadr_h18_counts_t");
+_Static_assert(UPC_MASK + 1u == LM_CADR_CONTROL_STORE_WORDS, "`this` indexes a slot of lm_cadr_address_counts_t");
 
 /* Adds one to the H18 count and, when the host attached them, to the executing address's. */
 static void
 add_h18(const step_t *s)
 {
-	lm_cadr_h18_counts_t *by_address = s->measure->h18_by_address;
+	lm_cadr_address_counts_t *by_address = s->measure->h18_by_address;
 
 	s->measure->h18++;
 	if (by_address != NULL)
@@ -840,8 +840,10 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 	measure->marks = s.marks;
 	measure->executed = s.executed;
 
-	/* 11. Count. */
+	/* 11. Count, and by address when the host attached the counts (H13). */
 	m->counts.steps++;
+	if (measure->steps_by_address != NULL)
+		(s.executed.prom ? measure->steps_by_address->prom : measure->steps_by_address->control)[s.pc]++;
 
 	/* 12. Halt, with the JUMP's transfer complete; an access stop wins. */
 	if (halt)

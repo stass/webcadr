@@ -1,0 +1,360 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# The boot workload of engine 11.5, timed (plan.md S6.1): the reference
+# simulator in LM_REF, T0 native (lm boot) and T0 in Wasm under Node
+# (tools/wasm-boot.mjs) each run the deterministic cold boot from power-on
+# to boundary 200,000,000, ROUNDS times, interleaved, and the H13 profile
+# of steps by micro-PC by phase is taken from lm boot measurement files.
+#
+#   tools/measure-boot [--rounds N] [--cuts B,B,...] [--quiet-load L]
+#       [--max-wait S] [--no-profile] OUTDIR
+#
+# OUTDIR, outside the repository and not yet existing, receives
+# machine.txt, runs.tsv (one line per timed run, written as each ends),
+# windows.tsv (the reference's steps per 10,000,000 boundaries),
+# summary.md, and profile/ (the measurement files, phases.tsv and
+# top.tsv). Environment: LM_REF (the reference build and release disk,
+# required), LM (default build/native/lm), LM_WASM (default
+# build/wasm/lm-core.wasm), NODE (default node), LM_MEASURE_BOUNDARY
+# (default 200000000; a smaller one makes a short trial of the script,
+# not the workload).
+#
+# The workload: the reference boots with start_time set, records its
+# TIME answer in events.log and stops at the boundary (stop_at); T0
+# replays that log to the same boundary. Every run must stop with the
+# steps and record digest of the first, checked as each run ends. Every
+# reference run records afresh and its log must equal the first.
+#
+# What a run's time covers: the whole command under time(1). For the
+# reference that is reference/run-usim.sh: its copy of the release disk,
+# usim's run with the adapter's trace (a digest line every 10,000,000
+# boundaries) and record, its state file and screenshot, and up to one
+# second of the script's exit polling. For Wasm it includes Node's start
+# and the module's compile. T0 reads the disk image in place.
+#
+# Contamination: before each run the script waits, up to --max-wait
+# seconds, for the 1-minute load average to fall below --quiet-load with
+# no other process above half a core. A run is contaminated when it
+# started without that, when another process was above half a core as it
+# ended, or when more than OFF_CPU_LIMIT of its wall time was off the CPU
+# (time taken by others for a single-threaded engine, as lm boot and usim
+# are; Node's helper threads can hide it for Wasm, so for Wasm runs the
+# test sees only contention larger than those threads' work). The
+# load, the number of busy processes (not their names: the results are
+# published) and the off-CPU time are recorded with each run.
+#
+# The profile runs come after the timed ones and run in parallel: lm boot
+# --measure from power-on to each cut, differenced into phases.
+
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "pathname"
+require "time"
+require_relative "lib/lm/boot_measure"
+
+ROOT = File.expand_path("..", __dir__)
+BOUNDARY = Integer(ENV.fetch("LM_MEASURE_BOUNDARY", "200000000"), 10)
+START_TIME = "2026-12-03 00:00:00"
+STEP_BUDGET = 4_000_000 + (BOUNDARY * 64) # as check-time-replay: far above the workload's steps
+TRACE_INTERVAL = 10_000_000
+REFERENCE_SECONDS = 3600
+PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
+ENGINES = %w[usim t0-native t0-wasm].freeze
+BUSY_PCPU = 50.0
+OFF_CPU_LIMIT = 0.03
+DEFAULT_CUTS = [1, 100_000, 1_000_000, 5_000_000].freeze
+BM = LM::BootMeasure
+
+Options = Data.define(:rounds, :cuts, :quiet_load, :max_wait, :profile, :out)
+Env = Data.define(:lm, :wasm, :node, :disk)
+
+def parse_options(argv)
+  o = { rounds: 3, cuts: [*DEFAULT_CUTS.select { _1 < BOUNDARY }, BOUNDARY], quiet_load: 2.0, max_wait: 600,
+        profile: true }
+  rest = OptionParser.new do |p|
+    p.banner = "usage: tools/measure-boot [--rounds N] [--cuts B,B,...] [--quiet-load L] " \
+               "[--max-wait S] [--no-profile] OUTDIR"
+    p.on("--rounds N", Integer) { o[:rounds] = _1 }
+    p.on("--cuts LIST", Array) { o[:cuts] = _1.map { |b| Integer(b, 10) } }
+    p.on("--quiet-load L", Float) { o[:quiet_load] = _1 }
+    p.on("--max-wait S", Integer) { o[:max_wait] = _1 }
+    p.on("--no-profile") { o[:profile] = false }
+  end.parse(argv)
+  abort "measure-boot: give one OUTDIR" unless rest.size == 1
+  abort "measure-boot: --rounds must be positive" unless o[:rounds].positive?
+  cuts = o[:cuts]
+  abort "measure-boot: --cuts must start at 1, increase and end by #{BOUNDARY}" unless
+    !o[:profile] || (cuts.first == 1 && cuts.last <= BOUNDARY && cuts.each_cons(2).all? { _1 < _2 })
+  Options.new(**o, out: File.expand_path(rest.first))
+end
+
+def capture(*cmd)
+  out, status = Open3.capture2(*cmd, chdir: ROOT)
+  raise LM::Error, "#{cmd.first} failed" unless status.success?
+
+  out.strip
+end
+
+# The checkouts sharing this repository: this one and, from a worktree, the main one.
+def checkouts = [ROOT, File.dirname(File.expand_path(capture("git", "rev-parse", "--git-common-dir"), ROOT))]
+
+# Whether path lies in a checkout: its nearest existing ancestor, with
+# every link resolved, is a checkout or below one.
+def inside_repository?(path)
+  roots = checkouts
+  resolved = Pathname.new(path).ascend.find(&:exist?).realpath
+  resolved.ascend.any? { |dir| roots.any? { File.identical?(dir.to_s, _1) } }
+end
+
+def load_average = Float(capture("sysctl", "-n", "vm.loadavg")[/[\d.]+/])
+
+# The number of other processes using more than BUSY_PCPU of a core.
+def busy_processes =
+  capture("ps", "-Ao", "pid=,pcpu=").lines.count do
+    pid, pcpu = _1.split
+    Integer(pid, 10) != Process.pid && Float(pcpu) > BUSY_PCPU
+  end
+
+def quiet?(load:, busy:, options:) = load < options.quiet_load && busy.zero?
+
+# Waits for a quiet machine, up to options.max_wait seconds; returns the
+# load and the busy-process count when it stops waiting.
+def await_quiet(options)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + options.max_wait
+  loop do
+    load = load_average
+    busy = busy_processes
+    return [load, busy] if quiet?(load:, busy:, options:) ||
+                           Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+    sleep 30
+  end
+end
+
+def machine_facts(env)
+  sysctl = ->(name) { capture("sysctl", "-n", name) }
+  {
+    "date" => Time.now.utc.iso8601, "model" => sysctl["hw.model"], "cpu" => sysctl["machdep.cpu.brand_string"],
+    "logical cpus" => sysctl["hw.ncpu"], "physical cpus" => sysctl["hw.physicalcpu"],
+    "memory bytes" => sysctl["hw.memsize"], "os" => capture("sw_vers", "-productVersion"),
+    "node" => capture(env.node, "--version"), "commit" => capture("git", "rev-parse", "HEAD"),
+    "tree" => capture("git", "status", "--porcelain").empty? ? "clean" : "modified",
+    "lm" => capture(env.lm, "--version"),
+    "usim pin" => File.read(File.join(ROOT, "reference/usim.pin"))[/^commit=(\h+)$/, 1],
+    "workload" => "cold boot to boundary #{BOUNDARY}, start_time #{START_TIME}"
+  }
+end
+
+def adapter_ini(dir)
+  File.join(dir, "adapter.ini").tap do |ini|
+    File.write(ini, <<~INI)
+      [adapter]
+      start_time = #{START_TIME}
+      record = events.log
+      stop_at = #{BOUNDARY}
+      trace = trace.txt
+      trace_interval = #{TRACE_INTERVAL}
+      trace_full = 0
+      trace_steps = 1
+    INI
+  end
+end
+
+# One command under time -l, its output kept in log: the output and the time report.
+def timed(cmd, log:)
+  out, err, status = Open3.capture3("/usr/bin/time", "-l", *cmd, chdir: ROOT)
+  File.write(log, "#{out}\n--- stderr\n#{err}")
+  raise LM::Error, "#{File.basename(cmd.first)} failed; see #{log}" unless status.success?
+
+  [out, BM.parse_time(err)]
+end
+
+# The reference's run in dir: its time report and stop. Its event log
+# becomes the workload's log, or must equal it.
+def run_reference(dir:, log:)
+  run = File.join(dir, "run")
+  _, time = timed([File.join(ROOT, "reference/run-usim.sh"), run, REFERENCE_SECONDS.to_s, adapter_ini(dir)],
+                  log: File.join(dir, "output.txt"))
+  FileUtils.rm_f(File.join(run, "disk-sys-100-0.img"))
+  recorded = File.join(run, "events.log")
+  FileUtils.cp(recorded, log) unless File.exist?(log)
+  raise LM::Error, "#{recorded} differs from the workload's #{log}" unless FileUtils.compare_file(recorded, log)
+
+  [time, BM.reference_stop(File.read(File.join(run, "trace.txt")), boundary: BOUNDARY, interval: TRACE_INTERVAL)]
+end
+
+def boot_options(log:, boundary:) = ["--boundaries", boundary.to_s, "--steps", STEP_BUDGET.to_s, "--events", log]
+
+def t0_command(engine:, log:, env:) =
+  case engine
+  in "t0-native" then [env.lm, "boot", *boot_options(log:, boundary: BOUNDARY), PROM, env.disk]
+  in "t0-wasm"
+    [env.node, File.join(ROOT, "tools/wasm-boot.mjs"), *boot_options(log:, boundary: BOUNDARY), env.wasm, PROM,
+     env.disk]
+  end
+
+def run_engine(engine:, dir:, log:, env:)
+  FileUtils.mkdir_p(dir)
+  return run_reference(dir:, log:) if engine == "usim"
+
+  out, time = timed(t0_command(engine:, log:, env:), log: File.join(dir, "output.txt"))
+  [time, BM.parse_boot(out)]
+end
+
+RUN_FIELDS = %w[engine round wall user sys off_cpu max_rss steps digest load_before load_after busy
+                contaminated].freeze
+
+def run_row(run) =
+  [run.engine, run.round, run.time.wall, run.time.user, run.time.sys, run.time.off_cpu.round(2), run.time.max_rss,
+   run.stop.steps, run.stop.digest, run.load_before, run.load_after, run.busy, run.contaminated].join("\t")
+
+def append_run(path, run)
+  File.write(path, "#{RUN_FIELDS.join("\t")}\n") unless File.exist?(path)
+  File.write(path, "#{run_row(run)}\n", mode: "a")
+end
+
+# One timed run of engine, after waiting for a quiet machine.
+def timed_run(engine:, round:, options:, env:)
+  load_before, busy_before = await_quiet(options)
+  time, stop = run_engine(engine:, dir: File.join(options.out, "runs", "r#{round}-#{engine}"),
+                          log: File.join(options.out, "events.log"), env:)
+  busy_after = busy_processes
+  BM::Run.new(engine:, round:, time:, stop:, load_before:, load_after: load_average,
+              busy: [busy_before, busy_after].max,
+              contaminated: !quiet?(load: load_before, busy: busy_before, options:) || busy_after.positive? ||
+                            time.off_cpu > OFF_CPU_LIMIT * time.wall)
+end
+
+# The rounds, each engine once per round, rotated so that each takes each
+# place in a round; round 1 starts with the reference, whose log the
+# others replay. Each run must stop where the first did.
+def timed_rounds(options, env)
+  (1..options.rounds).flat_map { |round| ENGINES.rotate(round - 1).map { [round, _1] } }
+                     .each_with_object([]) do |(round, engine), runs|
+    run = timed_run(engine:, round:, options:, env:)
+    append_run(File.join(options.out, "runs.tsv"), run)
+    raise LM::Error, "#{engine} round #{round} stopped at #{run.stop.inspect}, not #{runs.first.stop.inspect}" unless
+      runs.empty? || run.stop == runs.first.stop
+
+    runs << run
+  end
+end
+
+def symbol_names =
+  JSON.parse(File.read(File.join(ROOT, "profiles/100/ucode.json")))
+      .dig("symbols", "entries").select { _1["memory"] == "I-MEM" }.to_h { [_1["value"], _1["name"]] }
+
+def stop_all(pids) =
+  pids.each do
+    Process.kill("TERM", _1)
+  rescue Errno::ESRCH
+    nil
+  end
+
+# lm boot --measure to each cut in parallel; when one fails, those still
+# running are stopped (only children not yet reaped are signalled).
+def measure_cuts(options:, env:, dir:)
+  log = File.join(options.out, "events.log")
+  files = options.cuts.to_h { [_1, File.join(dir, "to-#{_1}.measure")] }
+  pids = files.to_h do |cut, file|
+    [cut, Process.spawn(env.lm, "boot", *boot_options(log:, boundary: cut), "--measure", file, PROM, env.disk,
+                        chdir: ROOT, out: File::NULL, err: "#{file}.err")]
+  end
+  running = pids.invert
+  until running.empty?
+    pid, status = Process.wait2(-1)
+    cut = running.delete(pid)
+    next if status.success?
+
+    stop_all(running.keys)
+    raise LM::Error, "lm boot --measure to #{cut} failed; see #{files[cut]}.err"
+  end
+  files.transform_values { BM.parse_measure(File.read(_1)) }
+end
+
+def profile(options:, env:)
+  dir = File.join(options.out, "profile")
+  FileUtils.mkdir_p(dir)
+  phases = BM.phases(measure_cuts(options:, env:, dir:))
+  total = phases.sum(&:steps)
+  File.write(File.join(dir, "phases.tsv"), "phase\tfirst\tlast\tsteps\tshare\n" + phases.map do |p|
+    "#{p.name}\t#{p.first}\t#{p.last}\t#{p.steps}\t#{format('%.4f', p.steps.fdiv(total))}\n"
+  end.join)
+  names = symbol_names
+  File.write(File.join(dir, "top.tsv"), "phase\trank\tspace\taddress\tsteps\tshare_of_phase\tnearest_name\n" +
+    phases.flat_map do |p|
+      BM.top(p, 25).each_with_index.map do |(space, address, count), i|
+        name = space == "control" ? BM.nearest_name(address, names) : ""
+        "#{p.name}\t#{i + 1}\t#{space}\t#{format('%05o', address)}\t#{count}\t" \
+          "#{format('%.4f', count.fdiv(p.steps))}\t#{name}\n"
+      end
+    end.join)
+end
+
+def write_windows(out)
+  trace = File.read(File.join(out, "runs", "r1-usim", "run", "trace.txt"))
+  File.write(File.join(out, "windows.tsv"), "first\tlast\tsteps\tsteps_per_boundary\n" +
+    BM.windows(trace).map { |a, b, steps| "#{a}\t#{b}\t#{steps}\t#{format('%.2f', steps.fdiv(b - a))}\n" }.join)
+end
+
+# One row of summary.md's table; the rates are over the median wall time.
+def summary_row(summary, usim)
+  wall = summary.wall
+  [summary.engine, summary.runs, summary.contaminated,
+   format("%.1f (%.1f to %.1f)", wall.median, wall.min, wall.max),
+   format("%.2f", summary.steps / wall.median / 1e6),
+   format("%.3f", BOUNDARY / wall.median / 1e6),
+   format("%.1f", summary.cpu.median),
+   summary.max_rss / (1 << 20),
+   format("%.2f", wall.median / usim.wall.median)].join(" | ").then { "| #{_1} |" }
+end
+
+def write_summary(out:, facts:, summaries:)
+  usim = summaries.find { _1.engine == "usim" }
+  File.write(File.join(out, "summary.md"), <<~MD)
+    # Boot workload, #{facts['date']}
+
+    #{facts.map { |k, v| "- #{k}: #{v}" }.join("\n")}
+    - steps (every run): #{summaries.first.steps}
+
+    Rates are the steps (or boundaries) over the median wall time. The
+    reference's time includes its run script's disk copy, its trace,
+    record, state file and screenshot, and up to 1 s of exit polling;
+    Wasm's includes Node's start and the module's compile. The
+    off-CPU contamination test is meaningful for the single-threaded
+    engines only, and on a short trial the reference's exit polling alone
+    trips it.
+
+    | Engine | Runs | Contaminated | Wall s, median (min to max) | M steps/s | M boundaries/s | CPU s, median | Peak RSS MiB | Wall / usim |
+    |---|---|---|---|---|---|---|---|---|
+    #{summaries.map { summary_row(_1, usim) }.join("\n")}
+  MD
+end
+
+def main(argv)
+  options = parse_options(argv)
+  ref = ENV.fetch("LM_REF") { abort "measure-boot: set LM_REF to the reference build" }
+  abort "measure-boot: #{options.out} exists" if File.exist?(options.out)
+  abort "measure-boot: OUTDIR must be outside the repository" if inside_repository?(options.out)
+
+  env = Env.new(lm: File.expand_path(ENV.fetch("LM", "build/native/lm"), ROOT),
+                wasm: File.expand_path(ENV.fetch("LM_WASM", "build/wasm/lm-core.wasm"), ROOT),
+                node: ENV.fetch("NODE", "node"), disk: File.join(File.expand_path(ref), "disk-sys-100-0.img"))
+  FileUtils.mkdir_p(options.out)
+  facts = machine_facts(env)
+  File.write(File.join(options.out, "machine.txt"), facts.map { |k, v| "#{k}: #{v}\n" }.join)
+  runs = timed_rounds(options, env)
+  write_windows(options.out)
+  write_summary(out: options.out, facts:, summaries: BM.summarize(runs))
+  profile(options:, env:) if options.profile
+  puts "measure-boot: #{options.out}/summary.md"
+rescue LM::Error, SystemCallError => e
+  abort "measure-boot: #{e.message}"
+end
+
+main(ARGV)

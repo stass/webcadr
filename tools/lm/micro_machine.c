@@ -66,10 +66,11 @@ struct lm_micro_machine {
 	bool identified;
 	/*
 	 * The step count where lm_micro_machine_measure() started the measurement,
-	 * and the H18 counts by address it attached to measure (owned here).
+	 * and the H18 and step counts by address it attached to measure (owned here).
 	 */
 	uint64_t measured_from;
-	lm_cadr_h18_counts_t *h18_by_address;
+	lm_cadr_address_counts_t *h18_by_address;
+	lm_cadr_address_counts_t *steps_by_address;
 	/* The Chaosnet peer, the pack bytes its /tree/ store reads, and the store. */
 	lm_peer_t *peer;
 	uint8_t *pack;
@@ -243,6 +244,7 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->log_words);
 		free(vm->memory.histogram);
 		free(vm->h18_by_address);
+		free(vm->steps_by_address);
 		free(vm->peer);
 		free(vm->pack);
 	}
@@ -599,10 +601,14 @@ lm_micro_machine_measure(lm_micro_machine_t *vm)
 		return false;
 	if (vm->h18_by_address == NULL && (vm->h18_by_address = calloc(1, sizeof *vm->h18_by_address)) == NULL)
 		return false;
+	if (vm->steps_by_address == NULL && (vm->steps_by_address = calloc(1, sizeof *vm->steps_by_address)) == NULL)
+		return false;
 	memset(vm->memory.histogram, 0, sizeof *vm->memory.histogram);
 	memset(vm->h18_by_address, 0, sizeof *vm->h18_by_address);
+	memset(vm->steps_by_address, 0, sizeof *vm->steps_by_address);
 	vm->measure.h18 = 0;
 	vm->measure.h18_by_address = vm->h18_by_address;
+	vm->measure.steps_by_address = vm->steps_by_address;
 	vm->measured_from = vm->m.counts.steps;
 	return true;
 }
@@ -611,7 +617,8 @@ lm_measure_t
 lm_micro_machine_measured(const lm_micro_machine_t *vm)
 {
 	return (lm_measure_t){.from = vm->measured_from, .to = vm->m.counts.steps, .h18 = vm->measure.h18,
-	                      .h18_by_address = vm->measure.h18_by_address, .histogram = vm->memory.histogram};
+	                      .h18_by_address = vm->measure.h18_by_address,
+	                      .steps_by_address = vm->measure.steps_by_address, .histogram = vm->memory.histogram};
 }
 
 const lm_cadr_executed_t *

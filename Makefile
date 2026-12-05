@@ -131,7 +131,7 @@ GENERATED += web/cadet-keys.ts
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
 
@@ -595,6 +595,18 @@ check-g2w: $(LM_BIN) $(WASM_CORE)
 # without it or Node.
 check-web-screen: $(LM_BIN) $(WASM_CORE)
 	LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tests/integration/test_web_screen.rb
+
+# S6.1: the boot workload of engine 11.5 timed on the reference build,
+# T0 native and T0 in Wasm under Node, and the H13 profile
+# (tools/measure-boot). Results go to LM_MEASURE_OUT, a new directory
+# outside the repository. Not part of check: it runs for more than an
+# hour. Skipped, with a message, without LM_REF or LM_MEASURE_OUT.
+measure-boot: $(LM_BIN) $(WASM_CORE)
+	@if [ -z "$$LM_MEASURE_OUT" ] || [ ! -x "$$LM_REF/usim/usim" ]; then \
+		echo "measure-boot: skipped: set LM_MEASURE_OUT and LM_REF (a usim build)"; \
+	else \
+		LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tools/measure-boot $(MEASURE_BOOT_FLAGS) "$$LM_MEASURE_OUT"; \
+	fi
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in

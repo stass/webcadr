@@ -192,18 +192,30 @@ class TestLmMicro < Minitest::Test
     assert text.ascii_only?
     assert_equal 0o600, File.stat(path).mode & 0o777
     header, steps, h18, *records, last = text.lines(chomp: true)
-    assert_equal ["# lm-measure 2", "end"], [header, last]
+    assert_equal ["# lm-measure 3", "end"], [header, last]
     assert_match(/\Ah18 \d+\z/, h18)
-    by_address, h19 = records.partition { _1.start_with?("h18 ") }
-    places = by_address.map do
-      _1.match(/\Ah18 (prom|control) ([0-3][0-7]{4}) ([1-9]\d*)\z/)&.captures || flunk("bad record #{_1}")
-    end
-    keys = places.map { |space, address, _| [space == "prom" ? 0 : 1, address] }
-    assert_equal keys.sort.uniq, keys
-    assert_equal h18.split[1].to_i, places.sum { _1[2].to_i }
+    groups = records.group_by { _1[/\A(h18|h13|h19) /, 1] || flunk("bad record #{_1}") }
+    assert_equal records, groups.values_at("h18", "h13", "h19").compact.flatten, "records out of group order"
+    by_address = groups.fetch("h18", [])
+    h19 = groups.fetch("h19", [])
+    from, to = steps.split.drop(1).map(&:to_i)
+    assert_equal h18.split[1].to_i, address_counts(by_address, "h18")
+    assert_equal to - from, address_counts(groups.fetch("h13", []), "h13")
     addresses = h19.map { _1[/\Ah19 (1[7][0-7]{6}) (\d+) (\d+)\z/, 1] || flunk("bad record #{_1}") }
     assert_equal addresses.sort.uniq, addresses
     { steps: steps.split.drop(1).map(&:to_i), h18: h18.split[1].to_i, h18_by_address: by_address, h19: h19 }
+  end
+
+  # The KIND records by address, checked for shape and order: each
+  # [space, address] once, prom before control, in address order. Returns
+  # the sum of their counts.
+  def address_counts(records, kind)
+    places = records.map do
+      _1.match(/\A#{kind} (prom|control) ([0-3][0-7]{4}) ([1-9]\d*)\z/)&.captures || flunk("bad record #{_1}")
+    end
+    keys = places.map { |space, address, _| [space == "prom" ? 0 : 1, address] }
+    assert_equal keys.sort.uniq, keys
+    places.sum { _1[2].to_i }
   end
 
   # On this disk the PROM halts at about step 1,030,000, having reached the

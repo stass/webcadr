@@ -147,12 +147,12 @@ const lm_cadr_executed_t *lm_micro_machine_executed(const lm_micro_machine_t *vm
 bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
 
 /*
- * The measurement of lm boot --measure (engine 4.5 H18 and H19).
+ * The measurement of lm boot --measure (engine 4.5 H18 and H19, and H13).
  * lm_micro_machine_measure() starts it at the machine's next step: it
  * attaches a cleared bus histogram to the memory side, sets the H18
- * count to zero and attaches cleared H18 counts by address. None of them
- * is machine state and nothing a step computes depends on them, so a
- * measured run leaves the state an unmeasured one does. A run that
+ * count to zero and attaches cleared H18 and step counts by address.
+ * None of them is machine state and nothing a step computes depends on
+ * them, so a measured run leaves the state an unmeasured one does. A run that
  * loads an image starts it after the load, so its span starts at the
  * image's step count. False when the histogram or the counts cannot be
  * allocated. lm_micro_machine_measured() gives what was counted from that

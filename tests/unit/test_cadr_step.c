@@ -1575,7 +1575,7 @@ LM_TEST(cadr_step_h18_does_not_count_a_level_2_write_right_after_a_map_write)
  */
 LM_TEST(cadr_step_h18_counts_by_the_executing_address_and_its_space)
 {
-	static lm_cadr_h18_counts_t by_address;
+	static lm_cadr_address_counts_t by_address;
 	static uint64_t prom[LM_CADR_PROM_WORDS];
 	lm_cadr_t *m = machine_at(10);
 
@@ -1597,6 +1597,37 @@ LM_TEST(cadr_step_h18_counts_by_the_executing_address_and_its_space)
 	step_ok(m);
 	LM_CHECK(measure.h18 == 1 && measure.executed.prom);
 	LM_CHECK(by_address.prom[1] == 1 && by_address.control[1] == 0 && by_address.control[11] == 1);
+}
+
+/*
+ * H13: with step counts by address attached, every completed step counts
+ * at its address in the space it came from, an inhibited step included;
+ * with none attached nothing is counted.
+ */
+LM_TEST(cadr_step_counts_each_step_by_its_address_and_space)
+{
+	static lm_cadr_address_counts_t by_address;
+	static uint64_t prom[LM_CADR_PROM_WORDS];
+	lm_cadr_t *m = machine_at(10);
+
+	put(m, 10, alu(LM_CADR_ALU_SETZ, 0));
+	put(m, 11, alu(LM_CADR_ALU_SETZ, 0));
+	m->pending.inhibit = true;
+	measure.steps_by_address = &by_address;
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(by_address.control[10] == 1 && by_address.control[11] == 1 && by_address.prom[10] == 0);
+
+	prom[0] = alu(LM_CADR_ALU_SETZ, 0);
+	m = machine_at(0);
+	LM_CHECK(lm_cadr_fetch_load_prom(m->fetch, prom, COUNT(prom)));
+	lm_cadr_fetch_load_mode(fetch_source, 0, false);
+	measure.steps_by_address = &by_address;
+	step_ok(m);
+	LM_CHECK(by_address.prom[0] == 1 && by_address.control[0] == 0);
+	measure.steps_by_address = NULL;
+	step_ok(m);
+	LM_CHECK(by_address.prom[0] == 1 && by_address.prom[1] == 0);
 }
 
 /* 6.1, 7.4, 7.5: the remaining DISPATCH and POPJ cases */
