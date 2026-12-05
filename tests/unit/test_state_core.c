@@ -93,7 +93,6 @@ rig_power_on(uint32_t frames, uint32_t capacity, const lm_file_bytes_t *image)
 	memset(&rig, 0, sizeof rig);
 	rig.label = (lm_disk_label_t){.cylinders = 1, .heads = 1, .blocks_per_track = DISK_BLOCKS,
 	                              .blocks_per_cylinder = DISK_BLOCKS, .blocks = DISK_BLOCKS};
-	lm_disk_set_paging(NULL);
 	if ((rig.fetch = malloc(lm_cadr_fetch_size())) == NULL ||
 	    !lm_cadr_memory_init(&rig.memory, rig.words, frames * LM_STATE_FRAME_WORDS, frames) ||
 	    !lm_cadr_power_on(&rig.cpu, lm_cadr_fetch_init(rig.fetch, lm_cadr_fetch_size()), &rig.measure, words,

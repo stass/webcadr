@@ -40,25 +40,11 @@ static struct disk {
 	uint64_t write_generation;
 } disk;
 
-static lm_paging_partition_t partition;  /* pages 0: none declared */
-
 static void
 copy_block(uint8_t *dst, const uint8_t *src)
 {
 	for (size_t i = 0; i < LM_DISK_BLOCK_BYTES; i++)
 		dst[i] = src[i];
-}
-
-void
-lm_disk_set_paging(const lm_paging_partition_t *p)
-{
-	partition = p != NULL ? *p : (lm_paging_partition_t){ 0 };
-}
-
-const lm_paging_partition_t *
-lm_disk_paging(void)
-{
-	return partition.pages != 0 ? &partition : NULL;
 }
 
 /* --- The layer -------------------------------------------------------------- */
@@ -67,7 +53,6 @@ bool
 lm_disk_attach(const lm_disk_config_t *c)
 {
 	const lm_disk_label_t *l = c->label;
-	const lm_paging_partition_t *page = lm_disk_paging();
 
 	lm_disk_detach();
 	if (l == NULL || c->slots == NULL ||
@@ -78,8 +63,7 @@ lm_disk_attach(const lm_disk_config_t *c)
 	    (uint64_t)l->heads * l->blocks_per_track != l->blocks_per_cylinder ||
 	    (uint64_t)l->cylinders * l->blocks_per_cylinder != l->blocks ||
 	    l->blocks > LM_DISK_MAX_BLOCKS ||
-	    (c->base != NULL && c->base->blocks > l->blocks) ||
-	    (page != NULL && (uint64_t)page->offset + page->pages > l->blocks))
+	    (c->base != NULL && c->base->blocks > l->blocks))
 		return false;
 	disk = (struct disk){
 		.attached = true, .heads = l->heads,

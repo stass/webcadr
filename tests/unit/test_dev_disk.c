@@ -2,9 +2,8 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The disk layer (src/dev/disk.c; docs/device-contract.md section 2): the
- * paging partition it holds, the attach's check of it against the label,
- * and whole-block writes into the overlay.
+ * The disk layer (src/dev/disk.c; docs/device-contract.md section 2):
+ * whole-block writes into the overlay.
  */
 
 #include <stdbool.h>
@@ -32,31 +31,6 @@ attach(void)
 		.label = &label, .slots = slots, .overlay = overlay,
 		.capacity = 2,
 	});
-}
-
-LM_TEST(dev_disk_paging_holds_a_partition_and_none_for_size_0)
-{
-	lm_disk_set_paging(&(lm_paging_partition_t){.offset = 3, .pages = 5});
-	LM_CHECK(lm_disk_paging() != NULL &&
-	    lm_disk_paging()->offset == 3 && lm_disk_paging()->pages == 5);
-	lm_disk_set_paging(&(lm_paging_partition_t){.offset = 3, .pages = 0});
-	LM_CHECK(lm_disk_paging() == NULL);
-	lm_disk_set_paging(&(lm_paging_partition_t){.offset = 1, .pages = 1});
-	lm_disk_set_paging(NULL);
-	LM_CHECK(lm_disk_paging() == NULL);
-}
-
-LM_TEST(dev_disk_attach_refuses_a_paging_partition_outside_the_disk)
-{
-	lm_disk_set_paging(&(lm_paging_partition_t){
-		.offset = BLOCKS - 4, .pages = 5});
-	LM_CHECK(!attach() && !lm_disk_attached());
-	lm_disk_set_paging(&(lm_paging_partition_t){
-		.offset = BLOCKS - 4, .pages = 4});
-	LM_CHECK(attach() && lm_disk_attached());
-	lm_disk_detach();
-	LM_CHECK(!lm_disk_attached() && lm_disk_paging() != NULL);
-	lm_disk_set_paging(NULL);
 }
 
 LM_TEST(dev_disk_writes_blocks_into_the_overlay_until_it_is_full)

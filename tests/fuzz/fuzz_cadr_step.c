@@ -232,7 +232,6 @@ power_on(void)
 	memset(&rig, 0, sizeof rig);
 	rig.label = (lm_disk_label_t){.cylinders = 1, .heads = 1, .blocks_per_track = DISK_BLOCKS,
 	                              .blocks_per_cylinder = DISK_BLOCKS, .blocks = DISK_BLOCKS};
-	lm_disk_set_paging(NULL);
 	if (!lm_cadr_memory_init(&rig.memory, rig.words, FRAMES * LM_STATE_FRAME_WORDS, FRAMES) ||
 	    !lm_cadr_power_on(&rig.cpu, fetch, &rig.measure, prom, prom_count) ||
 	    !lm_disk_attach(&(lm_disk_config_t){.label = &rig.label, .base = &base, .slots = rig.slots,

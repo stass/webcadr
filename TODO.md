@@ -1030,9 +1030,6 @@ that falls outside or between its packages.
   installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
   the funnel does not stop a handler that writes from inside such a read.
   Check the declaration, or drop the flag, in S2.6a's rewrite of mem.c.
-- [Low] src/dev/disk.c `lm_disk_set_paging`, `lm_disk_attach`: that the
-  paging partition lies inside the disk is not checked when the
-  partition is declared after the disk is attached; check in both orders.
 - [Low] src/core/mem.c `lm_mem_write_tested`, `lm_mem_write_test`: which
   raw stores run the write test is a list of call sites each caller must
   remember. S2.6a's rewrite gives the memory layer one tested store and
