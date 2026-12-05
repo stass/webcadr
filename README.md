@@ -34,6 +34,10 @@ formatting the local file system over the network. The browser page is not
 built yet. See [plan.md](plan.md) for the stages and [TODO.md](TODO.md) for
 open work.
 
+[docs/things-to-try.md](docs/things-to-try.md) is a tour of the machine for
+someone new to Lisp Machines: what to type at the Listener, the editor, the
+window system and the demos.
+
 ## Building
 
 ```sh

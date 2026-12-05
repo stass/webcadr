@@ -1,0 +1,275 @@
+# Things to try
+
+A tour of the Lisp Machine for someone who has never used one, for the
+page's Help screen. The page starts at Lisp Listener 1 from the Listener
+checkpoint (dated 12/02/86) and logs in as LISPM by itself. The machine's
+file server is host OZ: `/tree/` holds the System 100 sources (read only),
+`/upload/` holds the files you upload, and a file written under
+`/download/` comes to your computer as a download.
+
+Each item says what to type or press, what you see, and where the
+behaviour comes from: a file and line in the System 100 sources
+(`sys/...`), or "observed" for a run of `lm boot` from the Listener
+checkpoint with the Chaosnet peer. The screenshots of those runs are kept
+outside the repository, in `/Volumes/Optaine/lispm/review/try/`, one PNG
+per item, each named after its item's `run` name below. Items are in
+order, from first steps to show-offs.
+
+## Keys
+
+The page maps your keyboard by position: letters, digits and punctuation
+type what they say, Enter is RETURN, Backspace is RUBOUT, Tab is TAB,
+Control is CONTROL, Alt (Option) is META and Command (the Windows key) is
+SUPER. Every other Space Cadet key is a keycap on the page, beside the
+screen, or in the **Keys** pop-up on a narrow window. The keycaps carry
+the Space Cadet's legends:
+
+| Key | Keycap | What it does |
+| --- | --- | --- |
+| SYSTEM | `system` | followed by a letter, selects a program |
+| TERMINAL | `terminal` | followed by a letter, a console operation |
+| HELP | `Help` | help for whatever you are talking to |
+| ABORT | `Abort` | stop what you are doing, back to command level |
+| RESUME | `resume` | continue from a break or an error |
+| END | `End` | finish input (in Zmacs prompts and mail-like editors) |
+| LINE | `Line` | new line and indent (Zmacs) |
+| CLEAR INPUT | `Clear Input` | erase what you have typed |
+| NETWORK | `network` | Supdup and Telnet commands (no network beyond OZ here) |
+| HYPER | `Left Hyper` | a fourth modifier, on the keycaps only |
+
+A chord such as CONTROL-META-ABORT holds the modifiers (your keyboard's,
+or the keycaps') while pressing the last key. Inside a Lisp string, `/`
+is the escape character, so a path typed in the Listener doubles each
+slash: `"OZ: //tree//demo//qix.lisp"`. In Zmacs's own prompts you type a
+path with single slashes.
+
+The Listener reads a form as soon as its last parenthesis closes; RETURN
+is not needed after a form.
+
+## First steps
+
+### 1. Do some arithmetic
+
+Type `(+ 1 2)`. The Listener prints `3`. Numbers have no size limit: try
+`(expt 2 100)`.
+Source: observed (run `fact`).
+
+### 2. Define a function and call it
+
+Type `(defun fact (n) (if (< n 2) 1 (* n (fact (1- n)))))`, then
+`(fact 50)`. The Listener prints `FACT`, then the 65-digit factorial of 50.
+Source: observed (run `fact`).
+
+### 3. Compile it and look inside
+
+Type `(compile 'fact)`, then `(describe 'fact)`. DESCRIBE shows that FACT
+is now a compiled function object (an FEF), how many arguments it takes,
+and the original definition it was compiled from.
+Source: observed (run `fact`); `sys/sys2/describe.lisp:579` is the file
+holding DESCRIBE and ROOM.
+
+### 4. Print a number in words and in Roman numerals
+
+Type `(format t "~R is ~@R" 1986 1986)`. It prints
+`one thousand nine hundred eighty-six is MCMLXXXVI`.
+Source: `sys/io/format.lisp:237-238`; observed (run `fmt`).
+
+### 5. Search for names
+
+Type `(apropos "munch")`. Every symbol whose name contains MUNCH is
+listed with what it is (function, flavor, variable) and its arguments:
+the Munching Squares demo's pieces among them.
+Source: `sys/sys/qmisc.lisp:67`; observed (run `apropos`).
+
+### 6. Ask for help
+
+Press `Help` at the Listener. It says which window you are typing to and
+points you at CONTROL-HELP (editing commands), SYSTEM HELP (programs) and
+TERMINAL HELP (console operations).
+Source: `sys/window/rh.lisp:1071-1072`; observed (run `lhelp`).
+
+### 7. Make an error and leave the debugger
+
+Type `(car 5)`. The machine reports
+`>>TRAP: The argument to CAR, 5, was of the wrong type.` and asks
+`Enter the debugger (No means abort instead)? (Y or N)`. Type `Y`: the
+debugger lists the commands for this error (SUPER-A or `resume` to supply
+a different argument, SUPER-B or `Abort` to return to the top level).
+Press CONTROL-B for a backtrace of the calls that led here, then `Abort`
+to return to the Listener. Typing `N` instead aborts at once.
+Source: `sys/window/basstr.lisp:224-235` (the ABORT and BREAK
+characters); observed (runs `err`, `dbg`).
+
+### 8. What time is it?
+
+Type `(time:print-current-time)`. It prints the machine's date and time;
+the same clock runs in the who-line, the black bar at the bottom of the
+screen, beside the user name, the current package and what the selected
+process is doing.
+Source: `sys/io1/time.lisp:442`; observed (run `time`).
+
+### 9. Look at the disk
+
+Type `(print-disk-label)`. It prints the disk pack's label: a Trident
+T-300, its geometry, and its partitions: eight microcode partitions
+(MCR1 to MCR8), the paging area, eight world loads (LOD1 to LOD8) with
+`Exp 100.0` running from LOD2, and the FILE partition.
+Source: `sys/io/dledit.lisp:183`; observed (run `time`).
+
+### 10. How much memory?
+
+Type `(room)`. It prints physical memory (2048K), free space and the
+storage areas in use.
+Source: `sys/sys2/describe.lisp:579`; observed (run `room`).
+
+## Windows and programs
+
+### 11. The SYSTEM key
+
+Press `system`, then `Help`. The list of programs comes up: C Converse,
+E Editor, F Font Edit, I Inspector, L Lisp, P Peek, S Supdup, T Telnet.
+Press Space to put it away. In this world Editor, Lisp, Peek and Font
+Edit are the ones to use: Converse, Supdup and Telnet need a network
+beyond OZ, and the Inspector stops with an error when it starts.
+Source: `sys/window/basstr.lisp:1488-1497`, `1554`; observed (runs
+`shelp`, `insp`).
+
+### 12. A second Lisp Listener
+
+Press `system`, then CONTROL-L. A new, empty Lisp Listener 2 fills the
+screen. `system` then `L` selects a Lisp Listener again.
+Source: `sys/window/basstr.lisp:1493`, `1554` (SYSTEM CONTROL-letter
+creates a new window); observed (run `newlisp`).
+
+### 13. The TERMINAL key
+
+Press `terminal`, then `Help`. A page of console operations: TERMINAL
+CLEAR SCREEN redraws every window, TERMINAL S switches windows,
+TERMINAL G shows the garbage collector's state, and the table at the
+bottom names every function key. Press Space to put it away.
+Source: `sys/window/basstr.lisp:568`, `1459`; observed (run `thelp`).
+
+### 14. Peek at the running system
+
+Press `system`, then `P`. Peek shows its list of modes; press Space,
+then `P`: a live table of every process, its state, priority and how
+recently it ran. The other modes (Areas, Window hierarchy, File System
+Status) are one letter each; `Q` quits. `system` then `L` returns to the
+Listener.
+Source: `sys/window/peek.lisp:230`; observed (runs `peek`, `peekp`).
+
+### 15. Wake up the mouse and open the System menu
+
+The mouse is followed at an idle Listener only once the TV's frame
+interrupt is on. Type `(si:setup-cpt)` once. Then click the right
+button twice, quickly: the System menu comes up, with Windows (Create,
+Select, Split Screen, Layouts, Edit Screen), This window (Kill, Refresh,
+Bury, ...) and Programs (Lisp, Edit, Inspect, Trace, Emergency Break).
+The line above the who-line says what the buttons do where the mouse
+is.
+Source: `sys/window/sysmen.lisp:9-32`, `sys/window/mouse.lisp:755-758`;
+`profiles/100/evidence/E12.md` (Idle mouse tracking); observed (runs
+`cpt`, `mouse1`, `mouse4`: without `(si:setup-cpt)` the mouse does
+nothing).
+
+## The editor
+
+### 16. Open a System 100 source file
+
+Type `(ed "OZ: //tree//demo//qix.lisp")`. Zmacs, the Lisp Machine's
+Emacs, comes up with the Qix demo's source, read from OZ; the mode line
+says `ZMACS (LISP) qix.lisp /tree/demo/ OZ:`.
+Source: observed (run `ed`).
+
+### 17. Find a file from inside Zmacs
+
+In Zmacs (`system` then `E`), press CONTROL-X CONTROL-F and type
+`OZ: /tree/demo/worm.lisp` (single slashes here), then RETURN. The Worm
+demo's source comes up in a new buffer.
+Source: observed (run `cxcf`).
+
+### 18. Jump to a definition's source
+
+In Zmacs, press META-. (Alt-period), type `hacks:qix` and RETURN. Zmacs
+finds the file that defined QIX on OZ, reads it, and puts the cursor on
+`(defun qix`. This works for any function of the system whose source is
+in `/tree/`.
+Source: `sys/zwei/poss.lisp:777`; observed (run `mdot`).
+
+### 19. Ask Zmacs for help
+
+In Zmacs press `Help`, then `Help` again: the Documentation command's
+options (C describes a key, D a command by name, A lists commands whose
+names contain a string, U undoes, W finds the keys of a command).
+Source: `sys/zwei/doc.lisp:108`; observed (run `zhelp`).
+
+### 20. Write a function in the editor and use it in Lisp
+
+In Zmacs type `(defun hi () (quote hello))`, then CONTROL-SHIFT-E: Zmacs
+evaluates the definition. Press `system` then `L` and type `(hi)`: the
+Listener prints `HELLO`.
+Source: `sys/zwei/comtab.lisp:1144`, `sys/zwei/comc.lisp:111`; observed
+(run `zeval`).
+
+## Files
+
+### 21. Save a file to your computer
+
+Type
+`(with-open-file (s "OZ: //download//hello.text" ':direction ':output) (print 'hello s))`.
+The Listener prints `HELLO`, and the page hands you `hello.text` as a
+download.
+Source: observed (run `dlfile`; the peer saved the 7-byte file).
+
+### 22. Read a file you uploaded
+
+Upload a file with the page's Upload command; it appears on OZ under
+`/upload/`. Type `(ed "OZ: //upload//notes.text")` with your file's name
+to read it in Zmacs, or `(load "OZ: //upload//mine.lisp")` to load Lisp
+from it.
+Source: `tests/integration/test_s4_peer_files.rb` (the upload session).
+
+### 23. List a directory (needs directory listing)
+
+Type `(listf "OZ: //tree//demo//*")` for the files of the demo
+directory, or in Zmacs press CONTROL-X D and give `OZ: /tree/demo/*`
+for Dired, a directory editor. Zmacs's file-name prompts also complete
+a partly typed name on OZ.
+Source: `docs/chaosnet-peer.md` (directory listing and completion);
+not yet observed.
+
+## Show-offs
+
+### 24. Draw on the screen
+
+Type `(send terminal-io ':draw-circle 500 600 150)`. A circle appears on
+the Listener, drawn by the window system's graphics.
+Source: `sys/window/graphics.lisp:149`; observed (run `circle`).
+
+### 25. Qix
+
+Type `(hacks:qix)`. A bundle of lines sweeps and bounces across the
+Listener, each new line drawn with XOR. Press any key to stop.
+Source: `sys/demo/qix.lisp:3`, `:78`; observed (run `qix`).
+
+### 26. The worm
+
+Type `(hacks:worm)`. A window opens on a fractal (Gosper and
+Holloway's), with the commands along the bottom. Press `P` to run it:
+the worms crawl over the fractal in gray, stripes and black. Press any
+key to stop and `Abort` to leave.
+Source: `sys/demo/worm.lisp:41`, `:158`; observed (runs `worm`,
+`wormrun`).
+
+### 27. The demo menu
+
+Type `(si:setup-cpt)` first (item 15), then `(hacks:demo)`. A menu of
+every demo in the HACKS package comes up beside the mouse: Qix, Worm,
+Worm-Trails, Life, Escher, Birds, Lexiphage, Rotate and more. Point at
+one and click with the left button: Rotate, for one, turns a block of
+the screen on its side, a bit array rotated in place. Not every demo runs
+yet: some stop the machine at an operation the emulator does not
+implement.
+Source: `sys/demo/hakdef.lisp:57-70`, `sys/demo/rotate.lisp:70`;
+observed (runs `demo`, `democpt`; `democlick`, without
+`(si:setup-cpt)`, ignores the click).
