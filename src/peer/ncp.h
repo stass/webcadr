@@ -79,11 +79,21 @@ bool lm_peer_send(lm_peer_t *peer, lm_peer_conn_t *conn, uint32_t opcode, const 
 /*
  * Opens a data connection owned by the control connection control: an
  * RFC numbered 0 to the guest's contact (n bytes, at most 488), with the
- * peer's window in its acknowledgement field (section 3.5). NULL when no
- * slot is free or n is out of range.
+ * peer's window in its acknowledgement field (section 3.5). When every
+ * slot is in use it evicts the least recently active other control
+ * connection (section 3.7). NULL when there is none to evict, or n is out
+ * of range.
  */
 lm_peer_conn_t *lm_peer_open_data(lm_peer_t *peer, lm_peer_conn_t *control, const uint8_t *contact,
                                   uint32_t n);
+
+/*
+ * Sends a LOS with reason (n bytes, at most 488) from conn to the guest,
+ * when conn is open, on the stateless ring, then releases conn as
+ * lm_peer_release() does. A LOS the full ring drops is sent again for the
+ * guest's next packet to the released index (section 3.7).
+ */
+void lm_peer_lose(lm_peer_t *peer, lm_peer_conn_t *conn, const uint8_t *reason, uint32_t n);
 
 /* Releases conn and, for a control connection, the data connections it owns, sending nothing. */
 void lm_peer_release(lm_peer_t *peer, lm_peer_conn_t *conn);

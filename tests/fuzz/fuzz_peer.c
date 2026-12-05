@@ -6,9 +6,12 @@
  * sections 3, 4 and 11). The first byte picks the time mode; the rest is
  * a sequence of operations: a guest packet (well formed, or with one
  * field corrupted), a step, deliveries, a resend, and the FILE layer's
- * calls (a data connection, a packet sent on a connection). After every
- * operation the target checks the peer's bounds, and it checks every
- * packet the peer offers against section 3.3. Any violation traps.
+ * calls (a data connection, a packet sent on a connection), FILE commands
+ * (section 5) on a control connection over a small in-memory pack, and the
+ * guest's OPN, STS, SNS, EOF and CLS on a live connection. After every
+ * operation the target checks the peer's bounds and FILE state, and it
+ * checks every packet the peer offers against section 3.3. Any violation
+ * traps.
  */
 
 #include <stdbool.h>
@@ -16,7 +19,9 @@
 #include <stdint.h>
 
 #include "../../src/peer/ncp.h"
+#include "lm/pack.h"
 #include "lm/peer.h"
+#include "lm/store.h"
 
 #define GUEST 03050u
 #define OZ 03060u
@@ -58,6 +63,99 @@ check(bool ok)
 		__builtin_trap();
 }
 
+/* The pack the FILE commands read: names in the store's order, each file's bytes. */
+typedef struct pack_file {
+	const char *name;
+	const char *data;
+	uint32_t length;
+} pack_file_t;
+
+#define BIG_LENGTH 1500u
+static char big[BIG_LENGTH];
+
+static const pack_file_t pack_files[] = {
+	{"a/b.lisp", "(x)\n\t\010\014\015\177\032", 10},
+	{"a/c.qfasl", "\150\306\260\163\001", 5},
+	{"BIG", big, BIG_LENGTH},
+	{"e", "", 0},
+};
+#define PACK_FILES (sizeof(pack_files) / sizeof(pack_files[0]))
+
+static uint8_t pack_bytes[4096];
+static lm_store_t pack_store;
+
+static void
+put32(uint8_t *at, uint32_t v)
+{
+	for (uint32_t i = 0; i < 4u; i++)
+		at[i] = (uint8_t)(v >> (8u * i));
+}
+
+/* Lays out pack_files as tools/build-pack does (section 6.2) and opens it, once. */
+static void
+open_pack(void)
+{
+	uint32_t names = 0, data = 0, name_at = 0, data_at = 0, bad;
+	uint8_t *name_area, *data_area;
+
+	if (pack_store.count != 0)
+		return;
+	for (uint32_t i = 0; i < BIG_LENGTH; i++)
+		big[i] = (char)('a' + i % 26u);
+	for (uint32_t i = 0; i < PACK_FILES; i++) {
+		for (uint32_t j = 0; pack_files[i].name[j] != '\0'; j++)
+			names++;
+		data += pack_files[i].length;
+	}
+	__builtin_memcpy(pack_bytes, "LMPK", 4);
+	put32(pack_bytes + 4, 1);
+	put32(pack_bytes + 8, PACK_FILES);
+	put32(pack_bytes + 12, names);
+	put32(pack_bytes + 16, data);
+	name_area = pack_bytes + 20u + 32u * PACK_FILES;
+	data_area = name_area + names;
+	for (uint32_t i = 0; i < PACK_FILES; i++) {
+		uint8_t *e = pack_bytes + 20u + 32u * i;
+		uint32_t nl = 0;
+
+		while (pack_files[i].name[nl] != '\0')
+			nl++;
+		put32(e, name_at);
+		put32(e + 4, nl);
+		put32(e + 8, 536457600u);
+		put32(e + 16, data_at);
+		put32(e + 20, pack_files[i].length);
+		__builtin_memcpy(name_area + name_at, pack_files[i].name, nl);
+		__builtin_memcpy(data_area + data_at, pack_files[i].data, pack_files[i].length);
+		name_at += nl;
+		data_at += pack_files[i].length;
+	}
+	check(lm_pack_open(pack_bytes, (size_t)(data_area + data - pack_bytes), &pack_store, &bad) ==
+	      LM_PACK_OK);
+}
+
+/* The FILE state a connection may hold (lm_peer_file_t). */
+static void
+check_file(const lm_peer_conn_t *c)
+{
+	const lm_peer_file_t *f = &c->file;
+
+	check(f->handle_len <= LM_PEER_HANDLE_MAX && f->out_handle_len <= LM_PEER_HANDLE_MAX);
+	if (c->state == LM_PEER_CONN_FREE || c->kind == LM_PEER_CONN_CONTROL) {
+		check(f->handle_len == 0 && f->stream == LM_PEER_STREAM_NONE && f->store == NULL);
+		return;
+	}
+	/* Case 6 opens data connections without a DATA-CONNECTION, and so without a handle. */
+	check(f->handle_len == 0 || (f->handle_len >= 2u && f->handle[0] == 'I'));
+	if (f->stream == LM_PEER_STREAM_NONE)
+		return;
+	check(f->stream == LM_PEER_STREAM_DATA || f->stream == LM_PEER_STREAM_EOF);
+	check(f->store == &pack_store && f->entry < pack_store.count);
+	check(f->offset <= f->end && f->end <= pack_store.entry(&pack_store, f->entry).length);
+	check(!f->binary || f->end % 2u == 0);
+	check(f->stream == LM_PEER_STREAM_DATA || f->offset == f->end);
+}
+
 /* The peer's bounds and the invariants every operation keeps. */
 static void
 check_bounds(const lm_peer_t *p)
@@ -68,6 +166,7 @@ check_bounds(const lm_peer_t *p)
 		const lm_peer_conn_t *c = &p->conns[s];
 
 		check(p->reuses[s] <= 0777u);
+		check_file(c);
 		if (c->state == LM_PEER_CONN_FREE)
 			continue;
 		check(c->state == LM_PEER_CONN_OPEN || c->state == LM_PEER_CONN_RFC_SENT);
@@ -170,6 +269,102 @@ deliver(lm_peer_t *p, input_t *in, uint32_t k, bool take_all)
 	}
 }
 
+/* FILE commands the guest's load path sends, and some the peer refuses. */
+static const char *const commands[] = {
+	"T1  LOGIN USER PASSWORD ",
+	"T2  DATA-CONNECTION I1 O1",
+	"T3  DATA-CONNECTION I2 O2",
+	"T4 I1 OPEN READ CHARACTER\215/tree/a/b.lisp\215",
+	"T5 I1 OPEN READ BINARY BYTE-SIZE 16\215/tree/a/c.qfasl\215",
+	"T6 I2 OPEN READ DEFAULT\215/TREE/big\215",
+	"T7  OPEN PROBE CHARACTER\215/tree//a/b.lisp\215",
+	"T8 I1 CLOSE",
+	"T9 I2 CLOSE",
+	"T10 I1 UNDATA-CONNECTION",
+	"T11  DELETE\215/tree/e\215",
+	"T12  OPEN PROBE BINARY BYTE-SIZE 7\215/tree/e\215",
+	"T13  OPEN WRITE CHARACTER\215/tree/x\215",
+	"T14 I2 OPEN READ CHARACTER IF-DOES-NOT-EXIST ERROR\215/user/e\215",
+	"T15 I1 OPEN READ DEFAULT ESTIMATED-LENGTH 99\215/tree/a/../e\215",
+};
+
+/* Sends a guest packet of opcode and n data bytes on c, numbered and acknowledging as the input says. */
+static void
+on_connection(lm_peer_t *p, const lm_peer_conn_t *c, uint32_t opcode, const uint8_t *data,
+              uint32_t n, uint16_t number, uint16_t ack, uint16_t src_index, uint64_t vtime)
+{
+	uint32_t words[LM_PEER_PACKET_WORDS];
+	uint32_t body = 8u + (n + 1u) / 2u;
+
+	words[0] = opcode << 8;
+	words[1] = n;
+	words[2] = OZ;
+	words[3] = c->index;
+	words[4] = GUEST;
+	words[5] = src_index;
+	words[6] = number;
+	words[7] = ack;
+	for (uint32_t i = 8; i < body; i++)
+		words[i] = 0;
+	for (uint32_t i = 0; i < n; i++)
+		words[8u + i / 2u] |= (uint32_t)data[i] << (8u * (i % 2u));
+	words[body] = OZ;
+	words[body + 1u] = GUEST;
+	words[body + 2u] = 0;
+	(void)lm_peer_receive(p, words, body + 3u, vtime);
+}
+
+/* The next FILE command on the control connection c, one byte changed when the input asks. */
+static void
+file_command(lm_peer_t *p, const lm_peer_conn_t *c, input_t *in, uint64_t vtime)
+{
+	const char *text = commands[byte(in) % (sizeof(commands) / sizeof(commands[0]))];
+	uint8_t bytes[LM_PEER_MAX_BYTES];
+	uint32_t n = 0;
+	uint8_t change = byte(in);
+
+	if (c->state != LM_PEER_CONN_OPEN || c->kind != LM_PEER_CONN_CONTROL)
+		return;
+	for (; text[n] != '\0'; n++)
+		bytes[n] = (uint8_t)text[n];
+	if (change % 4u == 0)
+		bytes[byte(in) % n] = byte(in);
+	on_connection(p, c, LM_PEER_OP_DAT, bytes, n, (uint16_t)(c->received + 1u),
+	              (uint16_t)(c->next_number - 1u - byte(in) % 4u), c->guest_index, vtime);
+}
+
+/* The guest's OPN answering a data connection's RFC, or an STS, SNS, EOF or CLS on c. */
+static void
+guest_control(lm_peer_t *p, const lm_peer_conn_t *c, input_t *in, uint64_t vtime)
+{
+	uint8_t pick = byte(in);
+	uint8_t window[4] = {0, 0, (uint8_t)(byte(in) % 140u), 0};
+	uint16_t ack = (uint16_t)(c->next_number - 1u - byte(in) % 4u);
+
+	if (c->state == LM_PEER_CONN_RFC_SENT) {
+		on_connection(p, c, LM_PEER_OP_OPN, window, 4, half(in), 0, (uint16_t)(half(in) | 1u),
+		              vtime);
+		return;
+	}
+	if (c->state != LM_PEER_CONN_OPEN)
+		return;
+	switch (pick % 8u) {
+	case 0:
+		on_connection(p, c, LM_PEER_OP_SNS, NULL, 0, 0, ack, c->guest_index, vtime);
+		break;
+	case 1:
+		on_connection(p, c, LM_PEER_OP_EOF, NULL, 0, (uint16_t)(c->received + 1u), ack,
+		              c->guest_index, vtime);
+		break;
+	case 2:
+		on_connection(p, c, LM_PEER_OP_CLS, NULL, 0, 0, ack, c->guest_index, vtime);
+		break;
+	default:
+		on_connection(p, c, LM_PEER_OP_STS, window, 4, 0, ack, c->guest_index, vtime);
+		break;
+	}
+}
+
 /* A guest packet from the input; one field corrupted when the input asks. */
 static void
 guest_packet(lm_peer_t *p, input_t *in, uint64_t vtime)
@@ -249,13 +444,16 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	static uint8_t payload[LM_PEER_MAX_BYTES + 1u];
 
 	check(lm_peer_init(&peer, &config));
+	open_pack();
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack_store));
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_USER, &pack_store) == (bool)(mode & 1u));
 	while (in.at < in.size) {
 		uint8_t op = byte(&in);
 		lm_peer_conn_t *c = &peer.conns[(op >> 4) % LM_PEER_CONNECTIONS];
 
 		vtime += half(&in);
 		clock_value = vtime * 977u;
-		switch (op % 8u) {
+		switch (op % 10u) {
 		case 0:
 		case 1:
 		case 2:
@@ -282,6 +480,12 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
 				check(sent ? c->count == before + 1u : c->count == before);
 			}
+			break;
+		case 8:
+			file_command(&peer, c, &in, vtime);
+			break;
+		case 9:
+			guest_control(&peer, c, &in, vtime);
 			break;
 		}
 		check_bounds(&peer);

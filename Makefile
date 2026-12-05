@@ -591,7 +591,7 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
-		include/lm/peer.h
+		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c)
 

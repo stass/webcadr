@@ -35,6 +35,8 @@
 
 #include <stddef.h>
 
+#include "lm/chaos_check.h"
+
 #define LOW_16 UINT32_C(0177777)
 #define SLOT_BITS 0177u   /* an index's slot, bits 6-0 (section 3.5) */
 #define REUSE_MASK 0777u  /* an index's reuse count, 9 bits */
@@ -107,22 +109,30 @@ build(lm_peer_t *peer, lm_peer_packet_t *pkt, uint32_t opcode, uint16_t dst_inde
 }
 
 /*
- * Queues a stateless reply to the guest packet h from the peer's index
- * src_index. Dropped when the ring is full: the guest retransmits what
- * needs an answer (section 10).
+ * Queues an uncontrolled packet on the stateless ring. Dropped when the
+ * ring is full: the guest retransmits what needs an answer, and a lost LOS
+ * is sent again for the guest's next packet (section 10).
  */
 static void
-reply(lm_peer_t *peer, uint32_t opcode, const lm_peer_header_t *h, uint16_t src_index,
-      uint16_t number, uint16_t ack, const uint8_t *data, uint32_t n)
+stateless(lm_peer_t *peer, uint32_t opcode, uint16_t dst_index, uint16_t src_index,
+          uint16_t number, uint16_t ack, const uint8_t *data, uint32_t n)
 {
 	lm_peer_packet_t *pkt;
 
 	if (peer->stateless_count == LM_PEER_STATELESS)
 		return;
 	pkt = &peer->stateless[(peer->stateless_head + peer->stateless_count) % LM_PEER_STATELESS];
-	build(peer, pkt, opcode, h->src_index, src_index, number, ack, data, n);
+	build(peer, pkt, opcode, dst_index, src_index, number, ack, data, n);
 	pkt->stamp = peer->stamp++;
 	peer->stateless_count++;
+}
+
+/* A stateless reply to the guest packet h from the peer's index src_index. */
+static void
+reply(lm_peer_t *peer, uint32_t opcode, const lm_peer_header_t *h, uint16_t src_index,
+      uint16_t number, uint16_t ack, const uint8_t *data, uint32_t n)
+{
+	stateless(peer, opcode, h->src_index, src_index, number, ack, data, n);
 }
 
 /* Connections. */
@@ -190,6 +200,60 @@ lm_peer_release(lm_peer_t *peer, lm_peer_conn_t *conn)
 	conn_free(peer, conn);
 }
 
+void
+lm_peer_lose(lm_peer_t *peer, lm_peer_conn_t *conn, const uint8_t *reason, uint32_t n)
+{
+	peer->out_source = LM_PEER_SOURCE_NONE;
+	if (conn->state == LM_PEER_CONN_OPEN && n <= LM_PEER_MAX_BYTES)
+		stateless(peer, LM_PEER_OP_LOS, conn->guest_index, conn->index, 0, conn->received, reason,
+		          n);
+	lm_peer_release(peer, conn);
+}
+
+/* Records that the guest was heard on conn: its control connection becomes the most recently active. */
+static void
+touch(lm_peer_t *peer, lm_peer_conn_t *conn)
+{
+	lm_peer_conn_t *control = conn->kind == LM_PEER_CONN_DATA ? &peer->conns[conn->owner - 1u] : conn;
+
+	control->active = peer->activity++;
+}
+
+/*
+ * Frees the least recently active control connection other than keep,
+ * with the data connections it owns, for a connection that finds every
+ * slot in use (section 3.7). The guest has forgotten it, or learns of the
+ * loss from the LOS its next packet to it meets. Nothing is freed when
+ * keep is the only control connection.
+ */
+static void
+evict(lm_peer_t *peer, const lm_peer_conn_t *keep)
+{
+	lm_peer_conn_t *oldest = NULL;
+
+	for (uint32_t s = 0; s < LM_PEER_CONNECTIONS; s++) {
+		lm_peer_conn_t *c = &peer->conns[s];
+
+		if (c != keep && c->state != LM_PEER_CONN_FREE && c->kind == LM_PEER_CONN_CONTROL &&
+		    (oldest == NULL || c->active < oldest->active))
+			oldest = c;
+	}
+	if (oldest != NULL)
+		lm_peer_release(peer, oldest);
+}
+
+/* A slot for a connection of kind, evicting for it when every slot is in use (section 3.7). */
+static lm_peer_conn_t *
+conn_take(lm_peer_t *peer, lm_peer_conn_kind_t kind, const lm_peer_conn_t *keep)
+{
+	lm_peer_conn_t *c = conn_alloc(peer, kind);
+
+	if (c != NULL)
+		return c;
+	evict(peer, keep);
+	return conn_alloc(peer, kind);
+}
+
 bool
 lm_peer_send(lm_peer_t *peer, lm_peer_conn_t *conn, uint32_t opcode, const uint8_t *data,
              uint32_t n)
@@ -217,7 +281,7 @@ lm_peer_open_data(lm_peer_t *peer, lm_peer_conn_t *control, const uint8_t *conta
 	if (control->state != LM_PEER_CONN_OPEN || control->kind != LM_PEER_CONN_CONTROL || n == 0 ||
 	    n > LM_PEER_MAX_BYTES)
 		return NULL;
-	c = conn_alloc(peer, LM_PEER_CONN_DATA);
+	c = conn_take(peer, LM_PEER_CONN_DATA, control);
 	if (c == NULL)
 		return NULL;
 	c->state = LM_PEER_CONN_RFC_SENT;
@@ -347,8 +411,9 @@ opn_data(uint8_t data[4], uint16_t rfc_number)
 /*
  * FILE 1: a control connection and its OPN, numbered 1 and acknowledging
  * the RFC. A repeated RFC, from the guest index of a control connection
- * the peer has, gets that connection's OPN again; when no slot is free
- * the RFC gets a CLS.
+ * the peer has, gets that connection's OPN again. When no slot is free
+ * the least recently active control connection is evicted; every data
+ * connection has a control connection, so a full table always holds one.
  */
 static void
 file_request(lm_peer_t *peer, const lm_peer_header_t *h)
@@ -365,10 +430,11 @@ file_request(lm_peer_t *peer, const lm_peer_header_t *h)
 				c->opn_pending = true;
 				c->opn_stamp = peer->stamp++;
 			}
+			touch(peer, c);
 			return;
 		}
 	}
-	c = conn_alloc(peer, LM_PEER_CONN_CONTROL);
+	c = conn_take(peer, LM_PEER_CONN_CONTROL, NULL);
 	if (c == NULL) {
 		reply(peer, LM_PEER_OP_CLS, h, 0, 0, h->number, TEXT(NO_CONNECTION));
 		return;
@@ -378,6 +444,7 @@ file_request(lm_peer_t *peer, const lm_peer_header_t *h)
 	c->received = h->number;
 	c->rfc_number = h->number;
 	c->next_number = CONTROL_FIRST_NUMBER;
+	touch(peer, c);
 	opn_data(data, h->number);
 	(void)lm_peer_send(peer, c, LM_PEER_OP_OPN, data, 4); /* the first packet of an empty ring */
 }
@@ -500,6 +567,7 @@ handle(lm_peer_t *peer, const lm_peer_inbound_t *in)
 			lose_unknown(peer, &h);
 		return;
 	}
+	touch(peer, c);
 	if (h.opcode == LM_PEER_OP_CLS || h.opcode == LM_PEER_OP_LOS) {
 		lm_peer_release(peer, c);
 		return;
@@ -625,19 +693,6 @@ lm_peer_resend(lm_peer_t *peer)
 
 /* Delivery. */
 
-/* The interface's check word over words 0 to last (device contract 9.4). */
-static uint32_t
-check_word(const uint32_t *words, uint32_t last)
-{
-	uint32_t sum = 0;
-
-	for (uint32_t i = 0; i <= last; i++)
-		sum += ((words[i] & 0377u) << 8) | (words[i] >> 8);
-	while (sum > LOW_16)
-		sum = (sum & LOW_16) + (sum >> 16);
-	return ~sum & LOW_16;
-}
-
 /* Copies pkt into the offered words, acknowledging ack, and adds the trailer (section 3.3). */
 static void
 compose(lm_peer_t *peer, const lm_peer_packet_t *pkt, uint16_t ack)
@@ -649,7 +704,7 @@ compose(lm_peer_t *peer, const lm_peer_packet_t *pkt, uint16_t ack)
 	peer->out[7] = ack;
 	peer->out[body] = peer->config.guest_address; /* hardware destination */
 	peer->out[body + 1u] = peer->config.address;  /* source */
-	peer->out[body + 2u] = check_word(peer->out, body + 1u);
+	peer->out[body + 2u] = lm_chaos_check_word(peer->out, body + 1u);
 	peer->out_count = body + LM_PEER_TRAILER_WORDS;
 }
 
@@ -667,7 +722,7 @@ compose_ring(lm_peer_t *peer, const lm_peer_conn_t *conn, const lm_peer_packet_t
 
 	compose(peer, pkt, rfc ? (uint16_t)LM_PEER_WINDOW : conn->received);
 	peer->out[3] = rfc ? 0 : conn->guest_index;
-	peer->out[peer->out_count - 1u] = check_word(peer->out, peer->out_count - 2u);
+	peer->out[peer->out_count - 1u] = lm_chaos_check_word(peer->out, peer->out_count - 2u);
 }
 
 /* An STS: the receipt R and the peer's window (section 3.6). */
@@ -799,5 +854,17 @@ lm_peer_taken(lm_peer_t *peer)
 		break;
 	}
 	peer->out_source = LM_PEER_SOURCE_NONE;
+	return true;
+}
+
+bool
+lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store)
+{
+	peer->out_source = LM_PEER_SOURCE_NONE;
+	if (store == NULL || (uint32_t)mount >= LM_PEER_MOUNTS || peer->mounts[mount] != NULL)
+		return false;
+	if (mount == LM_PEER_MOUNT_USER && peer->config.time_mode == LM_PEER_TIME_DETERMINISTIC)
+		return false;
+	peer->mounts[mount] = store;
 	return true;
 }

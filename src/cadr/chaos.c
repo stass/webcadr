@@ -28,6 +28,7 @@
 
 #include <stddef.h>
 
+#include "lm/chaos_check.h"
 #include "lm/state_layout.h"
 
 /* Register addresses (devices.dl chaosnet registers; device contract 9.1). */
@@ -109,24 +110,6 @@ take_packet(lm_cadr_chao_t *s, const uint32_t *words, uint32_t count)
 }
 
 /*
- * The check word over words 0 to last (check_word): the ones' complement
- * of the end-around-carry sum of the words with their bytes swapped. At
- * most 10000 (octal) words of 16 bits sum below 2^28, so the sum cannot
- * overflow before it is folded.
- */
-static uint32_t
-check_word(const uint32_t *words, uint32_t last)
-{
-	uint32_t sum = 0;
-
-	for (uint32_t i = 0; i <= last; i++)
-		sum += ((words[i] & 0377u) << 8) | (words[i] >> 8);
-	while (sum > LOW_16)
-		sum = (sum & LOW_16) + (sum >> 16);
-	return ~sum & LOW_16;
-}
-
-/*
  * A read of 764152 sends the packet (transmit). The pointer is at most
  * LM_CADR_CHAOS_TRANSMIT_LIMIT, so words p and p + 1 lie inside the buffer
  * and the packet's p + 2 words fit the receive buffer. The destination is
@@ -142,7 +125,7 @@ transmit(lm_cadr_chaos_t *chaos)
 	uint32_t count = p + 2u;
 
 	s->transmit_buffer[p] = s->host_address;
-	s->transmit_buffer[p + 1u] = check_word(s->transmit_buffer, p);
+	s->transmit_buffer[p + 1u] = lm_chaos_check_word(s->transmit_buffer, p);
 	if ((s->csr & LM_CADR_CHAOS_CSR_LOOPBACK) ||
 	    s->transmit_buffer[DESTINATION_WORD] == s->host_address)
 		take_packet(s, s->transmit_buffer, count);

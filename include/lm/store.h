@@ -66,11 +66,14 @@ bool lm_store_name_valid(const char *name, size_t len);
 int lm_store_name_compare(const char *a, size_t alen, const char *b,
     size_t blen);
 
-/* The index of the entry whose name equals name under
- * lm_store_name_compare, or -1 when there is none. The match is exact
- * apart from case: the peer turns a guest path into a name (collapsing
- * runs of '/', section 6.1) before it calls this. name need not obey the
- * name rules; one that does not is never found. */
+/* The index of the entry that name, the guest's path below the mount,
+ * resolves to, or -1 when there is none (section 6.1). Every lookup goes
+ * through here, so the resolution is the same for every caller: any '/'
+ * at the start of name, the rest of the separator after the mount, is
+ * skipped; every other run of '/' counts as one; the result must obey the
+ * name rules (so a '/' at the end, a "." or ".." component, a byte outside
+ * 041-176, more than 8 components or more than 255 bytes is never found)
+ * and then equal a table name under lm_store_name_compare. */
 int32_t lm_store_find(const lm_store_t *store, const char *name, size_t len);
 
 #endif

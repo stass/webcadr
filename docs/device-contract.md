@@ -770,7 +770,7 @@ A write of 764142: if `transmit_pointer` is below 7776 (4094 decimal)
 the word is stored there and the pointer advances; otherwise the word
 is dropped. Either way CSR bit 7 clears. A read of 764152 transmits (`transmit`): with p the
 pointer, word p becomes `host_address` and word p+1 the check word
-(`check_word`, usim's checksum: c = ~fold16(sum of swap16(w_i) for
+(`lm_chaos_check_word` in `include/lm/chaos_check.h`, usim's checksum: c = ~fold16(sum of swap16(w_i) for
 i = 0..p), the bytes of each word swapped before the sum, the result
 stored as is), and the packet is
 words 0 to p+1. If CSR bit 1 (loopback) is set, or else word 2 (the
@@ -877,7 +877,7 @@ usim's behaviour unless marked:
 | `power_on` (Chaosnet) | transmit done powers up 1 | 0 |
 | `receive` | hardware filters by destination, counts lost packets | the host filters; taken only when empty |
 | `transmit` | waits for the cable, may abort | at once, never aborts; loopback and self-addressed overwrite the receive buffer |
-| `check_word` | CRC word | usim checksum |
+| `lm_chaos_check_word` | CRC word | usim checksum |
 | `bus_reset` `iob`, `chaosnet` | Unibus INIT and XBUS.INIT reset devices | no effect |
 | `bus_reset` `tv` | XBUS.INIT clears the vertical flag (`cadrtv/nxbctl`) | the same |
 

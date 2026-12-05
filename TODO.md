@@ -134,18 +134,6 @@ that falls outside or between its packages.
   server is in E11 part 3. The peer and the fork changes it needs are
   `docs/chaosnet-peer.md` section 9, built by packages P6a-P6c of its
   section 13.
-- [Medium] src/peer/file.c: the FILE subset of `docs/chaosnet-peer.md`
-  section 5 (package P4) is not implemented. The peer opens a FILE
-  control connection and acknowledges each command, but answers none, so
-  a guest that logs in waits for a reply.
-- [Medium] src/peer/ncp.c, docs/chaosnet-peer.md sections 3.7 and 10:
-  the peer frees a connection only on the guest's CLS or LOS, or on a LOS
-  it sends for a packet from that connection's guest index. Connections
-  the guest forgets silently (a host-unit reset, a warm boot) hold their
-  slots, so after enough of them every FILE RFC gets CLS until the peer
-  restarts. Decide the reclaim rule, for example evicting the least
-  recently active control connection when an RFC finds no free slot (the
-  guest reconnects after the LOS its next packet meets).
 - [Medium] docs/chaosnet-peer.md section 6.3: the peer serves the user
   directory read-only, so files cannot be written out of the machine
   (design 11.1, getting files out). Design `OPEN WRITE`, the write

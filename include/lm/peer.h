@@ -29,6 +29,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/store.h"
+
 /* The limits of section 10. */
 #define LM_PEER_INBOUND 16u     /* packets the guest sent, not yet consumed */
 #define LM_PEER_STATELESS 8u    /* ANS, refusing CLS and LOS replies */
@@ -86,6 +88,41 @@ typedef enum lm_peer_conn_kind {
 	LM_PEER_CONN_DATA     /* a data connection the peer opened for a control connection */
 } lm_peer_conn_kind_t;
 
+/* Where a store is attached (section 6.1). */
+typedef enum lm_peer_mount {
+	LM_PEER_MOUNT_TREE, /* /tree/: the release pack */
+	LM_PEER_MOUNT_USER, /* /user/: the user's directory, interactive only */
+	LM_PEER_MOUNTS
+} lm_peer_mount_t;
+
+/* A FILE handle's largest size: I or O and 1-4 digits (section 5.1). */
+#define LM_PEER_HANDLE_MAX 5u
+
+/* What a data connection streams (section 5.4). */
+typedef enum lm_peer_stream {
+	LM_PEER_STREAM_NONE, /* no file open */
+	LM_PEER_STREAM_DATA, /* an OPEN READ's file, generated as the window allows */
+	LM_PEER_STREAM_EOF   /* every packet and the EOF queued; waiting for CLOSE */
+} lm_peer_stream_t;
+
+/*
+ * A data connection's FILE state (src/peer/file.c): the pair of handles
+ * that commands name it by (I<nnnn> and O<nnnn>, section 5.2), and the one
+ * input file it carries. Bytes offset to end of the store's entry are
+ * still to be sent. All zero on a free or control connection.
+ */
+typedef struct lm_peer_file {
+	uint8_t handle[LM_PEER_HANDLE_MAX];     /* I<nnnn> */
+	uint32_t handle_len;
+	uint8_t out_handle[LM_PEER_HANDLE_MAX]; /* O<nnnn> */
+	uint32_t out_handle_len;
+	lm_peer_stream_t stream;
+	bool binary;
+	const lm_store_t *store;
+	uint32_t entry;
+	uint32_t offset, end;
+} lm_peer_file_t;
+
 /*
  * One connection. The ring holds every controlled packet the peer sent
  * on it and the guest has not acknowledged, oldest at head: the first
@@ -116,6 +153,8 @@ typedef struct lm_peer_conn {
 	uint64_t sts_stamp;
 	bool opn_pending;     /* CONTROL: the OPN is due again, for a repeated RFC */
 	uint64_t opn_stamp;
+	uint64_t active;      /* CONTROL: when it or a data connection it owns last heard the guest */
+	lm_peer_file_t file;  /* DATA */
 	lm_peer_packet_t ring[LM_PEER_RING];
 } lm_peer_conn_t;
 
@@ -150,6 +189,9 @@ typedef struct lm_peer {
 	/* Slot s (1 to 16) is conns[s - 1]; reuses[s - 1] counts its reuses. */
 	lm_peer_conn_t conns[LM_PEER_CONNECTIONS];
 	uint16_t reuses[LM_PEER_CONNECTIONS];
+	uint64_t activity; /* the clock lm_peer_conn_t.active reads */
+
+	const lm_store_t *mounts[LM_PEER_MOUNTS];
 
 	/* What lm_peer_next() composed, valid until the next call into the peer. */
 	lm_peer_source_t out_source;
@@ -165,6 +207,13 @@ typedef struct lm_peer {
  * has none or has a start time.
  */
 bool lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config);
+
+/*
+ * Attaches store at mount; the store must outlive the peer. False, with
+ * nothing attached, for a NULL store or an unknown mount, a second store
+ * at one mount, or /user/ on a deterministic peer (section 7).
+ */
+bool lm_peer_mount(lm_peer_t *peer, lm_peer_mount_t mount, const lm_store_t *store);
 
 /* What happened to a packet the guest sent. */
 typedef enum lm_peer_receive {

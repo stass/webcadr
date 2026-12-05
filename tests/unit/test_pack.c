@@ -184,12 +184,33 @@ LM_TEST(pack_find_matches_names_ignoring_case_only)
 	LM_CHECK(lm_store_find(&store, "file/access.lis", 15) == -1);
 	LM_CHECK(lm_store_find(&store, "file/access.lispx", 17) == -1);
 	LM_CHECK(lm_store_find(&store, "file", 4) == -1);
-	LM_CHECK(lm_store_find(&store, "file//fs.lisp", 13) == -1);
 	LM_CHECK(lm_store_find(&store, "./file/fs.lisp", 14) == -1);
 	LM_CHECK(lm_store_find(&store, "x/../file/fs.lisp", 17) == -1);
-	LM_CHECK(lm_store_find(&store, "/file/fs.lisp", 13) == -1);
 	LM_CHECK(lm_store_find(&store, "file/fs.lisp\0", 13) == -1);
 	LM_CHECK(lm_store_find(&store, "", 0) == -1);
+}
+
+LM_TEST(store_find_collapses_runs_of_slashes_and_skips_leading_ones)
+{
+	test_pack_t t;
+	lm_store_t store;
+	uint32_t bad;
+	char runs[400] = "file";
+
+	build(&t, three, 3);
+	LM_CHECK(open_pack(&t, &store, &bad) == LM_PACK_OK);
+	LM_CHECK(lm_store_find(&store, "file//fs.lisp", 13) == 1);
+	LM_CHECK(lm_store_find(&store, "/file/fs.lisp", 13) == 1);
+	LM_CHECK(lm_store_find(&store, "//FILE///fs.lisp", 16) == 1);
+	LM_CHECK(lm_store_find(&store, "file/fs.lisp/", 13) == -1);
+	LM_CHECK(lm_store_find(&store, "file/fs.lisp//", 14) == -1);
+	LM_CHECK(lm_store_find(&store, "file/./fs.lisp", 14) == -1);
+	LM_CHECK(lm_store_find(&store, "/", 1) == -1);
+	LM_CHECK(lm_store_find(&store, "///", 3) == -1);
+	/* The length limit applies to the collapsed name. */
+	memset(runs + 4, '/', 300);
+	memcpy(runs + 304, "fs.lisp", 7);
+	LM_CHECK(lm_store_find(&store, runs, 311) == 1);
 }
 
 LM_TEST(store_name_rules)

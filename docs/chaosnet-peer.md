@@ -359,8 +359,8 @@ an STS, which stops that retransmission.
 * **LOS from the guest** closes the connection.
 * **Ownership.** A FILE control connection owns the data connections
   made through it and the files open on them. Closing or losing the
-  control connection, by CLS, LOS or the peer's LOS for an unknown index,
-  releases all of them without sending anything. The guest drops its
+  control connection, by CLS, LOS, the peer's LOS for an unknown index or
+  eviction, releases all of them without sending anything. The guest drops its
   data connections locally when it resets a host unit
   (`qfile.lisp` 67-83), and frees a CLS for a connection it no longer
   has without answering (`chsncp.lisp` 1677-1697), so nothing would be
@@ -371,6 +371,19 @@ an STS, which stops that retransmission.
   shape (`chsncp.lisp` 1386-1393, 1098-1121). The guest moves such a
   connection to its lost state (`chsncp.lisp` 1699-1720), and the file
   protocol opens a new control connection on its next request.
+* **Eviction.** A connection the guest forgets silently, as a host-unit
+  reset or a warm boot does, is never closed. When a new connection finds
+  every slot in use, the peer evicts the least recently active control
+  connection, the one on which, or on whose data connections, it heard
+  from the guest least recently, with its data connections, and takes a
+  freed slot. For the guest's RFC any control connection may go; every
+  data connection belongs to a control connection, so a full table always
+  holds one. For a `DATA-CONNECTION` the requesting control connection is
+  kept, and only when it is the sole control connection, holding every
+  other slot with its own data connections, does the command get `NER`.
+  So a forgotten connection never blocks a live one. A guest that still
+  uses an evicted connection recovers through the LOS its next packet to
+  the evicted index meets.
 
 ### 3.8 A resumed checkpoint
 
@@ -428,7 +441,7 @@ The codes the peer uses, from the guest's table (`io/file/open.lisp`
 | `UKC` | a command the peer does not implement | unknown operation (`open.lisp` 63) |
 | `ACC` | a write, delete, rename or other change to a read-only store | access error (`open.lisp` 219) |
 | `IBS` | an OPEN with a byte size other than 8 for character or 16 for binary | invalid byte size (`open.lisp` 136) |
-| `NER` | a `DATA-CONNECTION` with no free connection, an `OPEN` with no free file | not enough resources (`open.lisp` 55) |
+| `NER` | a `DATA-CONNECTION` with no slot free or to evict (section 3.7), an `OPEN READ` on a data connection that already carries a file | not enough resources (`open.lisp` 55) |
 
 A transaction id is `T` and 1-4 digits. A handle is `I` or `O` and 1-4
 digits, the form the guest generates (`qfile.lisp` 226-227); the
@@ -437,7 +450,13 @@ the contact name of the peer's RFC. The peer parses only the fields
 below. A command that does not start with a well-formed transaction id
 is dropped. A command with a well-formed id but a malformed handle,
 an unknown handle, an unknown command or a malformed argument gets an
-error reply that echoes only the id and, if well formed, the handle.
+error reply that echoes only the id and, if well formed, the handle. Its
+code is `UKC`, the guest's code for an operation the server does not
+perform, except where this section names another. A handle is known when
+it is either handle of a data connection of the same control connection
+(section 5.2); a command with any other nonempty handle gets `UKC`, and
+so does `CLOSE` on a handle with no open file. A well-formed id followed
+by nothing, or by no space, is malformed and gets `UKC`.
 
 ### 5.2 LOGIN and DATA-CONNECTION
 
@@ -464,15 +483,21 @@ treats as a login problem and asks again (`qfile.lisp` 423-428).
 
 1. opens a connection to the guest with an RFC to contact `O<nnnn>`
    (section 3.5);
-2. records the pair: `I<nnnn>` names the direction from the peer to the
-   guest, and `O<nnnn>` the other;
+2. records the pair on it: `I<nnnn>` names the direction from the peer
+   to the guest, and `O<nnnn>` the other, which only writes would use.
+   Later commands name the connection by either. A pair that reuses a
+   handle of an existing data connection of the same control connection
+   replaces that connection, which is released first;
 3. replies `DATA-CONNECTION`.
 
 The guest accepts the reply before or after the RFC, and waits 30 s for
 the RFC (`qfile.lisp` 240-260). One data connection carries one open
 file at a time in each direction (`qfile.lisp` 53; `access.lisp`
-669-681). `UNDATA-CONNECTION <I-handle>` closes it (`qfile.lisp`
-265-269).
+669-681). `UNDATA-CONNECTION`, with the data connection's `I<nnnn>` in
+the handle field, closes it (`qfile.lisp` 265-269): the peer releases the
+connection, dropping any file on it, and replies `UNDATA-CONNECTION`. It
+sends nothing on the released connection; a guest packet that still
+reaches it gets LOS (section 3.7).
 
 ### 5.3 OPEN
 
@@ -556,7 +581,10 @@ connection, at most 488 bytes a packet, as the window allows:
 * **EOF** follows the last data packet.
 * **A failed read.** If a store read fails, or returns fewer bytes than
   the chunk it asked for, the peer sends LOS on the data connection and
-  releases the connection and the file. The guest sees a connection
+  releases the connection and the file. The read of a file's first bytes
+  for `OPEN`'s QFASL check counts too: when it fails, the reply carries
+  `NIL T`, and an `OPEN READ` then loses its data connection after the
+  reply. The guest sees a connection
   error (`qfile.lisp` 1270-1315), never a short file that ends in EOF. If
   that LOS is lost, the guest's next packet on the connection, at the
   latest its probe (section 3.6), meets an unknown index and gets LOS
@@ -573,6 +601,12 @@ The guest closes an input file with `CLOSE`, on the file's handle
   (201, controlled, no data) on the data connection. A reply holding a
   Return would be parsed as a property list (`qfile.lisp` 1364-1369).
   The guest reads until it sees the mark.
+* The mark has a reserved slot: the peer never fills the last free slot
+  of a data connection's outbound ring with data or EOF, so a `CLOSE`
+  does not wait behind the file. Like every command, a `CLOSE` is
+  consumed only when its reply and its mark both have a slot (section
+  3.6); otherwise it is dropped unacknowledged and the guest retransmits
+  it.
 
 ### 5.5 Characters
 
@@ -648,15 +682,21 @@ entries, fixed when the store is attached:
 * and a read function `read(entry, offset, count, dst)`.
 
 The peer resolves a guest path by comparison against that table, after
-collapsing runs of `/` and ignoring ASCII case. A store refuses at attach
-a table with two names equal under that comparison. Nothing the guest sends is ever concatenated into a
+collapsing runs of `/` and ignoring ASCII case. A path names a mount by
+starting with it (`/tree/` or `/user/`, ASCII case ignored); the rest,
+from the `/` after the mount's name, goes to the store's one lookup
+function, which every caller uses and so none can bypass. It skips the
+`/` that begin the rest, collapses every other run of `/` to one,
+applies the checks below to the result, and only then compares. A store
+refuses at attach a table with two names equal under that comparison. Nothing the guest sends is ever concatenated into a
 host path, and no host path or descriptor reaches the peer. A name that
 is not in the table does not exist, so `..`, `.`, symbolic links,
 absolute host paths, NUL bytes and other encodings cannot reach anything
 outside the table by construction. The peer still answers `FNF` to a
-path with an empty, `.` or `..` component, a byte outside 041-176, more
-than 8 components or more than 255 bytes, without searching: those names
-are never in a table, and saying so early keeps the matching simple.
+path with an empty (a trailing `/`), `.` or `..` component, a byte
+outside 041-176, more than 8 components or more than 255 bytes after
+collapsing, without searching: those names are never in a table, and
+saying so early keeps the matching simple.
 The truename in a reply is the table's own spelling of the name.
 
 Two mounts exist:
@@ -754,7 +794,7 @@ The peer's C interface, in `include/lm/peer.h`:
 | Entry | Effect | Refuses |
 |---|---|---|
 | `lm_peer_init` | A peer with its address (3060), the guest's address, the time mode, the start time, a time-of-day callback (interactive only) and its limits | an address of 0 or wider than 16 bits; equal addresses; a deterministic peer with a time-of-day callback; an interactive peer without one or with a start time |
-| `lm_peer_mount` | Attaches a store at `/tree/` or `/user/` | a second store at one mount; `/user/` on a deterministic peer |
+| `lm_peer_mount` | Attaches a store at `/tree/` or `/user/`; the store outlives the peer | no store; a second store at one mount; `/user/` on a deterministic peer |
 | `lm_peer_receive` | Queues one packet the guest transmitted (the transmit service's words) with the virtual time | a full queue (the packet is dropped, as on a network) |
 | `lm_peer_step` | Consumes the inbound queue at a boundary | |
 | `lm_peer_next` | The oldest packet not yet delivered, for the run loop to offer; `lm_peer_taken` after the interface took it | |
@@ -872,10 +912,10 @@ is what the user chose to expose.
 | Inbound queue | 16 packets | the packet is dropped; the guest retransmits |
 | Stateless replies (ANS, a refusing CLS, LOS) | a ring of 8 | the request is dropped unanswered; the guest retransmits an RFC, and nothing else needs an answer |
 | STS | at most one pending per connection; a newer one replaces it | not reached |
-| Connections | 16 (the guest opens at most 20 data connections per host unit, `access.lisp` 71; the load path uses one control and one or two data connections) | an RFC gets CLS; a `DATA-CONNECTION` gets `NER` |
-| Open files | 16 | `OPEN` gets `NER` |
-| Outbound ring | 128 packets per connection (section 3.6) | not reached: a command whose reply has no slot is dropped unacknowledged, and data is generated only within the guest's window |
-| Name | 255 bytes, 8 components, characters 041-176 | `FNF` |
+| Connections | 16 (the guest opens at most 20 data connections per host unit, `access.lisp` 71; the load path uses one control and one or two data connections) | the least recently active control connection is evicted with its data connections (section 3.7); a `DATA-CONNECTION` gets `NER` only when its own control connection holds every slot |
+| Open files | one per data connection, so at most 15 | an `OPEN READ` on a data connection with a file open gets `NER` |
+| Outbound ring | 128 packets per connection (section 3.6) | not reached: a command whose reply has no slot is dropped unacknowledged, data is generated only within the guest's window, and the last slot of a data connection is kept for `CLOSE`'s mark (section 5.4) |
+| Name | 255 bytes after collapsing runs of `/`, 8 components, characters 041-176 | `FNF` |
 | Store entries | 4,096 | the store is refused at attach |
 | Entry size | 16 MiB (the largest release file is under 4 MiB) | the store is refused at attach |
 | Pack size | 64 MiB | the pack is refused |

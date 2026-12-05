@@ -19,6 +19,8 @@
 static const char file_contact[] = "FILE 1";
 static const char time_contact[] = "TIME";
 static const uint8_t command[] = "T0001  LOGIN X Y";
+/* No transaction id: the FILE layer consumes it without a reply (section 5.1). */
+static const uint8_t no_reply[] = "XXXX";
 
 /* Sends packet and steps the peer. */
 static void
@@ -39,6 +41,16 @@ static lm_peer_conn_t *
 conn_of(lm_peer_t *peer, uint16_t index)
 {
 	return &peer->conns[(index & 0177u) - 1u];
+}
+
+/* The open connection to guest index gi, or NULL. */
+static const lm_peer_conn_t *
+conn_find_guest(const lm_peer_t *peer, uint16_t gi)
+{
+	for (unsigned i = 0; i < LM_PEER_CONNECTIONS; i++)
+		if (peer->conns[i].state == LM_PEER_CONN_OPEN && peer->conns[i].guest_index == gi)
+			return &peer->conns[i];
+	return NULL;
 }
 
 /*
@@ -234,7 +246,7 @@ LM_TEST(peer_numbering_in_order_duplicate_and_beyond)
 	uint16_t ci = guest_open_file(peer, 0301);
 	uint16_t di = open_data(peer, ci, 0302, 1);
 	guest_packet_t dat = {.opcode = 0200, .dst_index = di, .src_index = 0302, .number = 2,
-	                      .data = command, .nbytes = 4};
+	                      .data = no_reply, .nbytes = 4};
 	peer_out_t out;
 
 	deliver(peer, &dat); /* in order: consumed and acknowledged */
@@ -264,7 +276,7 @@ LM_TEST(peer_numbering_wraps_at_16_bits)
 	uint16_t ci = guest_open_file(peer, 0311);
 	uint16_t di = open_data(peer, ci, 0312, 0xffffu);
 	guest_packet_t dat = {.opcode = 0300, .dst_index = di, .src_index = 0312, .number = 0,
-	                      .data = command, .nbytes = 2};
+	                      .data = no_reply, .nbytes = 2};
 	peer_out_t out;
 
 	LM_CHECK(conn_of(peer, di)->received == 0xffffu);
@@ -644,7 +656,7 @@ LM_TEST(peer_repeated_file_rfc_after_progress_acknowledges_r)
 	lm_peer_t *peer = peer_deterministic(false, 0);
 	uint16_t ci = guest_open_file(peer, 0551);
 	guest_packet_t dat = {.opcode = 0200, .dst_index = ci, .src_index = 0551, .number = 1,
-	                      .data = command, .nbytes = 4};
+	                      .data = no_reply, .nbytes = 4};
 	guest_packet_t rfc = {.opcode = 01, .src_index = 0551, .data = file_contact, .nbytes = 6};
 	peer_out_t out;
 
@@ -671,22 +683,51 @@ LM_TEST(peer_limit_stateless_replies_of_8)
 	LM_CHECK(outs[7].dst_index == 8);
 }
 
-LM_TEST(peer_limit_connections_of_16)
+LM_TEST(peer_limit_connections_of_16_evicts_the_least_recently_active_control_connection)
 {
 	lm_peer_t *peer = peer_deterministic(false, 0);
 	guest_packet_t rfc = {.opcode = 01, .data = file_contact, .nbytes = 6};
-	peer_out_t out;
+	guest_packet_t sns = {.opcode = 06, .src_index = 0500};
+	peer_out_t out, opn[LM_PEER_CONNECTIONS];
+	guest_packet_t cls = {.opcode = 03, .src_index = 0502};
 	static const uint8_t name[] = "O1";
+	lm_peer_conn_t *d;
+	unsigned free_slots = 0;
 
 	for (unsigned i = 0; i < LM_PEER_CONNECTIONS; i++) {
 		rfc.src_index = (uint16_t)(0500u + i);
 		deliver(peer, &rfc);
-		LM_CHECK(guest_take(peer, &out) && out.opcode == 02);
+		LM_CHECK(guest_take(peer, &opn[i]) && opn[i].opcode == 02);
 	}
+	/* 0500 is heard from again, so 0501 is the least recently active. */
+	sns.dst_index = opn[0].src_index;
+	deliver(peer, &sns);
+	(void)guest_drain(peer, NULL, 0);
 	rfc.src_index = 0600;
 	deliver(peer, &rfc);
-	LM_CHECK(guest_take(peer, &out) && out.opcode == 03);
-	LM_CHECK(lm_peer_open_data(peer, &peer->conns[0], name, 2) == NULL);
+	LM_CHECK(guest_take(peer, &out) && out.opcode == 02 && out.dst_index == 0600);
+	LM_CHECK((out.src_index & 0177u) == (opn[1].src_index & 0177u));
+	LM_CHECK(out.src_index != opn[1].src_index);
+	LM_CHECK(conn_of(peer, opn[0].src_index)->guest_index == 0500);
+	/* A packet to the evicted connection meets an unknown index. */
+	sns.dst_index = opn[1].src_index;
+	sns.src_index = 0501;
+	deliver(peer, &sns);
+	LM_CHECK(guest_take(peer, &out) && out.opcode == 011 && out.dst_index == 0501);
+	/* 0502 closes; 0503, now the least recently active, takes the free slot for a data connection. */
+	cls.dst_index = opn[2].src_index;
+	deliver(peer, &cls);
+	d = lm_peer_open_data(peer, conn_of(peer, opn[3].src_index), name, 2);
+	LM_CHECK(d != NULL);
+	(void)guest_drain(peer, NULL, 0);
+	/* Evicting 0503 frees its data connection with it: one slot stays free. */
+	rfc.src_index = 0601;
+	deliver(peer, &rfc);
+	LM_CHECK(guest_take(peer, &out) && out.opcode == 02 && out.dst_index == 0601);
+	LM_CHECK(conn_find_guest(peer, 0503) == NULL);
+	for (unsigned i = 0; i < LM_PEER_CONNECTIONS; i++)
+		free_slots += peer->conns[i].state == LM_PEER_CONN_FREE;
+	LM_CHECK(free_slots == 1);
 }
 
 LM_TEST(peer_limit_outbound_ring_of_128)
@@ -768,7 +809,7 @@ LM_TEST(peer_repeated_opn_acknowledges_r_at_delivery)
 	uint16_t ci = guest_open_file(peer, 0611);
 	guest_packet_t rfc = {.opcode = 01, .src_index = 0611, .data = file_contact, .nbytes = 6};
 	guest_packet_t dat = {.opcode = 0200, .dst_index = ci, .src_index = 0611, .number = 1,
-	                      .data = command, .nbytes = 4};
+	                      .data = no_reply, .nbytes = 4};
 	peer_out_t outs[4];
 
 	LM_CHECK(guest_send(peer, &rfc, 0) == LM_PEER_QUEUED);
