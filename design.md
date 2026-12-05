@@ -830,6 +830,17 @@ with no overlay, and a cold boot is always offered. It is a startup
 shortcut and satisfies no gate. Without it every start is a cold boot,
 about 205 s at T0's target.
 
+The build's session types, after the date, `(si:setup-cpt)` and Return
+at the Listener, so the checkpoint holds TV mode bits 3 and 2: the frame
+interrupt is enabled, the microcode tracks the mouse at every frame of
+an idle Listener, and the screen is black on white, with nothing for
+the user to type (device contract 7.3, 8.2, 8.3). The keys are the ones
+the reference recorded for the pointer session
+(`tests/fixtures/100/pointer-session.events`). A cold boot starts from
+power-on without them: it shows white on black and tracks the mouse
+only at disk completions until the user runs `(si:setup-cpt)`
+(docs/compatibility.md, The display and the mouse after a cold boot).
+
 Since saved time does not pass for the guest (8.2), a resumed image's time
 of day is behind by the time it spent saved, unless the guest asks the
 time server again. The shipped checkpoint is built with no peer, so its

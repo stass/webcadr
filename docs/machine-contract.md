@@ -1321,9 +1321,10 @@ The two status bits are the devices' to set and clear (device contract
 * Bit 15, with the vector in bits 9-2, is set when a Unibus device
   raises an interrupt while interrupt-status bit 10 is set
   (`devices.dl` `interrupts` `unibus_acceptance` [D]).
-* Bit 14 is a latch an Xbus device sets when it raises its interrupt,
-  cleared only by the disk controller's command writes (`devices.dl`
-  `interrupts` `xbus_line` [D]).
+* Bit 14 is the Xbus interrupt-request line, not stored: it reads 1
+  while the disk controller's stored command has bit 11 set outside
+  its reset condition or TV mode bits 3 and 4 are both set (device
+  contract 4; `devices.dl` `interrupts` `xbus_line` [D]).
 
 A device changes them inside the step whose cycle writes one of its
 registers, or when the run loop delivers time or input, at the points

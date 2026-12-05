@@ -95,7 +95,7 @@ again stays byte-identical.
 
 | Block | Device | Fields (u32 each) |
 |---|---|---|
-| `BUSI` | bus interface | `interrupt_status` (mask 177775), `error_status` (mask 11) |
+| `BUSI` | bus interface | `interrupt_status` (mask 137775), `error_status` (mask 11) |
 | `DSKC` | disk controller | `command`, `clp`, `disk_address` (32 bits; 0 in the reset condition), `flags` (mask 277), `memory_address` (32 bits), `pad` |
 | `IOBD` | I/O board | `csr` (mask 77), `keyboard_word` (24 bits), `mouse_y` (mask 77777), `mouse_x` (mask 7777), `microsecond_latch` (32 bits), `line_clock` (16 bits) |
 | `TVDS` | TV | `mode` (32 bits), `sync_pointer` (mask 7777), `vertical_spacing` (32 bits), `sync_ram` (10000 x mask 377), `memory` (100000 x 32 bits), `pad` |
@@ -109,15 +109,16 @@ is never set (no unit is read-only and host storage failures stop the
 run), and error-status bit 5 never (every Unibus-map access stops).
 
 What the record does not hold is derived. Interrupt-status bit 1 always
-reads 1. The disk's interrupt enables are bits 11 and 10 of the stored
-command. The controller is never active between steps, so its not-active
-bit reads 1 outside the reset condition, in which the whole status word
-reads 0 (6.4). Units 1-7 never change. Unit 0's head position
-is not observable apart from the disk-address register, which a transfer
-sets. The interrupt-control register, the mode register and the interval
-timer's due time (`timer_due`) are processor state (the CPU section),
-not device state. The Chaosnet bit count derives from `receive_size`
-(section 9.2).
+reads 1, and bit 14 is the Xbus line, derived from the disk's stored
+command and the TV's mode (section 4). The disk's interrupt enables are
+bits 11 and 10 of the stored command. The controller is never active
+between steps, so its not-active bit reads 1 outside the reset
+condition, in which the whole status word reads 0 (6.4). Units 1-7 never
+change. Unit 0's head position is not observable apart from the
+disk-address register, which a transfer sets. The interrupt-control
+register, the mode register and the interval timer's due time
+(`timer_due`) are processor state (the CPU section), not device state.
+The Chaosnet bit count derives from `receive_size` (section 9.2).
 
 ### 2.1 Buffer indices
 
@@ -144,7 +145,7 @@ The bit layouts are `cadr.dl`'s (`bus_interface_registers`,
 
 | Address | Register | Read | Write | DEVS |
 |---|---|---|---|---|
-| 766040 | interrupt status | the stored register, bit 1 set | bits 0 and 10-13 (mask 36001) take the written bits | `interrupt_status` |
+| 766040 | interrupt status | the stored register, bit 1 set, bit 14 the Xbus line (section 4) | bits 0 and 10-13 (mask 36001) take the written bits | `interrupt_status` |
 | 766042 | interrupt clear | 0, sets Unibus NXM | bits 2-9 and 15 (mask 101774) of the interrupt status take the written bits | - |
 | 766044 | error status | bits 0 (Xbus NXM), 3 (Unibus NXM); others 0 | clears every bit, data ignored | `error_status` |
 | 766046-766076, 766120-766136 | undecoded | 0, sets Unibus NXM | dropped, sets Unibus NXM | - |
@@ -188,12 +189,34 @@ next write of 766040 or 766042 is part of the device's contract. Bits 0,
 11 and 12-13 have no effect and no device has priority over another. The
 vectors are each device's (sections 7 and 9).
 
-**Xbus** (`xbus_line`). Bit 14 is a latch: an Xbus device raising its
-interrupt sets it (the disk at a completion, the TV by its contract).
-Only a write of 0 to the disk's command register, or a command write
-accepted outside the reset condition with bits 11 and 10 clear, clears
-it (6.4); a write of 16 does not, nor does a device clearing its own
-flag.
+**Xbus** (`xbus_line`). Bit 14 is the Xbus interrupt-request line
+itself: it is read-only and reads 1 exactly while some Xbus device
+requests (`sys/doc/cadr.text` 1483-1484, "the interrupt-request line on
+the Xbus"; `sys/cc/ldbg.lisp` 340, "Xbus interrupt (read only)"). The
+bus interface stores nothing for it, and neither 766040 (mask 36001) nor
+766042 (mask 101774) writes it. The line is the OR of the devices'
+requests, each held by its device as a level:
+
+* the disk controller's: command bit 11 (done interrupt enable) set,
+  outside the reset condition. The controller is never active between
+  steps (section 2), so this is the CADR's level, not-active AND
+  command bit 11, which "will keep happening until you clear this
+  bit" (`sys/doc/disk.text` 177-180). It begins at a command write
+  with bit 11 set and ends at a command write with it clear or at the
+  write of 16 (6.4). The microcode writes a command with bit 11 set
+  only just before START, with no interrupt check between
+  (`sys/ucadr/uc-disk.lisp` 110-125), and writes 0 once an operation
+  has completed (156-161), so it sees the request exactly from a
+  completion to that write. Status bit 3, the controller's own
+  request flag (`flags` bit 1), keeps its own rule (6.7);
+* the TV's, mode bit 3 AND mode bit 4: it ends at a mode write that
+  clears either bit or a bus reset (which clears bit 4) and starts at a
+  tick or a mode write that makes both set (8.2).
+
+The models derive bit 14 where it is read, at a read of 766040 and at
+the processor's interrupt check (`processor_request`), from the disk's
+stored command and reset condition and the TV's mode; no stored copy
+exists.
 
 ## 5. Bus reset
 
@@ -205,7 +228,7 @@ the processor. Its effect per device:
 
 | Device | Effect |
 |---|---|
-| Bus interface | error status cleared; interrupt status unchanged (`bus_reset` `bus_interface`) |
+| Bus interface | error status cleared; interrupt status unchanged, though bit 14 as read loses the TV's part (section 4) (`bus_reset` `bus_interface`) |
 | Disk controller | none (`bus_reset` `disk_controller`) |
 | I/O board, Chaosnet | none (`bus_reset` `iob`, `chaosnet`) |
 | TV | mode bit 4, the vertical flag, cleared (`bus_reset` `tv`) |
@@ -270,18 +293,18 @@ never set.
 
 A write of register 0 (`command_write`):
 
-* 0 stores command 0, leaves the reset condition and clears
-  interrupt-status bit 14;
+* 0 stores command 0 and leaves the reset condition;
 * exactly 16 resets the controller (`reset_condition`): command, CLP and
   disk address become 0, flags 1-4 clear, and the reset condition is
   entered, in which every register reads 0 and every write other than 0
   or 16 to register 0 is dropped, START included. Unit 0's flags and
-  memory address and interrupt-status bit 14 are unchanged;
+  memory address are unchanged;
 * any other value is dropped in the reset condition; otherwise it
-  becomes the command, and if its bits 11 and 10 are both clear,
-  interrupt-status bit 14 is cleared.
+  becomes the command.
 
-A command write changes no error flag and not status bit 3. Of the
+Each write therefore sets or ends the disk's Xbus request by the
+command bit 11 it leaves (section 4). A command write changes no error
+flag and not status bit 3. Of the
 command, bits 3-0 (code), 8 (fault clear), 9 (recalibrate), 10
 (attention interrupt enable) and 11 (done interrupt enable) have an
 effect; 16 with other bits set is an ordinary command whose START stops
@@ -381,12 +404,13 @@ its status.
 
 Every command that runs completes inside its START write
 (`done_interrupt`). At completion, if command bit 11 is set, the
-controller sets its interrupt request (status bit 3, `flags` bit 1) and
-sets interrupt-status bit 14. Status bit 3 then stays set until a
-controller reset; bit 14 stays set until a command write with bits 11
-and 10 clear (section 4). Setting bit 11 while the controller is idle
-raises nothing. The controller never raises an attention interrupt
-(`attention_interrupt`).
+controller sets its interrupt request (status bit 3, `flags` bit 1), and
+the controller, idle again with bit 11 set, requests on the Xbus
+(section 4). Status bit 3 then stays set until a controller reset; the
+Xbus request lasts until a command write clears bit 11 or the write of
+16. A command write that sets bit 11 while the controller is idle
+requests at once, as on the CADR. The controller never raises an
+attention interrupt (`attention_interrupt`).
 
 ### 6.8 Timing
 
@@ -646,9 +670,17 @@ guest.
 ### 8.2 Vertical interrupt
 
 At each 60 Hz tick the TV sets mode bit 4, the vertical flag, whatever
-bit 3 holds; with mode bit 3 set it also raises the Xbus interrupt,
-which latches interrupt-status bit 14 (`vertical_interrupt`, section 4).
-A guest write of bit 4 set with bit 3 clear raises nothing.
+bit 3 holds (`vertical_interrupt`). The TV requests an Xbus interrupt
+exactly while mode bits 3 and 4 are both set, as a level:
+interrupt-status bit 14 reads 1 while they are (section 4). So a tick
+with bit 3 set requests; a mode write that sets bit 3 while bit 4 is
+set, or bit 4 while bit 3 is set, requests at once; a mode write that
+clears either bit, or a bus reset (which clears bit 4), ends the TV's
+request; and no disk command write affects it. This is the CADR's rule:
+the sync program sets the flag once per frame, and the request is the
+74S08 AND of `MODE INTR ENB` and `VERT FLAG` driven onto `XBUS.INTR L`
+(schematic sheets `cadrtv/nxbctl` D10, `cadrtv/nsyreg` C04,
+`cadrtv/xbdata` F14; E12, TV frame interrupt: the schematics).
 
 The microcode's Xbus entry (`INTRX0`) is reached for every Xbus
 interrupt, the disk controller's included, and, while the PDP-11
@@ -660,35 +692,35 @@ sets bit 3 (E12), so that work runs at the next such entry after a
 tick. `SI:SETUP-CPT` sets bits 3 and 2 of the main TV's mode (E12, Idle
 mouse tracking), after which the frame interrupt itself enters `INTRX0`.
 
-On the CADR the sync program sets the flag once per frame, and the
-request is bit 3 and the flag, held as a level (schematic sheets
-`cadrtv/nxbctl`, `cadrtv/nsyreg`; E12). The model, like the reference
-fork, requests only at the tick and latches interrupt-status bit 14
-(`xbus_line`). The CADR requests exactly while bits 3 and 4 are both
-set, however they were set and whatever clears them; the model latches
-the TV's request only at a tick with bit 3 set, and bit 14 falls only
-at a disk command write. For example, a mode write that sets bit 3 while bit 4 is
-set, or bit 4 while bit 3 is set, requests at once on the CADR and
-nothing in the model until the next tick; a mode write or a bus reset
-that clears bit 3 or bit 4 after a request ends the CADR's request but
-leaves bit 14 set; and a disk command write that clears bit 14 while
-bits 3 and 4 are still set leaves the CADR requesting. Every difference
-needs bit 3, which nothing in a boot sets and `(si:setup-cpt)` does
-(E12), so a session that uses the mouse reaches the second and third:
-after each `INTRX0` that clears bit 4 the CADR stops requesting, while
-the model's bit 14 stays set until a disk command write that clears it
-(section 4).
+With bit 3 set, the `INTRX0` that finds bit 4 and writes it clear ends
+the TV's request, so after `(si:setup-cpt)` the processor sees an Xbus
+request once per frame plus the disk's, as on the CADR. A stored latch
+in its place, set at a tick and cleared only by a disk command write,
+would re-enter the interrupt handler at every interrupt check between
+the two, which at an idle Listener more than doubles the steps per
+macroinstruction (E12, The latch after `(si:setup-cpt)`, which gives
+the measurement and the regression bound).
 
 ### 8.3 Display, power-on and bus reset
 
 The display reads the memory as lines of 768 pixels (decimal), 24 words
 each, from word 0; pixel i is bit i mod 32 of word i / 32, bit 0
-leftmost (`display`). A 1 bit is white on black, or black on white with
-mode bit 2 set. The browser page, as a display choice, paints with the
-polarity inverted (black on white with the bit clear); the bit and all
-guest state are unchanged (`web/screen.ts`). The screen height is the
-host's configuration: 896 lines for the CPT monitor, 963 for usim's
-"other", which the oracle runs (decimal). The display changes no device state.
+leftmost (`display`). Mode bit 2, `MODE BOW` (`cadrtv/nxbctl` F12),
+selects the polarity: with it clear a 1 bit is white and a 0 bit black,
+with it set a 1 bit is black and a 0 bit white. The release's own
+writers of the bit say so (`TV:BLACK-ON-WHITE` sets it, "display one
+bits as black and zeros as white"; `TV:WHITE-ON-BLACK` clears it, "one
+bits as white and zeros as black", `sys/window/shwarm.lisp` 51-69), and
+usim paints the same (the reference fork's `tv.c` 245, 298-303). Every
+host shows the polarity the bit selects, the browser page included: the
+page does not invert it. Power-on clears the bit and no boot writes it
+(E12, TV frame interrupt: the schematics), so a machine started from
+power-on shows white on black until the guest sets it, as
+`(si:setup-cpt)` does (bits 3 and 2, 8.2); the Listener checkpoint the
+page ships is taken after `(si:setup-cpt)` and shows black on white
+(design.md 11.2). The screen height is the host's configuration: 896
+lines for the CPT monitor, 963 for usim's "other", which the oracle runs
+(decimal). The display changes no device state.
 
 At power-on every field is 0 (`power_on`). A bus reset clears mode bit
 4 and nothing else (`bus_reset` `tv`): on the CADR the Xbus reset line
@@ -858,12 +890,11 @@ usim's behaviour unless marked:
 | `unsupported_commands` | read-all, write-all defined | stop |
 | `transfer_ccw_list` | only CLP bits 15-0 count | 16-bit offset added to the whole CLP |
 | `transfer_end_of_disk` | header ECC error | seek error |
-| `done_interrupt` | level-triggered, bit 3 live | edge at completion, bit 3 sticky |
+| `done_interrupt` | level-triggered, bit 3 live | Xbus request the level of command bit 11 (section 4); status bit 3 set at completion, sticky |
 | `attention_interrupt` | level while idle | never |
 | `timing` | disk time | synchronous |
 | `storage` | (usim cannot fail) | stop `FAULT` (safety) |
 | `unibus_acceptance` | arbitration bits 0, 11, 12-13 | ignored, vector overwritten |
-| `xbus_line` | bit 14 is the live line | latch |
 | `bus_reset` `bus_interface` | reset bits unspecified | error status cleared only |
 | `bus_reset` `disk_controller` | XBUS.INIT resets all devices | no effect |
 | `keyboard_high` | bits 8-15 random | 0 |
@@ -877,7 +908,7 @@ usim's behaviour unless marked:
 | `mouse_input` | CSR bit 4 set for a change; remote mouse (CSR bit 0) | bit 4 set at every event; the counters take events whatever bit 0 holds |
 | `iob_interrupts` | ready bits request while set | edge at the event, not held |
 | `mode` (TV) | bits 5-7 read-only sync status | every bit as written |
-| `vertical_interrupt` | the flag set at every frame; interrupt only with bit 3 (`cadrtv/nxbctl`) | the flag at every tick; interrupt only with bit 3, requested at the tick and latched (`xbus_line`) |
+| `vertical_interrupt` | the flag set at every frame; interrupt only with bit 3 (`cadrtv/nxbctl`) | the flag at every tick; request while bits 3 and 4 are both set (`xbus_line`) |
 | `sync_address`, `vertical_spacing`, `undecoded` (TV) | write-only | read 0 and Xbus NXM (safety: usim returns host residue) |
 | `csr` (Chaosnet) | bits 3, 8, 13 write-only; lost count; CRC error; bit 6 read-only | bits 8-10, 12 and 6 stored; lost count and CRC error never set |
 | `host_address_transmit` | storing clears transmit aborted | bit 6 unchanged; words past 7776 dropped |

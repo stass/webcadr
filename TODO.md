@@ -85,40 +85,64 @@ that falls outside or between its packages.
   at an idle Listener only after `(si:setup-cpt)` sets the TV's interrupt
   enable (E12, Idle mouse tracking); a watched run (method in E12) of
   such a session would observe them and settle the clock row.
-- [High] usim fork (`tv.c`, `ucode.c`) and T0 (the TV and bus-interface
-  devices; `devices.dl` `tv` `vertical_interrupt`, `interrupts`
-  `xbus_line`; docs/device-contract.md 4, 8.2): the TV's Xbus request
-  is latched into interrupt-status bit 14 at a tick and falls only at a
-  disk command write, where the CADR requests exactly while mode bits 3
-  and 4 are both set (E12, TV frame interrupt: the schematics). Once
-  `(si:setup-cpt)` sets bit 3, as any mouse session must, every
-  `INTRX0` that clears bit 4 leaves the model interrupting again at each
-  interrupt check until a disk command write that clears it (a write of
-  0, or one with bits 11 and 10 clear; contract 4). Make bit 14 the
-  request line, computed where it is read (the 766040 read and the
-  processor's interrupt check) rather than stored: a disk-owned latch
-  with `xbus_line`'s set and clear rules, OR the TV's level, mode bit 3
-  AND bit 4. Do it in the fork (`set_interrupt_status_reg` caches the
-  request in `interrupt_pending_flag`, `ucode.c` 126-131) and in T0
-  together; the disk latch becomes its own field of the device record
-  (contract 2, the `BUSI` `interrupt_status` mask; a
-  docs/state-contract.md format note). Tests: a mode write clearing bit
-  4 drops bit 14 with no disk request held; a disk command write while
-  the TV level holds leaves it set; a bus reset clearing bit 4 drops
-  the TV's part; and `check-s4-pointer`, the lockstep session that runs
-  `(si:setup-cpt)` to a screen. Update `devices.dl` `tv`
-  `vertical_interrupt` and `interrupts` `xbus_line`, and contract
-  sections 2, 3 (the 766040 read), 4, 5 (bus reset), 6.7 and 8.2, in the same change. A fork
-  build with this rule (`/Volumes/Optaine/lispm/s44-level/level.patch`)
-  runs E12's `b1`, `b2` and `b3` to the same macroinstruction results as
-  the latch (E12, The `b1` halt and the `b2` cursor): the change is for
-  observable results, not a cause of that halt; the dumps differ in the
-  map-reload and PDL-fault meters and the map reuse pointer.
-  It also costs speed: from the Listener checkpoint, `(si:setup-cpt)`
-  at boundary 230,000,000 raises T0's steps to boundary 260,000,000
-  from 9,576,850,873 to 11,152,762,855 (`/Volumes/Optaine/lispm/review/try/`
-  `idleA`, `idleB`); how much of that is the latch rather than the
-  60-cycle work is unmeasured, and a run with the level rule would say.
+- [High] usim fork (`tv.c`, `ucode.c`, `disk-controller.c`) and T0
+  (bus interface, disk and TV devices; `devices.dl` `interrupts`
+  `xbus_line`, `tv` `vertical_interrupt`, `disk_controller`
+  `done_interrupt`): make interrupt-status bit 14 the Xbus line of
+  device contract 4, derived where it is read (the 766040 read, the
+  processor's interrupt check) as (disk command bit 11 AND not the
+  reset condition) OR (TV mode bit 3 AND bit 4), with no stored copy.
+  In the fork, `set_interrupt_status_reg` caches the request in
+  `interrupt_pending_flag` (`ucode.c` 126-131), which must follow
+  every change of either source (the tick, a mode write, a bus reset,
+  a command write, the write of 16). `BUSI` `interrupt_status` loses
+  bit 14 (mask 177775 to 137775), with a docs/state-contract.md format
+  note under its versioning rule; the shipped checkpoint is pinned
+  again. Until this lands, device contract 4, 6.4, 6.7, 8.2 and 11 and
+  machine contract 10.4 state the rule while `devices.dl` still
+  describes the latch: update `xbus_line` (the memo's live line,
+  settled by the schematics and the memo), `vertical_interrupt` and
+  `done_interrupt` in the same change. Tests: a mode write clearing
+  bit 4 drops bit 14 with no disk request; a mode write setting bit 3
+  while bit 4 is set raises it at once; a command write with bit 11
+  clear leaves it set while the TV level holds; a command write with
+  bit 11 set while idle raises it, the write of 16 drops the disk's
+  part; a bus reset drops the TV's part; the regression run of E12
+  (The latch after `(si:setup-cpt)`: the `(si:setup-cpt)` run within
+  the provisional 2% of the baseline's 36.84 steps per
+  macroinstruction, the bound replaced by the first measurement); and
+  `check-s4-pointer` in lockstep with the fixed fork. E12's
+  `ref-level` run (`/Volumes/Optaine/lispm/s44-level/level.patch`, a
+  TV level with the disk's latch) took `b1`, `b2` and `b3` to the same
+  macroinstruction results as the latch (E12, The `b1` halt and the
+  `b2` cursor).
+- [Medium] Listener checkpoint (`tools/build-listener-checkpoint`,
+  `web/listener-checkpoint.json`, `Makefile` `LISTENER_INPUTS`; design.md
+  11.2): after the bit 14 item, the build's session types
+  `(si:setup-cpt)` and Return after the date. A new fixture,
+  `tests/fixtures/100/listener-checkpoint.events`, holds the lines of
+  `tests/fixtures/100/pointer-session.events` below count 170,000,000
+  (its header, the date and the 30 key lines at 161,000,000-161,000,037,
+  as the reference recorded them); the pin's `events` names it and
+  `LISTENER_INPUTS` lists it in place of the typed session. The
+  boundary stays 225,000,000 (provisional: a person checks at
+  `make pin-web-checkpoint` that the screen shows the Listener idle
+  after the form's value; if not, the boundary moves later until it
+  does). `size`, `sha256` and `screen_sha256` are pinned again. Tests:
+  a test of the builder that the pin's event log ends before its
+  boundary; `lm state` on the checkpoint shows TV mode 14 (bits 3 and
+  2) and interrupt status bit 14 clear between frames; the page's
+  browser test that a click on the shipped checkpoint reaches the
+  window system with nothing typed.
+- [Medium] Page polarity (`web/screen.ts`, its tests in `tests/web/`;
+  device contract 8.3): paint the polarity TV mode bit 2 selects (a 1
+  bit black on white with the bit set, white on black with it clear),
+  not its inverse; drop the inversion's comment and the
+  `blackOnWhiteShown` negation. Lands with or after the checkpoint
+  item, so the shipped start is black on white. Tests: the screen tests
+  expect black on white for bit 2 set and white on black for it clear,
+  and a change of bit 2 repaints every row; a browser test that the
+  shipped checkpoint's first frame is black on white.
 - [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
   store need-fetch; each step derives it from LC, byte mode and a
   flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;

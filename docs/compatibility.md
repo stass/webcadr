@@ -77,6 +77,25 @@ adapter is given no boot signal inside a run. The cold boot is the
 supported way to restart, and how the user recovers a machine stuck in a
 loop.
 
+## The display and the mouse after a cold boot
+
+Every host is to show the polarity TV mode bit 2 selects, as the CADR's
+monitor does: a 1 bit white on black with the bit clear, black on white
+with it set (device contract 8.3). Power-on clears mode bits 3-0 and no
+boot of System 100 writes bits 3 or 2 (E12, TV frame interrupt: the
+schematics), so a machine started from power-on, on the page or
+natively, shows white text on a black screen, and at an idle Listener
+tracks the mouse only at disk completions (device contract 7.3). This is
+the CADR's behaviour with this band, not a fault. `(si:setup-cpt)` sets
+both bits (black on white, frame interrupt enabled). design.md 11.2 has
+the shipped Listener checkpoint taken after it, so that a page that
+resumes the checkpoint needs nothing typed; until TODO.md's checkpoint
+and page-polarity items land, the shipped checkpoint is taken without it
+and the page paints the inverse of bit 2. A boot signal is not a power
+reset: the bus reset it causes clears only mode bit 4, so a cold boot
+signalled on a running machine keeps the bits it had (device contract 5,
+8.3).
+
 ## Microloads other than the release's
 
 The microload record (engine 3.6), and with it the macroinstruction
