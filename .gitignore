@@ -5,3 +5,5 @@
 /.claude/worktrees/
 # Release packs (tools/build-pack) are build products.
 *.lmpk
+# The browser tests' development tools (web/package.json); never committed.
+/web/node_modules/

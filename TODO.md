@@ -1055,10 +1055,6 @@ that falls outside or between its packages.
   Choose the slices-without-input/output/screen-change threshold and the
   reduced rate, measure the guest's response to a key after idling, and
   set the policy in design 8.2 and engine 9.2.
-- [Medium] tests/web/input-browser.test.mjs: S5.3's browser test (type and
-  click through a session, nothing held after focus loss) is skipped: it
-  needs the S5.7b DevTools runner, which drives the page's test hook
-  (`?test-hook`, web/page.ts `TestHook`). The file lists its steps.
 - [Low] web/page.ts, web/worker.ts: a stalled fetch (the worker's assets
   or `lm-core.wasm`) leaves the status line on its progress message
   ("loading the assets and starting") with no
@@ -1108,6 +1104,15 @@ that falls outside or between its packages.
   claim, `withStorage`, open, reset and export into a module with the
   core's creation passed in, and test it under Node with a start whose
   open or pass is held back.
+- [Low] web/worker.ts `hidden` case, web/main.ts `visibilitychange`: no
+  test runs a hidden page end to end. The Node tests cover the page
+  posting the message (tests/web/page-surface.test.mjs) and the
+  write-behind's and checkpointer's own answers to a pass, but nothing
+  checks that the worker's `hidden` case starts both (the unit side is the
+  [Medium] item above). Playwright cannot hide a page, but a browser test
+  can redefine `document.visibilityState` as `"hidden"`, dispatch
+  `visibilitychange`, and then check through the test hook that a
+  write-behind pass and a checkpoint were taken.
 - [Low] tests/web/block-store.test.mjs: the crash sweeps tear the last
   write at chosen offsets but never combine a crash with short writes
   (`maxWrite`), so a header record split across two writes, one of them

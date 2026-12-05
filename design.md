@@ -750,7 +750,7 @@ that the machine is running T0. Browser tests drive the page through a
 test hook that exists only when the page's URL carries the `test-hook`
 query parameter: it reports the page's status, the keys and buttons the
 guest holds and the SHA-256 of the screen in the PBM form `lm boot
---screen` writes, and it injects keys and mouse events through the
+--screen` writes (or of a band of its rows), and it injects keys and mouse events through the
 page's own input. It is a property of the page's window, so only script
 on the page's origin reaches it, and it grants that script nothing it
 could not already do through the document.
@@ -952,6 +952,21 @@ Fixtures are small state images extracted from the reference with recorded
 provenance; a fixture omits the control store and dispatch memory only
 when they are the committed `MCR1` contents. Synthetic cases cover what the
 reference cannot reach.
+
+Browser tests drive the page through its test hook (10.3) with
+Playwright (`playwright-core`, pinned in `web/package.json`), which drives
+Chromium over the DevTools protocol and Firefox and WebKit over its own,
+so one test runs in all three engines; E13 measured the same browsers. It
+is a development tool: never bundled or shipped, its browsers kept in
+Playwright's cache outside the repository. A test serves the release tree
+from 127.0.0.1 and aborts any request to another origin. The G3 workload
+subset compares the screen above the who-line, after each step, with
+`lm boot`'s after the same keys from the same checkpoint; the who-line is
+left out because its clock follows the host. Its first steps type through
+the browser's own keyboard events, so the key map from
+`KeyboardEvent.code` to Space Cadet keys is checked end to end, and the
+rest through the hook. Playwright does not hide a page,
+so the hidden page's path is tested under Node.
 
 ### 13.3 Performance
 

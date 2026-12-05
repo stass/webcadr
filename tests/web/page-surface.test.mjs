@@ -387,6 +387,21 @@ test("the screen digest is SHA-256 of the screen's PBM, the form lm boot --scree
   assert.equal(digest, createHash("sha256").update(p.page.screen.pbm()).digest("hex"));
 });
 
+test("the rows digest is SHA-256 of the PBM's pixels in those rows alone, and refuses rows off the screen", async () => {
+  const p = running();
+  p.fromWorker(frame(1, [2], 0b101));
+  const hook = p.page.testHook();
+  /* The PBM's pixels with its header and line breaks removed, as a test cuts lm boot --screen's dump. */
+  const pixels = new TextDecoder().decode(p.page.screen.pbm()).split("\n").slice(2).join("");
+  const rows = (top, bottom) => createHash("sha256").update(pixels.slice(top * 768, bottom * 768)).digest("hex");
+  assert.equal(await hook.rowsDigest(0, 2), rows(0, 2));
+  assert.equal(await hook.rowsDigest(2, 3), rows(2, 3));
+  assert.notEqual(await hook.rowsDigest(2, 3), await hook.rowsDigest(1, 2), "row 2 holds the frame's two pixels");
+  assert.equal(pixels.slice(2 * 768, 3 * 768), ("101" + "0".repeat(29)).repeat(24), "each word's 1 bits are 1s in the dump");
+  for (const [top, bottom] of [[-1, 2], [2, 2], [0, 964], [0.5, 2]])
+    await assert.rejects(hook.rowsDigest(top, bottom), RangeError);
+});
+
 test("the screen's PBM is P1 with a 1 for a 1 bit under either polarity, 70 pixels a line", () => {
   for (const blackOnWhite of [false, true]) {
     const screen = new Screen();

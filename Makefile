@@ -171,7 +171,7 @@ STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
 
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
-.PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
+.PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
 .PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
@@ -478,6 +478,18 @@ check-web: web
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
 	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
 	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
+
+# The browser tests (plan.md S5.7b): the page from web-release's tree,
+# served on 127.0.0.1 and driven in Playwright's headless Chromium,
+# Firefox and WebKit through its test hook; the G3 subset is checked
+# against lm boot from the same checkpoint. Not part of check: each test
+# skips, saying what is missing, without Playwright (npm ci --prefix
+# web), a browser in PLAYWRIGHT_BROWSERS_PATH or the release files and
+# the Listener checkpoint (make web-release). BROWSERS picks browsers.
+check-web-browser: web $(LM_BIN)
+	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
+	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
+	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 tests/browser/
 
 # Serves the page with the release files (web-release) on
 # 127.0.0.1:$(WEB_PORT) from a plain static server, for a manual smoke test.

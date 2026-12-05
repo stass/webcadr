@@ -79,6 +79,14 @@ export class Screen {
     return out;
   }
 
+  /* The rows from top up to bottom as pbm() writes their pixels, '0' or '1' each, with no header and no newlines. */
+  rowPixels(top: number, bottom: number): Uint8Array<ArrayBuffer> {
+    if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || top >= bottom || bottom > SCREEN_HEIGHT)
+      throw new RangeError(`rows ${top} to ${bottom} are not a range of the screen's ${SCREEN_HEIGHT}`);
+    const one = this.blackOnWhite ? BLACK : WHITE;
+    return Uint8Array.from(this.rgba.subarray(top * SCREEN_WIDTH, bottom * SCREEN_WIDTH), (p) => (p === one ? 0x31 : 0x30));
+  }
+
   /* Expands one row: pixel i is bit i mod 32 of word i / 32, a 1 bit black on white or white on black. */
   private paintRow(row: number): void {
     const [one, zero] = this.blackOnWhite ? [BLACK, WHITE] : [WHITE, BLACK];

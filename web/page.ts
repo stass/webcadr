@@ -104,6 +104,11 @@ export interface TestHook {
   status(): HookStatus;
   /* SHA-256, hex, of Screen.pbm(): equal to the digest of what `lm boot --screen` writes for the same screen. */
   screenDigest(): Promise<string>;
+  /*
+   * SHA-256, hex, of Screen.rowPixels(top, bottom): the rows from top up
+   * to bottom, so a test can leave out the who-line's clock.
+   */
+  rowsDigest(top: number, bottom: number): Promise<string>;
   heldWords(): number[];
   heldSwitches(): number;
   /*
@@ -352,7 +357,8 @@ export class Page {
   testHook(): TestHook {
     return {
       status: () => this.hookStatus(),
-      screenDigest: () => this.screenDigest(),
+      screenDigest: () => this.digest(this.screen.pbm()),
+      rowsDigest: async (top, bottom) => this.digest(this.screen.rowPixels(top, bottom)),
       heldWords: () => this.input.keyboard.heldWords(),
       heldSwitches: () => this.input.mouse.heldSwitches(),
       key: (name, down) => {
@@ -471,11 +477,12 @@ export class Page {
     };
   }
 
-  private async screenDigest(): Promise<string> {
+  /* SHA-256, hex, of bytes. */
+  private async digest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
     /* Absent outside a secure context (https, or localhost). */
     const subtle: SubtleCrypto | undefined = globalThis.crypto?.subtle;
     if (subtle === undefined) throw new Error("the screen digest needs SHA-256, which this page has only in a secure context");
-    const digest = new Uint8Array(await subtle.digest("SHA-256", this.screen.pbm()));
+    const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
     return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 }

@@ -1,0 +1,9 @@
+{
+  "name": "webcadr-web-tests",
+  "private": true,
+  "license": "MIT",
+  "description": "Development tools for the page's browser tests (make check-web-browser); nothing here is bundled or shipped",
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
