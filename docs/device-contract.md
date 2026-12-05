@@ -684,9 +684,11 @@ the model's bit 14 stays set until a disk command write that clears it
 The display reads the memory as lines of 768 pixels (decimal), 24 words
 each, from word 0; pixel i is bit i mod 32 of word i / 32, bit 0
 leftmost (`display`). A 1 bit is white on black, or black on white with
-mode bit 2 set. The screen height is the host's configuration: 896
-lines for the CPT monitor, 963 for usim's "other", which the oracle
-runs (decimal). The display changes no device state.
+mode bit 2 set. The browser page, as a display choice, paints with the
+polarity inverted (black on white with the bit clear); the bit and all
+guest state are unchanged (`web/screen.ts`). The screen height is the
+host's configuration: 896 lines for the CPT monitor, 963 for usim's
+"other", which the oracle runs (decimal). The display changes no device state.
 
 At power-on every field is 0 (`power_on`). A bus reset clears mode bit
 4 and nothing else (`bus_reset` `tv`): on the CADR the Xbus reset line

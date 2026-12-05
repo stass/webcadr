@@ -120,7 +120,11 @@ export interface TestHook {
    * keys, a press reaches the worker only while the machine runs.
    */
   key(name: string, down: boolean): void;
-  /* A pointer event: whole or fractional motion, and PointerEvent.buttons (0 to 7). */
+  /*
+   * A pointer event: whole or fractional motion in CSS pixels, which the
+   * page's Mouse divides by the scale the screen is shown at, and
+   * PointerEvent.buttons (0 to 7).
+   */
   mouse(dx: number, dy: number, buttons: number): void;
 }
 

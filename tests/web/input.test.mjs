@@ -221,6 +221,30 @@ test("each pointer event that moves or changes buttons is one mouse event, fract
   ]);
 });
 
+test("motion is divided by the scale the screen is shown at, fractions carried, so counts are screen pixels", () => {
+  const moved = (scale, moves) => {
+    const { sent, send } = recorder();
+    const mouse = new Mouse(send, () => scale);
+    moves.forEach(([movementX, movementY]) => mouse.pointer({ movementX, movementY, buttons: 0 }));
+    return sent.reduce(([x, y], e) => [x + e.dx, y + e.dy], [0, 0]);
+  };
+  assert.deepEqual(moved(2, [[10, -10]]), [5, -5]);
+  assert.deepEqual(moved(1.5, [[1, -1], [1, -1], [1, -1]]), [2, -2], "the remainder carries");
+  assert.deepEqual(moved(1, [[3, 4], [0.5, 0], [0.5, 0]]), [4, 4]);
+  assert.deepEqual(moved(0.5, [[3, 0]]), [6, 0], "a reduced screen moves the cursor further");
+  for (const bad of [0, -2, NaN, Infinity]) assert.deepEqual(moved(bad, [[3, 4]]), [3, 4], `scale ${bad} counts as 1`);
+});
+
+test("the mouse reads the scale at each event, so a refit takes effect at once", () => {
+  const { sent, send } = recorder();
+  let scale = 1;
+  const mouse = new Mouse(send, () => scale);
+  mouse.pointer({ movementX: 4, movementY: 0, buttons: 0 });
+  scale = 4;
+  mouse.pointer({ movementX: 4, movementY: 0, buttons: 0 });
+  assert.deepEqual(sent.map((e) => e.dx), [4, 1]);
+});
+
 test("releasing the mouse lets go of held buttons and sends nothing when none is held", () => {
   const { sent, send } = recorder();
   const mouse = new Mouse(send);
@@ -295,7 +319,7 @@ function page() {
   const palette = new FakeElement("p");
   const window = new EventTarget();
   const { sent, send } = recorder();
-  const input = attachInput({ screen, document, window, palette }, send);
+  const input = attachInput({ screen, document, window, palette, scale: () => 2 }, send);
   /* Keys reach the document's capture listeners; the fake has no tree to propagate through. */
   const type = (code) => {
     const d = key("keydown", code);
@@ -314,9 +338,9 @@ test("through the page, typed keys and clicks reach the worker in order, and foc
   assert.equal(type("F12"), false, "an unmapped key keeps the browser's action");
   assert.equal(type("Backspace"), true, "Backspace is Rubout's, so the browser's action is prevented");
   screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, buttons: 1, movementX: 0, movementY: 0 }));
-  /* The coalesced moves are sent one by one, never merged. */
-  const parts = [{ movementX: 2, movementY: 0, buttons: 1 }, { movementX: 3, movementY: 1, buttons: 1 }];
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, movementX: 5, movementY: 1,
+  /* The coalesced moves are sent one by one, never merged, each divided by the screen's scale, 2. */
+  const parts = [{ movementX: 4, movementY: 0, buttons: 1 }, { movementX: 6, movementY: 2, buttons: 1 }];
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, movementX: 10, movementY: 2,
     getCoalescedEvents: () => parts }));
   screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, movementX: 0, movementY: 0 }));
   assert.equal(screen.focused, 1);

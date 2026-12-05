@@ -108,19 +108,23 @@ test("a TV memory smaller than the screen is refused", () => {
   assert.throws(() => new ScreenRows().note(new Uint32Array(SCREEN_WORDS - 1), 0), RangeError);
 });
 
-test("the page's pixels show the frames' bits, a 1 bit white on black or black on white by mode bit 2", () => {
+test("the page's pixels show the frames' bits with mode bit 2 inverted: a 1 bit black on white with it clear, white on black with it set", () => {
   const rows = new ScreenRows();
   const screen = new Screen();
+  const rgba = new Uint32Array(screen.pixels.buffer);
+  assert.ok(rgba.every((p) => p === WHITE), "before the first frame the screen shows 0 bits, white");
+  assert.equal(screen.blackOnWhiteShown, true);
   const m = memory({ 0: 0b101, [LINE_WORDS * 962 + 23]: 0x80000000 });
   rows.note(m, 0);
   deliver(rows, screen);
-  const rgba = new Uint32Array(screen.pixels.buffer);
-  assert.deepEqual([...rgba.subarray(0, 4)], [WHITE, BLACK, WHITE, BLACK]);
-  assert.equal(rgba[SCREEN_WIDTH * SCREEN_HEIGHT - 1], WHITE);
+  assert.equal(screen.blackOnWhiteShown, true);
+  assert.deepEqual([...rgba.subarray(0, 4)], [BLACK, WHITE, BLACK, WHITE]);
+  assert.equal(rgba[SCREEN_WIDTH * SCREEN_HEIGHT - 1], BLACK);
   rows.note(m, 0o4);
   const { span } = deliver(rows, screen);
   assert.deepEqual(span, { top: 0, bottom: SCREEN_HEIGHT }, "a new polarity repaints every row");
-  assert.deepEqual([...rgba.subarray(0, 4)], [BLACK, WHITE, BLACK, WHITE]);
+  assert.equal(screen.blackOnWhiteShown, false);
+  assert.deepEqual([...rgba.subarray(0, 4)], [WHITE, BLACK, WHITE, BLACK]);
   m[LINE_WORDS * 3] = 1;
   m[LINE_WORDS * 8] = 1;
   rows.note(m, 0o4);

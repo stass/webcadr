@@ -91,7 +91,7 @@ const page = new Page({
   ask,
   save: saveFile,
   persistence: navigator.storage,
-}, (send) => attachInput({ screen: canvas, document, window, palette }, send));
+}, (send) => attachInput({ screen: canvas, document, window, palette, scale: () => shownScale }, send));
 page.watch(window);
 /* The page's handlers own the status line from here on; web/index.html's early handler stands down. */
 statusLine.setAttribute("data-page", "");
@@ -146,9 +146,12 @@ showAssets(assets);
 const screenArea = byId<HTMLElement>("screen-area");
 /* Each side: web/style.css's 20px bezel ring and the screen's focus outline (2px at 22px). */
 const BEZEL_ROOM = 2 * 24;
+/* The CSS pixels a screen pixel fit() last applied, which the mouse divides motion by (web/input.ts Mouse). */
+let shownScale = 1;
 
 function fit(): void {
   const scale = screenScale(screenArea.clientWidth - BEZEL_ROOM, screenArea.clientHeight - BEZEL_ROOM, devicePixelRatio);
+  shownScale = scale.scale;
   canvas.style.width = `${scale.cssWidth}px`;
   canvas.style.height = `${scale.cssHeight}px`;
   canvas.style.imageRendering = scale.smooth ? "auto" : "pixelated";

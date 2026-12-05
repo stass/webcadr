@@ -156,26 +156,36 @@ export const switchesOf = (buttons: number) => (buttons & 1) | ((buttons & 4) >>
 
 /*
  * The mouse: each pointer event's motion and buttons as one mouse event,
- * sent when it moves the counters or changes the switches. Motion counts
- * are whole: a fraction carries into the next event. One event's count
- * is clamped to what the board takes (-2048 to 2047), which no physical
- * motion between two pointer events reaches; a clamped motion carries
- * nothing.
+ * sent when it moves the counters or changes the switches. Motion is in
+ * CSS pixels; scale() gives the CSS pixels a screen pixel the screen is
+ * shown at (web/screen.ts screenScale), read at each event, and the motion
+ * is divided by it: counts are in screen pixels, so the cursor's speed
+ * does not depend on the size the screen is shown at (the guest applies
+ * its own speed table to the counts). A scale that is not a positive
+ * finite number counts as 1. Motion counts are whole: the motion short of
+ * a whole screen pixel carries into the next event, kept in CSS pixels so
+ * rounding in the division loses nothing. One event's count is clamped to
+ * what the board takes (-2048 to 2047), which a heavily reduced screen
+ * can reach; a clamped motion carries nothing.
  */
 export class Mouse {
   private readonly send: Send;
+  private readonly scale: () => number;
   private switches = 0;
   private carryX = 0;
   private carryY = 0;
 
-  constructor(send: Send) {
+  constructor(send: Send, scale: () => number = () => 1) {
     this.send = send;
+    this.scale = scale;
   }
 
   pointer(event: PointerFields): void {
     const switches = Number.isInteger(event.buttons) ? switchesOf(event.buttons) : this.switches;
-    const [dx, carryX] = whole(this.carryX + finite(event.movementX));
-    const [dy, carryY] = whole(this.carryY + finite(event.movementY));
+    const given = this.scale();
+    const scale = Number.isFinite(given) && given > 0 ? given : 1;
+    const [dx, carryX] = whole(this.carryX + finite(event.movementX), scale);
+    const [dy, carryY] = whole(this.carryY + finite(event.movementY), scale);
     this.carryX = carryX;
     this.carryY = carryY;
     if (dx === 0 && dy === 0 && switches === this.switches) return;
@@ -198,11 +208,11 @@ export class Mouse {
 
 const finite = (n: number) => (Number.isFinite(n) ? n : 0);
 
-/* A motion as a count the board takes and the fraction left over. */
-function whole(motion: number): [number, number] {
-  const count = Math.trunc(motion) || 0; /* never -0 */
+/* A motion in CSS pixels as a count of screen pixels the board takes, and the CSS pixels left over. */
+function whole(motion: number, scale: number): [number, number] {
+  const count = Math.trunc(motion / scale) || 0; /* never -0 */
   const clamped = Math.min(MOUSE_COUNT_MAX, Math.max(MOUSE_COUNT_MIN, count));
-  return [clamped, clamped === count ? motion - count : 0];
+  return [clamped, clamped === count ? motion - count * scale : 0];
 }
 
 /* The page elements input attaches to, as far as it uses them. */
@@ -211,6 +221,7 @@ export interface InputTargets {
   document: Document;
   window: Window; /* whose blur says the page lost focus to another window */
   palette: HTMLElement; /* receives a button for each palette key */
+  scale(): number; /* CSS pixels a screen pixel the screen is shown at now (Mouse) */
 }
 
 export interface Input {
@@ -235,10 +246,10 @@ export interface Input {
  */
 export function attachInput(targets: InputTargets, send: Send,
                             map: ReadonlyMap<string, string> = DEFAULT_KEY_MAP): Input {
-  const { screen, document, window, palette } = targets;
+  const { screen, document, window, palette, scale } = targets;
   const keyboard = new Keyboard(send);
   const keys = new BrowserKeys(keyboard, map);
-  const mouse = new Mouse(send);
+  const mouse = new Mouse(send, scale);
   const releaseAll = () => {
     keyboard.releaseAll();
     mouse.releaseAll();

@@ -5,6 +5,11 @@
 // frames from the worker have built it, one bit a pixel, expanded to the
 // RGBA pixels a canvas paints, and the scale the canvas is shown at. It
 // holds no DOM, so Node tests drive it as the page does.
+//
+// The page shows the polarity inverted from what TV mode bit 2 selects
+// (device contract 8.3), as a display choice: a 1 bit is black on white
+// with the bit clear and white on black with it set. The guest's state is
+// not touched; only the pixels differ.
 
 import { LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
 
@@ -24,12 +29,13 @@ export class Screen {
   private readonly rgba = new Uint32Array(this.pixels.buffer);
   /* The screen's bits as the frames gave them, kept so a change of polarity repaints every row. */
   private readonly bits = new Uint32Array(SCREEN_WORDS);
-  private blackOnWhite = false;
+  /* TV mode bit 2 as the last frame gave it. */
+  private modeBlackOnWhite = false;
   /* The serial the next frame must carry. */
   private serial = 1;
 
   constructor() {
-    this.rgba.fill(BLACK);
+    this.rgba.fill(this.zero);
   }
 
   /* The serial of the next frame, which web/protocol.ts checkFrame requires. */
@@ -37,9 +43,18 @@ export class Screen {
     return this.serial;
   }
 
-  /* The polarity the last frame gave: a 1 bit dark on light when true. */
+  /* The polarity the pixels show: a 1 bit dark on light when true; the inverse of the last frame's mode bit 2. */
   get blackOnWhiteShown(): boolean {
-    return this.blackOnWhite;
+    return !this.modeBlackOnWhite;
+  }
+
+  /* The colours of a 1 bit and a 0 bit under the shown polarity. */
+  private get one(): number {
+    return this.blackOnWhiteShown ? BLACK : WHITE;
+  }
+
+  private get zero(): number {
+    return this.blackOnWhiteShown ? WHITE : BLACK;
   }
 
   /* Applies a checked frame (checkFrame with this.next); returns the rows to repaint, null for none. */
@@ -48,8 +63,8 @@ export class Screen {
     this.serial++;
     frame.rows.forEach((row, n) =>
       this.bits.set(frame.words.subarray(n * LINE_WORDS, (n + 1) * LINE_WORDS), row * LINE_WORDS));
-    if (frame.blackOnWhite !== this.blackOnWhite) {
-      this.blackOnWhite = frame.blackOnWhite;
+    if (frame.blackOnWhite !== this.modeBlackOnWhite) {
+      this.modeBlackOnWhite = frame.blackOnWhite;
       for (let row = 0; row < SCREEN_HEIGHT; row++) this.paintRow(row);
       return { top: 0, bottom: SCREEN_HEIGHT };
     }
@@ -69,7 +84,7 @@ export class Screen {
     const header = `P1\n${SCREEN_WIDTH} ${SCREEN_HEIGHT}\n`;
     const pixels = SCREEN_WIDTH * SCREEN_HEIGHT;
     const out = new Uint8Array(header.length + pixels + Math.floor((pixels - 1) / 70));
-    const one = this.blackOnWhite ? BLACK : WHITE;
+    const one = this.one;
     let n = 0;
     for (const c of header) out[n++] = c.charCodeAt(0);
     for (let i = 0; i < pixels; i++) {
@@ -83,13 +98,13 @@ export class Screen {
   rowPixels(top: number, bottom: number): Uint8Array<ArrayBuffer> {
     if (!Number.isInteger(top) || !Number.isInteger(bottom) || top < 0 || top >= bottom || bottom > SCREEN_HEIGHT)
       throw new RangeError(`rows ${top} to ${bottom} are not a range of the screen's ${SCREEN_HEIGHT}`);
-    const one = this.blackOnWhite ? BLACK : WHITE;
+    const one = this.one;
     return Uint8Array.from(this.rgba.subarray(top * SCREEN_WIDTH, bottom * SCREEN_WIDTH), (p) => (p === one ? 0x31 : 0x30));
   }
 
-  /* Expands one row: pixel i is bit i mod 32 of word i / 32, a 1 bit black on white or white on black. */
+  /* Expands one row: pixel i is bit i mod 32 of word i / 32, in the shown polarity's colours. */
   private paintRow(row: number): void {
-    const [one, zero] = this.blackOnWhite ? [BLACK, WHITE] : [WHITE, BLACK];
+    const { one, zero } = this;
     const base = row * LINE_WORDS;
     let pixel = row * SCREEN_WIDTH;
     for (let w = base; w < base + LINE_WORDS; w++) {
