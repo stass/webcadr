@@ -786,7 +786,7 @@ src/image/       disk label, band reader, state image, the attached disk
                  image's whole-block access and copy-on-write overlay
 src/peer/        the Chaosnet peer and the release pack's store
                  (docs/chaosnet-peer.md)
-src/isa/         macroinstruction decoder and disassembler (tool code)
+src/isa/         macroinstruction decoder and disassembler (lm disasm, census)
 src/host/        native host; wasm exports
 profiles/100/    sources.lock, extractors, tables, evidence notes
 reference/       usim fork pin, build and run scripts (the fork is a separate repository)
