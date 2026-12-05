@@ -87,10 +87,7 @@ awklog arrangement measured again there.
 | negative suites not slower | 3.7 s wall, 39 s CPU -> 2.4 s, 2.4 s | 11.1 s wall, 125 s CPU -> 4.3 s, 4.3 s |
 
 The migration's remaining tables, each in its own change (section 4;
-section 7 lists those that have moved), the hand-written one first:
-`state-image`
-(which `LM::StateLayout` reads with the device table); then the
-extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
+section 7 lists those that have moved), are the extracted `word`, `isa`, `fef`, `disk` and `objects`, each written by
 the extractor in Strata's language as `layout` is; then step 4 for
 `devices` and `layout`, whose awklog paths and transitional tests are
 deleted, and the removal of awklog itself.
@@ -185,8 +182,8 @@ decides:
 | loader | `LM::Devices` (`tools/lib/lm/devices.rb`) | `LM::StrataDevices` (`tools/lib/lm/strata_devices.rb`), building the same `LM::Devices::Model` |
 | negative cases | `tests/tools/test_device_rules.rb` | `tests/tools/test_strata_device_rules.rb` |
 
-The awklog path stays the one `LM::StateLayout` and
-`tests/tools/test_profile_devices.rb` read. The transitional test,
+The awklog path stays the one `tests/tools/test_profile_devices.rb`
+reads; `LM::StateLayout` reads the Strata copy (section 7). The transitional test,
 `tests/tools/test_strata_devices.rb`, requires the two loaders' models
 to be equal, every relation the two programs share, stated or derived,
 to hold the same rows, so the two copies of the facts cannot drift
@@ -287,10 +284,10 @@ column list: `LM::StrataDevices` reads `Data` rows by member and copies
 the metadata relations whole with `to_h`, so a new column reaches the
 model without a loader edit.
 
-**`make check-generated`.** No generator reads `LM::Devices`:
-`LM::StateLayout` reads the awklog copy of the device table with
-`state-image.dl` in one run, and that run is not ported. The headers
-are byte-identical, but for `devices` the gate cannot tell the engines
+**`make check-generated`.** No generator reads `LM::Devices`; the
+device record in `state_layout.h` comes from the Strata copy, which
+`LM::StateLayout` reads with `state-image` (section 7). The headers are
+byte-identical, but for `devices` the gate cannot tell the engines
 apart; for `layout` it does (section 6).
 
 **What lispm relies on.** Every item of section 3 is in the vendored
@@ -449,6 +446,7 @@ base: a load is the median of three runs, a suite one run.
 |---|---|---|---|---|
 | `cadr` | equal (but the empty `conflicts_with`), and the same rows in every relation both programs declare; `cadr_table.h`, `alu_table.h`, `cadr_alu_vectors.h` and `H12-census.md` byte-identical | 101 cases, 82 drawing one finding and 19 a fixed list of several | 2.2 s -> 0.40 s | 17.9 s wall, 244 s CPU -> 8.8 s, 8.8 s |
 | `keyboard` | both engines give every relation of the program, stated or derived, the same rows; the same constraint labels but `conflicted` and the same relations but the extracted ones; declarations and constraint bodies compared by reading; the entries of `web/cadet-keys.ts` byte-identical, its comment naming the new source | 29: every constraint, `lone per` key and interval of `strata/rules/keyboard.dl`, two references and `cited`; 28 draw one finding, `cadet_single` two (Repeat shares the Shift keys' bit with each); a press word of another key carries its release word, and a shifting key without a partner keeps a meaning as a named key, so that neither edit breaks a second check | `tools/gen-keymap` 0.55 s -> 0.18 s | `test_profile_keyboard.rb` 3.4 s wall, 3.2 s CPU -> 0.41 s, 0.40 s |
+| `state-image` | equal, and the same rows in all 81 relations both programs declare, the four helper relations the awklog rules leave undeclared declared for the comparison; `state_layout.h` byte-identical | 67 cases, 64 drawing one finding and 3 a fixed list of two | 1.21 s -> 0.28 s | 24.6 s wall, 23.3 s CPU -> 0.90 s, 0.89 s |
 
 **`cadr`.** The facts are the one-off converter's output (section 4:
 comments, symbols with their colon, the column `class` named
@@ -481,3 +479,27 @@ Of the cases, 24 draw more than their label when restated:
 
 A case is added for a word wider than 53 bits, which no case covered;
 `include/lm/cadr.h`'s 64-bit word mask relies on the bound.
+
+**`state-image`.** The facts are the one-off converter's output
+(comments, symbols with their colon); the awklog facts already named
+their columns, and no fact is restated. `strata/rules/state-image.dl` is
+the hand rewrite, label for label, checked in one program with the
+device table, whose `devs` relations the model reads. `mask_fits`
+shifts by the field's whole width and binds no variable to print the
+mask, whose interval is written in octal and bounds it to 53 bits.
+`LM::StateLayout` builds its model from each row's `to_h` with every
+symbol as its name, the values its readers take.
+
+24 cases are the awklog cases as edits. Three of those edits are chosen
+to draw exactly what the case names: two fields overlap through a second
+element rather than a widened type, which would be misaligned too; the
+byte string without its byte count is the last field of its layout, so
+no member goes missing at byte 0; and the layout that contains itself
+asserts `fills` with `no_cycle`, since the member that holds it extends
+it. The other 43 cover each declaration check an edit can reach; two of
+them, a field with two sizes and two members of one name, draw the
+declaration's finding with the constraint that does not read the
+relation. A facts file holding an undeclared relation, a fact without a
+column or a derived row is refused when the database is built
+(`Strata::ProgramError`), and one holding a rule when it is parsed
+(`Strata::ParseError`), not with a finding.

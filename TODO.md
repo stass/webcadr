@@ -250,10 +250,10 @@ that falls outside or between its packages.
   (docs/strata-trial.md section 4).
 - [Medium] docs/strata-trial.md: the migration to Strata. The trial has
   run on `devices` and `layout` and Strata wins (section 2 of that
-  document) and `cadr` and `keyboard` live only in Strata; the remaining
-  tables move one change at a time (section 4): `state-image`, then
-  `word`, `isa`, `fef`, `disk` and `objects`, then the awklog paths of
-  `devices` and `layout`, then
+  document) and `cadr`, `keyboard` and `state-image` live only in Strata;
+  the remaining tables move one change at a time (section 4): `word`,
+  `isa`, `fef`, `disk` and `objects`, then the awklog paths of `devices`
+  and `layout`, then
   awklog. Until a table's awklog path is deleted, profiles/100/devices.dl,
   documents.dl, rules/metadata.dl, rules/devices.dl and rules/layout.dl
   have Strata copies under profiles/100/strata/ (the metadata rules split
@@ -269,8 +269,10 @@ that falls outside or between its packages.
   generated from strata/layout.dl; their text follows at `layout`'s step 4.
   include/lm/cadr_table.h, src/cadr/alu_table.h, tests/unit/cadr_alu_vectors.h
   and profiles/100/evidence/H12-census.md likewise name profiles/100/cadr.dl,
-  which is profiles/100/strata/cadr.dl: change the source text
-  tools/lib/lm/gen/cadr_tables.rb and tools/ucode-census write, and
+  and include/lm/state_layout.h names profiles/100/state-image.dl, which are
+  profiles/100/strata/cadr.dl and strata/state-image.dl: change the source
+  text tools/lib/lm/gen/cadr_tables.rb, tools/ucode-census and
+  tools/lib/lm/gen/state_layout.rb write, and
   regenerate, in one change.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which

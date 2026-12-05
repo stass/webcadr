@@ -256,7 +256,7 @@ value before it reads it into memory (section 5, `lm_state_facts`).
 ## 3. Sections
 
 **The layout file.** Every fixed layout of sections 2 and 3 is also held,
-machine-readable, in `profiles/100/state-image.dl`: the file header,
+machine-readable, in `profiles/100/strata/state-image.dl`: the file header,
 the section header, IDNT and its partition, the CPU record, the fixed
 parts of PMEM and DISK, the frame and block record headers, and
 the element of each array section. For each field it gives the offset,

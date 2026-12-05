@@ -10,7 +10,7 @@
 % what each section holds and how the extractor reads it; the design of
 % facts and rules is docs/profile-datalog.md; the loader is
 % tools/lib/lm/layout.rb. Reading awklog: see the head of
-% rules/state-image.dl.
+% rules/metadata.dl.
 %
 % Ids. A section is layout_<section>; an entry of a list is its section's
 % id and its name; a sub-object under key K of a fact F is F_K, the k-th

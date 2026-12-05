@@ -18,7 +18,7 @@
 % block; every field within a 32-bit word. A table of another shape fails
 % here, before a reader runs.
 %
-% Reading awklog: see the head of rules/state-image.dl.
+% Reading awklog: see the head of rules/metadata.dl.
 
 % ---- Closed vocabularies ----
 

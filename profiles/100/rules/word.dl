@@ -9,7 +9,7 @@
 % docs/profile-datalog.md is the design, rules/metadata.dl the shared
 % citation and mark rules.
 %
-% Reading awklog: see the head of rules/state-image.dl.
+% Reading awklog: see the head of rules/metadata.dl.
 
 % ---- The lists of the table ----
 

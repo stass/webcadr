@@ -16,7 +16,7 @@
 % io.json and cadr.dl, the usim pin, TODO.md and docs/compatibility.md
 % are Ruby, in tests/tools/test_profile_devices.rb.
 %
-% Reading awklog: see the head of rules/state-image.dl.
+% Reading awklog: see the head of rules/metadata.dl.
 
 % ---- Closed vocabularies ----
 

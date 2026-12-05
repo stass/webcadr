@@ -4,11 +4,11 @@
 # frozen_string_literal: true
 
 # Writes the C field tables of state image version 3 to standard output,
-# from PROFILE-DIR/state-image.dl and PROFILE-DIR/devices.dl, after
-# PROFILE-DIR/rules/state-image.dl has checked the layouts (every byte of
-# every layout in exactly one field, among the rest) and the layout tables
-# of CONTRACT (docs/state-contract.md) give the same offsets and widths.
-# Fails on any disagreement. Runs the vendored awklog with $AWK.
+# from PROFILE-DIR/strata/state-image.dl and PROFILE-DIR/strata/devices.dl,
+# after PROFILE-DIR/strata/rules/state-image.dl has checked the layouts
+# (every byte of every layout in exactly one field, among the rest) and
+# the layout tables of CONTRACT (docs/state-contract.md) give the same
+# offsets and widths. Fails on any disagreement or finding.
 #
 #   tools/gen-state-layout PROFILE-DIR CONTRACT
 
@@ -21,6 +21,6 @@ begin
   model = LM::StateLayout.load(profile)
   LM::StateLayout.check_contract(model, File.read(contract))
   print LM::Gen::StateLayout.call(model:)
-rescue LM::Error, JSON::ParserError, KeyError, SystemCallError => e
+rescue LM::Error, Strata::Error, JSON::ParserError, KeyError, SystemCallError => e
   abort "gen-state-layout: #{e.message}"
 end

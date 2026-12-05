@@ -16,7 +16,16 @@
 % that every row of a relation whose first column is named id has its
 % fact row, so a cited relation left out of fact cannot pass unseen.
 %
-% Reading awklog: see the head of rules/state-image.dl.
+% Reading awklog (its language is the upstream README that
+% vendor/awklog/README names): a #decl gives a relation's columns; a
+% column typed by a relation's name holds only values of that relation's
+% first column (fact: fact below); "lone per K" allows at most one row
+% per value of the columns K, "one per K" exactly one. A labelled
+% constraint "label :: :- body." fails the run once per row the body
+% matches, naming the label and the row's variables; a variable bound
+% only in a constraint is there for that report. count { ... } over no
+% rows is 0, while max(E) { ... } over no rows gives no value, so the
+% rule or constraint that holds it draws nothing.
 
 % ---- Closed vocabularies ----
 

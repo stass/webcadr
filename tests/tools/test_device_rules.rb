@@ -5,15 +5,12 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/devices"
-require_relative "../../tools/lib/lm/state_layout"
 require_relative "fact_text"
 
 # The checks Datalog makes of the device table: each constraint of
 # rules/metadata.dl and rules/devices.dl, and each declaration that stands
 # for a check, has a hand-broken copy of devices.dl or documents.dl that
-# draws it (docs/profile-datalog.md section 7). The export of the
-# two-table run state-image reads is the same under every awk at hand and
-# both of awklog's evaluators.
+# draws it (docs/profile-datalog.md section 7).
 class TestDeviceRules < Minitest::Test
   parallelize_me!
 
@@ -281,18 +278,6 @@ class TestDeviceRules < Minitest::Test
       end
       assert_match(/thing\(a, \.\.\.\) has no row fact\(a, thing\)/, error.message)
     end
-  end
-
-  # The export of the run state-image's loader makes, both tables in one
-  # program, is a pure function of the files.
-  def test_the_two_table_export_is_the_same_under_every_awk_and_evaluator
-    files = [File.join(PROFILE, "state-image.dl"), *LM::Devices.facts(PROFILE),
-             File.join(PROFILE, "rules", "state-image.dl"), *LM::Devices.rules(PROFILE)]
-    awks = %w[awk mawk gawk].select { |awk| ENV.fetch("PATH").split(File::PATH_SEPARATOR).any? { File.executable?(File.join(_1, awk)) } }
-    runs = awks.map { LM::Datalog.export(files, awk: _1) } +
-           [%w[-D naive], %w[-I]].map { LM::Datalog.export(files, flags: _1) }
-    assert_equal [runs.first], runs.uniq
-    assert_match(/^devs_start\/3\t33$/, runs.first)
   end
 
   private

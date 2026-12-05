@@ -140,6 +140,11 @@ STRATA_LAYOUT := profiles/100/strata/layout.dl profiles/100/strata/documents.dl 
 STRATA_CADR := profiles/100/strata/cadr.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl cadr.dl)
 
+# The state-image table with the device table its program reads
+# (docs/strata-trial.md), which tools/gen-state-layout reads.
+STRATA_STATE_IMAGE := profiles/100/strata/state-image.dl profiles/100/strata/devices.dl \
+	profiles/100/strata/documents.dl $(addprefix profiles/100/strata/rules/,metadata.dl devices.dl state-image.dl)
+
 .PHONY: all native wasm web web-release web-release-files web-checkpoint pin-web-checkpoint listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-ascii \
 	check-symbols
@@ -242,11 +247,9 @@ $(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.dl profiles/100/ru
 	AWK="$(AWK)" $(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100/rules/state-image.dl \
-		profiles/100/devices.dl profiles/100/documents.dl profiles/100/rules/devices.dl \
-		profiles/100/rules/metadata.dl FORCE
+$(BUILD)/gen/include/lm/state_layout.h: $(STRATA_STATE_IMAGE) FORCE
 	@mkdir -p $(@D)
-	AWK="$(AWK)" $(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
+	$(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/cadr_table.h: $(STRATA_CADR) FORCE
@@ -336,7 +339,7 @@ check-asan:
 # read the state-image samples, which are written fresh for each run.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	rm -rf $(O)/state-image-seeds
-	AWK="$(AWK)" $(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
+	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
 	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
@@ -546,7 +549,7 @@ check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
 	@$(SEEDED)/cut-seeded tests/fixtures/100/microload/promh.mcr $(CUT_SEEDED_STEPS); \
 	if [ $$? -ne 1 ]; then echo "check-seeded: the cut harness did not catch MD left out" >&2; exit 1; fi
 	rm -rf $(SEEDED)/state-image-samples
-	AWK="$(AWK)" $(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
+	$(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
 	@uncaught=; for rule in `cut -d' ' -f2 $(SEEDED)/state-image-samples/MANIFEST | sort -u`; do \
 		$(SEEDED)/state-image-seeded $(SEEDED)/state-image-samples $$rule 2>/dev/null; status=$$?; \
 		if [ $$status -eq 0 ]; then uncaught="$$uncaught $$rule"; \
@@ -554,7 +557,7 @@ check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
 	done; \
 	if [ -n "$$uncaught" ]; then echo "check-seeded: C reader: not caught:$$uncaught" >&2; exit 1; fi; \
 	echo "check-seeded: C reader: every seed caught"
-	AWK="$(AWK)" $(RUBY) tests/seeded/state_image_seeded.rb
+	$(RUBY) tests/seeded/state_image_seeded.rb
 
 # Gate G1p: tools/micro-lockstep records the PROM's whole run, 1,352,365
 # steps from power-on, on T0 and on the reference in LM_REF, and requires

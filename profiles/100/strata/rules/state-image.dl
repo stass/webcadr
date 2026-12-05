@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/state-image.dl, the fixed layouts of state
+# image version 3 (docs/state-contract.md sections 2 and 3). The design
+# of facts and rules is docs/profile-datalog.md, the move to Strata
+# docs/strata-trial.md; the loader is tools/lib/lm/state_layout.rb, which
+# checks these facts in one program with the device table
+# (strata/rules/metadata.dl and strata/rules/devices.dl).
+#
+# A layout lists its members: fields and nested layouts. A field is count
+# elements of an integer type (u8 to u64) or of byte strings of a stated
+# byte count, and has one kind: value (with mask, the bits it may hold;
+# rule W1), reserved (rule R1), checked (with the contract rule that
+# bounds it) or any. A nested layout stands in place, its fields named
+# with the member's name as prefix. Every byte of a layout's fixed part
+# lies in exactly one member. A layout with records is followed, from
+# that offset, by a list of records of the record layout, so its fixed
+# part ends there. A layout with a contract table is the n-th layout
+# table (first cell Offset) of the contract's sections 2 and 3, which
+# tools/gen-state-layout compares with it. The DEVS section holds the
+# device record, strata/devices.dl devs (device contract 2).
+#
+# Reading Strata (vendor/strata/LANGUAGE.md): a column typed by a
+# relation's name holds only values of that relation's first column (tag:
+# section, record: layout). count { ... } over no rows is 0, while
+# max(e) { ... } over no rows gives no value, so the rule or constraint
+# that holds it draws nothing.
+
+# ---- Closed vocabularies ----
+
+relation field_type(name: symbol).
+field_type(name: :u8).
+field_type(name: :u16).
+field_type(name: :u32).
+field_type(name: :u64).
+field_type(name: :bytes).
+
+# The bytes of one element of each integer type.
+relation width(type: field_type, bytes: 1..8) lone per type.
+width(type: :u8, bytes: 1).
+width(type: :u16, bytes: 2).
+width(type: :u32, bytes: 4).
+width(type: :u64, bytes: 8).
+
+# ---- The facts of strata/state-image.dl ----
+
+relation image_version(version: 1..65535) one.
+
+# The sections, in file order (ordinal from 0), each holding one layout
+# or the device record.
+relation section(tag: string, ordinal: 0..255) lone per tag, lone per ordinal.
+relation section_layout(tag: section, layout: layout) lone per tag.
+relation optional_section(tag: section).
+relation devs_section(tag: section).
+
+# The layouts, in the order the generated header lists them.
+relation layout(name: symbol, ordinal: 0..255) lone per name, lone per ordinal.
+relation contract_table(layout: layout, table: 1..255) lone per layout, lone per table.
+relation records(layout: layout, offset: 0..16777215, record: layout) lone per layout.
+
+# The members of each layout, and each field's kind. A mask is written in
+# octal and has at most 53 bits (the widest, IMEM's words, has 48);
+# mask_fits bounds it by its field's width.
+relation field(layout: layout, name: symbol, offset: 0..16777215, type: field_type, count: 1..16777215)
+    lone per (layout, name).
+relation byte_string(layout: layout, name: symbol, bytes: 1..16777215) lone per (layout, name).
+relation nested(layout: layout, name: symbol, offset: 0..16777215, sub: layout) lone per (layout, name).
+relation value(layout: layout, name: symbol, mask: 0..0o377777777777777777) lone per (layout, name).
+relation checked(layout: layout, name: symbol, rule: string) lone per (layout, name).
+relation reserved(layout: layout, name: symbol).
+relation any(layout: layout, name: symbol).
+
+# ---- Derived relations the loader reads ----
+
+# size: the bytes of one element of each field.
+relation size(layout: layout, name: symbol, bytes: 1..16777215) lone per (layout, name).
+size(layout:, name:, bytes:) if field(layout:, name:, type:), width(type:, bytes:).
+size(layout:, name:, bytes:) if byte_string(layout:, name:, bytes:).
+
+# kind: the kind of each field.
+relation kind(layout: layout, name: symbol, kind: symbol).
+kind(layout:, name:, kind: :value) if value(layout:, name:).
+kind(layout:, name:, kind: :checked) if checked(layout:, name:).
+kind(layout:, name:, kind: :reserved) if reserved(layout:, name:).
+kind(layout:, name:, kind: :any) if any(layout:, name:).
+
+# contains: layout holds layout sub, directly or within a nested layout.
+relation contains(layout: layout, sub: layout).
+contains(layout:, sub:) if nested(layout:, sub:).
+contains(layout:, sub:) if contains(layout:, sub: m), nested(layout: m, sub:).
+
+# flat: a layout expanded to its fields. The field named field of layout
+# leaf lies at offset of layout and is named name there: the names of the
+# nested members that lead to it and its own, joined by "_". A layout that
+# contains itself is never expanded into, so the recursion ends; no_cycle
+# reports it.
+relation flat(layout: layout, name: string, offset: 0..16777215, leaf: layout, field: symbol)
+    lone per (layout, name).
+flat(layout:, name: string(n), offset:, leaf: layout, field: n) if field(layout:, name: n, offset:).
+flat(layout:, name: cat(string(n), "_", m), offset: o + p, leaf:, field:) if
+    nested(layout:, name: n, offset: o, sub: s), not contains(layout: s, sub: s),
+    flat(layout: s, name: m, offset: p, leaf:, field:).
+
+# lsize: the bytes of a layout's fixed part: up to its records, or else
+# to the furthest end of its fields. A layout without fields has no size,
+# which the declaration refuses.
+relation flat_end(layout: layout, end: integer).
+flat_end(layout:, end: o + s * c) if flat(layout:, offset: o, leaf:, field: f), size(layout: leaf, name: f, bytes: s),
+    field(layout: leaf, name: f, count: c).
+relation lsize(layout: layout, bytes: 1..16777215) one per layout.
+lsize(layout:, bytes: o) if records(layout:, offset: o).
+lsize(layout: l, bytes: m) if layout(name: l), not records(layout: l), m = max(e) { flat_end(layout: l, end: e) }.
+
+# top: each member of a layout, a field or a nested layout, with its
+# whole extent.
+relation top(layout: layout, name: symbol, offset: 0..16777215, bytes: 1..16777215) lone per (layout, name).
+top(layout:, name:, offset:, bytes: s * c) if field(layout:, name:, offset:, count: c), size(layout:, name:, bytes: s).
+top(layout:, name:, offset:, bytes:) if nested(layout:, name:, offset:, sub: s), lsize(layout: s, bytes:).
+
+# member_end: some member of layout ends just before byte end.
+relation member_end(layout: layout, end: integer).
+member_end(layout:, end: o + b) if top(layout:, offset: o, bytes: b).
+
+# ---- Constraints ----
+
+# Sections and layouts keep their list order: the ordinals are dense.
+forbid section_order if section(ordinal: i), i > 0, j = i - 1, not section(ordinal: j).
+forbid layout_order if layout(ordinal: i), i > 0, j = i - 1, not layout(ordinal: j).
+
+# A section holds a layout or the device record, and not both.
+relation section_body(tag: section).
+section_body(tag:) if section_layout(tag:).
+section_body(tag:) if devs_section(tag:).
+forbid section_empty if section(tag: t), not section_body(tag: t).
+forbid section_both if section_layout(tag: t), devs_section(tag: t).
+
+# A member is a field or a nested layout, not both.
+forbid one_member if field(layout: l, name: n), nested(layout: l, name: n).
+
+# A field has exactly one kind, and a kind belongs to a field.
+forbid one_kind if field(layout: l, name: n), k = count { kind(layout: l, name: n) }, k != 1.
+forbid kind_field if kind(layout: l, name: n), not field(layout: l, name: n).
+
+# A byte-string field states its byte count, and only a byte string has one.
+forbid string_bytes if field(layout: l, name: n, type: :bytes), not byte_string(layout: l, name: n).
+forbid bytes_string if byte_string(layout: l, name: n), not field(layout: l, name: n, type: :bytes).
+
+# A value field is an integer, and its mask holds no bit past its width.
+forbid value_integer if value(layout: l, name: n), field(layout: l, name: n, type: :bytes).
+forbid mask_fits if value(layout: l, name: n, mask: m), size(layout: l, name: n, bytes: s), shr(m, 8 * s) != 0.
+
+# No layout contains itself.
+forbid no_cycle if contains(layout: l, sub: l).
+
+# Every integer element lies at a multiple of its width, nested layouts
+# expanded.
+forbid aligned if flat(layout: l, name: n, offset: o, leaf:, field: f), field(layout: leaf, name: f, type: t),
+    width(type: t, bytes: s), o mod s != 0.
+
+# The members tile the fixed part: no two overlap, the first starts at
+# byte 0, each that ends early is followed by one at that byte, and the
+# furthest ends at the size.
+forbid no_overlap if top(layout: l, name: a, offset: oa, bytes: ba), top(layout: l, name: b, offset: ob), a != b,
+    oa <= ob, ob < oa + ba.
+forbid starts_at_zero if lsize(layout: l), not top(layout: l, offset: 0).
+forbid no_gap if member_end(layout: l, end: e), lsize(layout: l, bytes: s), e < s, not top(layout: l, offset: e).
+forbid fills if lsize(layout: l, bytes: s), m = max(e) { member_end(layout: l, end: e) }, m != s.

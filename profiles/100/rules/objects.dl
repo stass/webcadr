@@ -11,7 +11,7 @@
 % and the object walkers (src/core/objects.c through
 % tools/gen-objects-table, and tools/lib/lm/objects.rb) read the table as
 % these rules leave it. Reading awklog: see the head of
-% rules/state-image.dl.
+% rules/metadata.dl.
 %
 % Ids. A size dispatch is the source objects_<section>, its dispatch
 % table, and its entry of value V is objects_<section>_<V>; a size entry

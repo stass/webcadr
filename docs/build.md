@@ -336,11 +336,11 @@ fails rather than write output from a malformed one. The set:
 * `include/lm/state_layout.h`, which `tools/gen-state-layout`
   (`tools/lib/lm/gen/state_layout.rb`, over the model of
   `tools/lib/lm/state_layout.rb`) writes from the facts
-  `profiles/100/state-image.dl`, checked by
-  `profiles/100/rules/state-image.dl` (run by the vendored awklog with
-  `$(AWK)`), and the device record of `profiles/100/devices.dl`, checked
-  in the same run by `profiles/100/rules/devices.dl` and
-  `profiles/100/rules/metadata.dl`:
+  `profiles/100/strata/state-image.dl`, checked by
+  `profiles/100/strata/rules/state-image.dl` (read by the vendored
+  Strata), and the device record of `profiles/100/strata/devices.dl`,
+  checked in the same program by `profiles/100/strata/rules/devices.dl`
+  and `profiles/100/strata/rules/metadata.dl`:
   the offset, element count and mask of every field of state image
   version 3, a field table per layout, the section table and the device
   record's blocks and fields, which the C reader and writer take. The Ruby
@@ -498,7 +498,7 @@ lands.
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
-| `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/state-image.dl`, `profiles/100/rules/state-image.dl`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
+| `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/strata/state-image.dl`, `profiles/100/strata/rules/state-image.dl`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `src/peer/chudp.c`, `include/lm/chudp.h`, `src/host/chudp_socket.c`, `tools/lm/peer_chudp.c` | `lm-tests chudp_...`, `LM=build/native/lm ruby tests/integration/test_lm_peer.rb` | `make check`, a `fuzz-chudp` run |
 | `src/peer/pack.c`, `src/peer/store.c`, `tools/lib/lm/pack.rb`, `tools/build-pack` | `lm-tests pack_... store_...`, `ruby tests/tools/test_pack.rb`, `make check-pack` | `make check`, a `fuzz-pack` run |

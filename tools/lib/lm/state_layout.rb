@@ -3,28 +3,37 @@
 # frozen_string_literal: true
 
 require "set"
-require_relative "datalog"
-require_relative "devices"
 require_relative "error"
+require_relative "strata_devices"
+require_relative "strata_table"
 
 module LM
   # The layout of state image version 3 (docs/state-contract.md 2 and 3),
-  # read from the facts profiles/100/state-image.dl and, for the device
-  # record, the devs relations of profiles/100/devices.dl (device contract
-  # 2). Every reader takes its
-  # field tables from here: the C reader through the header
-  # gen/state_layout.rb writes, the Ruby validator and the sample builder
-  # directly.
+  # read with the vendored Strata from the facts
+  # profiles/100/strata/state-image.dl and, for the device record, the
+  # devs relations of profiles/100/strata/devices.dl (device contract 2).
+  # Every reader takes its field tables from here: the C reader through
+  # the header gen/state_layout.rb writes, the Ruby validator and the
+  # sample builder directly.
   #
-  # Loading runs rules/state-image.dl over the facts in one run with the
-  # device table (LM::Devices names its files), whose constraints check the
-  # layouts (each byte in exactly one field, alignment, masks and kinds;
-  # that file lists them all) and the device record (rules/devices.dl:
-  # every block an even number of u32, masks within their widths, bounds
-  # within their buffers), and whose derived relations give the layouts'
-  # sizes and expansions and the record fields' words. check_contract
-  # checks that the contract's layout tables give the same offsets and
-  # widths as the facts.
+  # Loading checks the facts in one program with the device table
+  # (LM::StrataDevices names its files): strata/rules/state-image.dl
+  # checks the layouts (each byte in exactly one field, alignment, masks
+  # and kinds; that file lists every check) and strata/rules/devices.dl
+  # the device record (every block an even number of u32, masks within
+  # their widths, bounds within their buffers); their derived relations
+  # give the layouts' sizes and expansions and the record fields' words.
+  # A table with findings raises Strata::Rejected, which carries them.
+  # Strata reads the files with its own parser and never evaluates their
+  # text as Ruby, and refuses a facts file holding anything but facts, or
+  # a row of a relation the rules state or derive or do not declare.
+  # check_contract checks that the contract's layout tables give the same
+  # offsets and widths as the facts.
+  #
+  # The rows reach the model as each row's to_h with every symbol as its
+  # name, so no column is listed here: the declarations of
+  # strata/rules/state-image.dl and devices.dl are the table's one list of
+  # columns.
   module StateLayout
     class LayoutError < Error; end
 
@@ -58,57 +67,32 @@ module LM
       def section(tag) = sections.find { _1.tag == tag }
     end
 
-    # The relations the loader reads from the export of state-image.dl
-    # under rules/state-image.dl, which checks them first, with their
-    # columns (docs/profile-datalog.md section 4). size, kind, lsize, top
-    # and flat are derived there, devs_start in rules/devices.dl; the rest
-    # are the facts.
-    COLUMNS = {
-      "image_version" => { version: Integer },
-      "section" => { tag: String, ordinal: Integer },
-      "section_layout" => { tag: String, layout: String },
-      "optional_section" => { tag: String },
-      "devs_section" => { tag: String },
-      "layout" => { name: String, ordinal: Integer },
-      "lsize" => { layout: String, bytes: Integer },
-      "contract_table" => { layout: String, table: Integer },
-      "records" => { layout: String, offset: Integer, record: String },
-      "field" => { layout: String, name: String, offset: Integer, type: String, count: Integer },
-      "size" => { layout: String, name: String, bytes: Integer },
-      "kind" => { layout: String, name: String, kind: String },
-      "value" => { layout: String, name: String, mask: Integer },
-      "checked" => { layout: String, name: String, rule: String },
-      "top" => { layout: String, name: String, offset: Integer, bytes: Integer },
-      "flat" => { layout: String, name: String, offset: Integer, leaf: String, field: String },
-      "devs_record" => { version: Integer, reserved_words: Integer, design: String, statement: String },
-      "devs_block" => { device: String, tag: String, ordinal: Integer },
-      "devs_field" => { device: String, ordinal: Integer, name: String, count: Integer, width: Integer, mask: Integer,
-                        rule: String },
-      "devs_start" => { device: String, ordinal: Integer, word: Integer },
-      "devs_reserved" => { device: String, field: String },
-      "devs_bound" => { device: String, field: String, buffer: String, max: Integer }
-    }.freeze
-
-    # The relations state-image.dl states; every other relation the loader
-    # reads is derived by the rules, so the facts cannot hold its rows.
-    STATED = %w[image_version section section_layout optional_section devs_section layout contract_table records
-                field byte_string nested value checked reserved any].freeze
-
     module_function
 
-    # The model of profile_dir. A test passes facts, an edited copy of
-    # state-image.dl, or devices, an edited copy of devices.dl.
-    def load(profile_dir, facts: File.join(profile_dir, "state-image.dl"),
-             devices: File.join(profile_dir, "devices.dl"))
-      relations = Datalog.load(facts: [facts, *Devices.facts(profile_dir, devices:)],
-                               rules: [File.join(profile_dir, "rules", "state-image.dl"), *Devices.rules(profile_dir)],
-                               stated: STATED + Devices::STATED, columns: COLUMNS)
-      build(relations)
+    def rules(profile_dir) = [*StrataDevices.rules(profile_dir), File.join(profile_dir, "strata", "rules", "state-image.dl")]
+
+    def facts(profile_dir) = [*StrataDevices.facts(profile_dir), File.join(profile_dir, "strata", "state-image.dl")]
+
+    # The program of the rules files, built once per process by a caller
+    # that checks several databases.
+    def program(profile_dir) = Strata.program(files: rules(profile_dir))
+
+    def database(profile_dir, program: program(profile_dir)) = program.database(files: facts(profile_dir))
+
+    # The model of profile_dir's table. A test passes database, an edited
+    # copy of the checked table.
+    def load(profile_dir, database: database(profile_dir))
+      model = database.check!
+      StrataTable.check_ids_are_facts(model)
+      build(model.program.relations.keys.to_h { |name| [name.to_s, model.rows(name).map { text_row(_1) }] })
     end
 
-    # The model of the checked relations (COLUMNS). Each layout's members
-    # (top) and expanded fields (flat) name the field rows they stand for,
-    # which leaf_fields turns into Fields.
+    # A row as the model holds it, by column: a symbol as its name.
+    def text_row(row) = row.to_h.transform_values { _1.is_a?(Symbol) ? _1.name : _1 }
+
+    # The model of the checked relations. Each layout's members (top) and
+    # expanded fields (flat) name the field rows they stand for, which
+    # leaf_fields turns into Fields.
     def build(relations)
       leaves = leaf_fields(relations)
       bytes = column(relations, "lsize", :layout, :bytes)
@@ -237,7 +221,7 @@ module LM
       end
     end
 
-    private_class_method :build, :column, :leaf_fields, :expanded, :top_fields, :sections, :devs,
+    private_class_method :text_row, :build, :column, :leaf_fields, :expanded, :top_fields, :sections, :devs,
                          :offset_tables, :row_cells, :check_table, :cell_width
   end
 end
