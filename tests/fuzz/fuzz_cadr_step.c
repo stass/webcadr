@@ -50,7 +50,7 @@
 #include <string.h>
 
 #include "lm/cadr.h"
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/state_core.h"
 
 #define FRAMES 4u

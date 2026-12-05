@@ -10,7 +10,7 @@
  * memory side (lm/cadr_memory.h) with the reference's 2048K words, and the
  * run loop. The memory side answers the bus interface itself;
  * the disk controller (lm/cadr_disk.h) is attached over the disk image,
- * read-only, through the kept disk layer (lm/devices.h) with an in-memory
+ * read-only, through the kept disk layer (lm/disk_overlay.h) with an in-memory
  * write overlay. The I/O board (lm/cadr_iob.h), under deterministic time
  * with no audio, the TV (lm/cadr_tv.h) and the Chaosnet interface
  * (lm/cadr_chaos.h), with the reference's host address and no network, so

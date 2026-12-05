@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The disk layer (docs/device-contract.md section 2; lm/devices.h): the
+ * The disk layer (docs/device-contract.md section 2; lm/disk_overlay.h): the
  * attached image, the overlay that holds the blocks written since, and
  * whole-block reads and writes. Every block number is checked against the
  * geometry before use.
@@ -12,8 +12,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "lm/interp.h"
-#include "lm/devices.h"
+#include "lm/address_layout.h"
+#include "lm/disk_overlay.h"
 
 /*
  * A block's slot: SLOT_BASE for the base image's block, SLOT_ABSENT for a

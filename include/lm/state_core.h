@@ -8,7 +8,7 @@
  * The core is the machine a host assembles: the processor with its fetch
  * source and measurement structure, the memory side with the bus
  * interface's registers, the four device models, and the disk layer's
- * write overlay (lm/devices.h), with what the host declares about what it
+ * write overlay (lm/disk_overlay.h), with what the host declares about what it
  * attached: the base disk, its current band and microload, and the
  * overlay's identifier. The device models are the DEVS record: each
  * model's state structure holds its block's fields in their order.
@@ -37,7 +37,7 @@
 #include "lm/state_image.h"
 
 typedef struct lm_state_core {
-	/* The machine, every pointer set; the disk layer is lm/devices.h's attached disk. */
+	/* The machine, every pointer set; the disk layer is lm/disk_overlay.h's attached disk. */
 	lm_cadr_t *cpu;              /* with its fetch source; deterministic is the host's */
 	lm_cadr_measure_t *measure;  /* not machine state: a load clears it (decision O3) */
 	lm_cadr_memory_t *memory;

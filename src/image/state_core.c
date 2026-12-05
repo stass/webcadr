@@ -11,7 +11,7 @@
 
 #include <stddef.h>
 
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/sha256.h"
 
 /*

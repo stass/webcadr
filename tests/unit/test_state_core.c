@@ -16,7 +16,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/sha256.h"
 #include "lm/state_core.h"
 #include "lm_test.h"

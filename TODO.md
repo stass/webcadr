@@ -1012,11 +1012,11 @@ that falls outside or between its packages.
      dev_internal.h, include/lm/device_record.h, their half of
      include/lm/devices.h, tests/unit/test_dev_devices.c and
      test_dev_chaos.c): nothing outside them calls them; src/cadr has
-     the register-level models and the version 3 DEVS section.
-  2. Move the disk overlay's declarations from include/lm/devices.h to
-     include/lm/disk_overlay.h, without include/lm/interp.h, and delete
-     its paging partition (`lm_disk_set_paging`, `lm_disk_paging`),
-     which only the deleted pager read.
+     the register-level models and the version 3 DEVS section. The rest
+     of include/lm/devices.h, the disk overlay, becomes
+     include/lm/disk_overlay.h, without include/lm/interp.h.
+  2. Delete the disk overlay's paging partition (`lm_disk_set_paging`,
+     `lm_disk_paging`), which only the deleted pager read.
   3. Delete `lm_record_take` from tools/lm/lockstep.c (the
      macroinstruction boundary record, no caller; the micro lockstep
      uses tools/lm/micro_record.c), move the event types to
@@ -1054,11 +1054,6 @@ that falls outside or between its packages.
   includes that nothing uses in save.c, disk.c, chaos.c, devices.c and
   test_lockstep.c; comments that describe behaviour the code no longer has in
   devices.h, events.h, lockstep.h, pht.h and load.c. Remove them.
-- [Low] src/dev/chaos.c, src/dev/devices.c, src/dev/dev_internal.h,
-  include/lm/devices.h `lm_chaos_*`, tests/unit/test_dev_chaos.c: the kept
-  Chaosnet model (255- and 253-word buffers, a record of its own) is
-  superseded by src/cadr/chaos.c and reached only through the kept device
-  layer. Delete it with that layer, so one model of the interface is built.
 
 ## Security residuals
 

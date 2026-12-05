@@ -19,7 +19,7 @@
 #include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm/events.h"
 #include "lm/state_core.h"
@@ -66,7 +66,7 @@ struct lm_micro_machine {
 	lm_cadr_h18_counts_t *h18_by_address;
 };
 
-/* The disk controller's block store over the kept disk layer (lm/devices.h). */
+/* The disk controller's block store over the kept disk layer (lm/disk_overlay.h). */
 static bool
 store_read(void *context, uint32_t block, uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
 {

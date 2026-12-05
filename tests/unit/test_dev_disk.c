@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm_test.h"
 

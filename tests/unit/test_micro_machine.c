@@ -14,7 +14,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "lm/devices.h"
+#include "lm/disk_overlay.h"
 #include "lm/disk_layout.h"
 #include "lm_test.h"
 #include "../../tools/lm/micro_machine.h"
