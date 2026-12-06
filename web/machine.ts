@@ -6,7 +6,10 @@
 // and the queued input between calls of lm_run, posts the screen's
 // changed rows (web/display.ts), applies the idle policy and reports
 // stops, and moves the guest's mouse to the host pointer's place
-// (web/pointer.ts). It owns no platform API: the clock, the scheduler and the
+// (web/pointer.ts). While a Sampler watches (web/inside.ts), it samples
+// the micro-PC at each chunk's BUDGET stop and ends each slice with a tail
+// call to the next macroinstruction boundary (docs/inside-view.md 3.2).
+// It owns no platform API: the clock, the scheduler and the
 // outgoing messages come from a RunHost, so the browser worker and the
 // Node tests run the same loop.
 
@@ -77,6 +80,25 @@ export interface IdlePolicy {
 }
 
 export const NO_THROTTLING: IdlePolicy | null = null;
+
+/* How a slice's tail call ended when it did not stop the machine: at a boundary, or past its steps. */
+export type TailStatus = "boundary" | "budget";
+
+/*
+ * The Inside view's sampler (web/inside.ts InsideSampler). The loop asks
+ * `watching` once a slice; only a watched slice calls chunkEnded and
+ * tailEnded. sliceEnded is called after every slice that did not stop, with
+ * the host time the slice took, which is the machine's running time.
+ */
+export interface Sampler {
+  readonly watching: boolean;
+  chunkEnded(): void;
+  tailEnded(status: TailStatus): void;
+  sliceEnded(ms: number): void;
+}
+
+/* The tail call's steps (docs/inside-view.md 3.2): provisional, I5. */
+export const TAIL_STEPS = 4_096n;
 
 /* The platform services the loop uses. */
 export interface RunHost {
@@ -156,7 +178,8 @@ type Chunks = { stopped: false; ran: bigint; tookInput: boolean } | { stopped: t
  * input() queues an event and, when the loop sleeps under the idle
  * policy, wakes it. Each scheduled slice carries the generation it was
  * scheduled in, and a wake starts a new one, so a sleeping slice's
- * callback that fires late runs nothing.
+ * callback that fires late runs nothing; nor does any while the loop is
+ * held, whenever the hold began.
  */
 export class RunLoop {
   private readonly core: CoreExports;
@@ -164,6 +187,7 @@ export class RunLoop {
   tier: Tier = 0;
   private readonly host: RunHost;
   private readonly options: RunOptions;
+  private readonly sampler: Sampler | null;
   private readonly queue: InputEvent[] = [];
   private readonly tracker = new PointerTracker();
   private readonly startTime: number;
@@ -180,7 +204,7 @@ export class RunLoop {
   private lastStatus: number;
   private stepsAtStatus: bigint;
 
-  constructor(core: CoreExports, host: RunHost, options: RunOptions = DEFAULT_OPTIONS) {
+  constructor(core: CoreExports, host: RunHost, options: RunOptions = DEFAULT_OPTIONS, sampler: Sampler | null = null) {
     const idle = options.idle;
     if (idle !== null && !(Number.isInteger(idle.quietSlices) && idle.quietSlices >= 1 &&
         Number.isFinite(idle.stepsPerSecond) && idle.stepsPerSecond >= 1))
@@ -190,6 +214,7 @@ export class RunLoop {
     this.core = core;
     this.host = host;
     this.options = options;
+    this.sampler = sampler;
     this.startTime = host.now();
     this.startVtime = core.lm_vtime();
     this.noteFramebuffer();
@@ -267,7 +292,7 @@ export class RunLoop {
     const generation = ++this.generation;
     this.sleeping = delayMs > 0;
     this.host.schedule(delayMs, () => {
-      if (generation === this.generation && !this.stopped) this.slice();
+      if (generation === this.generation && !this.stopped && !this.held) this.slice();
     });
   }
 
@@ -288,6 +313,7 @@ export class RunLoop {
     if (chunks.stopped) return this.halt(chunks.report);
     const changed = this.noteFramebuffer();
     this.quietSlices = chunks.tookInput || changed ? 0 : this.quietSlices + 1;
+    this.sampler?.sliceEnded(this.host.now() - begin);
     this.host.sliceEnded?.({ ran: chunks.ran, tookInput: chunks.tookInput, changed, idle });
     const sleep = idle && !chunks.tookInput && !changed;
     this.postFrame(false);
@@ -298,15 +324,17 @@ export class RunLoop {
   /*
    * Runs chunks of lm_run, each after the step limit's check, the host's
    * time and the queued input deliver() offers, until the slice's time is up (or,
-   * idle, one chunk), or the machine stops.
+   * idle, one chunk), or the machine stops. A watched slice samples at each
+   * chunk's BUDGET stop and ends with the tail call.
    */
   private runChunks(begin: number, idle: boolean): Chunks {
+    const sampler = this.sampler?.watching ? this.sampler : null;
     let tookInput = false;
     let ran = 0n;
     try {
       do {
         const steps = this.core.lm_steps();
-        const chunk = this.chunkFor(steps);
+        const chunk = this.stepsFor(steps, BigInt(this.options.chunkSteps));
         if (chunk === 0n) return { stopped: true, report: { kind: "budget", steps } };
         const vtime = this.startVtime + BigInt(Math.floor((this.host.now() - this.startTime) * 1000));
         if (!this.core.lm_advance_time(vtime))
@@ -319,19 +347,42 @@ export class RunLoop {
         const status = this.core.lm_run(chunk, 0n);
         ran += this.core.lm_steps() - steps;
         if (status !== Status.BUDGET) return { stopped: true, report: this.stopOf(status) };
+        sampler?.chunkEnded();
       } while (!idle && this.host.now() - begin < this.options.sliceMs);
+      if (sampler !== null) {
+        const tail = this.tail(sampler);
+        if (typeof tail !== "bigint") return { stopped: true, report: tail };
+        ran += tail;
+      }
     } catch (error) {
       return { stopped: true, report: this.error(`the core failed: ${String(error)}`) };
     }
     return { stopped: false, ran, tookInput };
   }
 
-  /* The next chunk's steps: the chunk, cut at the step limit; 0n at the limit. */
-  private chunkFor(steps: bigint): bigint {
-    const chunk = BigInt(this.options.chunkSteps);
-    if (this.options.stepLimit === 0n) return chunk;
+  /* The steps of the next call that wants `want`: cut at the step limit; 0n at the limit. */
+  private stepsFor(steps: bigint, want: bigint): bigint {
+    if (this.options.stepLimit === 0n) return want;
     const left = this.options.stepLimit - steps;
-    return left <= 0n ? 0n : left < chunk ? left : chunk;
+    return left <= 0n ? 0n : left < want ? left : want;
+  }
+
+  /*
+   * The slice's tail call (docs/inside-view.md 3.2): run to the next
+   * macroinstruction boundary or for TAIL_STEPS steps, within the step
+   * limit (skipped, and no sample, at the limit). A boundary or a BUDGET
+   * stop goes to the sampler; any other status stops the machine as a
+   * chunk's does. The steps it ran, or the stop's report.
+   */
+  private tail(sampler: Sampler): bigint | StopReport {
+    const steps = this.core.lm_steps();
+    const tail = this.stepsFor(steps, TAIL_STEPS);
+    if (tail === 0n) return 0n;
+    const status = this.core.lm_run(tail, this.core.lm_icount() + 1n);
+    if (status === Status.BOUNDARY) sampler.tailEnded("boundary");
+    else if (status === Status.BUDGET) sampler.tailEnded("budget");
+    else return this.stopOf(status);
+    return this.core.lm_steps() - steps;
   }
 
   /* The host time an idle slice of `ran` steps, begun at begin, waits so the rate stays within the policy. */

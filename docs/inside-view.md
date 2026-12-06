@@ -364,9 +364,9 @@ The worker checks the message as it checks every page message
 ([`web/protocol.ts`](../web/protocol.ts)): an unknown tab or a `selected`
 that is not a 32-bit number is refused. A worker starts with a null watch,
 so a new machine samples nothing until the page says what it shows. A
-watch message that arrives while the machine is held is answered with one
-`inside` message at once, read where the machine stands, so a view opened
-on a paused machine is filled.
+watch message that is not null is answered with one `inside` message at
+once, read where the machine stands, so a view opened on a paused machine
+is filled and a reopened view starts from the count it closed on.
 
 While the watch is not null the worker takes both samples and reads the
 Counts and Collector parts. The open tab adds its own parts.
@@ -424,6 +424,7 @@ type InsideMessage = {
   now: FunctionRow | null;
   functions: FunctionRow[];   /* heaviest first: 5 for the rail, 32 for Lisp */
   counts: Count[];            /* the guest's counters, raw 32-bit values */
+  countsAt: number | null;    /* the worker's clock at the counters' reading, null before one */
   collector: Collector;
   listing?: Listing;
   registers?: RegisterRow[];
@@ -444,8 +445,10 @@ type Region = { origin: number; length: number; free: number; scavenged: number;
 ```
 
 A message is posted every 250 ms while the watch is not null, or every
-1,000 ms when it is `slow`. Its parts are read at the first boundary stop
-after the message falls due. It is at most about 100 KB: the weights are
+1,000 ms when it is `slow`. It falls due at a slice's end, and its parts
+are read there, at the stop the tail call left: a boundary when the call
+reached one, so a part that needs a boundary is absent after a missed
+slice and its latest reading carries over. It is at most about 100 KB: the weights are
 64 KB, a listing is capped at 512 lines and the regions at 256. The page
 checks the message's shape and bounds as it checks a frame, and drops one
 that fails with a notice.

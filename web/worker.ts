@@ -59,6 +59,7 @@ import { type FetchHost, openPackIndex, PackFetcher } from "./pack.ts";
 import { checkPageMessage, type FileMessage, refusalAnswer, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
 import { offerT1, T1Error } from "./t1.ts";
+import { InsideSampler } from "./inside.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -126,6 +127,8 @@ function withStorage(task: (claim: StorageClaim) => Promise<void>): void {
 }
 
 let loop: RunLoop | undefined;
+/* The Inside view's sampler over the machine's core: idle until the page's first watch that is not null. */
+let sampler: InsideSampler | undefined;
 /* A start is accepted and not yet failed: the worker holds one machine. */
 let startAccepted = false;
 /* The running machine's disk, which an export reads; undefined until a machine runs. */
@@ -199,7 +202,8 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     notice(startedText(started ?? "power-on", resumed, shipped, date));
     const note = started === "checkpoint" ? resumedNote(resumed, shipped, date) : "";
     const source = coreDisk(core, images.disk);
-    loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
+    sampler = new InsideSampler(core, () => performance.now(), (inside) => post(inside, [inside.micro.buffer]), notice);
+    loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) }, sampler);
     machineDisk = source;
     if (store !== undefined) {
       writer = new WriteBehind(store, source, (text) => storageState(false, text));
@@ -379,6 +383,7 @@ scope.onmessage = (event: MessageEvent) => {
   if (loop === undefined) notice(`message refused: no machine runs yet for the ${message.type} message`);
   else if (message.type === "continue") loop.release();
   else if (message.type === "shown") loop.shown(message.serial);
+  else if (message.type === "watch") sampler!.setWatch(message.watch);
   else loop.input(message);
 };
 

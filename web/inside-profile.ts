@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The Inside view's decayed counts (docs/inside-view.md 4.2), with no DOM
+// and no core calls: one weight per control-store word and one for the
+// PROM, from the micro-PC sampled at each chunk's BUDGET stop; one weight
+// per Lisp function, and the missed weight, from each slice's tail call.
+// Each sample adds 1. Weights decay by the machine's running time (host
+// time inside slices), so a hold does not fade them and an unwatched
+// stretch does: decay() multiplies every weight by one half to the power of
+// the running time since the last decay over the half-life.
+
+import { typeName, type FunctionReading } from "./inside-record.ts";
+
+/* Control-store words; a micro-PC with this bit set is fetched from the PROM (lm_micro_pc). */
+export const MICRO_WORDS = 16_384;
+const PROM_BIT = 0x4000;
+/* Provisional, set by eye on the page (docs/inside-view.md 4.2). */
+export const HALF_LIFE_MS = 4_000;
+/*
+ * The most functions kept, the lightest dropped first; the share under
+ * which one is dropped; and the weight under which one is dropped whatever
+ * its share, so a long unwatched run empties the profile instead of keeping
+ * its old shares at vanishing weights.
+ */
+export const FUNCTIONS_MAX = 4_096;
+const DROP_SHARE = 1 / 1_000;
+const DROP_WEIGHT = 1 / 1_000;
+
+/* One function's row as the page shows it: name null when absent or not resident. */
+export interface FunctionRow {
+  address: number;
+  kind: string;
+  name: string | null;
+  weight: number;
+}
+
+/* A function's address keys its weight; its kind and the name kept from its samples. */
+interface FunctionEntry {
+  weight: number;
+  kind: number;
+  name: string | null;
+}
+
+export class InsideProfile {
+  /* Slices whose tail call sampled (a function or a miss) since this machine started. */
+  samples = 0;
+  missed = 0;
+  prom = 0;
+  readonly micro = new Float64Array(MICRO_WORDS);
+  /* The address of the function of the latest sample, null after a miss. */
+  private nowAddress: number | null = null;
+  private readonly functions = new Map<number, FunctionEntry>();
+  private pendingMs = 0;
+
+  /* Running time passed: a slice of ms host time. */
+  ran(ms: number): void {
+    if (Number.isFinite(ms) && ms > 0) this.pendingMs += ms;
+  }
+
+  /* lm_micro_pc's answer at a chunk's BUDGET stop; -1 (no machine) adds nothing. */
+  microSample(upc: number): void {
+    if (upc < 0) return;
+    if (upc & PROM_BIT) this.prom += 1;
+    else this.micro[upc % MICRO_WORDS] += 1;
+  }
+
+  /*
+   * A tail call that reached a boundary: the Function part read there, or
+   * null when it was absent, which counts as missed. A name read replaces
+   * the name kept for the address; a reading with no name keeps it.
+   */
+  functionSample(reading: FunctionReading | null): void {
+    this.samples += 1;
+    if (reading === null) return this.miss();
+    const read = reading.name.status === "text" ? reading.name.text : null;
+    const entry = this.functions.get(reading.address) ?? this.admit(reading.address);
+    entry.weight += 1;
+    entry.kind = reading.kind;
+    if (read !== null) entry.name = read;
+    this.nowAddress = reading.address;
+  }
+
+  /* A tail call that worked past its steps without reaching a boundary. */
+  missedSample(): void {
+    this.samples += 1;
+    this.miss();
+  }
+
+  /* Applies the decay for the running time since the last, then drops the functions under their share. */
+  decay(): void {
+    const factor = 0.5 ** (this.pendingMs / HALF_LIFE_MS);
+    this.pendingMs = 0;
+    if (factor === 1) return;
+    for (let n = 0; n < MICRO_WORDS; n++) this.micro[n]! *= factor;
+    this.prom *= factor;
+    this.missed *= factor;
+    let sum = this.missed;
+    for (const entry of this.functions.values()) sum += (entry.weight *= factor);
+    const floor = Math.max(sum * DROP_SHARE, DROP_WEIGHT);
+    for (const [address, entry] of this.functions) if (entry.weight < floor) this.functions.delete(address);
+  }
+
+  /* The heaviest n functions, heaviest first. */
+  top(n: number): FunctionRow[] {
+    return [...this.functions].sort((a, b) => b[1].weight - a[1].weight).slice(0, n).map(([address, e]) => this.row(address, e));
+  }
+
+  /* The function of the latest sample with its weight now, null after a miss or once it is dropped. */
+  get now(): FunctionRow | null {
+    const entry = this.nowAddress === null ? undefined : this.functions.get(this.nowAddress);
+    return entry === undefined ? null : this.row(this.nowAddress!, entry);
+  }
+
+  get functionCount(): number {
+    return this.functions.size;
+  }
+
+  /* The micro map's weights for a message, as the 32-bit floats it carries. */
+  microWeights(): Float32Array<ArrayBuffer> {
+    const weights = new Float32Array(MICRO_WORDS);
+    weights.set(this.micro);
+    return weights;
+  }
+
+  private miss(): void {
+    this.missed += 1;
+    this.nowAddress = null;
+  }
+
+  /* A new entry, after dropping the lightest when the map is full. */
+  private admit(address: number): FunctionEntry {
+    if (this.functions.size >= FUNCTIONS_MAX) {
+      let lightest: number | undefined;
+      let least = Infinity;
+      for (const [a, e] of this.functions) if (e.weight < least) [lightest, least] = [a, e.weight];
+      this.functions.delete(lightest!);
+    }
+    const entry: FunctionEntry = { weight: 0, kind: 0, name: null };
+    this.functions.set(address, entry);
+    return entry;
+  }
+
+  private row(address: number, entry: FunctionEntry): FunctionRow {
+    return { address, kind: typeName(entry.kind), name: entry.name, weight: entry.weight };
+  }
+}

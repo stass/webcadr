@@ -33,7 +33,7 @@ import { SPEED_TITLE, SpeedMeter, speedText } from "./speed.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
 import { Session } from "./autosuspend.ts";
-import { checkFrame, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
+import { checkFrame, checkInside, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
   type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
@@ -138,6 +138,8 @@ export interface HookStatus {
     arrow: SheetPoint | null } | null;
   /* The who-line's speed against a CADR (web/speed.ts), null while it shows none. */
   speed: number | null;
+  /* The Inside view: the latest inside message's sample count, and the messages taken (docs/inside-view.md 13). */
+  inside: { samples: number; messages: number };
   notices: string[];
 }
 
@@ -253,6 +255,13 @@ export class Page {
   /* The rows applied and not yet painted, and the frame to acknowledge once they are; null when none waits. */
   private unpainted: { span: RowSpan | null; serial: number } | null = null;
   private frames = 0;
+  /*
+   * The Inside view's messages taken from this machine's worker: the latest
+   * one's sample count and how many; and whether one was dropped, which the
+   * page says once (docs/inside-view.md 11).
+   */
+  private inside = { samples: 0, messages: 0 };
+  private insideDropped = false;
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
@@ -315,6 +324,8 @@ export class Page {
     this.startNote = "";
     this.unpainted = null;
     this.frames = 0;
+    this.inside = { samples: 0, messages: 0 };
+    this.insideDropped = false;
     this.storage = null;
     this.checkpoints = false;
     this.switches = 0;
@@ -448,6 +459,16 @@ export class Page {
         return this.transfers.downloadFinished(message.id, message.name, message.size);
       case "download-file":
         return this.transfers.downloadBytes(message.id, message.parts);
+      case "inside": {
+        /* Checked before any of it is kept; the page keeps only its count for the test hook. */
+        const refused = checkInside(message);
+        if (refused === null) this.inside = { samples: message.samples, messages: this.inside.messages + 1 };
+        else if (!this.insideDropped) {
+          this.insideDropped = true;
+          this.notice(`an Inside view message is dropped: ${refused}`);
+        }
+        return;
+      }
       case "stop": {
         if (!isStopReport(message.report)) return this.fail("the worker sent a malformed stop message");
         const r = message.report;
@@ -823,6 +844,7 @@ export class Page {
       run: run === null ? null : { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime),
         idle: run.idle, compiledSteps: String(run.compiledSteps), arrow: run.arrow },
       speed: this.speed.ratio,
+      inside: { ...this.inside },
       notices: [...this.kept],
     };
   }

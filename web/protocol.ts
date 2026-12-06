@@ -9,6 +9,8 @@
 import type { StartPoint } from "./checkpoint.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { SHEET_HEIGHT, SHEET_WIDTH } from "./pointer.ts";
+import { MICRO_WORDS, type FunctionRow } from "./inside-profile.ts";
+import { COUNT_WORDS } from "./inside-record.ts";
 
 /* The bounds of what the page may hand the worker. */
 /* What Reset does to a resumed session: the start notice says it, and the status line's tooltip (web/checkpoint.ts startedText, web/page.ts). */
@@ -89,7 +91,49 @@ export const DOWNLOAD_ANSWERS: readonly DownloadAnswer[] = ["save", "discard", "
 export type FileMessage =
   | { type: "upload"; name: string; bytes: ArrayBuffer }
   | { type: "download-answer"; id: number; answer: DownloadAnswer };
-export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage | FileMessage;
+/*
+ * Page to worker: what of the Inside view is on screen (docs/inside-view.md
+ * 4.1). `tab` is the open tab, null when only the rail is shown; `selected`
+ * the function whose listing the Lisp tab shows, null for the heaviest;
+ * `slow` asks for one message a second. A null watch stops sampling.
+ */
+export type InsideTab = "lisp" | "microcode" | "registers" | "memory" | "speed";
+export const INSIDE_TABS: readonly InsideTab[] = ["lisp", "microcode", "registers", "memory", "speed"];
+export type Watch = { tab: InsideTab | null; selected: number | null; slow: boolean };
+export type WatchMessage = { type: "watch"; watch: Watch | null };
+export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage | FileMessage | WatchMessage;
+
+/* The function rows an inside message carries: the rail's five, or the Lisp tab's 32. */
+export const INSIDE_ROWS_RAIL = 5;
+export const INSIDE_ROWS_MAX = 32;
+
+/* The collector as the view reads it (docs/inside-view.md 3.5); "unknown" until its part is read. */
+export type InsideCollector = {
+  state: "unknown" | "off" | "idle" | "scavenging";
+  progress: number | null;
+  flipped: boolean;
+  consed: number;
+};
+
+/*
+ * Worker to page, while the watch is not null (docs/inside-view.md 4.3):
+ * the decayed weights and the latest valid readings. `countsAt` is the
+ * worker's clock at the counters' reading, null before one, so the page can
+ * mark a reading that carried over with its age.
+ */
+export type InsideMessage = {
+  type: "inside";
+  at: number;
+  samples: number;
+  missed: number;
+  micro: Float32Array<ArrayBuffer>;
+  prom: number;
+  now: FunctionRow | null;
+  functions: FunctionRow[];
+  counts: { name: string; value: number }[];
+  countsAt: number | null;
+  collector: InsideCollector;
+};
 
 /* Worker to page. */
 export type WorkerMessage =
@@ -120,7 +164,8 @@ export type WorkerMessage =
    * held; or it is not, the machine runs on, and whether the core refused
    * the image (else the storage failed), and why.
    */
-  | { type: "suspended"; saved: true } | { type: "suspended"; saved: false; refused: boolean; reason: string };
+  | { type: "suspended"; saved: true } | { type: "suspended"; saved: false; refused: boolean; reason: string }
+  | InsideMessage;
 
 /* The checked message, or the reason it is refused. */
 export type Checked = { ok: true; message: PageMessage } | { ok: false; reason: string };
@@ -191,9 +236,58 @@ export function checkPageMessage(data: unknown): Checked {
       if (!intIn(data.id, 1, DOWNLOAD_ID_MAX)) return refuse("a download answer's file is not a download's handle");
       if (!DOWNLOAD_ANSWERS.includes(data.answer as DownloadAnswer)) return refuse("a download answer is not save, discard or refuse");
       return { ok: true, message: { type: "download-answer", id: data.id, answer: data.answer as DownloadAnswer } };
+    case "watch": {
+      if (data.watch === null) return { ok: true, message: { type: "watch", watch: null } };
+      const w = data.watch;
+      if (!isRecord(w)) return refuse("a watch is neither null nor an object");
+      if (w.tab !== null && !INSIDE_TABS.includes(w.tab as InsideTab)) return refuse("a watch's tab is not one of the view's tabs");
+      if (w.selected !== null && !intIn(w.selected, 0, 0xffff_ffff)) return refuse("a watch's selection is not a 32-bit number");
+      if (typeof w.slow !== "boolean") return refuse("a watch's pace is not a boolean");
+      return { ok: true, message: { type: "watch", watch: { tab: w.tab as InsideTab | null, selected: w.selected, slow: w.slow } } };
+    }
     default:
       return refuse("a message of unknown type");
   }
+}
+
+const isWeight = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function isFunctionRow(value: unknown): value is FunctionRow {
+  return isRecord(value) && intIn(value.address, 0, 0xff_ffff) && typeof value.kind === "string" && value.kind.length <= 32 &&
+    (value.name === null || (typeof value.name === "string" && value.name.length <= 64)) && isWeight(value.weight);
+}
+
+const COLLECTOR_STATES: readonly InsideCollector["state"][] = ["unknown", "off", "idle", "scavenging"];
+
+function isCollector(value: unknown): value is InsideCollector {
+  return isRecord(value) && COLLECTOR_STATES.includes(value.state as InsideCollector["state"]) &&
+    (value.progress === null || (isWeight(value.progress) && value.progress <= 1)) &&
+    typeof value.flipped === "boolean" && isWeight(value.consed);
+}
+
+/*
+ * The page's check of an inside message before any of it is kept: its
+ * numbers finite, its weights 16,384 non-negative 32-bit floats, its rows
+ * and counters within their bounds and shapes. The reason it is refused, or
+ * null.
+ */
+export function checkInside(data: unknown): string | null {
+  if (!isRecord(data) || data.type !== "inside") return "it is not an inside message";
+  if (!(typeof data.at === "number" && Number.isFinite(data.at))) return "its time is not a number";
+  if (!intIn(data.samples, 0, Number.MAX_SAFE_INTEGER)) return "its sample count is not a count";
+  if (!isWeight(data.missed) || !isWeight(data.prom)) return "its missed or PROM weight is not a weight";
+  if (!(data.micro instanceof Float32Array) || data.micro.length !== MICRO_WORDS) return `its micro-PC weights are not ${MICRO_WORDS} floats`;
+  if (!data.micro.every(isWeight)) return "a micro-PC weight is not a weight";
+  if (data.now !== null && !isFunctionRow(data.now)) return "its running function is malformed";
+  if (!Array.isArray(data.functions) || data.functions.length > INSIDE_ROWS_MAX || !data.functions.every(isFunctionRow))
+    return `its functions are not at most ${INSIDE_ROWS_MAX} well-formed rows`;
+  if (!Array.isArray(data.counts) || data.counts.length > COUNT_WORDS ||
+      !data.counts.every((c) => isRecord(c) && typeof c.name === "string" && c.name.length <= 64 && intIn(c.value, 0, 0xffff_ffff)))
+    return `its counters are not at most ${COUNT_WORDS} 32-bit readings`;
+  if (data.countsAt !== null && !(typeof data.countsAt === "number" && Number.isFinite(data.countsAt)))
+    return "its counters' time is not a number";
+  if (!isCollector(data.collector)) return "its collector is malformed";
+  return null;
 }
 
 /*
