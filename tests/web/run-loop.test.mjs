@@ -39,6 +39,7 @@ function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys 
     lm_steps: () => steps,
     lm_icount: () => steps / 2n,
     lm_vtime: () => 7n,
+    lm_t1_compiled_steps: () => 0n,
     lm_run(chunk) {
       calls.push(["run", chunk]);
       steps += chunk;

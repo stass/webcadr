@@ -663,18 +663,25 @@ that falls outside or between its packages.
 
 ### T1 emitter
 
-- [High] S6.7: ship the T1 module as a page asset. T1 lands by
-  docs/design-ucode-compiler.md 12: 2.05 times T0 on the boot, 1.89 on
-  the compile and 2.31 on the collector, in Wasm under Node
-  (`webcadr-results/2026-12-05-s6.1b-workloads/README.md`, results
-  commit `edeec8a`; engine 11.5). The module, its notice and source,
-  the worker's loading and the page's `tier=0` switch remain (plan.md
-  S6.7), with section 12's side reports (usim, T0 native, the browsers,
-  P3 in the browsers). All three workloads ran on a shared host (load
-  average below 2.0 before most runs), not the quiet host section 12
-  asks for, and the boot clears the bar by 0.05: a quiet rerun of the
-  boot would firm the verdict.
+- [Medium] S6.7, docs/design-ucode-compiler.md 12: the side reports
+  remain: usim, T0 native, the browsers (Chromium on the page: 21.7 M
+  steps/s with T1 against 12.8 M with `?tier=0`, idle and while typing
+  `(fact 1000)`; Firefox and WebKit unmeasured) and P3 in the browsers.
+  The three workloads (`webcadr-results/2026-12-05-s6.1b-workloads/README.md`,
+  results commit `edeec8a`) ran on a shared host, not the quiet host
+  section 12 asks for, and the boot clears the bar by 0.05: a quiet rerun
+  of the boot would firm the verdict.
 
+- [Medium] web/t1.ts offerT1, tools/wasm-boot.mjs offerT1, tests/wasm/t1.mjs:
+  section 7's steps 3 to 6 (key, claim, instantiate, offer) are written
+  three times, so the measurements and the system test could load the
+  module differently from the page. Export them from web/t1.ts and have
+  both Node tools import them.
+- [Medium] web/t1.ts, tests/browser/tier.test.mjs: P3's start-up
+  allowance (docs/design-ucode-compiler.md 7, 13) is not measured; the
+  browser test only waits for compiled steps. Have the worker report the
+  time from the asset's bytes in memory to lm_t1_offer returning, and
+  record it in Chromium, Firefox and WebKit.
 - [Medium] tests/wasm/t1_programs.c: the generated microprograms cover
   ALU and BYTE forms, the transfers, MD in a tail, the status, the
   stream advance, a control-store and a dispatch-memory write, but not
@@ -1036,8 +1043,7 @@ that falls outside or between its packages.
   (tests/browser) and put the figure in both, and in the How it works
   panel, which says only "takes a while".
 - [Low] docs/build.md, the web/ table rows: the Smooth/Sharp choice is
-  said to be in the About panel (it is in Settings), and the test hook's
-  status() is said to report a tier, which nothing in web/ has.
+  said to be in the About panel (it is in Settings).
 - [Medium] web/page.ts Page.restart, web/storage.ts claimStorage: Reset,
   Cold boot and Boot image terminate the worker and claim storage in a new
   one at once. No browser test shows that the old worker's file handles

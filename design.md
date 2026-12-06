@@ -1159,7 +1159,7 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   source is the archive with the checkpoint builder, the emitter or the
   pack builder at the commit that built them, as above; the checkpoint's
   notice on the page says so. The published tree is
-  `make web-release`'s, which checks the archive, the disk and the checkpoint it serves
+  `make web-release`'s, which checks the archive, the disk, the checkpoint and T1's module it serves
   against the manifest; the tree of `make web` lacks them and is for
   development only. The archive holds the source of what the page ships:
   - The boot PROM: `sys/ubin/promh.mcr` is the committed fixture byte for

@@ -18,7 +18,7 @@ function showAssets(list: HTMLElement): void {
   const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
   const described = (file: { name: string; file: string; size: number; sha256: string }) =>
     `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
-  for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack]) {
+  for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack, ASSETS.t1]) {
     const item = document.createElement("li");
     item.append(described(asset), `${asset.notice} `,
       link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));

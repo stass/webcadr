@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Checks a build of T1's module (docs/design-ucode-compiler.md 6.5) against
+# its pin, web/t1-module.json, which the page's asset manifest takes the
+# module's size and SHA-256 from (tools/gen-asset-manifest): the module's
+# size and SHA-256 must be the pin's. With --repin it writes the pin from
+# the module instead, keeping the pin's file name. make web-t1 and
+# check-wasm run the check; make pin-t1-module repins after an emitter
+# change that changes the module.
+#
+#   tools/check-t1-pin [--repin] web/t1-module.json build/t1/lm-t1.wasm
+
+require "digest"
+require "json"
+require_relative "lib/lm/error"
+
+module CheckT1Pin
+  module_function
+
+  def call(pin_path:, module_path:, repin:)
+    pin = JSON.parse(File.read(pin_path), symbolize_names: true)
+    file = case pin
+           in {file: /\A[A-Za-z0-9][A-Za-z0-9._-]*\.wasm\z/ => name} then name
+           else raise LM::Error, "#{pin_path}: no plain .wasm file name"
+           end
+    bytes = File.binread(module_path)
+    built = {file:, size: bytes.bytesize, sha256: Digest::SHA256.hexdigest(bytes)}
+    return File.write(pin_path, "#{JSON.pretty_generate(built)}\n") if repin
+    return if pin.slice(:size, :sha256) == built.slice(:size, :sha256)
+
+    raise LM::Error, "#{module_path} (#{built[:size]} bytes, SHA-256 #{built[:sha256]}) is not the module " \
+                     "#{pin_path} pins; make pin-t1-module pins it after an emitter change"
+  end
+end
+
+begin
+  repin = ARGV.first == "--repin"
+  pin_path, module_path = repin ? ARGV.drop(1) : ARGV
+  abort "usage: #{$PROGRAM_NAME} [--repin] PIN MODULE" unless module_path && ARGV.length == (repin ? 3 : 2)
+  CheckT1Pin.call(pin_path:, module_path:, repin:)
+rescue LM::Error, JSON::ParserError, Errno::ENOENT => e
+  abort "check-t1-pin: #{e.message}"
+end

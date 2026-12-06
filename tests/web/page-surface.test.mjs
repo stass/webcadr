@@ -97,6 +97,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   };
   const view = {
     newWorker,
+    offerT1: true,
     ...els,
     /* The tab: tab.visibilityState is the document's. */
     document: { createElement: () => ({ textContent: "" }), get visibilityState() { return tab.visibilityState; } },
@@ -140,7 +141,7 @@ function assertFailed(p, text) {
 const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
   type: "frame", serial, blackOnWhite, rows: Uint16Array.from(rows), words: new Uint32Array(rows.length * LINE_WORDS).fill(fill),
 });
-const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false };
+const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false, tier: 1, compiledSteps: 9n };
 const running = () => {
   const p = fakePage();
   p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
@@ -342,13 +343,15 @@ test("the worker's status and its storage notices are shown and do not fail the 
   const p = running();
   p.fromWorker({ type: "status", status });
   assert.equal(p.els.status.textContent, "running");
-  assert.equal(p.els.status.title, `steps 12, macroinstructions 3, vtime 40 us, ${(1000).toLocaleString()} steps/s, frames 0`);
+  assert.equal(p.els.status.title,
+    `steps 12, macroinstructions 3, vtime 40 us, ${(1000).toLocaleString()} steps/s, frames 0, compiled microcode on (9 steps)`);
   const storage = "disk changes are not saved this session: the browser's storage quota is exhausted";
   p.fromWorker({ type: "notice", text: storage });
   assert.deepEqual(p.notices(), [storage]);
   const s = p.page.testHook().status();
   assert.equal(s.phase, "running");
-  assert.deepEqual(s.run, { steps: "12", icount: "3", vtime: "40", idle: false });
+  assert.deepEqual(s.run, { steps: "12", icount: "3", vtime: "40", idle: false, compiledSteps: "9" });
+  assert.equal(s.tier, 1);
   assert.deepEqual(s.notices, [storage]);
   assert.doesNotThrow(() => JSON.stringify(s), "the hook's status is plain JSON");
 });
@@ -365,7 +368,8 @@ test("notices past the kept count drop the oldest and say how many", () => {
 /* A picked file as far as the page reads one. */
 const file = (name, size) => ({ name, size, arrayBuffer: async () => new ArrayBuffer(size) });
 
-const RELEASE_START = { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false };
+const RELEASE_START = { type: "start", disk: { kind: "release" }, stepLimit: 0, offerT1: true, coldBoot: false,
+  discard: false };
 
 test("a ready page starts the release disk at once in a new worker, resuming what applies, and enables the restarts", async () => {
   const p = fakePage();
@@ -569,6 +573,8 @@ test("a worker message whose fields are malformed fails the page, and the hook s
     [{ type: "status" }, "status"],
     [{ type: "status", status: { ...status, steps: 12 } }, "status"],
     [{ type: "status", status: { ...status, stepsPerSecond: "fast" } }, "status"],
+    [{ type: "status", status: { ...status, tier: 2 } }, "status"],
+    [{ type: "status", status: { ...status, compiledSteps: 9 } }, "status"],
     [{ type: "status", status: { ...status, idle: 0 } }, "status"],
     [{ type: "notice", text: 7 }, "notice"],
     [{ type: "stop" }, "stop"],
@@ -1102,9 +1108,10 @@ async function loadLicenses() {
 test("the licences page lists each asset's notice and corresponding source, and the source archive", async () => {
   const assets = await loadLicenses();
   const elements = { assets };
-  const [disk, prom, checkpoint, pack, archive] = elements.assets.children;
-  assert.equal(elements.assets.children.length, 5,
-    "the release disk's, the boot PROM's, the Listener checkpoint's and the release pack's notices, and the source archive");
+  const [disk, prom, checkpoint, pack, t1, archive] = elements.assets.children;
+  assert.equal(elements.assets.children.length, 6, "the release disk's, the boot PROM's, the Listener checkpoint's, " +
+    "the release pack's and the compiled microload's notices, and the source archive");
+  assert.match(t1.children[0], /^compiled microload: lm-t1\.wasm, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
   assert.match(pack.children[0], /^release pack: sys-100-0\.lmpk, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
   const hrefs = (item) => item.children.filter((child) => typeof child !== "string").map((child) => child.href);
   for (const item of [disk, prom, checkpoint]) {

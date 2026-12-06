@@ -192,7 +192,7 @@ STRATA_UCODE := profiles/100/strata/ucode.dl profiles/100/strata/documents.dl \
 STRATA_MISC := profiles/100/strata/misc.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl misc.dl)
 
-.PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
+.PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk check-t1
@@ -335,9 +335,10 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: $(STRATA_CADR) FORCE
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json \
-		tools/gen-asset-manifest
+		web/t1-module.json tools/gen-asset-manifest
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json > $@.tmp
+	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json \
+		web/t1-module.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/strata/documents.dl \
@@ -399,8 +400,14 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 
 # The self-test also instantiates T1's module for a control store whose
 # every word is declined (lm compile), each word with the statistics bit,
-# stop form S1, against the core's memory and table.
+# stop form S1, against the core's memory and table. MCR1's module, which
+# make t1-module requires to equal the page's, must be the one
+# web/t1-module.json pins, so an emitter change that changes it fails
+# here until make pin-t1-module pins it again.
 check-wasm: $(WASM_CORE) $(LM_BIN)
+	rm -f $(W)/t1-mcr1.wasm
+	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(W)/t1-mcr1.wasm
+	$(RUBY) tools/check-t1-pin web/t1-module.json $(W)/t1-mcr1.wasm
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
 	rm -f $(W)/t1-declined.wasm
@@ -471,19 +478,39 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 # (design.md 15): the release disk and the release's source archive, the
 # corresponding source of every asset, copied unchanged from LM_SOURCES
 # (they are not in the repository), the Listener checkpoint built from
-# the disk, and the release pack built from the archive (make pack), which
+# the disk, T1's module compiled from the microload the disk loads
+# (web-t1), and the release pack built from the archive (make pack), which
 # the page fetches on demand (docs/chaosnet-peer.md 6.5). The copies, the
-# checkpoint and the pack are then checked against the
+# checkpoint, the module and the pack are then checked against the
 # manifest's sizes and digests, which the page shows, so a tree serving
 # another revision of any of them is refused here. (The worker checks the
-# disk and the checkpoint again before use; nothing loads the archive.)
-# web-release-files copies and checks the release files alone, and the
-# checkpoint only if it is built: check-web runs it, so a check never
-# starts the checkpoint's 9-minute build or links lm beside check-native.
+# disk, the checkpoint and the module again before use; nothing loads the
+# archive.) web-release-files copies and checks the release files alone,
+# and the checkpoint and the module only if they are built: check-web
+# runs it, so a check never starts the checkpoint's 9-minute build or
+# links lm beside check-native.
 RELEASE_FILES := disk-sys-100-0.img.gz sys-100-0.tar.gz
 
-web-release: web web-checkpoint
+web-release: web web-checkpoint web-t1
 	$(MAKE) --no-print-directory web-release-files
+
+# T1's module as the page's asset (docs/design-ucode-compiler.md 6.5, 7;
+# design.md 9.3, decision O4), built by t1-module from the release disk
+# and checked against its pin, web/t1-module.json, whose size and SHA-256
+# the manifest gives the page. pin-t1-module pins a module an emitter
+# change has changed, from MCR1's control-store form, which needs no disk
+# and gives the same bytes (t1-module checks that they are).
+web-t1: t1-module
+	$(RUBY) tools/check-t1-pin web/t1-module.json $(T1_MODULE)
+	@mkdir -p $(WEB_DIR)/assets
+	cp $(T1_MODULE) $(WEB_DIR)/assets/lm-t1.wasm
+
+pin-t1-module: $(LM_BIN)
+	@mkdir -p $(T1_WORK)
+	rm -f $(T1_WORK)/pin.wasm
+	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/pin.wasm
+	$(RUBY) tools/check-t1-pin --repin web/t1-module.json $(T1_WORK)/pin.wasm
+	rm -f $(T1_WORK)/pin.wasm
 
 web-release-files: web
 	@for f in $(RELEASE_FILES); do \
@@ -575,9 +602,11 @@ check-web: web
 # skips, saying what is missing, without Playwright (npm ci --prefix
 # web), a browser in PLAYWRIGHT_BROWSERS_PATH or the release files and
 # the Listener checkpoint (make web-release). BROWSERS picks browsers.
+# With the release files present it builds T1's module (web-t1), so the
+# suite runs with the module in force.
 check-web-browser: web $(LM_BIN)
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
-	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
+	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-t1 web-release-files; fi
 	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 tests/browser/
 
 # Serves the page with the release files (web-release) on
@@ -613,13 +642,16 @@ check-tools:
 # Builds everything twice from clean, in two build directories of the same
 # checkout, and requires the outputs to be byte-identical. It catches
 # output that depends on the build directory, not output
-# that depends on the checkout's path, the host or the user.
-REPRO_OUTPUTS := native/lm native/lm-tests native/liblm-core.a wasm/lm-core.wasm
+# that depends on the checkout's path, the host or the user. Each build's
+# lm also compiles MCR1's control store, which gives the page's T1 module.
+REPRO_OUTPUTS := native/lm native/lm-tests native/liblm-core.a wasm/lm-core.wasm lm-t1.wasm
 
 check-repro:
 	rm -rf $(BUILD)/repro
 	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/a all
 	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/b all
+	for d in a b; do $(BUILD)/repro/$$d/native/lm compile --control-store \
+		tests/fixtures/100/microload/mcr1.imem -o $(BUILD)/repro/$$d/lm-t1.wasm || exit 1; done
 	@for f in $(REPRO_OUTPUTS); do \
 		cmp $(BUILD)/repro/a/$$f $(BUILD)/repro/b/$$f || exit 1; \
 	done

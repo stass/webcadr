@@ -32,7 +32,8 @@ export const WEB_BUILD = resolve(ROOT, process.env.WEB_BUILD ?? "build/web");
 export const BROWSERS = (process.env.BROWSERS ?? "chromium,firefox,webkit").split(",").filter(Boolean);
 
 /* The release tree's files the tests need beyond `make web`'s (web-release, web-checkpoint). */
-const RELEASE_FILES = ["assets/disk-sys-100-0.img.gz", "assets/listener-sys-100-0.state", "assets/sys-100-0.lmpk"];
+const RELEASE_FILES = ["assets/disk-sys-100-0.img.gz", "assets/listener-sys-100-0.state", "assets/sys-100-0.lmpk",
+  "assets/lm-t1.wasm"];
 
 /* The pinned Listener checkpoint: its screen is the first one a clean origin shows. */
 export const LISTENER = JSON.parse(await readFile(join(ROOT, "web/listener-checkpoint.json"), "utf8"));
@@ -79,10 +80,11 @@ const LAUNCH = {
  * Launches the named browser headless with a clean profile and opens the
  * page with the test hook, in a context with contextOptions (Playwright's
  * newContext: a phone's viewport and touch, say), and the page's automatic
- * login only when autoLogin. offsite collects every request to another
+ * login only when autoLogin, and the query parameters query adds (such as
+ * "&tier=0") after test-hook. offsite collects every request to another
  * origin, each aborted; errors collects the page's uncaught errors.
  */
-export async function openPage(name, origin, contextOptions = {}, { autoLogin = false } = {}) {
+export async function openPage(name, origin, contextOptions = {}, { autoLogin = false, query = "" } = {}) {
   const proxy = await blackHole();
   let browser;
   try {
@@ -118,7 +120,7 @@ export async function openPage(name, origin, contextOptions = {}, { autoLogin = 
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
-    await page.goto(`${origin}/?test-hook`);
+    await page.goto(`${origin}/?test-hook${query}`);
     const close = async () => {
       await browser.close();
       proxy.close();

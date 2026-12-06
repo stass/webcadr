@@ -48,7 +48,7 @@ export type PackAsset = Asset & { index: { size: number; sha256: string } };
  * 11.2), which the release disk starts from, and the release pack the
  * Chaosnet peer serves.
  */
-export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset; pack: PackAsset };
+export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset; pack: PackAsset; t1: Asset };
 
 /* The release's source archive, served beside the assets as their corresponding source; never loaded. */
 export type SourceArchive = {
@@ -152,7 +152,8 @@ export async function loadAsset(asset: Asset, host: AssetHost): Promise<Uint8Arr
  * another asset's or another deployment's on this origin, are left alone.
  */
 export async function pruneCache(host: AssetHost): Promise<void> {
-  const current = new Map([host.manifest.disk, host.manifest.prom, host.manifest.checkpoint].map((asset) =>
+  const { disk, prom, checkpoint, t1 } = host.manifest;
+  const current = new Map([disk, prom, checkpoint, t1].map((asset) =>
     [new URL(asset.path, host.base).href, cacheKey(asset, host.base)]));
   const keys = await tryCache(host, "the asset cache could not be listed", (c) => c.keys());
   for (const { url } of keys ?? []) {

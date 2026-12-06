@@ -79,7 +79,7 @@ const blocks = 3;
 const disk = new Uint8Array(blocks * BLOCK_BYTES).map((_, i) => (i >> 10) + 1);
 const packed = new Uint8Array(gzipSync(disk));
 const manifest = { disk: asset("disk.img.gz", packed), prom: asset("prom.mcr", prom),
-  checkpoint: asset("listener.state", Uint8Array.of(1, 2, 3)) };
+  checkpoint: asset("listener.state", Uint8Array.of(1, 2, 3)), t1: asset("lm-t1.wasm", Uint8Array.of(4, 5)) };
 const served = () => new Map([["assets/prom.mcr", prom], ["assets/disk.img.gz", packed]]);
 
 test("a checked asset is cached, and a later load with the network gone uses the cached copy", async () => {
@@ -177,6 +177,7 @@ test("pruning deletes the manifest's assets cached under another digest and keep
   await loadImages({ kind: "release" }, h);
   const stale = `${BASE}assets/disk.img.gz?sha256=${"0".repeat(64)}`;
   const others = [`${BASE}assets/checkpoint.lms?sha256=${"1".repeat(64)}`,
+    `${BASE}assets/lm-t1.wasm?sha256=${manifest.t1.sha256}`,
     `https://page.test/v2/assets/disk.img.gz?sha256=${"2".repeat(64)}`];
   for (const key of [stale, ...others]) cache.entries.set(key, packed);
   await pruneCache(h);
@@ -249,8 +250,9 @@ test("the release disk is named by its manifest digest, a user's disk by its own
 
 const PIN = "web/listener-checkpoint.json";
 const PACK_PIN = "web/release-pack.json";
-const gen = (lock, pin = PIN, packPin = PACK_PIN) =>
-  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin, packPin], { encoding: "utf8" });
+const T1_PIN = "web/t1-module.json";
+const gen = (lock, pin = PIN, packPin = PACK_PIN, t1Pin = T1_PIN) =>
+  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin, packPin, t1Pin], { encoding: "utf8" });
 
 test("the manifest is generated reproducibly from sources.lock and the checkpoint's pin, and the committed one is its output", () => {
   const first = gen("profiles/100/sources.lock");
@@ -345,11 +347,14 @@ test("the release build serves the release disk, the Listener checkpoint, the re
     // web-release builds the checkpoint first; check-web's run checks it only once built.
     const checkpoint = join(dir, ASSETS.checkpoint.path);
     if (existsSync(checkpoint)) assert.equal(sha256(readFileSync(checkpoint)), ASSETS.checkpoint.sha256);
+    // web-release builds T1's module (web-t1); check-web's run checks it only once built.
+    const t1 = join(dir, ASSETS.t1.path);
+    if (existsSync(t1)) assert.equal(sha256(readFileSync(t1)), ASSETS.t1.sha256);
     // web-release-files builds the pack from the archive (make pack): the pin must be the build's.
     const pack = readFileSync(join(dir, ASSETS.pack.path));
     assert.equal(sha256(pack), ASSETS.pack.sha256);
     assert.equal(sha256(pack.subarray(0, ASSETS.pack.index.size)), ASSETS.pack.index.sha256);
-    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack]) {
+    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack, ASSETS.t1]) {
       const served = readFileSync(join(dir, asset.source));
       assert.equal(served.length, SOURCE_ARCHIVE.size, `${asset.file}: ${asset.source}`);
       assert.equal(sha256(served), SOURCE_ARCHIVE.sha256, `${asset.file}: ${asset.source}`);

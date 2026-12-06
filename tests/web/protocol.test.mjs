@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 import { checkPageMessage, DISK_MAX_BYTES } from "../../web/protocol.ts";
 
 const start = (more = {}) => ({
-  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, discard: false, ...more,
+  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, discard: false, offerT1: true, ...more,
 });
 const refused = (data, reason) => {
   const checked = checkPageMessage(data);
@@ -27,7 +27,9 @@ test("well-formed messages are accepted with only their own fields", () => {
   assert.equal(checked.ok, true);
   assert.equal(checked.message.stepLimit, 5);
   assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", bytes: new ArrayBuffer(8) } })),
-    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false } });
+    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false,
+      offerT1: true } });
+  assert.equal(checkPageMessage(start({ offerT1: false })).message.offerT1, false);
   assert.equal(checkPageMessage(start({ coldBoot: true })).message.coldBoot, true);
   assert.equal(checkPageMessage(start({ discard: true })).message.discard, true);
 });
@@ -37,6 +39,8 @@ test("a start without a boolean cold boot or discard choice is refused", () => {
   refused(start({ coldBoot: 1 }), /cold boot/);
   refused(start({ discard: undefined }), /discard/);
   refused(start({ discard: "yes" }), /discard/);
+  refused(start({ offerT1: undefined }), /T1/);
+  refused(start({ offerT1: 0 }), /T1/);
 });
 
 test("the saved disk's messages, page hidden and export, are accepted with only their type", () => {

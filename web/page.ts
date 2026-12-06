@@ -26,7 +26,7 @@
 // exposes it only when the page's URL asks for it (testHookWanted).
 
 import type { Input, Send } from "./input.ts";
-import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
+import type { InputEvent, RunStatus, StopReport, Tier } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
 import { Session } from "./autosuspend.ts";
@@ -67,6 +67,8 @@ export interface PageView {
   restartButtons: Pick<HTMLButtonElement, "disabled">[];
   /* A new worker running web/worker.ts, for each machine the page starts. */
   newWorker(): WorkerPort;
+  /* Whether the worker offers T1's module to the machine: false on a page whose URL carries tier=0 (wantsT1). */
+  offerT1: boolean;
   document: Pick<Document, "createElement" | "visibilityState">;
   /* Runs paint at the next animation frame. */
   requestFrame(paint: () => void): void;
@@ -125,7 +127,9 @@ export interface HookStatus {
   failure: string | null;
   storage: string;
   frames: number;
-  run: { steps: string; icount: string; vtime: string; idle: boolean } | null;
+  /* The tier the machine runs (web/machine.ts Tier): 0 until the worker reports T1's module offered. */
+  tier: Tier;
+  run: { steps: string; icount: string; vtime: string; idle: boolean; compiledSteps: string } | null;
   notices: string[];
 }
 
@@ -160,6 +164,12 @@ export interface TestHook {
   mouse(dx: number, dy: number, buttons: number): void;
 }
 
+/* The query parameter whose value 0 makes the worker offer no T1 module (web/t1.ts). */
+export const TIER_PARAMETER = "tier";
+
+/* Whether the page's query string lets the worker offer T1's module: every page but one carrying tier=0. */
+export const wantsT1 = (search: string) => new URLSearchParams(search).get(TIER_PARAMETER) !== "0";
+
 /* Whether the page's query string asks for the test hook. */
 export const testHookWanted = (search: string) => new URLSearchParams(search).has(TEST_HOOK_PARAMETER);
 
@@ -178,7 +188,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 function isRunStatus(value: unknown): value is RunStatus {
   return isRecord(value) && typeof value.steps === "bigint" && typeof value.icount === "bigint" &&
-    typeof value.vtime === "bigint" && Number.isFinite(value.stepsPerSecond) && typeof value.idle === "boolean";
+    typeof value.vtime === "bigint" && Number.isFinite(value.stepsPerSecond) && typeof value.idle === "boolean" &&
+    (value.tier === 0 || value.tier === 1) && typeof value.compiledSteps === "bigint";
 }
 
 function isStopReport(value: unknown): value is StopReport {
@@ -384,7 +395,8 @@ export class Page {
         if (this.failure === null) this.typing.status(s.icount);
         /* The run state on the line; the counters behind it, for the curious, on hover. */
         this.setStatus(this.runText(), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
-          `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
+          `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}, ` +
+          (s.tier === 1 ? `compiled microcode on (${s.compiledSteps} steps)` : "emulator alone"));
         return;
       }
       case "frame":
@@ -524,7 +536,7 @@ export class Page {
     try {
       const disk = await choose();
       if (this.worker !== worker) return;
-      this.post({ type: "start", disk, stepLimit: 0, ...options }, disk.kind === "user" ? [disk.bytes] : []);
+      this.post({ type: "start", disk, stepLimit: 0, offerT1: this.view.offerT1, ...options }, disk.kind === "user" ? [disk.bytes] : []);
     } catch (error) {
       if (this.worker !== worker) return;
       return this.fail(`not started: ${describe(error)}`);
@@ -769,8 +781,9 @@ export class Page {
       failure: this.failure,
       storage: this.view.storage.textContent ?? "",
       frames: this.frames,
-      run: run === null ? null :
-        { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime), idle: run.idle },
+      tier: run?.tier ?? 0,
+      run: run === null ? null : { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime),
+        idle: run.idle, compiledSteps: String(run.compiledSteps) },
       notices: [...this.kept],
     };
   }

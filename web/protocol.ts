@@ -65,6 +65,7 @@ export type StartMessage = {
   stepLimit: number; /* 0 for none */
   coldBoot: boolean; /* from power-on, whatever checkpoint applies (web/checkpoint.ts) */
   discard: boolean; /* the disk's saved changes and session are discarded first (the user's confirmed Reset) */
+  offerT1: boolean; /* the worker offers T1's module to the machine (web/t1.ts); false for the page's tier=0 */
 };
 /* Page to worker: frame serial is painted, so the worker may post the next. */
 export type ShownMessage = { type: "shown"; serial: number };
@@ -155,8 +156,9 @@ export function checkPageMessage(data: unknown): Checked {
       if (!intIn(data.stepLimit, 0, Number.MAX_SAFE_INTEGER)) return refuse("the step limit is not a count");
       if (typeof data.coldBoot !== "boolean") return refuse("the cold boot choice is not a boolean");
       if (typeof data.discard !== "boolean") return refuse("the discard choice is not a boolean");
-      return { ok: true,
-        message: { type: "start", disk, stepLimit: data.stepLimit, coldBoot: data.coldBoot, discard: data.discard } };
+      if (typeof data.offerT1 !== "boolean") return refuse("the T1 choice is not a boolean");
+      return { ok: true, message: { type: "start", disk, stepLimit: data.stepLimit, coldBoot: data.coldBoot,
+        discard: data.discard, offerT1: data.offerT1 } };
     }
     case "key":
       if (!intIn(data.word, 0, KEY_WORD_MAX)) return refuse("a key event's word is not a 24-bit count");

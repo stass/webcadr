@@ -30,6 +30,11 @@
 // stayed still for a few seconds, and when the page saves
 // the session, holding the machine meanwhile (suspend below).
 //
+// Once the machine runs, the worker fetches T1's module, the microload
+// compiled to Wasm, checks it and offers it to the core (web/t1.ts;
+// docs/design-ucode-compiler.md 7), unless the page's URL carries tier=0;
+// until then, and for good if the load fails, the machine runs T0.
+//
 // Beside the disk, the worker fetches the release pack's index; after the
 // load and before the first slice it attaches the Chaosnet peer, which serves the pack at MIT-OZ: /tree/;
 // between slices it fetches the entries the peer's reads want
@@ -53,6 +58,7 @@ import { opfsRoot } from "./opfs.ts";
 import { type FetchHost, openPackIndex, PackFetcher } from "./pack.ts";
 import { checkPageMessage, type FileMessage, refusalAnswer, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
+import { offerT1, T1Error } from "./t1.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -206,11 +212,26 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note,
       checkpoints: checkpointer !== undefined });
     loop.start();
+    if (message.offerT1) void tierUp(core, loop, assets);
   } catch (error) {
     /* A machine that was built stays the worker's one machine, even stopped. */
     startAccepted = loop !== undefined;
     post({ type: "stop", report: { kind: "error", message: `the machine did not start: ${String(error)}`, steps: 0n } });
     if (loop === undefined) await store?.close();
+  }
+}
+
+/*
+ * Loads T1's module beside the running machine and offers it to the
+ * core; the loop then reports tier 1. A failure leaves the machine on
+ * T0 and is told to the page.
+ */
+async function tierUp(core: CoreExports, run: RunLoop, assets: AssetHost): Promise<void> {
+  try {
+    await offerT1(core, ASSETS.t1, assets);
+    run.tier = 1;
+  } catch (error) {
+    notice(error instanceof T1Error ? error.message : String(error));
   }
 }
 

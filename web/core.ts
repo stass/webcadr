@@ -62,6 +62,13 @@ export interface CoreExports {
   lm_pack_fetch_failed(first: number): number;
   lm_upload_reserve(name: number, nameSize: number, size: number): number;
   lm_upload_add(): number;
+  /* T1 (docs/design-ucode-compiler.md 7; web/t1.ts): the table a module's blocks fill, and its offer. */
+  __indirect_function_table: WebAssembly.Table;
+  lm_t1_abi(): number;
+  lm_t1_claim(digest: number): number;
+  lm_t1_offer(): number;
+  /* Steps retired in compiled code since power-on or the last state load. */
+  lm_t1_compiled_steps(): bigint;
 }
 
 /*

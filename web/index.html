@@ -114,8 +114,9 @@
       system from the release disk: nothing of Lisp is reimplemented. Every change to the emulator is
       checked against usim, an established CADR simulator, and the two must reach the same states, bit for
       bit.</p>
-    <p>A faster way to run is the microcode compiled to WebAssembly when the page is built. It must leave
-      exactly the state the emulator would, and the page uses it only if it runs at least twice as fast.</p>
+    <p>To run faster, the page runs the microcode compiled to WebAssembly when the page is built, and the
+      emulator runs the words it does not compile. The compiled code must leave exactly the state the
+      emulator would. Add <code>?tier=0</code> to the page's address to run the emulator alone.</p>
     <p>Booting from power-on takes a while, so the page resumes your own saved session, or else starts from
       a checkpoint of the Listener saved when the page was built. Cold boot does the real boot.</p>
     <p>The release disk is downloaded and checked against its digest. The machine's writes go into an

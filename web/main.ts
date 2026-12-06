@@ -23,7 +23,7 @@
 
 import { attachInput } from "./input.ts";
 import { autoSuspendChoice, autoSuspendDelay, autoSuspendOn, isMobile, LEAVE_OFFER_MS, LEAVE_STAYED_MS } from "./autosuspend.ts";
-import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
+import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted, wantsT1 } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { arrangeKeys } from "./key-clusters.ts";
 import { renderHelp } from "./help.ts";
@@ -136,6 +136,7 @@ const page = new Page({
   notices: byId<HTMLUListElement>("notices"),
   restartButtons: [resetButton, coldBootButton, startFileButton],
   newWorker: () => new Worker(new URL("worker.js", import.meta.url), { type: "module" }),
+  offerT1: wantsT1(location.search),
   document,
   requestFrame: (paint) => requestAnimationFrame(paint),
   /* Called for a frame and by a restart, both only once ready() below runs, which it does only when both 2D contexts exist. */

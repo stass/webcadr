@@ -35,7 +35,13 @@ export interface RunStatus {
   vtime: bigint;
   stepsPerSecond: number;
   idle: boolean;
+  /* 1 once T1's module is offered (web/t1.ts), else 0; and the steps retired in its compiled code. */
+  tier: Tier;
+  compiledSteps: bigint;
 }
+
+/* The tier the machine runs: 0, T0 alone; 1, T1's compiled code with T0 for the words it declines. */
+export type Tier = 0 | 1;
 
 /* One finished slice, for an instrument (tools/web-loop.mjs): its steps and why it was or was not quiet. */
 export interface SliceRecord {
@@ -121,6 +127,8 @@ type Chunks = { stopped: false; ran: bigint; tookInput: boolean } | { stopped: t
  */
 export class RunLoop {
   private readonly core: CoreExports;
+  /* The tier the status reports: the worker sets 1 once it has offered T1's module to the core. */
+  tier: Tier = 0;
   private readonly host: RunHost;
   private readonly options: RunOptions;
   private readonly queue: InputEvent[] = [];
@@ -424,6 +432,8 @@ export class RunLoop {
       vtime: this.core.lm_vtime(),
       stepsPerSecond: elapsed > 0 ? (Number(steps - this.stepsAtStatus) * 1000) / elapsed : 0,
       idle: this.idle,
+      tier: this.tier,
+      compiledSteps: this.core.lm_t1_compiled_steps(),
     });
     this.lastStatus = now;
     this.stepsAtStatus = steps;
