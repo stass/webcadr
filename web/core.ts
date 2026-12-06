@@ -54,6 +54,20 @@ export interface CoreExports {
    * holds now. Changes nothing in the machine.
    */
   lm_mouse_observe(): number;
+  /**
+   * The micro-PC of the next step, with bit 14 set while the PROM is the
+   * fetch source; -1 with no machine (docs/inside-view.md 3.2). Changes
+   * nothing.
+   */
+  lm_micro_pc(): number;
+  /**
+   * Fills `capacity` bytes at `out` with the snapshot of the parts
+   * `parts` selects (include/lm/observe.h; docs/inside-view.md 3.3) and
+   * returns the record's length; 0, with lm_error set, with no machine, for
+   * a buffer outside the memory or one too small for the record's head. Changes nothing in the
+   * machine.
+   */
+  lm_observe(parts: number, selected: number, out: number, capacity: number): number;
   lm_framebuffer(): number;
   lm_framebuffer_words(): number;
   lm_tv_mode(): number;

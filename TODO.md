@@ -3,6 +3,12 @@
 Open work, by category. Each item has a severity and a component. Closed
 items are deleted; git history is the record.
 
+## Inside view: observation reader (src/observe/)
+
+* [Medium] src/observe/observe.c: the A and M addresses of microcode 323 (counters, collector, region tables, A-QCSTKG, M-FLAGS) are constants, gated only on some microload record being held; carry them in the microload record (profiles/100/strata/ucode.dl) so a second record cannot read the wrong words.
+* [Medium] tests/fuzz/fuzz_observe.c has no seed corpus and no section-walking oracle; add seeds with a valid page hash table, FEF, symbol and list, and check part order, lengths and printable names.
+* [Low] Inside-view core tests (docs/inside-view.md 13) not yet written: the seeded register-writing part, `lm_micro_pc` against a state image saved at a BUDGET stop, the Function part against the note experiment's values, the Collector's region counts by type against the checkpoint, and the deterministic watched-run equality under T0 and T1 (with the run loop's tail call).
+
 ## Major initiatives
 
 The plan's stages are tracked in [plan.md](plan.md); this file holds work

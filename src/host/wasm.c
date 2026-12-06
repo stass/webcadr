@@ -49,6 +49,7 @@
 #include "lm/pack.h"
 #include "lm/peer.h"
 #include "lm/sink.h"
+#include "lm/observe.h"
 #include "lm/state_core.h"
 #include "lm/t1_abi.h"
 #include "lm/upload.h"
@@ -124,6 +125,9 @@ LM_WASM_EXPORT("lm_advance_time") bool lm_wasm_advance_time(uint64_t vtime);
 LM_WASM_EXPORT("lm_offer_key") int32_t lm_wasm_offer_key(uint32_t word);
 LM_WASM_EXPORT("lm_mouse") bool lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches);
 LM_WASM_EXPORT("lm_mouse_observe") const uint32_t *lm_wasm_mouse_observe(void);
+LM_WASM_EXPORT("lm_micro_pc") int32_t lm_wasm_micro_pc(void);
+LM_WASM_EXPORT("lm_observe") uint32_t lm_wasm_observe(uint32_t parts, uint32_t selected, uint8_t *out,
+                                                      uint32_t capacity);
 LM_WASM_EXPORT("lm_framebuffer") const uint32_t *lm_wasm_framebuffer(void);
 LM_WASM_EXPORT("lm_framebuffer_words") uint32_t lm_wasm_framebuffer_words(void);
 LM_WASM_EXPORT("lm_disk_write_generation") uint64_t lm_wasm_disk_write_generation(void);
@@ -873,6 +877,46 @@ lm_wasm_mouse_observe(void)
 		observed[i] = *lm_cadr_a(&vm->m, a_words[i]);
 	lm_cadr_iob_mouse_words(&vm->iob, &observed[A_WORDS]);
 	return observed;
+}
+
+/*
+ * The micro-PC of the next step, with bit 14 set while the PROM is the
+ * fetch source (lm_observe_micro_pc; docs/inside-view.md 3.2); -1 with no
+ * machine. Changes nothing.
+ */
+int32_t
+lm_wasm_micro_pc(void)
+{
+	if (vm == NULL)
+		return -1;
+	return (int32_t)lm_observe_micro_pc(&vm->m);
+}
+
+/*
+ * Fills [out, out + capacity) with the snapshot of the parts asked for
+ * (lm_observe; docs/inside-view.md 3.3) and returns the record's length;
+ * 0, with lm_error set, with no machine, for a buffer outside the memory
+ * or one too small for the record's head. `selected` names the Listing
+ * part's function, a part this core does not fill. Changes nothing in
+ * the machine.
+ */
+uint32_t
+lm_wasm_observe(uint32_t parts, uint32_t selected, uint8_t *out, uint32_t capacity)
+{
+	(void)selected;
+	if (vm == NULL) {
+		fail("lm_observe: ", "no machine");
+		return 0;
+	}
+	if (out == NULL || !in_memory(out, capacity)) {
+		fail("lm_observe: ", "a buffer lies outside the memory");
+		return 0;
+	}
+	if (capacity < LM_OBSERVE_HEAD_BYTES) {
+		fail("lm_observe: ", "a buffer too small for the snapshot's head");
+		return 0;
+	}
+	return (uint32_t)lm_observe(&vm->m, &vm->memory.physical, parts, out, capacity);
 }
 
 /*

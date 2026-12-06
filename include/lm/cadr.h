@@ -224,6 +224,14 @@ typedef struct lm_cadr_microload {
 const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed);
 
 /*
+ * The lookup's answer as held, computing nothing (the observation reader,
+ * docs/inside-view.md 3.1): NULL while the next fetch uses the PROM or the
+ * digest held was not computed at the current generation; otherwise the
+ * record the last lookup found for it, or NULL.
+ */
+const lm_cadr_microload_t *lm_cadr_fetch_held(const lm_cadr_fetch_t *fetch);
+
+/*
  * T1's module (docs/design-ucode-compiler.md 3.3, 7). The entry is the
  * host's function: it calls the block of control-store address `address`
  * (below 16,384) with the step's working values (src/cadr/step.h) and
@@ -908,6 +916,14 @@ typedef enum lm_cadr_take {
  * clear.
  */
 lm_cadr_take_t lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r);
+
+/*
+ * The boundary test as lm_cadr_take_record() makes it, with the held
+ * lookup (lm_cadr_fetch_held()) in place of one that computes: the record
+ * when the next step is a boundary and the digest held is current, else
+ * NULL. It changes nothing.
+ */
+const lm_cadr_microload_t *lm_cadr_boundary_held(const lm_cadr_t *m);
 
 /*
  * The record digest (docs/reference.md, State and digest): FNV-1a 64 from

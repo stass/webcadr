@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The observation reader (docs/inside-view.md 3.1, 3.3, 3.4): the one
+ * module that reads the processor, physical memory and the guest's
+ * structures for tools and the page's Inside view. It is tool code: the
+ * machine never calls it. It reads through const pointers, starts no
+ * memory cycle, computes no digest and changes nothing; every guest word
+ * it reads is untrusted and every walk is bounded.
+ *
+ * The record lm_observe() writes is little-endian, made of 32-bit words:
+ *
+ *   head     length (bytes of the record), present (parts), cut (parts),
+ *            probes (page hash table probes the call spent)
+ *   sections one for each present part, in the order of the part bits:
+ *            part (its bit number), bytes (of the body), then the body
+ *
+ * The bodies are laid out in the table of docs/inside-view.md 3.3.
+ */
+
+#ifndef LM_OBSERVE_H
+#define LM_OBSERVE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lm/cadr.h"
+#include "lm/cadr_memory.h"
+
+/* The parts, as the bits of lm_observe()'s parts; other bits are ignored. */
+#define LM_OBSERVE_FUNCTION            (UINT32_C(1) << 0)
+#define LM_OBSERVE_COUNTS              (UINT32_C(1) << 1)
+#define LM_OBSERVE_COLLECTOR           (UINT32_C(1) << 2)
+#define LM_OBSERVE_MACRO_REGISTERS     (UINT32_C(1) << 3)
+#define LM_OBSERVE_PROCESSOR_REGISTERS (UINT32_C(1) << 4)
+#define LM_OBSERVE_PART_COUNT          5u
+
+#define LM_OBSERVE_HEAD_BYTES    16u
+#define LM_OBSERVE_SECTION_BYTES 8u
+
+/* The Function part's name: at most this many characters. */
+#define LM_OBSERVE_NAME_BYTES 64u
+
+/* What the Function part says of the name. */
+typedef enum lm_observe_name {
+	LM_OBSERVE_NAME_ABSENT,       /* no name: a type without one, or a reading failed a check */
+	LM_OBSERVE_NAME_TEXT,         /* the name, as text */
+	LM_OBSERVE_NAME_NOT_RESIDENT  /* a word the name needs is in neither the map nor the page hash table */
+} lm_observe_name_t;
+
+/* The Function part's flags. */
+#define LM_OBSERVE_FUNCTION_PC       (UINT32_C(1) << 0) /* pc holds the macro PC */
+#define LM_OBSERVE_FUNCTION_NAME_CUT (UINT32_C(1) << 1) /* the name was cut at its bound */
+
+/* The Collector part's flags. */
+#define LM_OBSERVE_COLLECTOR_INHIBITED  (UINT32_C(1) << 0) /* A 64 is not NIL: scavenging is off */
+#define LM_OBSERVE_COLLECTOR_FLIP_READY (UINT32_C(1) << 1) /* A 73 is not NIL */
+#define LM_OBSERVE_COLLECTOR_GENERATION (UINT32_C(1) << 2) /* generation holds the flip count */
+
+/* Bounds (docs/inside-view.md 3.4). */
+#define LM_OBSERVE_PROBE_BUDGET 32768u /* probes for one call; provisional (I6) */
+#define LM_OBSERVE_PROBE_CAP    16384u /* probes for one search */
+#define LM_OBSERVE_REGIONS      256u   /* the image's region tables */
+
+/*
+ * Fills out[0, capacity) with the snapshot of the parts asked for and
+ * returns the record's length in bytes; 0, with nothing written, when out
+ * is NULL or capacity is below LM_OBSERVE_HEAD_BYTES. Every byte of the
+ * buffer is cleared first. A part asked for where it is not valid is
+ * absent; one that does not fit is cut at a whole row, or absent if
+ * none fits, and marked cut.
+ */
+size_t lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint8_t *out,
+                  size_t capacity);
+
+/*
+ * The micro-PC of the next step (the low 14 bits of upc), with bit 14 set
+ * while the PROM is the fetch source.
+ */
+uint32_t lm_observe_micro_pc(const lm_cadr_t *m);
+
+#endif

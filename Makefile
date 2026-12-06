@@ -111,7 +111,7 @@ WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings \
 	--export-table --table-base=$(T1_TABLE_BASE)
 
 CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/cadr/*.c \
-	src/peer/*.c)
+	src/peer/*.c src/observe/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 # T1's emitter (docs/design-ucode-compiler.md 6.5): in lm and the unit
 # tests, never in the core library or the Wasm core.
@@ -1024,7 +1024,8 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp $(F)/fuzz-aot
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp $(F)/fuzz-aot \
+	$(F)/fuzz-observe
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -1037,6 +1038,11 @@ $(F)/fuzz-fef: tests/fuzz/fuzz_fef.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h src/isa/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_fef.c $(CORE_SRCS)
+
+$(F)/fuzz-observe: tests/fuzz/fuzz_observe.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_observe.c $(CORE_SRCS)
 
 $(F)/fuzz-band: tests/fuzz/fuzz_band.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

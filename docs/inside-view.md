@@ -204,6 +204,30 @@ where it is not valid is absent, and so is any field whose reading fails
 a check. The record never exceeds `capacity`: a part that does not fit is
 cut at a whole row and marked cut.
 
+The record is made of 32-bit little-endian words (`include/lm/observe.h`).
+Its head is four words: the record's length in bytes, the parts present,
+the parts cut, and the page hash table probes the call spent. A section
+follows for each present part, in the order of the parts' bits: the part's
+bit number, the body's length in bytes, then the body. Numbers are octal
+where they name guest addresses.
+
+| Part (bit) | Body |
+|---|---|
+| Function (0) | kind (the function word's data type); address (its low 24 bits, or a U-entry's index); flags (bit 0: the macro PC is present, bit 1: the name was cut); macro PC in halfwords from the FEF; name status (0 absent, 1 text, 2 not resident); name length; 64 bytes of name, unused bytes 0 |
+| Counts (1) | the 39 words A 146 to A 214, raw |
+| Collector (2) | flags (bit 0: A 64 is not NIL, scavenging inhibited; bit 1: A 73 is not NIL, a flip is ready; bit 2: the generation word is a fixnum); the generation number; the number of rows; then a row per region from region 0: origin, length, bits, free pointer, GC pointer, each the word's 25-bit pointer field. The rows end, and the part is marked cut, at the first region not all of whose words can be read or that does not fit |
+| Macro registers (3) | LC, interrupt control, PDL pointer, M-AP, M-INST-BUFFER, M-FLAGS, A-QCSTKG, and the frame's virtual address from M-AP |
+| Processor registers (4) | `upc`, LC, interrupt control, PDL pointer, PDL index, SPC pointer, VMA, MD, Q, then the 32 words of the SPC stack |
+
+The Function, Collector and Macro registers parts need the next step to
+be a boundary; the Counts part needs a microload record; the Processor
+registers part is valid at any stop. The core decides both with the
+lookup's held answer: it never computes the control-store digest, so a
+control store changed since the run loop's last lookup has no record for
+the reader. A fixed-size part that does not fit is absent and marked cut.
+The Frames, Areas and Listing parts take the next bits when they are
+built.
+
 A part that is absent from a snapshot does not blank the view: the latest
 valid reading of each part carries over, and a part more than two seconds
 old is marked with its age.
@@ -239,8 +263,11 @@ touching it. The copy of a page on disk is not read.
 Every walk is bounded:
 
 * The table bounds the guest holds are checked against physical memory
-  before use, as the note lists them, and a search of the page hash table
-  stops at the note's cap of 16,384 probes.
+  before use: A 306, the table's length in words, even, nonzero and at
+  most two entries a configured frame; A 305, the hash mask, even and
+  below twice the length, so one subtraction brings a hash inside the
+  table; the table from A 376 inside physical memory. A search of the
+  page hash table stops at the note's cap of 16,384 probes.
 * One `lm_observe` call has a budget of probes for all its searches
   together (provisional: 32,768; I6). When it is spent, what is left
   unread is absent.

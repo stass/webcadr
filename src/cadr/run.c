@@ -106,6 +106,26 @@ next_word(const lm_cadr_t *m)
 }
 
 /*
+ * The first four conditions of a boundary: the next step, whose word is
+ * `word`, is uninhibited, fetched from the control store, and a DISPATCH
+ * that does not write dispatch memory; *address is then its dispatch
+ * address, which the fifth compares with the record's.
+ */
+static bool
+boundary_shape(const lm_cadr_t *m, uint64_t word, uint32_t *address)
+{
+	if (m->pending.inhibit || lm_cadr_fetch_from_prom(m->fetch))
+		return false;
+
+	lm_cadr_fields_t f = lm_cadr_decode(word);
+
+	if (f.opcode != LM_CADR_CLASS_DISPATCH || f.misc == LM_CADR_MISC_WRITE_DISPATCH_RAM)
+		return false;
+	*address = f.dispatch_address;
+	return true;
+}
+
+/*
  * The record when the next step, whose word is `word`, is a boundary;
  * else NULL. The five conditions in their order: the lookup is made only
  * when the first four hold, and *computed says whether it computed the
@@ -114,18 +134,28 @@ next_word(const lm_cadr_t *m)
 static const lm_cadr_microload_t *
 boundary_of(lm_cadr_t *m, uint64_t word, bool *computed)
 {
+	uint32_t address;
+
 	*computed = false;
-	if (m->pending.inhibit || lm_cadr_fetch_from_prom(m->fetch))
-		return NULL;
-
-	lm_cadr_fields_t f = lm_cadr_decode(word);
-
-	if (f.opcode != LM_CADR_CLASS_DISPATCH || f.misc == LM_CADR_MISC_WRITE_DISPATCH_RAM)
+	if (!boundary_shape(m, word, &address))
 		return NULL;
 
 	const lm_cadr_microload_t *record = lm_cadr_fetch_lookup(m->fetch, computed);
 
-	return record != NULL && f.dispatch_address == record->boundary ? record : NULL;
+	return record != NULL && address == record->boundary ? record : NULL;
+}
+
+const lm_cadr_microload_t *
+lm_cadr_boundary_held(const lm_cadr_t *m)
+{
+	uint32_t address;
+
+	if (!boundary_shape(m, next_word(m), &address))
+		return NULL;
+
+	const lm_cadr_microload_t *record = lm_cadr_fetch_held(m->fetch);
+
+	return record != NULL && address == record->boundary ? record : NULL;
 }
 
 /* A PDL buffer index as a virtual address, converted as the adapter does. */

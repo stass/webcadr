@@ -274,6 +274,12 @@ lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed)
 	return found;
 }
 
+const lm_cadr_microload_t *
+lm_cadr_fetch_held(const lm_cadr_fetch_t *fetch)
+{
+	return prom_disable(fetch) && fetch->digest_generation == fetch->generation ? fetch->record : NULL;
+}
+
 bool
 lm_cadr_fetch_claim(lm_cadr_fetch_t *fetch, const uint8_t digest[LM_SHA256_BYTES])
 {

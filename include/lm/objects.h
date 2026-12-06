@@ -103,7 +103,8 @@ lm_obj_error_t lm_obj_size(lm_word_reader_t reader,
 /*
  * Copies the print name of the symbol `symbol` (a DTP-SYMBOL word) into
  * `buf`: its first min(length, cap) bytes, one character a byte, and
- * the full length into *length.
+ * the full length into *length. A read that fails ends the decode: no
+ * read follows it, and LM_OBJ_EREAD is returned.
  */
 lm_obj_error_t lm_obj_print_name(lm_word_reader_t reader, lm_q_t symbol,
     uint8_t *buf, uint32_t cap, uint32_t *length);

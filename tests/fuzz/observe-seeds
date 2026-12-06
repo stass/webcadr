@@ -1,0 +1,159 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the seed corpus of build/fuzz/fuzz-observe (tests/fuzz/fuzz_observe.c
+# gives the input format) into DIR. Each seed is the unit test's rig
+# (tests/unit/test_observe.c), every part asked for: a frame whose function
+# is a FEF named by a resident symbol, the collector's words and the first
+# 16 entries of each region table. The FEF, symbol and print name are found through the page hash
+# table, or through the hardware map with the table empty; the name is a
+# symbol, a two-element list or a list that loops. The values are invented;
+# the type numbers and A memory addresses are those of
+# include/lm/word_table.h, include/lm/address_layout.h, the collector's
+# words in src/observe/observe.c and MCR1's M-AP in
+# src/cadr/microload_table.h.
+#
+#   tests/fuzz/observe-seeds DIR
+
+require "fileutils"
+
+module ObserveSeeds
+  DTP = { symbol: 3, symbol_header: 4, fix: 5, list: 14, fef_pointer: 16,
+          array_header: 18 }.freeze
+  CDR = { normal: 0, nil: 2, next: 3 }.freeze
+  ART_STRING = 9
+  TARGET = { a: 0, m: 1, lc: 2, pdl: 3, map_1: 4, map_2: 5, physical: 6 }.freeze
+  A_PAGE_TABLE_AREA, A_PHT_INDEX_MASK, A_PHT_INDEX_LIMIT = [254, 197, 198].freeze
+  A_NIL, A_TRUE = [98, 99].freeze
+  A_INHIBIT_SCAVENGING, A_FLIP_READY, A_COMMUNICATION = [0o64, 0o73, 0o367].freeze
+  A_COUNTS = (0o146..0o214)
+  M_AP = 0o21
+  PARTS = 0o37
+  CAPACITY = 8192
+  PHT_BASE, PHT_LIMIT, PHT_MASK = [0o400, 0o100, 0o176].freeze
+  PAGE_WORDS = 256
+
+  # Virtual addresses and the frame of each object's page; frame 1 holds
+  # the table. The second symbol and its name share the list's page.
+  FEF, SYM, NAME, LIST, COMM = [0o12330075, 0o2105571, 0o1700506, 0o4400100, 0o400].freeze
+  SYM2, NAME2 = [0o4400200, 0o4400300].freeze
+  FRAME = { FEF => 2, SYM => 3, NAME => 4, COMM => 10, LIST => 11 }.freeze
+  PC = 0o314
+  REGION_TABLES = [0o3400, 0o4000, 0o4400, 0o5000, 0o126000].freeze
+  REGION_A = [0o372, 0o373, 0o374, 0o375, 0o401].freeze
+
+  Segment = Data.define(:target, :at, :words)
+  Seed = Data.define(:name, :name_word, :list, :via_map)
+
+  module_function
+
+  def q(dtp, pointer = 0, cdr: :normal) =
+    (CDR.fetch(cdr) << 30) | (DTP.fetch(dtp) << 25) | (pointer & 0o177777777)
+
+  def string(text) =
+    [q(:array_header, (ART_STRING << 19) | (1 << 12) | text.size),
+     *text.b.ljust(4 * ((text.size + 3) / 4), "\0").unpack("V*")]
+
+  # Physical address of virtual address v on the page held in frame.
+  def physical(v, frame) = frame * PAGE_WORDS + (v & 0o377)
+
+  def frame_of(v) = FRAME.find { |object, _| object >> 8 == v >> 8 }&.last || raise(KeyError, "no frame for #{v.to_s(8)}")
+
+  def poke(v, words) = Segment.new(target: :physical, at: physical(v, frame_of(v)), words:)
+
+  # The page hash table holding pages, each entered as the guest's search finds it.
+  def page_hash_table(pages) =
+    pages.each_with_object({}) { |(v, frame), table|
+      h = (((v >> 4) & ~0o17) ^ (v >> 14)) & PHT_MASK
+      h -= PHT_LIMIT if h >= PHT_LIMIT
+      h = (h + 2) % PHT_LIMIT while table.key?(h)
+      table[h] = [(((v >> 8) & 0o177777) << 8) | 0o101, frame]
+    }.map { |h, entry| Segment.new(target: :physical, at: PHT_BASE + h, words: entry) }
+
+  # Map entries for pages, level-1 block 1 + i for the i-th.
+  def map(pages) =
+    pages.each_with_index.flat_map { |(v, frame), i|
+      [Segment.new(target: :map_1, at: (v >> 13) & 0o3777, words: [1 + i]),
+       Segment.new(target: :map_2, at: ((1 + i) << 5) | ((v >> 8) & 0o37),
+                   words: [(1 << 23) | frame])]
+    }
+
+  def registers = [
+    Segment.new(target: :a, at: A_NIL, words: [q(:symbol, 0)]),
+    Segment.new(target: :a, at: A_TRUE, words: [q(:symbol, 5)]),
+    Segment.new(target: :a, at: A_PHT_INDEX_MASK, words: [PHT_MASK]),
+    Segment.new(target: :a, at: A_PHT_INDEX_LIMIT, words: [PHT_LIMIT]),
+    Segment.new(target: :a, at: A_PAGE_TABLE_AREA, words: [PHT_BASE]),
+    Segment.new(target: :a, at: A_INHIBIT_SCAVENGING, words: [q(:symbol, 5)]),
+    Segment.new(target: :a, at: A_FLIP_READY, words: [q(:symbol, 0)]),
+    Segment.new(target: :a, at: A_COUNTS.first, words: A_COUNTS.map { 0x01000000 + _1 }),
+    Segment.new(target: :a, at: A_COMMUNICATION, words: [COMM]),
+    *REGION_A.zip(REGION_TABLES).map { Segment.new(target: :a, at: _1, words: [_2]) },
+    Segment.new(target: :m, at: M_AP, words: [3]),
+    Segment.new(target: :pdl, at: 3, words: [q(:fef_pointer, FEF)]),
+    Segment.new(target: :lc, at: 0, words: [(4 * FEF) + (2 * PC) + 2])
+  ]
+
+  # The FEF's name, the symbols and strings, the collector's count and the region tables.
+  def objects(seed) = [
+    poke(FEF + 2, [seed.name_word]),
+    poke(SYM, [q(:symbol_header, NAME)]),
+    poke(NAME, string("PRINT-NAME")),
+    poke(COMM + 9, [q(:fix, 7)]),
+    *REGION_TABLES.each_with_index.map { |table, t|
+      Segment.new(target: :physical, at: physical(table, 5 + t),
+                  words: Array.new(16) { q(:fix, t.zero? ? 0o1000 * _1 : (t * 0o100) + _1) })
+    },
+    *seed.list
+  ]
+
+  def pages(seed) =
+    [*FRAME.reject { |v, _| v == LIST && seed.list.empty? }, *REGION_TABLES.each_with_index.map { [_1, 5 + _2] }]
+
+  def segment_bytes(segment) =
+    segment.words.each_slice(255).with_index.map { |slice, i|
+      [TARGET.fetch(segment.target), segment.at + (255 * i), slice.size, *slice].pack("CvCV*")
+    }.join
+
+  # The FEF's, symbol's and name's pages through the map or the table, the rest through the table.
+  def resident(seed)
+    mapped, searched = pages(seed).partition { seed.via_map && [FEF, SYM, NAME].include?(_1.first) }
+    map(mapped) + page_hash_table(searched)
+  end
+
+  def input(seed) =
+    [[PARTS, CAPACITY, 0].pack("Cvv"),
+     *(registers + resident(seed) + objects(seed)).map { segment_bytes(_1) }].join
+
+  # (PRINT-NAME FOO): two CDR-NEXT cells, the second CDR-NIL, FOO on the list's page.
+  def two_element_list = [
+    poke(LIST, [q(:symbol, SYM, cdr: :next), q(:symbol, SYM2, cdr: :nil)]),
+    poke(SYM2, [q(:symbol_header, NAME2)]),
+    poke(NAME2, string("FOO"))
+  ]
+
+  # A CDR-NORMAL cell whose cdr points back at itself.
+  def looping_list = [
+    poke(LIST, [q(:symbol, SYM2), q(:list, LIST)]),
+    poke(SYM2, [q(:symbol_header, NAME2)]),
+    poke(NAME2, string("FOO"))
+  ]
+
+  def seeds
+    base = Seed.new(name: "page-hash-table", name_word: q(:symbol, SYM), list: [], via_map: false)
+    [base,
+     base.with(name: "map", via_map: true),
+     base.with(name: "list", name_word: q(:list, LIST), list: two_element_list),
+     base.with(name: "list-loop", name_word: q(:list, LIST), list: looping_list)]
+  end
+
+  def call(dir)
+    FileUtils.mkdir_p(dir)
+    seeds.each { File.binwrite(File.join(dir, _1.name), input(_1)) }
+  end
+end
+
+abort "usage: #{$PROGRAM_NAME} DIR" unless ARGV.size == 1
+ObserveSeeds.call(ARGV.fetch(0))

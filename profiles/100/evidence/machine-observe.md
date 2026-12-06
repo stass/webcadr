@@ -74,8 +74,10 @@ pointer is the length and the characters start one word later;
 character i is byte i mod 4 of data word i div 4, least significant
 first (`objects_strings`). Before reading characters the walk checks that
 the header is a `DTP-ARRAY-HEADER` whose array type field (bits 23-19,
-`%%ARRAY-TYPE-FIELD`, `qcom` 609) is `ART-STRING`; anything else shows
-`...`. A list name is printed by following at most
+`%%ARRAY-TYPE-FIELD`, `qcom` 609) is `ART-STRING`, with one dimension
+and not displaced, the rule the object reader's print-name decoder
+(`lm_obj_print_name`) applies and the observation reader reuses;
+anything else shows `...`. A list name is printed by following at most
 a few conses; past that, or for any word the walk cannot read, the view
 shows `...`.
 
@@ -111,8 +113,10 @@ The page hash table and the physical page data (A 377) lie in wired
 areas whose virtual address equals their physical address (experiment
 below), so the host reads them directly. A 305, A 306, A 376, A 377 and
 A 311 are guest-writable, so they bound nothing: the host checks them
-before use (A 306 even and at most twice the configured frame count,
-A 305 below A 306, the tables inside physical memory) and caps the
+before use (A 306 even and at most two entries, four words, a
+configured frame; A 305 even and below twice A 306, since the image's
+mask 177776 exceeds its length 100000 and the hash subtracts A 306
+once; the tables inside physical memory) and caps the
 probes with a host constant (16,384 decimal, the entries the
 experiment found). The cap also covers a slice that ends mid-update
 (`PHTDEL`, `uc-page-fault` 981-1027), when the table need not hold an
