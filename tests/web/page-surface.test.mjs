@@ -52,6 +52,9 @@ class FakeElement extends EventTarget {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   querySelectorAll() { return [...this.children]; }
+  /* An SVG graph's parts (web/inside-view.ts): any selector answers a fresh element, and its box is fixed. */
+  querySelector() { return new FakeElement(); }
+  viewBox = { baseVal: { width: 200, height: 44 } };
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
@@ -853,6 +856,10 @@ test("a malformed storage or disk-image message fails the page and saves nothing
   }
 });
 
+/* Every id web/index.html gives an element, so the fake document never lacks one the page looks up. */
+const PAGE_IDS = [...readFileSync(new URL("../../web/index.html", import.meta.url), "utf8").matchAll(/\sid="([^"]+)"/g)]
+  .map((match) => match[1]);
+
 /*
  * Loads web/main.ts afresh over fake globals: a document holding the
  * page's elements, a window and a worker that records its messages.
@@ -860,12 +867,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  */
 let loads = 0;
 async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
-  const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
-    "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "keys-latched", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "demos-body",
-    "pause",
-    "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept", "menu", "menu-toggle", "menu-storage"];
-  const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
+  const elements = Object.fromEntries(PAGE_IDS.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
     getElementById: (id) => elements[id] ?? null,
@@ -886,7 +888,8 @@ async function loadMain({ search = "", context = { putImageData() {}, drawImage(
     confirm: () => true,
     localStorage: storage,
     requestAnimationFrame: () => 0, devicePixelRatio: 1,
-    getComputedStyle: () => ({ paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", paddingBottom: "0px" }),
+    getComputedStyle: () => ({ paddingLeft: "0px", paddingRight: "0px", paddingTop: "0px", paddingBottom: "0px",
+      getPropertyValue: () => "" }),
     ResizeObserver: class { observe() {} },
     matchMedia: () => new EventTarget(),
     ImageData: class { constructor(data) { this.data = data; } },
@@ -1308,7 +1311,7 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
   assert.match(css, /\.panel:target\s*\{\s*display:\s*block;?\s*\}/, "the panel the address names shows");
   const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   const targets = [...menu.matchAll(/<a [^>]*href="#([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(targets, ["demos", "help", "how", "settings", "about"]);
+  assert.deepEqual(targets, ["demos", "help", "inside", "how", "settings", "about"]);
   const panels = Object.fromEntries(targets.map((id) => {
     const sections = [...html.matchAll(new RegExp(`<section id="${id}" class="window panel" aria-labelledby="([\\w-]+)">([\\s\\S]*?)</section>`, "g"))];
     assert.equal(sections.length, 1, `#${id} names one panel`);
@@ -1318,8 +1321,8 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
     assert.match(body, /<a class="close" href="#">Close<\/a>/, `#${id}'s Close clears the address`);
     return [id, body];
   }));
-  assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
-    "How it works sits beside Help");
+  assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="inside-link"[^>]*>Inside<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
+    "Inside and How it works follow Help");
   assert.match(menu, /<a id="demos-link" class="item" href="#demos">Demos<\/a>\s*<a id="help-link"/, "Demos sits beside Help");
   assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
   assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);
@@ -1336,7 +1339,7 @@ test("on a phone's width the bar is Keys, Demos, Help and a Menu that opens the 
     assert.equal(html.split(`id="${id}"`).length, 2, `#${id} is one element`);
   }
   assert.match(css, /#menu #menu-toggle,\s*#menu #menu-storage\s*\{\s*display:\s*none;?\s*\}/, "outside a phone's width, no Menu");
-  const phone = css.slice(css.lastIndexOf("@media (max-width: 560px)"));
+  const phone = css.split("@media (max-width: 560px)").slice(1).find((part) => part.includes("#menu #keys")) ?? "";
   assert.match(phone, /#menu #keys \{ order: -4; \}\s*#menu #demos-link \{ order: -3; \}\s*#menu #help-link \{ order: -2; \}/,
     "Keys, Demos and Help come first");
   assert.match(phone, /#menu \.group > :not\(#keys, #demos-link, #help-link, #menu-toggle\) \{ display: none;/,

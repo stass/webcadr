@@ -55,6 +55,10 @@
   --cluster-width: calc(4 * var(--key-width) + 3 * var(--key-gap) + 2 * 14px);
   /* The room each side of the screen keeps for its cluster, when the window has it. */
   --side-room: calc(var(--cluster-width) + 28px);
+  /* The Inside view's rail (docs/inside-view.md 5.1; provisional, I4); web/main.ts reads it to decide whether it fits. */
+  --rail-width: 248px;
+  /* The screen area's least height for the rail: its instruments' height, so none is cut. */
+  --rail-min-height: 420px;
   color-scheme: light;
 }
 
@@ -878,3 +882,187 @@ dialog button { margin-right: 6px; }
   padding: 0.5rem 1rem;
 }
 #leave-offer[hidden] { display: none; }
+
+/* ---- The Inside view's rail: a front panel beside the monitor ---- */
+
+/*
+ * The rail is a second column of the console, shown only while
+ * web/main.ts placeRail sets data-rail: the window has spare room for it
+ * beside the monitor and its clusters, which then stand as they do without
+ * it, moved left by half its width. It is moulded in the housing's plastic
+ * with the same hard bevel; its labels are the maker strip's engraved
+ * capitals, and each instrument is a small paper display in a charcoal
+ * bezel, as the screen is in its own. main.ts sets its height to the
+ * monitor's.
+ */
+#rail { display: none; }
+#console[data-rail] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
+#console[data-rail] > #menu { grid-row: 1; grid-column: 1 / -1; }
+#console[data-rail] > #screen-area { grid-row: 2; grid-column: 1; }
+#console[data-rail] > #wholine { grid-row: 3; grid-column: 1 / -1; }
+#console[data-rail] > #rail {
+  grid-row: 2;
+  grid-column: 2;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 14px 14px 16px;
+  font-size: 12px;
+  background: var(--case-face);
+  border: 1px solid #a7a598;
+  border-radius: 6px;
+  box-shadow:
+    inset 5px 2px 0 #f4f2ea,
+    inset -6px -6px 0 #c9c4b6,
+    0 12px 28px rgba(70, 60, 40, 0.2);
+}
+
+#rail .engraved {
+  display: block;
+  font: 600 9px/1 var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+/* The rail's name plate: its name with the maker strip's short dark bar, and Hide. */
+#rail .rail-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px 2px;
+}
+#rail .rail-label .engraved { display: flex; align-items: center; gap: 8px; color: var(--ink-badge); }
+#rail .rail-label .engraved::after { content: ""; width: 26px; height: 4px; background: var(--ink-badge); }
+#rail-hide {
+  font: 600 8px/1 var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--label);
+  background: transparent;
+  border: 1px solid var(--case-rule);
+  border-radius: 2px;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+#rail-hide:hover { color: var(--ink); border-color: var(--ink); }
+
+/* An instrument: an engraved name over its display; the whole of it opens the view on its tab. */
+#rail .instrument {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 6px 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#rail .instrument:hover .engraved { color: var(--ink); }
+#rail .display {
+  display: block;
+  margin: 0 7px;
+  padding: 9px 10px 8px;
+  background: var(--paper);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 6px var(--bezel), 0 0 0 7px #f4f2ea, 0 0 0 8px #a7a598;
+}
+#rail .instrument:hover .display { background: #fffdf6; }
+
+#rail .figure { display: flex; align-items: baseline; gap: 6px; font: 600 30px/1 var(--mono); letter-spacing: -0.03em; }
+#rail .figure small { font: 600 11px/1 var(--mono); letter-spacing: 0; color: #55524a; }
+#rail .graph { height: 44px; margin: 8px 0 5px; }
+#rail .caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #55524a;
+  font-variant-numeric: tabular-nums;
+}
+
+#rail .now {
+  display: block;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The five heaviest: a name and its share on a line, its bar under them. */
+#rail .bars { display: grid; gap: 5px; font-size: 11px; }
+#rail .bars .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; }
+#rail .bars .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rail .bars .share { grid-column: 2; grid-row: 1; font-variant-numeric: tabular-nums; }
+#rail .bars .bar { grid-column: 1 / -1; height: 3px; background: rgba(20, 20, 20, 0.1); }
+#rail .bars .bar span { display: block; height: 100%; background: var(--ink); }
+
+/* The graphs: ink on paper, 1px lines whatever the box's scale; a CADR's rate a dashed rule. */
+.graph { display: block; width: 100%; overflow: visible; }
+.graph .line { fill: none; stroke: var(--ink); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.graph .cadr { fill: none; stroke: var(--label); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+
+/* ---- The Inside view: a pop-up window over the console with its tabs ---- */
+
+#inside.panel { width: min(72em, calc(100vw - 48px)); }
+#inside .label .switch { margin-left: auto; font-weight: 400; font-size: 12px; cursor: pointer; }
+#inside .label .switch input { accent-color: var(--paper); vertical-align: -2px; margin: 0 4px 0 0; }
+
+/* The tab row, drawn as the command bar's items are: each boxed, the selected one inverse. */
+#inside .tabs { display: flex; gap: 6px; padding: 12px 18px 0; }
+#inside [role="tab"] {
+  font: 12px/1.4 var(--mono);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  padding: 3px 14px;
+  cursor: pointer;
+}
+#inside [role="tab"][aria-selected="true"] { background: var(--ink); color: var(--paper); }
+#inside [role="tab"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#inside .body { padding: 8px 18px 18px; }
+
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#inside .now { margin: 6px 0 12px; }
+#inside .functions { width: 100%; border-collapse: collapse; font-size: 12px; }
+#inside .functions caption { caption-side: bottom; text-align: left; padding-top: 10px; font-size: 11px; color: #55524a; }
+#inside .functions th { text-align: left; font-weight: 600; padding: 2px 10px 3px 0; border-bottom: 1px solid var(--ink); }
+#inside .functions td { padding: 2px 10px 1px 0; vertical-align: middle; }
+#inside .functions td.share { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+#inside .functions td.bar { width: 28%; }
+#inside .functions td.bar span { display: block; height: 9px; background: var(--ink); }
+#inside .functions td.name { overflow-wrap: anywhere; }
+#inside .functions td.kind { color: #55524a; white-space: nowrap; }
+
+#inside .chart { margin: 10px 0 18px; }
+#inside .chart figcaption { display: flex; justify-content: space-between; gap: 16px; font-weight: 600; }
+#inside .chart .value { font-weight: 400; font-variant-numeric: tabular-nums; }
+#inside .chart .graph { height: 90px; margin: 6px 0 2px; border-left: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+#inside .chart .note { margin: 0; font-size: 11px; color: #55524a; }
+#inside .facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 18px; margin: 0; }
+#inside .facts dt { color: #55524a; }
+#inside .facts dd { margin: 0; }
+
+/* A phone: the view takes nearly the whole window, and there is no rail to switch. */
+@media (max-width: 560px) {
+  #inside.panel { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  #inside .label .switch { display: none; }
+  #inside .tabs { padding: 10px 12px 0; }
+  #inside .body { padding: 6px 12px 16px; }
+}

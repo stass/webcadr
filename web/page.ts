@@ -30,11 +30,12 @@ import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport, Tier } from "./machine.ts";
 import { SHEET_HEIGHT, SHEET_WIDTH, type SheetPoint } from "./pointer.ts";
 import { SPEED_TITLE, SpeedMeter, speedText } from "./speed.ts";
+import { sameWatch, watchFor, type InsideSink, type MachineState, type Shown } from "./inside-view.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
 import { Session } from "./autosuspend.ts";
 import { checkFrame, checkInside, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
-  type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type WorkerMessage } from "./protocol.ts";
+  type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type Watch, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
 import { Transfers, type UserFile } from "./transfers.ts";
@@ -103,6 +104,8 @@ export interface PageView {
   pauseButton: Pick<HTMLButtonElement, "textContent" | "disabled">;
   /* Seconds a hidden tab waits before the machine is held (0: at once), or null: Suspend when hidden is off. */
   suspendDelay(): number | null;
+  /* The Inside view (web/inside-view.ts), fed the run statuses, the speed and the inside messages; absent, nothing is drawn. */
+  inside?: InsideSink;
 }
 
 /* The worker as the page uses it. */
@@ -262,6 +265,9 @@ export class Page {
    */
   private inside = { samples: 0, messages: 0 };
   private insideDropped = false;
+  /* What of the Inside view web/main.ts says is shown (showInside), and the watch last sent to this machine's worker. */
+  private insideShown: Shown = { rail: false, view: null, slow: false };
+  private watched: Watch | null = null;
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
@@ -326,6 +332,9 @@ export class Page {
     this.frames = 0;
     this.inside = { samples: 0, messages: 0 };
     this.insideDropped = false;
+    /* A worker starts with a null watch (docs/inside-view.md 4.1). */
+    this.watched = null;
+    this.view.inside?.machine();
     this.storage = null;
     this.checkpoints = false;
     this.switches = 0;
@@ -422,7 +431,11 @@ export class Page {
         this.setStatus(this.runText(), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}, ` +
           (s.tier === 1 ? `compiled microcode on (${s.compiledSteps} steps)` : "emulator alone"));
-        if (this.runningSteps) this.speed.sample(performance.now(), s.steps);
+        if (this.runningSteps) {
+          const at = performance.now();
+          this.speed.sample(at, s.steps);
+          this.view.inside?.status(s, at);
+        }
         return this.showSpeed();
       }
       case "frame":
@@ -462,8 +475,10 @@ export class Page {
       case "inside": {
         /* Checked before any of it is kept; the page keeps only its count for the test hook. */
         const refused = checkInside(message);
-        if (refused === null) this.inside = { samples: message.samples, messages: this.inside.messages + 1 };
-        else if (!this.insideDropped) {
+        if (refused === null) {
+          this.inside = { samples: message.samples, messages: this.inside.messages + 1 };
+          this.view.inside?.message(message);
+        } else if (!this.insideDropped) {
           this.insideDropped = true;
           this.notice(`an Inside view message is dropped: ${refused}`);
         }
@@ -709,6 +724,31 @@ export class Page {
     this.view.light.title = words;
     this.view.light.setAttribute("aria-label", words);
     this.showSpeed();
+    this.sendWatch();
+  }
+
+  /*
+   * What of the Inside view is shown, from web/main.ts whenever the rail,
+   * the view's tab, the document's visibility or the motion preference
+   * changes; the page adds the machine's state and sends the watch.
+   */
+  showInside(shown: Shown): void {
+    this.insideShown = shown;
+    this.sendWatch();
+  }
+
+  /*
+   * The watch (web/inside-view.ts watchFor), sent to this machine's worker
+   * when it changes; a failed page's worker is told to watch nothing.
+   */
+  private sendWatch(): void {
+    if (this.worker === null) return;
+    const machine: MachineState = this.phase !== "running" ? "none" : this.session.state.kind === "idle" ? "running" : "held";
+    const watch = watchFor(this.insideShown, this.view.document.visibilityState !== "hidden", machine);
+    if (sameWatch(watch, this.watched)) return;
+    this.watched = watch;
+    this.post({ type: "watch", watch });
+    this.view.inside?.watch(watch);
   }
 
   /* Whether the machine is running steps: running, neither held nor held for a save. */
@@ -721,8 +761,12 @@ export class Page {
    * so a figure never spans a pause, a stop or an earlier machine.
    */
   private showSpeed(): void {
-    if (!this.runningSteps) this.speed.reset();
+    if (!this.runningSteps) {
+      this.speed.reset();
+      this.view.inside?.gap();
+    }
     const ratio = this.speed.ratio;
+    this.view.inside?.speed(ratio);
     this.view.speed.textContent = ratio === null ? "" : speedText(ratio);
     this.view.speed.title = ratio === null ? "" :
       `${SPEED_TITLE} Compiled microcode is ${this.lastRun?.tier === 1 ? "on" : "off: the emulator runs alone"}.`;

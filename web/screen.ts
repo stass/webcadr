@@ -189,3 +189,43 @@ export function screenScale(cssWidth: number, cssHeight: number, devicePixelRati
   const backing = Math.min(Math.max(Math.ceil(devicePixels), 1), MAX_BACKING);
   return sized(fit, backing, true);
 }
+
+/*
+ * What the spare room is measured from (docs/inside-view.md 5.2), all of
+ * them properties of the window and the stylesheet, none of the rail, so
+ * showing the rail cannot change the answer: the console's content width,
+ * the screen area's content height, the room web/style.css keeps each side
+ * of the monitor for a key cluster (0 when the clusters do not stand), the
+ * housing around the screen, the device pixel ratio and the rendering, and
+ * the rail's width with the console's gap before it, and the least height
+ * that holds its instruments.
+ */
+export interface RailRoom {
+  consoleWidth: number;
+  areaHeight: number;
+  sideRoom: number;
+  housingX: number;
+  housingY: number;
+  devicePixelRatio: number;
+  rendering: Rendering;
+  railWidth: number;
+  gap: number;
+  /* The least screen area height that holds the rail's instruments whole. */
+  railMinHeight: number;
+}
+
+/*
+ * The spare room: the console's content width, less the room the key
+ * clusters take when they stand, less the width of the monitor at the size
+ * that full width gives it. The rail fits when the spare room holds it and
+ * the gap; the monitor is then limited by the height alone, so the narrower
+ * area the rail leaves gives it the same size.
+ */
+export function spareRoom(room: RailRoom): number {
+  const width = room.consoleWidth - 2 * room.sideRoom;
+  const screen = screenScale(width - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering);
+  return width - (screen.cssWidth + room.housingX);
+}
+
+export const railFits = (room: RailRoom): boolean =>
+  room.areaHeight >= room.railMinHeight && spareRoom(room) >= room.railWidth + room.gap;

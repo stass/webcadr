@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
 // The Inside view's timeline (docs/inside-view.md 4.4), with no DOM: the
-// rates of the guest's own counters over the last five minutes, on one time
-// axis. The counters are raw 32-bit words that wrap, so a rate is the
+// rates of the guest's own counters, and the values the page reads from the
+// run statuses (point), over the last five minutes, on one time axis. The
+// counters are raw 32-bit words that wrap, so a rate is the
 // difference of two readings modulo 2^32 over the time between them. A
 // series is broken, never joined, across a time with no readings (a hold, a
 // hidden document, nothing watched): gap() says so, and the first reading
@@ -29,16 +30,36 @@ export class Timeline {
   readonly series = new Map<string, TimelinePoint[]>();
   private last: { at: number; values: Map<string, number> } | null = null;
   private broken = false;
+  /* Counts the gaps; a point joins the point before it only when no gap came between them. */
+  private epoch = 0;
+  private readonly epochs = new Map<string, number>();
 
-  /* A time with no readings ends here: the next reading only sets the level. */
+  /* A time with no readings ends here: the next reading only sets the level, and the next point is not joined. */
   gap(): void {
+    this.unwatched();
+    this.epoch += 1;
+  }
+
+  /* Nothing was watched, so no counters were read: only the counters' series break, not the points'. */
+  unwatched(): void {
     this.last = null;
     this.broken = true;
+  }
+
+  /* A value read directly at `at` (ms), such as a run status's steps per second. */
+  point(name: string, at: number, rate: number): void {
+    const points = this.pointsOf(name);
+    const before = points.at(-1);
+    if (before !== undefined && at <= before.at) return;
+    points.push({ at, rate, joined: before !== undefined && this.epochs.get(name) === this.epoch });
+    this.epochs.set(name, this.epoch);
+    this.prune(at);
   }
 
   /* A new machine: every point and the level go. */
   clear(): void {
     this.series.clear();
+    this.epochs.clear();
     this.last = null;
     this.broken = false;
   }
@@ -53,13 +74,17 @@ export class Timeline {
       for (const [name, value] of values) {
         const before = last.values.get(name);
         if (before === undefined) continue;
-        const points = this.series.get(name) ?? this.series.set(name, []).get(name)!;
+        const points = this.pointsOf(name);
         points.push({ at, rate: ((value - before) >>> 0) / seconds, joined: !this.broken && points.length > 0 });
       }
       this.broken = false;
     }
     this.last = { at, values };
     this.prune(at);
+  }
+
+  private pointsOf(name: string): TimelinePoint[] {
+    return this.series.get(name) ?? this.series.set(name, []).get(name)!;
   }
 
   private prune(now: number): void {

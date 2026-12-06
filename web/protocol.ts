@@ -125,6 +125,8 @@ export type InsideMessage = {
   type: "inside";
   at: number;
   samples: number;
+  /* The sum of the function weights and the missed weight: a share's whole. */
+  weight: number;
   missed: number;
   micro: Float32Array<ArrayBuffer>;
   prom: number;
@@ -275,7 +277,8 @@ export function checkInside(data: unknown): string | null {
   if (!isRecord(data) || data.type !== "inside") return "it is not an inside message";
   if (!(typeof data.at === "number" && Number.isFinite(data.at))) return "its time is not a number";
   if (!intIn(data.samples, 0, Number.MAX_SAFE_INTEGER)) return "its sample count is not a count";
-  if (!isWeight(data.missed) || !isWeight(data.prom)) return "its missed or PROM weight is not a weight";
+  if (!isWeight(data.weight) || !isWeight(data.missed) || !isWeight(data.prom))
+    return "its total, missed or PROM weight is not a weight";
   if (!(data.micro instanceof Float32Array) || data.micro.length !== MICRO_WORDS) return `its micro-PC weights are not ${MICRO_WORDS} floats`;
   if (!data.micro.every(isWeight)) return "a micro-PC weight is not a weight";
   if (data.now !== null && !isFunctionRow(data.now)) return "its running function is malformed";

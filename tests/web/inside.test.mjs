@@ -176,7 +176,7 @@ test("the watch checker takes a null watch and a whole one, and refuses an unkno
   assert.equal(checkPageMessage({ type: "watch", watch: { tab: null, selected: null } }).ok, false);
 });
 
-const inside = (more = {}) => ({ type: "inside", at: 1, samples: 3, missed: 0.5, micro: new Float32Array(MICRO_WORDS), prom: 0,
+const inside = (more = {}) => ({ type: "inside", at: 1, samples: 3, weight: 1.5, missed: 0.5, micro: new Float32Array(MICRO_WORDS), prom: 0,
   now: null, functions: [{ address: 7, kind: "fef-pointer", name: "F", weight: 1 }], counts: counts(5), countsAt: 1,
   collector: { state: "unknown", progress: null, flipped: false, consed: 0 }, ...more });
 

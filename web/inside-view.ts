@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The Inside view on the page (docs/inside-view.md 5 to 9): the rail, a
+// front panel beside the monitor on a window with spare room for it, and
+// the view, a pop-up window over the console with its tabs. The page draws
+// and the worker counts: everything here is drawn from the worker's inside
+// messages, the run statuses and the who-line's figure (web/speed.ts), and
+// nothing here reads the machine. web/page.ts feeds it (InsideSink) and
+// sends the watch; web/main.ts lays it out and says what is shown. The
+// parts with no DOM (the watch, the shares, the labels, the graphs' paths)
+// are exported for the unit tests.
+
+import type { FunctionRow } from "./inside-profile.ts";
+import { Timeline, type TimelinePoint } from "./inside-timeline.ts";
+import type { RunStatus } from "./machine.ts";
+import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
+import { CADR_STEPS_PER_SECOND, speedText } from "./speed.ts";
+
+/* The view's tabs that are built, in the design's order (docs/inside-view.md 7). */
+export const VIEW_TABS: readonly InsideTab[] = ["lisp", "speed"];
+export const storedTab = (value: string | null): InsideTab =>
+  VIEW_TABS.find((tab) => tab === value) ?? "lisp";
+
+/* What of the view is on screen, as web/main.ts says: the rail, the open tab (null while the view is closed), the motion preference. */
+export interface Shown {
+  rail: boolean;
+  view: InsideTab | null;
+  slow: boolean;
+}
+
+/* The machine as the watch reads it: none (not started, or the page failed), held, or running steps. */
+export type MachineState = "none" | "held" | "running";
+
+/*
+ * The watch (docs/inside-view.md 4.1): null when the document is hidden or
+ * there is no machine; the open tab while the view is open, held or not,
+ * so a view opened on a paused machine is filled; the rail while it is
+ * shown and the machine runs steps, since a held machine's rail has
+ * nothing new to show; else null.
+ */
+export function watchFor(shown: Shown, visible: boolean, machine: MachineState): Watch | null {
+  if (!visible || machine === "none") return null;
+  if (shown.view !== null) return { tab: shown.view, selected: null, slow: shown.slow };
+  return shown.rail && machine === "running" ? { tab: null, selected: null, slow: shown.slow } : null;
+}
+
+export const sameWatch = (a: Watch | null, b: Watch | null): boolean =>
+  a === b || (a !== null && b !== null && a.tab === b.tab && a.selected === b.selected && a.slow === b.slow);
+
+/* A share of total as the view writes it: whole percents from 10%, one decimal under. */
+export function shareText(weight: number, total: number): string {
+  if (!(total > 0)) return "-";
+  const percent = (100 * weight) / total;
+  return percent >= 9.95 ? `${Math.round(percent)}%` : percent >= 0.05 ? `${percent.toFixed(1)}%` : "<0.1%";
+}
+
+/* A function's label: its name, or, when no name was read, its kind and octal address as an unreadable object prints. */
+export const functionLabel = (row: FunctionRow): string => row.name ?? `#<${row.kind} ${row.address.toString(8)}>`;
+
+/* A rate per second in millions or thousands, as text. */
+export function rateText(perSecond: number): string {
+  if (perSecond >= 1e6) return `${(perSecond / 1e6).toFixed(1)} M/s`;
+  if (perSecond >= 1e3) return `${(perSecond / 1e3).toFixed(1)} K/s`;
+  return `${Math.round(perSecond)}/s`;
+}
+
+/* One row of the Lisp tab's table: the missed weight is its own row, "(microcode)". */
+export interface ShareRow {
+  label: string;
+  kind: string;
+  share: string;
+  /* The bar's length, 0 to 1 of the heaviest row's. */
+  bar: number;
+  weight: number;
+}
+
+export function shareRows(message: Pick<InsideMessage, "functions" | "missed" | "weight">): ShareRow[] {
+  const rows = message.functions.map((row) => ({ label: functionLabel(row), kind: row.kind, weight: row.weight }));
+  if (message.missed > 0) rows.push({ label: "(microcode)", kind: "between instructions", weight: message.missed });
+  rows.sort((a, b) => b.weight - a.weight);
+  const heaviest = rows[0]?.weight ?? 0;
+  return rows.map((row) => ({ ...row, share: shareText(row.weight, message.weight),
+    bar: heaviest > 0 ? row.weight / heaviest : 0 }));
+}
+
+/*
+ * An SVG path of a series over [from, to] in a box width by height, the
+ * value top at the box's top: a segment is drawn only to a joined point,
+ * so a hold or a hidden time is a break, never a line across it.
+ */
+export function graphPath(points: readonly TimelinePoint[], from: number, to: number, top: number,
+  width: number, height: number): string {
+  const x = (at: number) => (((at - from) / (to - from)) * width).toFixed(1);
+  const y = (rate: number) => (height - (Math.min(Math.max(rate, 0), top) / top) * height).toFixed(1);
+  let path = "";
+  let drawn = false;
+  for (const point of points) {
+    if (point.at < from || point.at > to) {
+      drawn = false;
+      continue;
+    }
+    path += `${drawn && point.joined ? "L" : "M"}${x(point.at)} ${y(point.rate)}`;
+    drawn = true;
+  }
+  return path;
+}
+
+/* A graph's top: a tenth above the highest value shown, or above `floor` if higher, rounded up to two digits. */
+export function graphTop(points: readonly TimelinePoint[], from: number, floor: number): number {
+  const above = 1.1 * points.reduce((most, p) => (p.at >= from ? Math.max(most, p.rate) : most), floor);
+  const step = 10 ** (Math.floor(Math.log10(above)) - 1);
+  return Math.ceil(above / step - 1e-9) * step;
+}
+
+/* The series web/page.ts's run statuses give the timeline (docs/inside-view.md 4.4). */
+export const STEPS = "steps";
+export const MACRO = "macroinstructions";
+export const COMPILED = "compiled";
+
+/* The rail's sparkline spans the last two minutes; the Speed tab's graphs the timeline's five. */
+const RAIL_SPAN_MS = 2 * 60_000;
+const TAB_SPAN_MS = 5 * 60_000;
+
+/* What web/page.ts tells the view. */
+export interface InsideSink {
+  /* A new machine: the timeline and every reading go. */
+  machine(): void;
+  /* A run status while the machine runs steps, at the page's clock. */
+  status(status: RunStatus, at: number): void;
+  /* The machine stopped running steps (held, stopped): the series break here. */
+  gap(): void;
+  /* The watch the page sent. */
+  watch(watch: Watch | null): void;
+  /* An inside message that passed its check. */
+  message(message: InsideMessage): void;
+  /* The who-line's figure, the machine's speed as a multiple of a CADR's, or null while it has none. */
+  speed(ratio: number | null): void;
+}
+
+/* The elements a list of bars is drawn with: web/main.ts's document, or a test's. */
+export type Maker = Pick<Document, "createElement">;
+
+/*
+ * The five heaviest functions as the rail draws them: each a name, a bar
+ * and a share. Names are set as text, so a name that is markup shows its
+ * characters.
+ */
+export function renderBars(document: Maker, list: Pick<HTMLElement, "replaceChildren">, rows: readonly ShareRow[]): void {
+  list.replaceChildren(...rows.map((row) => {
+    const item = document.createElement("span");
+    item.className = "row";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = row.label;
+    name.title = row.label;
+    const bar = document.createElement("span");
+    bar.className = "bar";
+    const fill = document.createElement("span");
+    fill.style.width = `${(row.bar * 100).toFixed(1)}%`;
+    bar.append(fill);
+    const share = document.createElement("span");
+    share.className = "share";
+    share.textContent = row.share;
+    item.append(name, bar, share);
+    return item;
+  }));
+}
+
+/* The Lisp tab's table body: share, bar, function, kind. */
+export function renderTable(document: Maker, body: Pick<HTMLElement, "replaceChildren">, rows: readonly ShareRow[]): void {
+  body.replaceChildren(...rows.map((row) => {
+    const tr = document.createElement("tr");
+    const cell = (text: string, className: string) => {
+      const td = document.createElement("td");
+      td.className = className;
+      td.textContent = text;
+      return td;
+    };
+    const barCell = document.createElement("td");
+    barCell.className = "bar";
+    const fill = document.createElement("span");
+    fill.style.width = `${(row.bar * 100).toFixed(1)}%`;
+    barCell.append(fill);
+    tr.append(cell(row.share, "share"), barCell, cell(row.label, "name"), cell(row.kind, "kind"));
+    return tr;
+  }));
+}
+
+/* An element the view needs from web/index.html. */
+function find<T extends Element>(document: Document, id: string): T {
+  const element = document.getElementById(id);
+  if (element === null) throw new Error(`the page has no #${id}`);
+  return element as unknown as T;
+}
+
+/* One graph: its SVG path and the latest value beside it as text. */
+interface Graph {
+  svg: SVGSVGElement;
+  line: SVGPathElement;
+  mark: SVGPathElement | null;
+  value: HTMLElement;
+}
+
+/*
+ * The rail and the view, drawn at the rate their readings come and never
+ * while the document is hidden. web/main.ts says what is shown (show);
+ * a part that is not shown is not drawn, and is drawn from the latest
+ * readings when it is shown again.
+ */
+export class InsideView implements InsideSink {
+  private readonly document: Document;
+  private readonly timeline = new Timeline();
+  private latest: InsideMessage | null = null;
+  private run: RunStatus | null = null;
+  /*
+   * The last status's counts, which every series is a difference of; null
+   * after a gap, so the first status after one sets the level and gives no
+   * point.
+   */
+  private last: { at: number; steps: bigint; icount: bigint; compiled: bigint } | null = null;
+  private shown: Shown = { rail: false, view: null, slow: false };
+  private ratio: number | null = null;
+
+  private readonly railFigure: HTMLElement;
+  private readonly railSpark: Graph;
+  private readonly railTier: HTMLElement;
+  private readonly railNow: HTMLElement;
+  private readonly railTop: HTMLElement;
+  private readonly viewNow: HTMLElement;
+  private readonly viewCaption: HTMLElement;
+  private readonly viewRows: HTMLElement;
+  private readonly graphs: Record<typeof STEPS | typeof MACRO | typeof COMPILED, Graph>;
+  private readonly facts: HTMLElement;
+
+  constructor(document: Document) {
+    this.document = document;
+    const graph = (id: string): Graph => {
+      const svg = find<SVGSVGElement>(document, id);
+      return { svg, line: svg.querySelector<SVGPathElement>(".line")!, mark: svg.querySelector<SVGPathElement>(".cadr"),
+        value: find<HTMLElement>(document, `${id}-value`) };
+    };
+    this.railFigure = find(document, "rail-figure");
+    this.railSpark = graph("rail-spark");
+    this.railTier = find(document, "rail-tier");
+    this.railNow = find(document, "rail-now");
+    this.railTop = find(document, "rail-top");
+    this.viewNow = find(document, "inside-now");
+    this.viewCaption = find(document, "inside-caption");
+    this.viewRows = find(document, "inside-functions");
+    this.graphs = { [STEPS]: graph("inside-steps"), [MACRO]: graph("inside-macro"), [COMPILED]: graph("inside-compiled") };
+    this.facts = find(document, "inside-facts");
+    this.draw();
+  }
+
+  show(shown: Shown): void {
+    this.shown = shown;
+    this.draw();
+  }
+
+  machine(): void {
+    this.timeline.clear();
+    this.latest = null;
+    this.run = null;
+    this.last = null;
+    this.draw();
+  }
+
+  status(status: RunStatus, at: number): void {
+    this.run = status;
+    const last = this.last;
+    this.last = { at, steps: status.steps, icount: status.icount, compiled: status.compiledSteps };
+    if (last !== null && at > last.at && status.steps >= last.steps) {
+      const seconds = (at - last.at) / 1000;
+      const steps = status.steps - last.steps;
+      this.timeline.point(STEPS, at, Number(steps) / seconds);
+      this.timeline.point(MACRO, at, Number(status.icount - last.icount) / seconds);
+      if (steps > 0n) this.timeline.point(COMPILED, at, Number(status.compiledSteps - last.compiled) / Number(steps));
+    }
+    this.drawSpeed();
+  }
+
+  /* No status since the last gap means no point to break from. */
+  gap(): void {
+    if (this.last === null) return;
+    this.last = null;
+    this.timeline.gap();
+  }
+
+  watch(watch: Watch | null): void {
+    if (watch === null) this.timeline.unwatched();
+  }
+
+  message(message: InsideMessage): void {
+    this.latest = message;
+    this.drawLisp();
+  }
+
+  speed(ratio: number | null): void {
+    if (ratio === this.ratio) return;
+    this.ratio = ratio;
+    this.drawSpeed();
+  }
+
+  private get hidden(): boolean {
+    return this.document.visibilityState === "hidden";
+  }
+
+  private draw(): void {
+    this.drawSpeed();
+    this.drawLisp();
+  }
+
+  /* The rail's Speed and the Speed tab. */
+  private drawSpeed(): void {
+    if (this.hidden) return;
+    const now = performance.now();
+    const run = this.run;
+    const compiled = this.timeline.series.get(COMPILED)?.at(-1)?.rate;
+    if (this.shown.rail) {
+      const share = compiled === undefined ? "" : ` ${shareText(compiled, 1)}`;
+      const tier = run === null ? "" : run.tier === 1 ? `T1${share}` : "T0 alone";
+      this.railFigure.replaceChildren(this.ratio === null ? "--" : this.ratio.toFixed(1), this.unit("x a CADR"));
+      this.railTier.textContent = run === null ? "" : `${tier}${run.idle ? ", idle" : ""}`;
+      this.drawGraph(this.railSpark, STEPS, now - RAIL_SPAN_MS, now, CADR_STEPS_PER_SECOND,
+        "steps per second over the last two minutes");
+    }
+    if (this.shown.view === "speed") {
+      this.drawGraph(this.graphs[STEPS], STEPS, now - TAB_SPAN_MS, now, CADR_STEPS_PER_SECOND,
+        "microinstructions per second over the last five minutes, a CADR's 5.56 M marked");
+      this.drawGraph(this.graphs[MACRO], MACRO, now - TAB_SPAN_MS, now, 1, "macroinstructions per second over the last five minutes");
+      this.drawGraph(this.graphs[COMPILED], COMPILED, now - TAB_SPAN_MS, now, 1, "the share of steps run in compiled microcode", 1);
+      this.drawFacts(compiled);
+    }
+  }
+
+  private unit(text: string): HTMLElement {
+    const unit = this.document.createElement("small");
+    unit.textContent = text;
+    return unit;
+  }
+
+  /* A graph of one series from `from` to `to`; `fixed` pins its top (a share's 1), else the top follows the values above `floor`. */
+  private drawGraph(graph: Graph, name: string, from: number, to: number, floor: number, what: string, fixed?: number): void {
+    const points = this.timeline.series.get(name) ?? [];
+    const { width, height } = graph.svg.viewBox.baseVal;
+    const top = fixed ?? graphTop(points, from, floor);
+    graph.line.setAttribute("d", graphPath(points, from, to, top, width, height));
+    if (graph.mark !== null) {
+      const y = (height - (CADR_STEPS_PER_SECOND / top) * height).toFixed(1);
+      graph.mark.setAttribute("d", `M0 ${y}H${width}`);
+    }
+    const latest = points.at(-1);
+    const text = latest === undefined ? "-" : fixed === 1 ? shareText(latest.rate, 1) : rateText(latest.rate);
+    graph.value.textContent = text;
+    graph.svg.setAttribute("aria-label", `A graph of ${what}; latest ${text}`);
+  }
+
+  /* The Speed tab's facts under its graphs, as text. */
+  private drawFacts(compiled: number | undefined): void {
+    const m = this.latest;
+    const tier = this.run === null ? "-" : this.run.tier === 0 ? "T0, the emulator alone" :
+      compiled === undefined ? "T1, compiled microcode" : `T1, ${shareText(compiled, 1)} of steps in compiled microcode`;
+    const facts: [string, string][] = [
+      ["Against a CADR", this.ratio === null ? "measuring" : speedText(this.ratio)],
+      ["Tier", tier],
+      ["Idle policy", this.run === null ? "-" : this.run.idle ? "throttling: the machine is idle" : "running at full speed"],
+      ["Slices sampled", m === null ? "-" : m.samples.toLocaleString("en-US")],
+      ["Missed", m === null ? "-" : `${shareText(m.missed, m.weight)} of the profile's weight`],
+    ];
+    this.facts.replaceChildren(...facts.flatMap(([term, value]) => {
+      const dt = this.document.createElement("dt");
+      dt.textContent = term;
+      const dd = this.document.createElement("dd");
+      dd.textContent = value;
+      return [dt, dd];
+    }));
+  }
+
+  /* The rail's Now running and the Lisp tab. */
+  private drawLisp(): void {
+    if (this.hidden) return;
+    const m = this.latest;
+    const now = m === null ? "waiting for a sample" : m.now === null ? "(between instructions)" : functionLabel(m.now);
+    if (this.shown.rail) {
+      this.railNow.textContent = now;
+      this.railNow.title = now;
+      /* The five heaviest functions; the missed weight is the Lisp tab's row alone. */
+      renderBars(this.document, this.railTop, m === null ? [] : shareRows({ ...m, missed: 0 }).slice(0, 5));
+    }
+    if (this.shown.view === "lisp") {
+      this.viewNow.textContent = now;
+      this.viewCaption.textContent = m === null ? "No samples yet." :
+        `Shares of the host's time over the last few seconds of running, from ${m.samples.toLocaleString("en-US")} ` +
+        "slices sampled since the machine started.";
+      renderTable(this.document, this.viewRows, m === null ? [] : shareRows(m));
+    }
+  }
+}

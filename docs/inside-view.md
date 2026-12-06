@@ -418,6 +418,7 @@ type InsideMessage = {
   type: "inside";
   at: number;            /* the worker's clock, in milliseconds */
   samples: number;       /* slices sampled since this machine started */
+  weight: number;        /* the functions' weights and the missed weight together: a share's whole */
   missed: number;        /* weight of slices that reached no boundary */
   micro: Float32Array;   /* 16,384 weights, by control-store address */
   prom: number;          /* weight of chunks that ended in the PROM */

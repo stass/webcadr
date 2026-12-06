@@ -24,12 +24,13 @@
 import { attachInput } from "./input.ts";
 import { autoSuspendChoice, autoSuspendDelay, autoSuspendOn, isMobile, LEAVE_OFFER_MS, LEAVE_STAYED_MS } from "./autosuspend.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted, wantsT1 } from "./page.ts";
-import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
+import { type DownloadAnswer, type InsideTab, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
 import { renderDemos, renderHelp } from "./help.ts";
 import { runNotice } from "./demos.ts";
+import { InsideView, storedTab, VIEW_TABS } from "./inside-view.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
-import { screenScale, storedRendering } from "./screen.ts";
+import { railFits, screenScale, storedRendering } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -155,6 +156,9 @@ const SUSPEND_KEY = "webcadr-suspend-hidden";
 const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userAgent);
 let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
+/* The Inside view's rail and view (web/inside-view.ts); web/page.ts feeds it, and the code by fit() below lays it out. */
+const insideView = new InsideView(document);
+
 const page = new Page({
   status: statusLine,
   notices: byId<HTMLUListElement>("notices"),
@@ -178,6 +182,7 @@ const page = new Page({
   typeButtons,
   pauseButton: byId<HTMLButtonElement>("pause"),
   suspendDelay: () => autoSuspendDelay(suspendChoice, mobile),
+  inside: insideView,
 }, (send) => attachInput({ screen: canvas, sink: textSink, document, window, palette,
   scale: () => shownScale,
   latched: (names) => { keysLatched.textContent = latchedLabel(names); },
@@ -274,9 +279,132 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="re
   choice.onchange = () => {
     rendering = storedRendering(choice.value);
     keepSetting(RENDERING_KEY, rendering);
+    placeRail();
     fit();
   };
 }
+
+/*
+ * The Inside view (docs/inside-view.md 5, 6, 9). The rail stands beside
+ * the monitor when the window has spare room for it (web/screen.ts
+ * railFits, measured from the window alone, so showing it cannot change
+ * the answer) and the user has not hidden it; the view is the #inside
+ * panel, open while the address names it. Whether the rail is hidden and
+ * the open tab are kept in the origin's local storage. Whatever changes
+ * what is shown (the room, Hide, the view's switch and tabs, the address,
+ * the document's visibility, the motion preference) ends in showInside,
+ * which tells the view what to draw and the page what to watch.
+ */
+const consoleBox = byId<HTMLElement>("console");
+const rail = byId<HTMLElement>("rail");
+const insidePanel = byId<HTMLElement>("inside");
+const insideBody = byId<HTMLElement>("inside-panel");
+const railSwitch = byId<HTMLInputElement>("rail-switch");
+const insideTabs = [...insidePanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const RAIL_KEY = "webcadr-inside-rail";
+const TAB_KEY = "webcadr-inside-tab";
+let railWanted = readSetting(RAIL_KEY) !== "hidden";
+let insideTab = storedTab(readSetting(TAB_KEY));
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function showInside(): void {
+  for (const tab of insideTabs) {
+    const selected = tab.dataset.tab === insideTab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    byId<HTMLElement>(`inside-${tab.dataset.tab}`).hidden = !selected;
+  }
+  insideBody.setAttribute("aria-labelledby", `inside-tab-${insideTab}`);
+  railSwitch.checked = railWanted;
+  const shown = { rail: consoleBox.hasAttribute("data-rail"), view: location.hash === "#inside" ? insideTab : null,
+    slow: reducedMotion.matches };
+  insideView.show(shown);
+  page.showInside(shown);
+}
+
+/*
+ * Shows or removes the rail as the room and the user's choice say. It runs
+ * from the console's own ResizeObserver, which the rail cannot resize, and
+ * the screen area it narrows is then fitted by the area's observer: run
+ * from the area's observer, it would resize the area it was called for,
+ * and the browser reports that as a loop.
+ */
+function placeRail(): void {
+  const box = getComputedStyle(consoleBox);
+  const area = getComputedStyle(screenArea);
+  const room = railFits({
+    consoleWidth: consoleBox.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight),
+    areaHeight: screenArea.clientHeight - parseFloat(area.paddingTop) - parseFloat(area.paddingBottom),
+    sideRoom: parseFloat(area.paddingLeft),
+    housingX: monitor.offsetWidth - canvas.offsetWidth,
+    housingY: monitor.offsetHeight - canvas.offsetHeight,
+    devicePixelRatio,
+    rendering,
+    railWidth: parseFloat(box.getPropertyValue("--rail-width")),
+    gap: parseFloat(box.columnGap),
+    railMinHeight: parseFloat(box.getPropertyValue("--rail-min-height")),
+  });
+  const shown = room && railWanted;
+  if (shown === consoleBox.hasAttribute("data-rail")) return;
+  consoleBox.toggleAttribute("data-rail", shown);
+  showInside();
+}
+
+function selectTab(tab: InsideTab, focus: boolean): void {
+  insideTab = tab;
+  keepSetting(TAB_KEY, tab);
+  showInside();
+  if (focus) insideTabs.find((button) => button.dataset.tab === tab)?.focus();
+}
+
+function closeInside(): void {
+  location.hash = "";
+  canvas.focus();
+}
+
+/* Tabs: a click selects one; Left and Right move between them, Home and End go to the ends. */
+for (const tab of insideTabs) tab.onclick = () => selectTab(storedTab(tab.dataset.tab ?? null), false);
+byId<HTMLElement>("inside-tabs").addEventListener("keydown", (event) => {
+  const at = VIEW_TABS.indexOf(insideTab);
+  const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: VIEW_TABS.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  selectTab(VIEW_TABS[(next + VIEW_TABS.length) % VIEW_TABS.length]!, true);
+});
+/* Escape, while the focus is in the view, and Close give the screen the focus. */
+insidePanel.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  closeInside();
+});
+insidePanel.querySelector<HTMLAnchorElement>(".close")!.onclick = (event) => {
+  event.preventDefault();
+  closeInside();
+};
+/* Opening the view puts the focus on the selected tab. */
+addEventListener("hashchange", () => {
+  showInside();
+  if (location.hash === "#inside") insideTabs.find((button) => button.dataset.tab === insideTab)?.focus();
+});
+/* Each of the rail's instruments opens the view on its tab; Hide removes the rail and gives the screen the focus. */
+for (const instrument of rail.querySelectorAll<HTMLButtonElement>("button[data-tab]")) {
+  instrument.onclick = () => {
+    selectTab(storedTab(instrument.dataset.tab ?? null), false);
+    location.hash = "#inside";
+  };
+}
+const keepRail = (wanted: boolean) => {
+  railWanted = wanted;
+  keepSetting(RAIL_KEY, wanted ? "shown" : "hidden");
+  placeRail();
+};
+byId<HTMLButtonElement>("rail-hide").onclick = () => {
+  keepRail(false);
+  canvas.focus();
+};
+railSwitch.onchange = () => keepRail(railSwitch.checked);
+document.addEventListener("visibilitychange", showInside);
+reducedMotion.addEventListener("change", showInside);
 
 function fit(): void {
   const area = getComputedStyle(screenArea);
@@ -297,6 +425,8 @@ function fit(): void {
     if (context !== null) context.imageSmoothingEnabled = false;
     showRows(0, SCREEN_HEIGHT);
   }
+  /* The rail stands as tall as the monitor beside it. */
+  rail.style.height = `${monitor.offsetHeight}px`;
 }
 
 /* A media query on the present ratio, asked again each time it stops matching (a zoom, another display). */
@@ -307,7 +437,10 @@ function watchRatio(): void {
   }, { once: true });
 }
 
+placeRail();
 fit();
+showInside();
+new ResizeObserver(placeRail).observe(consoleBox);
 new ResizeObserver(fit).observe(screenArea);
 watchRatio();
 

@@ -112,6 +112,13 @@ export class InsideProfile {
     return entry === undefined ? null : this.row(this.nowAddress!, entry);
   }
 
+  /* The sum of the Lisp profile's weights, the missed weight included: what a function's share is a share of. */
+  get weight(): number {
+    let sum = this.missed;
+    for (const entry of this.functions.values()) sum += entry.weight;
+    return sum;
+  }
+
   get functionCount(): number {
     return this.functions.size;
   }

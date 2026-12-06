@@ -8,6 +8,7 @@ items are deleted; git history is the record.
 * [Medium] src/observe/observe.c: the A and M addresses of microcode 323 (counters, collector, region tables, A-QCSTKG, M-FLAGS) are constants, gated only on some microload record being held; carry them in the microload record (profiles/100/strata/ucode.dl) so a second record cannot read the wrong words.
 * [Medium] tests/fuzz/fuzz_observe.c has no seed corpus and no section-walking oracle; add seeds with a valid page hash table, FEF, symbol and list, and check part order, lengths and printable names.
 * [Low] Inside-view core tests (docs/inside-view.md 13) not yet written: the seeded register-writing part, `lm_micro_pc` against a state image saved at a BUDGET stop, the Function part against the note experiment's values, the Collector's region counts by type against the checkpoint, and the deterministic watched-run equality under T0 and T1 (with the run loop's tail call).
+* [Low] web/inside-view.ts: the guest's counters are not yet put on the timeline. An inside message's `at` and `countsAt` are the worker's clock, whose origin differs from the page's, so the page needs the worker's time origin (or the counters' age) before the Memory tab's rates can share the Speed graphs' axis.
 
 ## Major initiatives
 

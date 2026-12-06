@@ -106,7 +106,7 @@ export class InsideSampler implements Sampler {
     const micro = profile.microWeights();
     const counts = this.counts === null ? [] : Array.from(this.counts.values, (value, n) => ({ name: COUNTER_LABELS[n]!, value }));
     this.post({
-      type: "inside", at, samples: profile.samples, missed: profile.missed, micro, prom: profile.prom,
+      type: "inside", at, samples: profile.samples, weight: profile.weight, missed: profile.missed, micro, prom: profile.prom,
       now: profile.now, functions: profile.top(this.watch?.tab === "lisp" ? INSIDE_ROWS_MAX : INSIDE_ROWS_RAIL),
       counts, countsAt: this.counts?.at ?? null,
       /* The Collector part is not read, so its state is unknown (docs/inside-view.md 3.5, 11). */
