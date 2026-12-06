@@ -1,0 +1,184 @@
+# Mouse position in A memory
+
+Question: where the guest keeps the mouse cursor's position, in what
+format and units, how a change of the I/O board's counters moves it, and
+whether the host may read it between slices, so that the page can track
+an absolute pointer by closed loop (read the position, send a relative
+`mouse` event toward the host pointer).
+
+Sources (spec role): microcode 323's symbol table `sys/ubin/ucadr.sym`
+(the assembly of the release's microcode, `docs/source-map.md`),
+`sys/ucadr/uc-track-mouse.lisp`, `sys/cold/qcom.lisp`
+(`A-MEMORY-LOCATION-NAMES`, 967-1040), `sys/window/mouse.lisp` and
+`sys/window/shwarm.lisp`. Numbers are octal unless marked decimal.
+
+## Addresses
+
+From `ucadr.sym` (`A-MEM` entries):
+
+| Symbol | A memory | Meaning |
+|---|---|---|
+| `A-MOUSE-CURSOR-STATE` | 115 | 0 when tracking is off; 1 to 3 the cursor's drawing state (`qcom` 1026) |
+| `A-MOUSE-X` | 116 | cursor column, relative to the mouse sheet (`qcom` 1027) |
+| `A-MOUSE-Y` | 117 | cursor row, relative to the mouse sheet |
+| `A-MOUSE-CURSOR-X-OFFSET`, `-Y-OFFSET` | 120, 121 | pattern's top left to its reference point |
+| `A-MOUSE-X-SPEED`, `A-MOUSE-Y-SPEED` | 124, 125 | time-averaged speed (`qcom` 1033-1034) |
+| `A-MOUSE-INTERNAL-X`, `-Y` | 542, 543 | internal position, untagged 32-bit |
+| `A-MOUSE-PREVIOUS-INTERNAL-X`, `-Y` | 544, 545 | internal position last reported |
+| `A-MOUSE-X-FRACTION`, `-Y-FRACTION` | 546, 547 | 1/1024ths carried between readings |
+| `A-MOUSE-CURSOR-X`, `-Y` | 550, 551 | where the microcode last drew the cursor pattern |
+| `A-MOUSE-LAST-H1`, `-H2` | 552, 553 | the words of 764104 and 764106 at the last reading |
+| `MOUSE-X-SCALE-ARRAY`, `MOUSE-Y-SCALE-ARRAY` | 1700, 1720 | speed breaks and factors (`qcom` 1337-1338) |
+
+`MOUSE-X` and `MOUSE-Y` are A-memory variables: `A-MEMORY-LOCATION-NAMES`
+lists the A-memory words from 40 in order, and Lisp's `TV:MOUSE-X` and
+`TV:MOUSE-Y` are those words (116, 117), not separate cells. Lisp cannot
+hold a position that differs from `A-MOUSE-X`/`A-MOUSE-Y`. `MOUSE-INPUT`
+keeps `MOUSE-LAST-X`/`MOUSE-LAST-Y` as its own previous reading
+(`mouse.lisp` 81-85); that is history, not the position.
+
+## Format and units
+
+`A-MOUSE-X` and `A-MOUSE-Y` are fixnums: the microcode writes them as
+`Q-POINTER` of the new value with data type `DTP-FIX`
+(`uc-track-mouse` 268, 280), so the value is the 24-bit pointer field,
+bit 23 its sign. They are pixels of the mouse sheet, origin its top
+left. The default mouse sheet is the main screen, at the top left of the
+768-wide frame buffer, whose height is the screen's less the who-line's
+(`shwarm` 1934-1939). The arrow's reference point is (`A-MOUSE-X`,
+`A-MOUSE-Y`); the pattern is drawn at that point less the offsets
+(`uc-track-mouse` 286-294, into 550 and 551), confined to the sheet
+(`XOR-MOUSE-CURSOR-0`, 46-56).
+
+## Scaling
+
+Each reading (`TRACK-MOUSE`, 137-281) takes each counter's change as a
+signed 12-bit value `d` (173-182). The speed becomes
+`s - floor(s/16) - 1 + 4|d|` (`s` the old speed; the decay step is
+skipped when `s` is 0) (183-208). The factor `f` is the one paired with
+the first break greater than the new speed (pairs of break, factor at
+1700 and 1720; 210-218, 231-239). The internal position moves by
+`floor((d*f + fraction) / 1024)`, the remainder kept as the fraction
+(220-228, 241-249). `MOUSE-SPEED-HACK` (`mouse.lisp` 222-236) stores
+X factor `floor(2*scale*1024/3)` and Y factor `floor(3*scale*1024/5)`.
+The defaults give, per count:
+
+| New speed | X factor (gain) | Y factor (gain) |
+|---|---|---|
+| below 80 | 341 (1/3) | 307 (0.3) |
+| 80 to 119 | 682 (2/3) | 614 (0.6) |
+| 120 to 179 | 1024 (1) | 921 (0.9) |
+| 180 to 319 | 1706 (5/3) | 1536 (1.5) |
+| 320 and above | 2730 (8/3) | 2457 (2.4) |
+
+The external position follows the internal one with one pixel of
+hysteresis: when internal less previous-internal is not -1, 0 or 1,
+`A-MOUSE-X` moves by that whole difference and previous-internal catches
+up (251-281). So `A-MOUSE-X` moves in steps of at least 2 from rest, and
+a 1-pixel correction alone does not show until more motion in the same
+direction arrives.
+
+The mapping is sign-preserving and monotone in `d` for a fixed state,
+with a gain between 1/3 and 8/3 that grows with the speed the same event
+raises. A proportional loop that sends `d` = error therefore overshoots
+at speed (loop gain above 2 diverges). The simple convergent choice is
+to send `k` times the error with `k*8/3` at most 1 (`k` = 3/8): no
+overshoot in any tier, slower at low speed. Inverting the table from the
+speed and fraction (124/125, 546/547) and the factors (1700/1720) is
+faster but must predict how many readings of decay pass before the guest
+reads the counters, which varies.
+
+The microcode does not clip the position (229-230: clipping is left to
+Lisp). Lisp clamps it to [0, width-1] by [0, height-1] of the mouse
+sheet: `MOUSE-INPUT` (`mouse.lisp` 92-112) when the mouse process next
+runs, and `MOUSE-WARP` (485-497) when a program warps it. Until the
+mouse process runs, a reading may lie outside the sheet: a host clamps
+both its target and the reading to the sheet before taking their
+difference, or a correction computed from 790 lands after Lisp has
+already moved the cursor back to 767.
+
+## Reading between slices
+
+`TRACK-MOUSE` runs in the 60-cycle work of the Xbus interrupt handler
+(`uc-interrupt` 320), microcode with no macroinstruction inside it, so at
+a macroinstruction boundary it has either not started or finished. A
+slice can end anywhere, however: `lm_run` stops when its step budget runs
+out, not only at a boundary (`docs/microcode-engine.md`). A read after
+such a slice can fall inside `TRACK-MOUSE`, after it has stored 552/553
+(176, 180) and before X and Y (268, 280), or between X and Y. Lisp's
+writes (`MOUSE-INPUT`'s clamp, `MOUSE-WARP`, `MOUSE-SET-SHEET`) also set
+X and Y in separate macroinstructions.
+
+Motion the host sent but the guest has not read yet is in the counters,
+not in A memory. `A-MOUSE-LAST-H1`/`-H2` (552, 553) hold the whole
+764104 and 764106 words at the last reading, switch bits included. A
+host therefore counts a reading as current only when 552/553 equal the
+board's words and two reads at successive slice ends agree on 552, 553,
+116 and 117; it sends the next correction only then. Readings stop
+altogether when `A-MOUSE-CURSOR-STATE` is 0 (139: a cold boot leaves it
+0) or when the guest reads the counters only at disk completions
+(without `(si:setup-cpt)`, device contract 7.3). A host that sees no
+current reading within a few frames stops correcting until one arrives,
+and while 115 is 0 it does not run the loop. The counts outstanding
+between two readings add up, so the bound below applies to their sum.
+
+## Experiment
+
+`lm boot --load-state` from the Listener checkpoint
+(`assets/listener-sys-100-0.state`, which ran `(si:setup-cpt)`, so the
+counters are read every tick), replaying
+`tests/fixtures/100/listener-checkpoint.events` and then `mouse` lines at
+boundaries 225,100,000 + n*100,000, with state images saved 50,000
+boundaries after each; A memory read from the images' AMEM section. Two
+runs, each from the checkpoint; each row starts from the row above it in
+the same run.
+
+| Run | After | X, Y | internal X, Y | Agrees with |
+|---|---|---|---|---|
+| both | checkpoint | 760, 923 | 0, 0 | `MOUSE-WARP` to (width-8, height-16) at boot (`mouse.lisp` 460-461) |
+| 1 | `mouse 30 0` | 767, 923 | 30, 0 | speed 120, factor 1024; 790 clamped to 767 by Lisp |
+| 1 | `mouse 0 -30` | 767, 896 | 30, -27 | factor 921: -27630/1024, fraction 18 |
+| 1 | `mouse -1 1` | 767, 896 | 29, -27 | factor 341, fraction 683; X held by the hysteresis |
+| 1 | `mouse -2000 -2000` | 0, 0 | -4199607, -4199130 | off by -2^22 each |
+| 2 | `mouse 0 -1500` | 760, 0 | 0, -3600 | factor 2457; -3600 clamped to 0 |
+| 2 | `mouse -1700 0` | 0, 0 | -4198837, -3600 | expected -4533: off by -2^22 |
+| 2 | `mouse 1700 0` | 767, 0 | 0, -3600 | expected +4533: off by +2^22 |
+| 2 | `mouse 0 1500` | 767, 938 | 0, 0 | clamped to 938: the main screen is 939 rows |
+
+The scale arrays read 80, 341, 120, 682, 180, 1024, 320, 1706, -1, 2730
+(X) and 80, 307, 120, 614, 180, 921, 320, 1536, -1, 2457 (Y): the
+defaults. The last break, `MOST-POSITIVE-FIXNUM`, reads as -1 in the
+pointer field and is greater than any speed because the comparison
+(215, 236) is between words with the same tag, so their 24-bit pointer
+fields compare unsigned. Cursor X/Y at 550/551 equal X/Y (offsets 0) in
+every image.
+
+## Results
+
+- Verified (experiment): the addresses of X, Y, speeds, internals and
+  scale arrays; fixnum format; origin top left of the main screen;
+  sheet 768 by 939; the scaling and hysteresis for |`d`*`f`| up to
+  3.7 million; Lisp's clamp to [0, 767] by [0, 938].
+- Verified (experiment): at |`d`*`f`| of 4.6 million and above the
+  internal position moves by an extra 2^22 in the direction of `d`.
+- Provisional: the threshold is 2^22 (|`d`| up to 1536 at the top X
+  factor). Only 3.7 million (exact) and 4.6 million (wrong) were run, and
+  the cause in the microcode was not traced. The experiment that closes
+  it: the run above with X at 1536 and 1537 counts from rest. Until then
+  a host keeps the counts outstanding per reading within 1024, which is
+  below the threshold under any factor table that tops out at 2730.
+- Provisional, derived from source: a reading is consistent when two
+  successive reads agree and 552/553 match the board. The experiment
+  that confirms it: a moving session saving a state image at every
+  slice end of one tick, checking X, Y against the internal words and
+  552/553 against the board's counters. If it cannot be run, the rule
+  stands as the safe default: it can only delay a correction.
+- A mouse sheet other than the main screen (`MOUSE-SET-SHEET`) moves the
+  origin and the clamp; the host does not know its bounds. A loop that
+  sees no progress toward its target for a few readings treats the
+  position as clamped and stops.
+- Limitations: the loop undoes a guest warp (`MOUSE-WARP`, a menu moving
+  the cursor) unless it corrects only when the host pointer moves. The
+  addresses belong to microcode 323; a host uses them only with that
+  microload and treats the values as untrusted (sign-extend the 24-bit
+  field, bound the counts it sends).

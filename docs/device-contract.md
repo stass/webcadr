@@ -606,6 +606,26 @@ counters take events whatever CSR bit 0 holds, rest on usim
 No release source found enables vector 264 for the mouse; the serial
 interface's channel uses vector 264 (`sys/io1/serial.lisp` 348-358).
 
+Reading the cursor position is an observation the host may make, not
+device behaviour. A host that tracks an absolute pointer by closed loop
+reads A memory 116 and 117 (`A-MOUSE-X`, `A-MOUSE-Y`, which are Lisp's
+`TV:MOUSE-X` and `TV:MOUSE-Y`) at slice ends: fixnums whose 24-bit
+pointer field, bit 23 the sign, is the arrow's reference point in pixels
+of the mouse sheet, by default the main screen at the frame buffer's top
+left, 768 by 939. Lisp, not the microcode, clamps the cursor to [0, 767]
+by [0, 938] when its mouse process runs, so the host clamps both its
+target and the reading before taking their difference. The gain per
+count rises with speed from 1/3 to 8/3 (X) and 0.3 to 2.4 (Y), so the
+loop sends at most 3/8 of the error; the external position has one
+pixel of hysteresis, so a 1-pixel error counts as converged. A slice can
+end inside `TRACK-MOUSE`, so a reading is current only when A memory 552
+and 553 (`A-MOUSE-LAST-H1`, `-H2`) equal the board's 764104 and 764106
+words and two successive reads agree; the loop sends its next correction
+only then, keeps the counts outstanding per reading within 1024 (beyond
+about 1536 the position jumps by 2^22), and does not run while A memory
+115 (`A-MOUSE-CURSOR-STATE`) is 0. Facts, the experiment and what is
+provisional are in `profiles/100/evidence/mouse-position.md`.
+
 ### 7.4 Clocks, interval timer and beeper
 
 The microsecond clock reads the virtual time (`clock_time`,
