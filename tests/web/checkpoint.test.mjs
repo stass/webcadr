@@ -395,7 +395,7 @@ test("a checkpoint asked for while one runs is taken after it, so a hide after a
 const SHIPPED = "a".repeat(64);
 const OLDER = "b".repeat(64);
 const day = (ms) => `day ${ms}`;
-const RESET = "Reset discards it, and the next reload starts a fresh machine";
+const RESET = "Reset discards it and starts a fresh machine";
 
 test("the start notice names the shipped checkpoint, power-on, or the saved session, its date and an older page", () => {
   assert.match(startedText("listener", null, SHIPPED, day), /^the machine starts from the shipped Listener checkpoint/);

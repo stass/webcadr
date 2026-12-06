@@ -105,6 +105,8 @@ html, body {
 /* A command: ink on paper in a one-pixel box; inverse under the mouse and while pressed. */
 #menu button,
 #menu .item,
+#advanced button,
+#advanced .item,
 dialog button {
   display: inline-block;
   padding: 3px 10px;
@@ -120,21 +122,20 @@ dialog button {
 #menu button:hover:enabled,
 #menu .item:hover,
 #menu button:active:enabled,
+#advanced button:hover:enabled,
+#advanced .item:hover,
 #menu #keys[aria-expanded="true"],
 dialog button:hover {
   background: var(--ink);
   color: var(--paper);
 }
 
-#menu button:disabled { color: var(--dim); border-color: var(--case-rule); background: transparent; cursor: default; }
-/* The way in, set off while the page waits for it. */
-#menu #start:enabled { box-shadow: 0 0 0 1px var(--ink); font-weight: 600; }
-
-#menu .check { cursor: pointer; white-space: nowrap; font-size: 12px; }
-#menu .check input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
+#menu button:disabled,
+#advanced button:disabled { color: var(--dim); border-color: var(--case-rule); background: transparent; cursor: default; }
 
 /* A file command is its label; the file input inside it is there for the keyboard and the pointer, not seen. */
-#menu .item input {
+#menu .item input,
+#advanced .item input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -144,6 +145,8 @@ dialog button:hover {
 
 /* The disk image chosen, beside its command. */
 #disk-name {
+  display: inline-block;
+  vertical-align: bottom;
   max-width: 14em;
   overflow: hidden;
   white-space: nowrap;
@@ -156,6 +159,8 @@ dialog button:hover {
 
 #menu :focus-visible,
 #menu .item:has(input:focus-visible),
+#advanced :focus-visible,
+#advanced .item:has(input:focus-visible),
 dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* ---- The pop-up windows: About, Help, Settings, the download question, the keys on a narrow window ---- */

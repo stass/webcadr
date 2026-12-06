@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BROWSERS, hook, openPage, serve, skipReason, startRelease } from "./harness.mjs";
+import { BROWSERS, hook, openPage, serve, skipReason, whenRunning } from "./harness.mjs";
 
 for (const name of BROWSERS) {
   test(`${name}: a session is typed and clicked through, and nothing stays down after focus loss`,
@@ -25,7 +25,7 @@ for (const name of BROWSERS) {
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
       const { page } = session;
-      await startRelease(page);
+      await whenRunning(page);
       /* Wide enough for the keycap clusters beside the screen. */
       await page.setViewportSize({ width: 1800, height: 1100 });
       /* The page holds the primary button pressed on the screen until it is released; the click focuses the screen. */
@@ -60,7 +60,7 @@ for (const name of BROWSERS) {
       assert.equal((await hook(page, "heldWords")).length, 2, "Shift and A are held");
       await page.mouse.down();
       assert.equal(await hook(page, "heldSwitches"), 1);
-      await page.focus("#cold-boot");
+      await page.focus("#help-link");
       assert.deepEqual(await hook(page, "heldWords"), [], "no key is held after the screen loses focus");
       assert.equal(await hook(page, "heldSwitches"), 0, "no button is held after the screen loses focus");
       await page.mouse.up();

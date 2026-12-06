@@ -11,7 +11,7 @@ import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 
 /* The bounds of what the page may hand the worker. */
 /* What Reset does to a resumed session: the start notice says it, and the status line's tooltip (web/checkpoint.ts startedText, web/page.ts). */
-export const RESET_TEXT = "Reset discards it, and the next reload starts a fresh machine";
+export const RESET_TEXT = "Reset discards it and starts a fresh machine";
 
 export const DISK_MAX_BYTES = 2 * 1024 * 1024 * 1024 - 1024; /* the largest whole-block disk an ArrayBuffer holds everywhere */
 export const KEY_WORD_MAX = 0xffffff; /* a keyboard word is 24 bits (device contract 7.2) */
@@ -54,21 +54,26 @@ export type FrameMessage = {
 
 /* The disk the machine starts from: the release disk the worker fetches, or a disk file the user picked. */
 export type DiskChoice = { kind: "release" } | { kind: "user"; bytes: ArrayBuffer };
-/* Page to worker: power the machine on from the boot PROM and the disk, then input. */
+/*
+ * Page to worker: power the machine on from the boot PROM and the disk,
+ * then input. A worker takes one start in its life; the page starts
+ * another machine in a new worker (web/page.ts Page.restart).
+ */
 export type StartMessage = {
   type: "start";
   disk: DiskChoice;
   stepLimit: number; /* 0 for none */
   coldBoot: boolean; /* from power-on, whatever checkpoint applies (web/checkpoint.ts) */
+  discard: boolean; /* the disk's saved changes and session are discarded first (the user's confirmed Reset) */
 };
 /* Page to worker: frame serial is painted, so the worker may post the next. */
 export type ShownMessage = { type: "shown"; serial: number };
 /*
  * Page to worker, for the saved disk (design.md 10.2): the page is hidden,
  * so save the disk's changes now; send the disk as it stands as a
- * disk-image message; discard the saved changes (the user confirmed).
+ * disk-image message.
  */
-export type DiskMessage = { type: "hidden" } | { type: "export" } | { type: "reset" };
+export type DiskMessage = { type: "hidden" } | { type: "export" };
 /*
  * Page to worker, for the Chaosnet peer's files (docs/chaosnet-peer.md
  * 6.3, 6.4): add a file the user handed over to the upload store, which
@@ -139,7 +144,9 @@ export function checkPageMessage(data: unknown): Checked {
       if (typeof disk === "string") return refuse(disk);
       if (!intIn(data.stepLimit, 0, Number.MAX_SAFE_INTEGER)) return refuse("the step limit is not a count");
       if (typeof data.coldBoot !== "boolean") return refuse("the cold boot choice is not a boolean");
-      return { ok: true, message: { type: "start", disk, stepLimit: data.stepLimit, coldBoot: data.coldBoot } };
+      if (typeof data.discard !== "boolean") return refuse("the discard choice is not a boolean");
+      return { ok: true,
+        message: { type: "start", disk, stepLimit: data.stepLimit, coldBoot: data.coldBoot, discard: data.discard } };
     }
     case "key":
       if (!intIn(data.word, 0, KEY_WORD_MAX)) return refuse("a key event's word is not a 24-bit count");
@@ -154,7 +161,6 @@ export function checkPageMessage(data: unknown): Checked {
       return { ok: true, message: { type: "shown", serial: data.serial } };
     case "hidden":
     case "export":
-    case "reset":
       return { ok: true, message: { type: data.type } };
     case "upload":
       if (typeof data.name !== "string" || data.name.length === 0 || data.name.length > NAME_MAX)

@@ -35,7 +35,7 @@ import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { CADET_KEYS } from "../../web/cadet-keys.ts";
 import { RELEASE_BIT } from "../../web/keymap.ts";
-import { BROWSERS, hook, LISTENER, openPage, serve, skipReason, startRelease, waitFor, WEB_BUILD } from "./harness.mjs";
+import { BROWSERS, hook, LISTENER, openPage, serve, skipReason, whenRunning, waitFor, WEB_BUILD } from "./harness.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const LM = resolve(ROOT, process.env.LM ?? "build/native/lm");
@@ -70,7 +70,7 @@ const STEPS = [
     keys: ["Left Shift", ...typed("lisp 42")], browser: async (page) => {
       await page.focus("#screen");
       await page.keyboard.down("ShiftLeft");
-      await page.focus("#cold-boot");
+      await page.focus("#help-link");
       await page.keyboard.up("ShiftLeft");
       await pressCodes(page, ["KeyL", "KeyI", "KeyS", "KeyP", "Space", "Digit4", "Digit2"]);
     }, settle: 2_000_000 },
@@ -180,7 +180,7 @@ for (const name of BROWSERS) {
       t.after(() => server.close());
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
-      const started = await startRelease(session.page);
+      const started = await whenRunning(session.page);
       assert.ok(started.notices.some((text) => /starts from the shipped Listener checkpoint/.test(text)), started.notices.join("; "));
       await reach(session.page, "the checkpoint's screen", await screens[0]);
       for (const [i, step] of STEPS.entries()) {

@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BROWSERS, hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { BROWSERS, hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 const WHO_LINE_TOP = 938;
 const BAND = 14;
@@ -42,7 +42,7 @@ for (const name of BROWSERS) {
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
       const { page } = session;
-      const started = await startRelease(page);
+      const started = await whenRunning(page);
       assert.ok(started.notices.some((text) => /starts from the shipped Listener checkpoint/.test(text)), started.notices.join("; "));
 
       /* The canvas's pixels as the first frames painted them: an idle Listener is mostly background, which black on white makes white. */

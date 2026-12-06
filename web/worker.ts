@@ -16,8 +16,11 @@
 // The saved overlay is applied to the disk before the core starts; the
 // write-behind ticks after a slice (at most once a second), when the page
 // is hidden and when the machine stops. The page may also export the disk
-// as it stands and reset the saved overlay, and the worker tells it, by
-// storage messages, whether the disk's changes are saved.
+// as it stands, and the worker tells it, by storage messages, whether the
+// disk's changes are saved. A start the page marks discard (the user's
+// Reset) removes the disk's saved overlay, its checkpoints with it, before
+// the overlay is opened; the page ends a machine by terminating its
+// worker, which releases the lock, and starts the next in a new one.
 //
 // The machine starts from a checkpoint when one applies (web/checkpoint.ts
 // resume): the one saved with the disk's overlay, or for the release disk
@@ -106,10 +109,7 @@ void claimed.then((claim) => {
 
 /*
  * Storage work runs one task at a time, in the order the page asked for
- * it: a start, from fetching its images until its machine runs (so a reset
- * asked for during the release disk's download waits for it), and a
- * reset. So a reset never removes files a starting store is reading, and
- * finds the write-behind of any store that opened before it.
+ * it: the start, from fetching its images until its machine runs.
  */
 let storageTurn: Promise<void> = Promise.resolve();
 function withStorage(task: (claim: StorageClaim) => Promise<void>): void {
@@ -123,18 +123,12 @@ let startAccepted = false;
 /* The running machine's disk, which an export reads; undefined until a machine runs. */
 let machineDisk: DiskSource | undefined;
 /*
- * The overlay directory of the disk a start chose, which a reset removes;
- * set once its images load, so Reset also reaches a saved overlay that
- * keeps the machine from being built.
- */
-let overlayDirectory: string | undefined;
-/*
  * The write-behind of the running machine's saved disk; undefined when the
- * session has none or a reset closed it. One that is present may have
- * stopped after a failed pass, which it reported.
+ * session has none. One that is present may have stopped after a failed
+ * pass, which it reported.
  */
 let writer: WriteBehind | undefined;
-/* The running machine's checkpoints, beside its saved disk; undefined when there is none or a reset closed it. */
+/* The running machine's checkpoints, beside its saved disk; undefined when there is none. */
 let checkpointer: Checkpointer | undefined;
 
 /* The Cache API's asset cache; undefined, with the page told why, where the browser offers none. */
@@ -183,7 +177,7 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     index.catch(() => undefined);
     const images = await loadImages(message.disk, assets);
     await pruneCache(assets);
-    overlayDirectory = images.overlay;
+    if (message.discard) await discardSaved(claim, images.overlay);
     store = await openSavedDisk(claim, images);
     const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation,
       (memory) => downloads.imports(memory));
@@ -293,30 +287,21 @@ async function startPoint(core: CoreExports, images: BootImages, store: BlockSto
 }
 
 /*
- * Discards the saved overlay, the user having confirmed: the write-behind
- * stops (its running pass ends first), then the overlay's files go. A
- * running machine keeps its disk, now in memory only; the next session
- * starts from the release disk.
+ * Discards the disk's saved overlay, the user having confirmed Reset,
+ * before any store opens it: the lock is this worker's, so no other store
+ * holds it. A removal that fails fails the start, rather than resume what
+ * the user asked to discard; the next Reset finishes the job
+ * (web/block-store.ts).
  */
-async function reset(claim: StorageClaim): Promise<void> {
-  if (claim.root === null) {
-    notice(`reset refused: ${claim.reason}`);
-    return;
-  }
-  if (overlayDirectory === undefined) {
-    notice("reset refused: no disk has started, so the page has not said whose saved changes to discard");
-    return;
-  }
-  const closing = [checkpointer?.close(), writer?.close()];
-  [checkpointer, writer] = [undefined, undefined];
+async function discardSaved(claim: StorageClaim, directory: string): Promise<void> {
+  /* Never a start that looks like a Reset when nothing was discarded. */
+  if (claim.root === null) throw new Error(`the saved changes were not discarded: ${claim.reason}`);
   try {
-    await Promise.all(closing);
-    await resetOverlay(claim.root, overlayDirectory);
-    storageState(false, memoryOnly("the saved changes are discarded, and the unchanged disk returns when the page reloads"));
+    await resetOverlay(claim.root, directory);
   } catch (error) {
-    storageState(false, `the reset did not finish, so the saved disk may be refused until Reset runs again: ${
-      describeStorageError(error)}`);
+    throw new Error(`the saved changes were not discarded: ${describeStorageError(error)}`);
   }
+  notice("Reset: the disk's saved changes and session are discarded");
 }
 
 /* Posts the running machine's disk as it stands between slices (as if powered off there), or why it cannot. */
@@ -357,9 +342,6 @@ scope.onmessage = (event: MessageEvent) => {
       return;
     case "export":
       exportDisk();
-      return;
-    case "reset":
-      withStorage(reset);
       return;
     case "upload":
     case "download-answer":

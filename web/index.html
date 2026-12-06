@@ -29,18 +29,12 @@
 <main id="console">
   <nav id="menu" aria-label="The page's commands">
     <div class="group">
-      <button id="start" disabled title="Start with the release disk">Start</button>
-      <label class="check" title="Start from power-on rather than from a saved or shipped checkpoint"><input id="cold-boot" type="checkbox"> Cold boot</label>
-    </div>
-    <div class="group">
-      <label class="item" title="Choose a disk image to boot instead of the release disk">Disk image...<input id="disk" type="file"></label>
-      <span id="disk-name"></span>
-      <button id="start-file" disabled title="Start with the chosen disk image">Boot image</button>
-    </div>
-    <div class="group">
       <label class="item" title="Files for the guest to read at MIT-OZ: /upload/NAME; a file can also be dropped on the page">Upload<input id="upload" type="file" multiple></label>
       <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export</button>
-      <button id="reset" title="Discard your saved session, the disk's changes and the machine's state kept in this browser; the next reload starts a fresh machine">Reset</button>
+    </div>
+    <div class="group">
+      <button id="reset" disabled title="Discard your saved session and the disk's changes kept in this browser, and start a fresh machine from the shipped Listener checkpoint">Reset</button>
+      <button id="cold-boot" disabled title="Boot the disk from power-on, keeping its saved changes">Cold boot</button>
     </div>
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks">Keys</button>
@@ -92,7 +86,7 @@
     <p>This page runs System 100.0 with microcode 323, from the 2023 LM-3 release, unmodified: the original
       boot PROM, the original microcode and the original disk, on a clean-room emulator of the CADR processor
       that executes one microinstruction at a time, compiled to WebAssembly.</p>
-    <p>Start it and you reach the Lisp Listener, where you can type Zetalisp, edit in Zmacs and use the window
+    <p>It starts at the Lisp Listener, where you can type Zetalisp, edit in Zmacs and use the window
       system. A small Chaosnet file server in the page stands in for the site's host MIT-OZ: it tells the
       machine the time and serves the System 100 source tree under <code>/tree/</code> and the files you
       upload under <code>/upload/</code>.</p>
@@ -124,6 +118,14 @@
       <label>as <input id="user-name" type="text" maxlength="20" required autocomplete="off" spellcheck="false"
         pattern="[A-Za-z][A-Za-z0-9\-]{0,19}" title="A letter, then letters, digits or hyphens; 20 characters at most"></label>
       <span id="login-kept" role="status"></span></p>
+    <h3>Advanced</h3>
+    <div id="advanced">
+      <p><label class="item" title="Choose a disk image to boot instead of the release disk; a file can also be dropped here">Disk image...<input id="disk" type="file"></label>
+        <span id="disk-name"></span>
+        chooses a disk image file from this computer to boot instead of the release disk.</p>
+      <p><button id="start-file" disabled title="Boot the chosen disk image">Boot image</button>
+        ends the running machine and boots the chosen image, resuming its own saved session when it has one.</p>
+    </div>
   </div>
 </section>
 <dialog id="download-question" class="window" aria-labelledby="download-title">

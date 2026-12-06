@@ -34,6 +34,18 @@ export class Screen {
   private serial = 1;
 
   constructor() {
+    this.clear();
+  }
+
+  /*
+   * The screen as before a machine's first frame: every bit clear, the
+   * polarity of power-on and the first serial next, so the frames of a
+   * machine started in a new worker apply from the start.
+   */
+  clear(): void {
+    this.bits.fill(0);
+    this.bit2 = false;
+    this.serial = 1;
     this.rgba.fill(this.zero);
   }
 

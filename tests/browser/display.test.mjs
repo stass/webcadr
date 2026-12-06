@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BROWSERS, hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { BROWSERS, hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 /*
  * The shown canvas in the page: its backing (canvas pixels a screen
@@ -56,7 +56,7 @@ for (const name of BROWSERS) {
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
       const { page } = session;
-      await startRelease(page);
+      await whenRunning(page);
 
       const smooth = await settled(page);
       assert.deepEqual([smooth.backing, smooth.rendering, smooth.uneven], [2, "auto", 0]);

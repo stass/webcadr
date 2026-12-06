@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { CADET_KEYS } from "../../web/cadet-keys.ts";
 import { RELEASE_BIT } from "../../web/keymap.ts";
 import { LOADED, pieces, SCRIPT } from "../web/peer-session.mjs";
-import { hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 /* Each key word to its Space Cadet key name and whether it is a press. */
 const NAMES = new Map([...CADET_KEYS].map(([name, word]) => [word, name]));
@@ -36,7 +36,7 @@ test("chromium: the page logs in from the Listener checkpoint, and a load from M
     t.after(() => server.close());
     const session = await openPage("chromium", server.origin, {}, { autoLogin: true });
     t.after(() => session.close());
-    await startRelease(session.page);
+    await whenRunning(session.page);
     const notice = await waitFor("the login", async () => (await status(session.page)).notices
       .find((text) => text.startsWith("logged in as ")), { timeout: 600_000, interval: 250 });
     assert.match(notice, /^logged in as LISPM: the page typed \(login 'lispm\) into the Listener/);

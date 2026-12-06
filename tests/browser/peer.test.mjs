@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { CADET_KEYS } from "../../web/cadet-keys.ts";
 import { RELEASE_BIT } from "../../web/keymap.ts";
 import { LOADED, pieces } from "../web/peer-session.mjs";
-import { BROWSERS, hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { BROWSERS, hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 /* Each key word to its Space Cadet key name and whether it is a press. */
 const NAMES = new Map([...CADET_KEYS].map(([name, word]) => [word, name]));
@@ -35,7 +35,7 @@ for (const name of BROWSERS) {
       t.after(() => server.close());
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
-      await startRelease(session.page);
+      await whenRunning(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
         .find((text) => /MIT-OZ is ready/.test(text)));
       const peer = (await hook(session.page, "status")).notices.find((text) => /MIT-OZ is ready/.test(text));

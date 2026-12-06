@@ -3,12 +3,13 @@
 
 // The development page (design.md 10.3): it finds the document's
 // elements, the canvas and the machine's worker and wires them to the
-// page's logic (web/page.ts), which starts the worker on the release
-// disk, which the worker fetches and checks with the boot PROM
-// (web/assets.ts), or on a disk file the user picks, and shows the
+// page's logic (web/page.ts), which starts a worker on the release
+// disk as soon as the page is wired, which the worker fetches and checks
+// with the boot PROM (web/assets.ts), and another for Reset, Cold boot or
+// a disk file the user picks in Settings, and shows the
 // worker's status, notices, stop report and frames, and whether the
-// disk's changes are saved; it exports the disk to the browser's save,
-// resets the saved disk and tells the worker when the page is hidden.
+// disk's changes are saved; it exports the disk to the browser's save
+// and tells the worker when the page is hidden.
 // It takes uploads from the file picker and from files dropped anywhere on
 // the page, and asks each download's question in a modal dialog
 // (web/transfers.ts).
@@ -34,13 +35,12 @@ const byId = <T extends HTMLElement>(id: string): T => {
 
 const statusLine = byId<HTMLElement>("status");
 const canvas = byId<HTMLCanvasElement>("screen");
-const startButton = byId<HTMLButtonElement>("start");
 const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
-const coldBoot = byId<HTMLInputElement>("cold-boot");
 const palette = byId<HTMLElement>("palette");
 const exportButton = byId<HTMLButtonElement>("export");
 const resetButton = byId<HTMLButtonElement>("reset");
+const coldBootButton = byId<HTMLButtonElement>("cold-boot");
 const uploadInput = byId<HTMLInputElement>("upload");
 const question = byId<HTMLDialogElement>("download-question");
 const questionText = byId<HTMLElement>("download-text");
@@ -104,10 +104,11 @@ const typeButtons = renderHelp(document, byId<HTMLElement>("help-body"), (text) 
 const page = new Page({
   status: statusLine,
   notices: byId<HTMLUListElement>("notices"),
-  startButtons: [startButton, startFileButton],
+  restartButtons: [resetButton, coldBootButton, startFileButton],
+  newWorker: () => new Worker(new URL("worker.js", import.meta.url), { type: "module" }),
   document,
   requestFrame: (paint) => requestAnimationFrame(paint),
-  /* Called only for a frame, so after the worker below, which is created only when both 2D contexts exist. */
+  /* Called for a frame and by a restart, both only once ready() below runs, which it does only when both 2D contexts exist. */
   draw: (span) => paintRows(span.top, span.bottom),
   storage: byId<HTMLElement>("storage"),
   exportButton,
@@ -264,7 +265,7 @@ fit();
 new ResizeObserver(fit).observe(screenArea);
 watchRatio();
 
-/* The disk image chosen, named beside its command. */
+/* The disk image chosen in Settings, named beside its command. */
 const diskName = byId<HTMLElement>("disk-name");
 diskInput.onchange = () => {
   diskName.textContent = diskInput.files?.[0]?.name ?? "";
@@ -279,11 +280,10 @@ keysButton.onclick = () => {
 };
 
 if (context !== null && unscaledContext !== null) {
-  page.connect(new Worker(new URL("worker.js", import.meta.url), { type: "module" }));
-  startButton.onclick = () => void page.startRelease(coldBoot.checked);
-  startFileButton.onclick = () => void page.startPicked(diskInput.files?.[0], coldBoot.checked);
+  startFileButton.onclick = () => void page.bootPicked(diskInput.files?.[0]);
   exportButton.onclick = () => page.exportDisk();
-  resetButton.onclick = () => page.resetDisk();
+  resetButton.onclick = () => void page.reset();
+  coldBootButton.onclick = () => void page.coldBoot();
   uploadInput.onchange = () => {
     const files = [...(uploadInput.files ?? [])];
     /* Cleared so that picking the same file again is a change. */
@@ -315,5 +315,6 @@ if (context !== null && unscaledContext !== null) {
     if (document.visibilityState === "hidden") page.hidden();
   });
   addEventListener("pagehide", () => page.hidden());
+  /* The machine starts by itself, once everything above is wired. */
   page.ready();
 }

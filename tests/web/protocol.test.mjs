@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 import { checkPageMessage, DISK_MAX_BYTES } from "../../web/protocol.ts";
 
 const start = (more = {}) => ({
-  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, ...more,
+  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, discard: false, ...more,
 });
 const refused = (data, reason) => {
   const checked = checkPageMessage(data);
@@ -27,18 +27,25 @@ test("well-formed messages are accepted with only their own fields", () => {
   assert.equal(checked.ok, true);
   assert.equal(checked.message.stepLimit, 5);
   assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", bytes: new ArrayBuffer(8) } })),
-    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false } });
+    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false } });
   assert.equal(checkPageMessage(start({ coldBoot: true })).message.coldBoot, true);
+  assert.equal(checkPageMessage(start({ discard: true })).message.discard, true);
 });
 
-test("a start without a boolean cold boot choice is refused", () => {
+test("a start without a boolean cold boot or discard choice is refused", () => {
   refused(start({ coldBoot: undefined }), /cold boot/);
   refused(start({ coldBoot: 1 }), /cold boot/);
+  refused(start({ discard: undefined }), /discard/);
+  refused(start({ discard: "yes" }), /discard/);
 });
 
-test("the saved disk's messages, page hidden, export and reset, are accepted with only their type", () => {
-  for (const type of ["hidden", "export", "reset"])
+test("the saved disk's messages, page hidden and export, are accepted with only their type", () => {
+  for (const type of ["hidden", "export"])
     assert.deepEqual(checkPageMessage({ type, extra: 1 }), { ok: true, message: { type } });
+});
+
+test("a reset message is refused: Reset is a start that discards (web/page.ts Page.reset)", () => {
+  refused({ type: "reset" }, /unknown|type/);
 });
 
 test("a message that is not an object, or of an unknown type, is refused", () => {

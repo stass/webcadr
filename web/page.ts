@@ -8,10 +8,14 @@
 // The page is never blank: the status line says what it is doing from
 // the first script on (web/index.html), and every failure, in the page
 // or the worker, ends in Page.fail, which keeps the first failure on the
-// status line and adds any later one as a notice. The storage line says whether the
-// disk's changes are saved in the browser (design.md 10.2), and the page
-// exports the disk, discards its saved changes and tells the worker when
-// it is hidden, all through the worker. It takes the user's uploads and
+// status line and adds any later one as a notice. The page starts the
+// machine as soon as it is wired, on the release disk, from the best saved
+// state that applies (web/checkpoint.ts resume). A worker holds one
+// machine for its life, so Reset, Cold boot and Boot image each end the
+// machine with its worker and start the next in a new one (Page.restart).
+// The storage line says whether the disk's changes are saved in the
+// browser (design.md 10.2). Through the worker, the page exports the disk
+// and says when the page is hidden. It takes the user's uploads and
 // asks about the guest's downloads (web/transfers.ts), and types the Help
 // panel's forms for the user (typeText). The test hook (Page.testHook) is
 // a narrow interface a browser test drives the page through; web/main.ts
@@ -22,7 +26,7 @@ import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
 import { checkFrame, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
-  type FileMessage, type PageMessage, type WorkerMessage } from "./protocol.ts";
+  type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
 import { Transfers, type UserFile } from "./transfers.ts";
@@ -37,9 +41,12 @@ export const RESTART_HINT = " (reload the page to start again)";
 /* The name an exported disk image is offered under. */
 export const EXPORT_NAME = "webcadr-disk.img";
 
-/* What Reset asks before the worker discards the saved changes. */
-export const RESET_QUESTION = "Discard the disk's changes saved in this browser? This cannot be undone; Export the " +
-  "disk first to keep a copy. A running machine keeps its disk until the page reloads, but no longer saves it.";
+/* What Reset asks before the page starts a fresh machine on the running disk, its saved session and changes discarded. */
+export const RESET_QUESTION = "Discard your saved session and disk changes and start a fresh machine?";
+
+/* What Cold boot asks before the page boots the disk from power-on, its saved changes kept. */
+export const COLD_BOOT_QUESTION = "Boot your disk from power-on? This takes about a minute; the screen starts white on " +
+  "black and the mouse needs (si:setup-cpt), as on the real machine.";
 
 const mebibytes = (bytes: number) => `${(bytes / 2 ** 20).toFixed(1)} MiB`;
 
@@ -51,8 +58,10 @@ export const TEST_HOOK_GLOBAL = "webcadrTestHook";
 export interface PageView {
   status: Pick<HTMLElement, "textContent" | "className" | "title">;
   notices: Pick<HTMLElement, "append" | "children" | "firstElementChild" | "title">;
-  /* The buttons that start the machine: enabled while the page waits for a choice, disabled once one is made or it fails. */
-  startButtons: Pick<HTMLButtonElement, "disabled">[];
+  /* Reset, Cold boot and Boot image: enabled once the page is wired, and still after a failure, from which they start again. */
+  restartButtons: Pick<HTMLButtonElement, "disabled">[];
+  /* A new worker running web/worker.ts, for each machine the page starts. */
+  newWorker(): WorkerPort;
   document: Pick<Document, "createElement">;
   /* Runs paint at the next animation frame. */
   requestFrame(paint: () => void): void;
@@ -81,16 +90,16 @@ export interface PageView {
 }
 
 /* The worker as the page uses it. */
-export type WorkerPort = Pick<Worker, "postMessage" | "onmessage" | "onmessageerror" | "onerror">;
+export type WorkerPort = Pick<Worker, "postMessage" | "onmessage" | "onmessageerror" | "onerror" | "terminate">;
 
-/* Waiting: for the user to pick the images. Failed is final, derived from the page's first failure. */
-type Progress = "loading" | "waiting" | "starting" | "running";
+/* Loading: the page is not yet wired. Failed is derived from the page's first failure, until a restart. */
+type Progress = "loading" | "starting" | "running";
 export type Phase = Progress | "failed";
 
 /* The run light's class and words in each phase: one entry a phase, so a new phase needs its own. */
 const OFF = { state: "off", words: "Run light off: the machine is not running" };
 const LIGHT: Record<Phase, { state: string; words: string }> = {
-  loading: OFF, waiting: OFF, starting: OFF,
+  loading: OFF, starting: OFF,
   running: { state: "on", words: "Run light on: the machine is running" },
   failed: { state: "failed", words: "Run light red: the machine has stopped or the page failed" },
 };
@@ -171,6 +180,14 @@ function isStopReport(value: unknown): value is StopReport {
   }
 }
 
+/* The release disk, which the worker fetches and checks with the boot PROM. */
+const RELEASE = async (): Promise<DiskChoice> => ({ kind: "release" });
+
+/* What a start asks of the worker beside its disk (web/protocol.ts StartMessage). */
+type StartOptions = Pick<StartMessage, "coldBoot" | "discard">;
+/* The start the page makes by itself: the disk's saved session resumed when one applies, nothing discarded. */
+const RESUME: StartOptions = { coldBoot: false, discard: false };
+
 /* Where a machine can start from (web/checkpoint.ts StartPoint). */
 const STARTS: ReadonlySet<unknown> = new Set(["checkpoint", "listener", "power-on"]);
 
@@ -186,7 +203,10 @@ export class Page {
   readonly screen = new Screen();
   private readonly view: PageView;
   private readonly input: Input;
+  /* The running machine's worker; restart replaces it. */
   private worker: WorkerPort | null = null;
+  /* The running machine's disk, read again for Cold boot. */
+  private disk: () => Promise<DiskChoice> = RELEASE;
   private progress: Progress = "loading";
   private failure: string | null = null;
   private readonly kept: string[] = [];
@@ -200,24 +220,44 @@ export class Page {
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
-  private readonly transfers: Transfers;
+  /*
+   * The transfers, the page's typing and its login belong to one machine,
+   * and beginMachine makes them anew for each, the transfers posting only
+   * to their own machine's worker: what the page had queued for one
+   * machine never reaches the next.
+   */
+  private transfers!: Transfers;
   /* All the page's own typing, the login's and the Help panel's, in one queue (web/typing.ts). */
-  private readonly typing: PacedTyping;
-  private readonly login: AutoLogin;
+  private typing!: PacedTyping;
+  private login!: AutoLogin;
 
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
     this.showPhase();
     this.input = makeInput((event) => this.send(event));
+    this.beginMachine();
+  }
+
+  /* The page's state of one machine's life, as before its start; this.worker is that machine's worker. */
+  private beginMachine(): void {
+    const worker = this.worker;
     this.transfers = new Transfers({
-      post: (message, transfer) => this.postFile(message, transfer),
+      /* A file read for an ended machine is dropped, not posted to the next (its upload stays unanswered). */
+      post: (message, transfer) => {
+        if (this.worker === worker) this.postFile(message, transfer);
+      },
       notice: (text) => this.notice(text),
       ask: (question) => this.view.ask(question),
       save: (parts, name) => this.view.save(parts, name),
     });
     this.typing = new PacedTyping((text) => this.input.type(text));
-    this.login = new AutoLogin(view.login, this.typing, (text) => this.notice(text));
+    this.login = new AutoLogin(this.view.login, this.typing, (text) => this.notice(text));
+    this.lastRun = null;
+    this.startNote = "";
+    this.unpainted = null;
+    this.frames = 0;
+    this.storage = null;
   }
 
   /*
@@ -235,10 +275,9 @@ export class Page {
    * The one failure function: whatever failed, in the page or the worker,
    * ends here. The first failure stays on the status line with how to go
    * on; a later one is added as a notice, so the cause is not overwritten.
-   * Input stops reaching the worker and the page cannot start again.
+   * Input stops reaching the worker until a restart starts another machine.
    */
   fail(text: string): void {
-    this.enableStart(false);
     if (this.failure !== null) return this.notice(`also failed: ${text}`);
     this.failure = text;
     this.view.status.textContent = text + RESTART_HINT;
@@ -350,30 +389,78 @@ export class Page {
     }
   }
 
-  /* The page is wired: it waits for the user to choose a disk, unless it has already failed. */
+  /*
+   * The page is wired: it starts the machine on the release disk at once,
+   * from the disk's saved session when one pairs with the saved disk, else
+   * from the shipped Listener checkpoint, else from power-on
+   * (web/checkpoint.ts resume; the worker's notice says which). A page
+   * that has already failed starts nothing.
+   */
   ready(): void {
     if (this.failure !== null) return;
-    this.advance("waiting");
-    this.setStatus("start with the release disk, or pick a disk image");
-    this.enableStart(true);
+    for (const button of this.view.restartButtons) button.disabled = false;
+    void this.restart(RELEASE, RESUME);
   }
 
   /*
-   * The user's Start with the release disk, which the worker fetches and
-   * checks with the boot PROM. coldBoot starts it from power-on rather
-   * than from a checkpoint (web/checkpoint.ts); so for each start.
+   * The user's Reset, once confirmed: a fresh machine on the running
+   * machine's disk, its saved session and changes discarded first. The
+   * release disk then starts from the shipped Listener checkpoint; a picked
+   * disk, which has none, from power-on. So Reset also clears a picked
+   * disk's saved overlay that the worker refused.
    */
-  startRelease(coldBoot = false): Promise<void> {
-    return this.start(async () => ({ kind: "release" }), coldBoot);
+  reset(): Promise<void> {
+    if (!this.view.confirm(RESET_QUESTION)) return Promise.resolve();
+    return this.restart(this.disk, { coldBoot: false, discard: true });
   }
 
-  /* The user's Start with a picked disk file, read here (bounded by its size first), or a prompt to pick one. */
-  startPicked(file: Pick<File, "name" | "size" | "arrayBuffer"> | undefined, coldBoot = false): Promise<void> {
+  /* The user's Cold boot, once confirmed: the running machine's disk booted from power-on, its saved changes kept. */
+  coldBoot(): Promise<void> {
+    if (!this.view.confirm(COLD_BOOT_QUESTION)) return Promise.resolve();
+    return this.restart(this.disk, { coldBoot: true, discard: false });
+  }
+
+  /*
+   * The user's Boot image: a machine on the picked disk file, read here
+   * (bounded by its size first) and again for a later Cold boot, resumed
+   * from its own saved session when one applies; or a notice to pick one.
+   */
+  bootPicked(file: Pick<File, "name" | "size" | "arrayBuffer"> | undefined): Promise<void> {
     if (file === undefined) {
-      this.setStatus("pick a disk image first");
+      this.notice("Boot image: choose a disk image first");
       return Promise.resolve();
     }
-    return this.start(async () => ({ kind: "user", bytes: await fileBytes(file, DISK_MAX_BYTES) }), coldBoot);
+    return this.restart(async () => ({ kind: "user", bytes: await fileBytes(file, DISK_MAX_BYTES) }), RESUME);
+  }
+
+  /*
+   * Ends the machine, if one runs, and starts another from choose in a new
+   * worker. Terminating the old worker ends its run, drops its messages and
+   * releases its storage lock; disk writes it had not yet saved are lost,
+   * as when the tab closes. The screen goes dark as at power-on, the
+   * page's state of the old machine goes, and so does a failure: a restart
+   * is the way on from a stopped machine.
+   */
+  private restart(choose: () => Promise<DiskChoice>, options: StartOptions): Promise<void> {
+    const old = this.worker;
+    if (old !== null) {
+      old.onmessage = old.onmessageerror = old.onerror = null;
+      old.terminate();
+      this.worker = null;
+    }
+    this.failure = null;
+    this.view.status.className = "";
+    this.view.exportButton.disabled = true;
+    this.view.storage.textContent = "Disk: not opened yet";
+    this.connect(this.view.newWorker());
+    this.beginMachine();
+    /* Before the first machine the screen is already as at power-on. */
+    if (old !== null) {
+      this.screen.clear();
+      this.view.draw({ top: 0, bottom: SCREEN_HEIGHT });
+    }
+    this.disk = choose;
+    return this.start(choose, options);
   }
 
   /*
@@ -381,17 +468,19 @@ export class Page {
    * fetches and checks the assets and starts the machine; an asset it
    * cannot fetch or check comes back as a stop report, which fails the
    * page. Any failure to read or post the choice fails the page as not
-   * started.
+   * started. A restart while the disk is read abandons this start: it
+   * posts nothing and reports nothing.
    */
-  private async start(choose: () => Promise<DiskChoice>, coldBoot: boolean): Promise<void> {
-    if (this.failure !== null) return;
-    this.enableStart(false);
+  private async start(choose: () => Promise<DiskChoice>, options: StartOptions): Promise<void> {
+    const worker = this.worker;
     this.advance("starting");
     this.setStatus("loading");
     try {
       const disk = await choose();
-      this.post({ type: "start", disk, stepLimit: 0, coldBoot }, disk.kind === "user" ? [disk.bytes] : []);
+      if (this.worker !== worker) return;
+      this.post({ type: "start", disk, stepLimit: 0, ...options }, disk.kind === "user" ? [disk.bytes] : []);
     } catch (error) {
+      if (this.worker !== worker) return;
       return this.fail(`not started: ${describe(error)}`);
     }
     this.setStatus("loading the assets and starting");
@@ -406,11 +495,6 @@ export class Page {
   exportDisk(): void {
     this.view.exportButton.disabled = true;
     this.postDisk({ type: "export" });
-  }
-
-  /* The user's Reset saved disk, once confirmed: the worker discards the saved changes and says so on the storage line. */
-  resetDisk(): void {
-    if (this.view.confirm(RESET_QUESTION)) this.postDisk({ type: "reset" });
   }
 
   /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
@@ -528,10 +612,6 @@ export class Page {
     const checked = checkPageMessage(message);
     if (!checked.ok) throw new Error(`the worker would refuse it: ${checked.reason}`);
     this.worker.postMessage(message, transfer);
-  }
-
-  private enableStart(enabled: boolean): void {
-    for (const button of this.view.startButtons) button.disabled = !enabled;
   }
 
   /* A run state followed by the started message's note, when there is one. */

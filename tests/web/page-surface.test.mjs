@@ -10,8 +10,11 @@
 // keyboard and mouse. web/main.ts itself is loaded over fake globals to
 // show its wiring: the hook only with ?test-hook, and a page with no 2D
 // canvas failing visibly. The saved disk's page side (design.md 10.2):
-// the storage line and the persistence request, export, a confirmed reset
-// and the hidden message, and malformed storage and disk-image messages.
+// the storage line and the persistence request, export and the hidden
+// message, and malformed storage and disk-image messages. The page's
+// starts: the release disk at once when the page is wired, and Reset, Cold
+// boot and Boot image, each confirmed where it asks and each in a new
+// worker, the old one terminated.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -22,8 +25,8 @@ import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { TOUR, typedText } from "../../web/tour.ts";
 import { AssetError } from "../../web/assets.ts";
-import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, TEST_HOOK_GLOBAL, testHookWanted }
-  from "../../web/page.ts";
+import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, TEST_HOOK_GLOBAL,
+  testHookWanted } from "../../web/page.ts";
 import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
 import { Screen } from "../../web/screen.ts";
 import { PIECE, SPACING } from "../../web/typing.ts";
@@ -56,24 +59,42 @@ class FakeElement extends EventTarget {
 
 const RESTART = RESTART_HINT;
 
+/* Lets the page's pending promises (a disk read, a start) run. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
 /*
- * A page over fake elements, a recording worker and a keyboard and mouse
- * that record what they send. The user answers confirm with answer; the
- * browser's save records what it is handed, and persistence stands for
- * navigator.storage.
+ * A page over fake elements, recording workers and a keyboard and mouse
+ * that record what they send. Every worker the page makes posts through
+ * fake.post, which records each message in posted and its transfer list
+ * in transferred; one worker is connected to start with. The user answers
+ * confirm with answer; the browser's save records what it is handed, and
+ * persistence stands for navigator.storage.
  */
 function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined,
   login = { userName: "LISPM", autoLogin: true } } = {}) {
   const els = { status: new FakeElement(), notices: new FakeElement(),
-    startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement(),
-    light: new FakeElement(), screen: new FakeElement(), typeButtons: [new FakeElement(), new FakeElement()] };
-  els.startButtons.forEach((button) => (button.disabled = true));
+    restartButtons: [new FakeElement(), new FakeElement(), new FakeElement()], storage: new FakeElement(),
+    exportButton: new FakeElement(), light: new FakeElement(), screen: new FakeElement(),
+    typeButtons: [new FakeElement(), new FakeElement()] };
+  els.restartButtons.forEach((button) => (button.disabled = true));
   els.exportButton.disabled = true;
   const pending = [];
   const drawn = [];
   const questions = [];
   const saved = [];
+  const posted = [];
+  const transferred = [];
+  const fake = { post: (message, transfer) => (posted.push(message), transferred.push(transfer)) };
+  const workers = [];
+  const newWorker = () => {
+    const worker = { postMessage: (message, transfer = []) => fake.post(message, transfer),
+      onmessage: null, onmessageerror: null, onerror: null, terminated: false };
+    worker.terminate = () => (worker.terminated = true);
+    workers.push(worker);
+    return worker;
+  };
   const view = {
+    newWorker,
     ...els,
     document: { createElement: () => ({ textContent: "" }) },
     requestFrame: (paint) => pending.push(paint),
@@ -93,20 +114,20 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
     return { keyboard, mouse, releaseAll: () => (keyboard.releaseAll(), mouse.releaseAll()),
       type: (piece) => (typed.push(piece), text.text(piece)) };
   });
-  const posted = [];
-  const worker = { postMessage: (message) => posted.push(message), onmessage: null, onmessageerror: null, onerror: null };
+  const worker = newWorker();
   page.connect(worker);
-  const fromWorker = (data) => worker.onmessage({ data });
+  /* A message from the page's current worker, the last it made. */
+  const fromWorker = (data) => workers.at(-1).onmessage({ data });
   const paintAll = () => pending.splice(0).forEach((paint) => paint());
   const notices = () => els.notices.children.map((item) => item.textContent);
-  return { page, els, worker, posted, fromWorker, pending, drawn, paintAll, notices, questions, saved, typed };
+  return { page, els, worker, workers, fake, posted, transferred, fromWorker, pending, drawn, paintAll, notices,
+    questions, saved, typed };
 }
 
 /* Asserts the page failed, showing text on its status line. */
 function assertFailed(p, text) {
   assert.equal(p.els.status.textContent, text + RESTART);
   assert.equal(p.els.status.className, "failed");
-  assert.ok(p.els.startButtons.every((button) => button.disabled), "neither start button is enabled");
   assert.equal(p.page.testHook().status().phase, "failed");
   assert.equal(p.page.testHook().status().failure, text);
 }
@@ -306,10 +327,10 @@ test("a resumed session's note stays on the status line after each run state", (
   const note = "your saved session of 5 Dec 2026, made by an older page";
   p.fromWorker({ type: "started", from: "checkpoint", peer: true, note });
   assert.equal(p.els.status.textContent, `running; resumed ${note}`);
-  assert.equal(p.els.status.title, "Reset discards it, and the next reload starts a fresh machine.\n");
+  assert.equal(p.els.status.title, "Reset discards it and starts a fresh machine.\n");
   p.fromWorker({ type: "status", status: { ...status, idle: true } });
   assert.equal(p.els.status.textContent, `running, idle; resumed ${note}`);
-  assert.match(p.els.status.title, /^Reset discards it, and the next reload starts a fresh machine\.\nsteps 12, /);
+  assert.match(p.els.status.title, /^Reset discards it and starts a fresh machine\.\nsteps 12, /);
 });
 
 test("the worker's status and its storage notices are shown and do not fail the page", () => {
@@ -339,27 +360,91 @@ test("notices past the kept count drop the oldest and say how many", () => {
 /* A picked file as far as the page reads one. */
 const file = (name, size) => ({ name, size, arrayBuffer: async () => new ArrayBuffer(size) });
 
-test("a ready page waits for a disk choice, and a missing pick is a prompt, not a failure", async () => {
+const RELEASE_START = { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false };
+
+test("a ready page starts the release disk at once in a new worker, resuming what applies, and enables the restarts", async () => {
   const p = fakePage();
+  assert.ok(p.els.restartButtons.every((button) => button.disabled), "no restart before the page is wired");
   p.page.ready();
-  assert.equal(p.els.status.textContent, "start with the release disk, or pick a disk image");
-  assert.ok(p.els.startButtons.every((button) => !button.disabled));
-  assert.equal(p.page.testHook().status().phase, "waiting");
-  await p.page.startPicked(undefined);
-  assert.equal(p.els.status.textContent, "pick a disk image first");
-  assert.equal(p.posted.length, 0);
+  await settle();
+  assert.deepEqual(p.posted, [RELEASE_START], "no cold boot and nothing discarded");
+  assert.equal(p.workers.length, 2);
+  assert.ok(p.workers[0].terminated, "the worker the page held is ended");
+  assert.equal(p.workers[0].onmessage, null, "and is no longer heard");
+  assert.equal(p.els.status.textContent, "loading the assets and starting");
+  assert.equal(p.page.testHook().status().phase, "starting");
+  assert.ok(p.els.restartButtons.every((button) => !button.disabled));
   const q = fakePage();
   q.page.fail("page error: early");
   q.page.ready();
+  await settle();
   assertFailed(q, "page error: early");
+  assert.deepEqual([q.posted, q.workers.length], [[], 1], "a page that failed before it was wired starts nothing");
+  assert.ok(q.els.restartButtons.every((button) => button.disabled));
+});
+
+test("Reset asks first, then starts a fresh machine on the release disk in a new worker, discarding the saved session", async () => {
+  const no = fakePage({ answer: false });
+  await no.page.reset();
+  assert.deepEqual(no.questions, [RESET_QUESTION]);
+  assert.deepEqual([no.posted, no.workers.length], [[], 1], "nothing happens unless the user confirms");
+  const p = fakePage();
+  p.page.ready();
+  await settle();
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
+  p.fromWorker(frame(1, [0, 5], 0xffffffff));
+  p.paintAll();
+  p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
+  assert.equal(p.page.testHook().status().phase, "failed");
+  const [before, drawn] = [p.workers.at(-1), p.drawn.length];
+  p.posted.length = 0;
+  await p.page.reset();
+  assert.deepEqual(p.questions, [RESET_QUESTION]);
+  assert.deepEqual(p.posted, [{ ...RELEASE_START, discard: true }]);
+  assert.ok(before.terminated && before.onmessage === null, "the old worker is ended and no longer heard");
+  assert.equal(p.workers.length, 3);
+  const s = p.page.testHook().status();
+  assert.deepEqual([s.phase, s.failure, s.frames, p.els.status.className], ["starting", null, 0, ""],
+    "a restart is the way on from a stopped machine");
+  assert.equal(p.els.exportButton.disabled, true, "nothing to export until the new machine runs");
+  assert.deepEqual(p.drawn.slice(drawn), [{ top: 0, bottom: SCREEN_HEIGHT }], "the screen goes dark as at power-on");
+  assert.equal(p.page.screen.next, 1);
+  assert.ok(p.page.screen.pixels.every((byte, i) => byte === (i % 4 === 3 ? 255 : 0)), "every pixel black");
+  /* The new machine's first frame applies, and it logs in again from the shipped checkpoint. */
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
+  p.fromWorker(frame(1, [0]));
+  assert.equal(p.page.testHook().status().failure, null);
+  assert.equal(p.page.testHook().status().phase, "running");
+});
+
+test("Cold boot asks first, then boots the running machine's disk from power-on in a new worker, its changes kept", async () => {
+  const no = fakePage({ answer: false });
+  await no.page.coldBoot();
+  assert.deepEqual(no.questions, [COLD_BOOT_QUESTION]);
+  assert.deepEqual([no.posted, no.workers.length], [[], 1]);
+  const p = fakePage();
+  p.page.ready();
+  await settle();
+  await p.page.coldBoot();
+  assert.deepEqual(p.posted, [RELEASE_START, { ...RELEASE_START, coldBoot: true }]);
+  assert.ok(p.workers[1].terminated);
+  /* After Boot image, Cold boot boots the picked image again, read anew. */
+  await p.page.bootPicked(file("disk.img", 1024));
+  await p.page.coldBoot();
+  const [picked, cold] = p.posted.slice(2);
+  assert.deepEqual([picked.disk.kind, picked.coldBoot, cold.disk.kind, cold.coldBoot, cold.discard],
+    ["user", false, "user", true, false]);
+  assert.equal(cold.disk.bytes.byteLength, 1024);
+  assert.notEqual(cold.disk.bytes, picked.disk.bytes, "the file is read again for the cold boot");
+  assert.equal(p.workers.length, 5);
 });
 
 test("the run light is dark until the machine runs, lit while it runs and red once the page fails", async () => {
   const p = fakePage();
   const light = () => [p.els.light.className, p.els.light.title, p.els.light.getAttribute("aria-label")];
-  p.page.ready();
   assert.deepEqual(light(), ["off", "Run light off: the machine is not running", "Run light off: the machine is not running"]);
-  await p.page.startRelease(true);
+  p.page.ready();
+  await settle();
   assert.equal(p.page.testHook().status().phase, "starting");
   assert.equal(p.els.light.className, "off", "starting is not yet running");
   p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
@@ -381,8 +466,6 @@ test("the host pointer is hidden over the screen only while the machine runs", a
   const phase = () => p.els.screen.dataset.phase;
   assert.equal(phase(), "loading");
   p.page.ready();
-  assert.equal(phase(), "waiting", "before Start");
-  await p.page.startRelease(true);
   assert.equal(phase(), "starting");
   p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.equal(phase(), "running");
@@ -393,54 +476,82 @@ test("the host pointer is hidden over the screen only while the machine runs", a
   assert.equal(q.els.screen.dataset.phase, "failed");
 });
 
-test("the release disk and a picked disk are handed to the worker, the picked one's buffer transferred", async () => {
+test("Boot image starts a picked disk in a new worker, its buffer transferred, and a missing pick is a notice", async () => {
   const p = fakePage();
-  p.page.ready();
-  await p.page.startRelease(true);
-  assert.deepEqual(p.posted, [{ type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: true }]);
-  assert.equal(p.els.status.textContent, "loading the assets and starting");
-  assert.ok(p.els.startButtons.every((button) => button.disabled));
-  assert.equal(p.page.testHook().status().phase, "starting");
-  const q = fakePage();
-  const transfers = [];
-  q.worker.postMessage = (message, transfer) => transfers.push([message, transfer]);
-  await q.page.startPicked(file("disk.img", 1024));
-  const [[message, transfer]] = transfers;
-  assert.deepEqual([message.disk.kind, message.disk.bytes.byteLength], ["user", 1024]);
-  assert.deepEqual(transfer, [message.disk.bytes]);
+  await p.page.bootPicked(undefined);
+  assert.deepEqual([p.posted, p.workers.length], [[], 1]);
+  assert.deepEqual(p.notices(), ["Boot image: choose a disk image first"]);
+  assert.equal(p.page.testHook().status().failure, null, "a missing pick is not a failure");
+  await p.page.bootPicked(file("disk.img", 1024));
+  const [message] = p.posted;
+  assert.deepEqual([message.disk.kind, message.disk.bytes.byteLength, message.coldBoot, message.discard],
+    ["user", 1024, false, false]);
+  assert.deepEqual(p.transferred, [[message.disk.bytes]]);
+  assert.ok(p.workers[0].terminated);
+});
+
+test("a restart while a picked disk is read abandons that start, which posts and reports nothing", async () => {
+  const p = fakePage();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const reading = p.page.bootPicked({ name: "slow.img", size: 8, arrayBuffer: () => held });
+  await p.page.bootPicked(file("disk.img", 1024));
+  release(new ArrayBuffer(8));
+  await reading;
+  assert.deepEqual(p.posted.map((message) => message.disk.bytes.byteLength), [1024], "only the later start reaches a worker");
+  assert.equal(p.page.testHook().status().failure, null);
+});
+
+test("Reset discards the running disk's saved changes: a picked disk is reset onto itself", async () => {
+  const p = fakePage();
+  await p.page.bootPicked(file("disk.img", 1024));
+  await p.page.reset();
+  const [, reset] = p.posted;
+  assert.deepEqual([reset.disk.kind, reset.disk.bytes.byteLength, reset.coldBoot, reset.discard], ["user", 1024, false, true]);
+});
+
+test("a restart's old machine is gone from the page: its uploads are not posted to the next, and the storage line is reset", async () => {
+  const p = running();
+  p.fromWorker({ type: "storage", saved: true, text: "changes are saved in this browser" });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  void p.page.upload([{ name: "notes.text", size: 4, arrayBuffer: () => held }]);
+  await settle();
+  await p.page.coldBoot();
+  assert.equal(p.els.storage.textContent, "Disk: not opened yet");
+  release(new ArrayBuffer(4));
+  await settle();
+  assert.deepEqual(p.posted.map((message) => message.type), ["start"], "the old machine's upload never reaches the new worker");
 });
 
 test("an asset the worker cannot fetch or check fails the page with the worker's reason", async () => {
   for (const reason of ["promh.mcr: 404 Not Found", "disk-sys-100-0.img: its SHA-256 is 00, not the manifest's 11",
     "the disk file is not whole 1024-byte blocks"]) {
     const p = fakePage();
-    await p.page.startRelease();
+    p.page.ready();
+    await settle();
     const message = `the machine did not start: ${String(new AssetError(reason))}`;
     p.fromWorker({ type: "stop", report: { kind: "error", message, steps: 0n } });
     assertFailed(p, `stopped after 0 steps: ${message}`);
   }
 });
 
-test("a picked disk too large or empty, or a page with no worker, fails the page as not started", async () => {
+test("a picked disk too large or empty fails the page as not started", async () => {
   const p = fakePage();
-  await p.page.startPicked(file("big.img", DISK_MAX_BYTES + 1));
+  await p.page.bootPicked(file("big.img", DISK_MAX_BYTES + 1));
   assertFailed(p, `not started: Error: big.img: larger than ${DISK_MAX_BYTES} bytes`);
   assert.equal(p.posted.length, 0);
   const q = fakePage();
-  await q.page.startPicked(file("empty.img", 0));
+  await q.page.bootPicked(file("empty.img", 0));
   assertFailed(q, `not started: Error: the worker would refuse it: the disk image is empty or larger than ${DISK_MAX_BYTES} bytes`);
   assert.equal(q.posted.length, 0, "the page refuses what the worker would refuse with only a notice");
-  const r = new Page({ ...fakePage().els, document: { createElement: () => ({}) }, requestFrame() {}, draw() {} },
-    () => ({ keyboard: null, mouse: null, releaseAll() {} }));
-  await r.startRelease();
-  assert.equal(r.testHook().status().failure, "not started: Error: the page has no worker");
 });
 
 test("a failure while a picked disk is read leaves the page failed and starts nothing", async () => {
   const p = fakePage();
   let release;
   const held = new Promise((resolve) => (release = resolve));
-  const reading = p.page.startPicked({ name: "disk.img", size: 8, arrayBuffer: () => held });
+  const reading = p.page.bootPicked({ name: "disk.img", size: 8, arrayBuffer: () => held });
   p.page.fail("page error: boom");
   release(new ArrayBuffer(8));
   await reading;
@@ -472,13 +583,12 @@ test("a worker message whose fields are malformed fails the page, and the hook s
 
 test("a picked disk that cannot be read, or a worker that refuses the post, fails the page with the reason", async () => {
   const p = fakePage();
-  p.page.ready();
-  await p.page.startPicked({ name: "disk.img", size: 8, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotReadableError")) });
+  await p.page.bootPicked({ name: "disk.img", size: 8, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotReadableError")) });
   assertFailed(p, "not started: NotReadableError: gone");
   const q = fakePage();
+  q.fake.post = () => { throw new DOMException("cannot clone", "DataCloneError"); };
   q.page.ready();
-  q.worker.postMessage = () => { throw new DOMException("cannot clone", "DataCloneError"); };
-  await q.page.startRelease();
+  await settle();
   assertFailed(q, "not started: DataCloneError: cannot clone");
 });
 
@@ -623,9 +733,6 @@ test("the worker reports a rejection nothing handles as an uncaught error, which
   assert.ok(event.defaultPrevented, "not also logged as an unhandled rejection");
 });
 
-/* Lets the page's pending promise callbacks run. */
-const settle = () => new Promise((resolve) => setImmediate(resolve));
-
 test("the storage line says whether the disk is saved and, once it is, the browser's answer to keeping it", async () => {
   let asked = 0;
   const p = fakePage({ persistence: { persist: async () => (asked++, true) } });
@@ -659,7 +766,8 @@ test("a browser with no persistent storage, or one that refuses it, says the dis
 
 test("export is enabled once the machine runs, one at a time, and its image is handed to the browser's save", async () => {
   const p = fakePage();
-  await p.page.startRelease();
+  p.page.ready();
+  await settle();
   assert.equal(p.els.exportButton.disabled, true, "nothing to export before the machine runs");
   p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.equal(p.els.exportButton.disabled, false);
@@ -698,16 +806,6 @@ test("export stays available after the page fails, since the worker still holds 
   assert.deepEqual(p.posted, [{ type: "export" }]);
 });
 
-test("reset reaches the worker only once the user confirms it", () => {
-  const no = fakePage({ answer: false });
-  no.page.resetDisk();
-  assert.deepEqual(no.questions, [RESET_QUESTION]);
-  assert.deepEqual(no.posted, []);
-  const yes = fakePage();
-  yes.page.resetDisk();
-  assert.deepEqual(yes.posted, [{ type: "reset" }]);
-});
-
 test("the hidden message reaches the worker only once its machine runs", () => {
   const p = fakePage();
   p.page.hidden();
@@ -742,8 +840,8 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  * Answers the globals for inspection.
  */
 let loads = 0;
-async function loadMain({ search = "", context = {}, stored = [] } = {}) {
-  const ids = ["status", "notices", "start", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
+async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
+  const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
     "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "help-body"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
@@ -772,8 +870,9 @@ async function loadMain({ search = "", context = {}, stored = [] } = {}) {
     matchMedia: () => new EventTarget(),
     ImageData: class { constructor(data) { this.data = data; } },
     Worker: class {
-      constructor(url) { this.url = String(url); this.posted = []; workers.push(this); }
+      constructor(url) { this.url = String(url); this.posted = []; this.terminated = false; workers.push(this); }
       postMessage(message) { this.posted.push(message); }
+      terminate() { this.terminated = true; }
     },
   });
   await import(`../../web/main.ts?load=${++loads}`);
@@ -805,13 +904,14 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   assert.ok(buttons.every((button) => button.disabled), "disabled once the page has failed");
 });
 
-test("the page wires its worker and waits for a disk choice, with no hook unless asked", async () => {
+test("the page starts the release disk by itself in its worker and enables the restarts, with no hook unless asked", async () => {
   const { elements, window, workers } = await loadMain();
+  await settle();
   assert.equal(workers.length, 1);
   assert.match(workers[0].url, /worker\.js$/);
-  assert.equal(elements.status.textContent, "start with the release disk, or pick a disk image");
-  assert.equal(elements.start.disabled, false);
-  assert.equal(elements["start-file"].disabled, false);
+  assert.deepEqual(workers[0].posted, [RELEASE_START]);
+  assert.equal(elements.status.textContent, "loading the assets and starting");
+  for (const id of ["reset", "cold-boot", "start-file"]) assert.equal(elements[id].disabled, false, id);
   assert.equal(elements["run-light"].className, "off");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "" } });
   assert.equal(elements["run-light"].className, "on", "the document's run light is the page's");
@@ -855,23 +955,32 @@ test("the licences page lists each asset's notice and corresponding source, and 
     "the upstream URL is shown as provenance");
 });
 
-test("the page's export and reset buttons, a hidden page and pagehide reach the worker", async () => {
+test("the page's export button, a hidden page and pagehide reach the worker, and Reset and Cold boot start new ones", async () => {
   const { elements, window, workers } = await loadMain();
+  await settle();
   const [worker] = workers;
   worker.onmessage({ data: { type: "started", from: "power-on", peer: true, note: "" } });
   elements.export.onclick();
-  elements.reset.onclick();
   document.visibilityState = "hidden";
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("pagehide"));
-  assert.deepEqual(worker.posted, [{ type: "export" }, { type: "reset" }, { type: "hidden" }, { type: "hidden" }]);
+  assert.deepEqual(worker.posted, [RELEASE_START, { type: "export" }, { type: "hidden" }, { type: "hidden" }]);
+  elements.reset.onclick();
+  await settle();
+  elements["cold-boot"].onclick();
+  await settle();
+  assert.deepEqual(workers.map((w) => [w.terminated, w.posted.filter((message) => message.type === "start")]), [
+    [true, [RELEASE_START]],
+    [true, [{ ...RELEASE_START, discard: true }]],
+    [false, [{ ...RELEASE_START, coldBoot: true }]],
+  ]);
 });
 
 test("with ?test-hook the page exposes a frozen hook and says so", async () => {
   const { elements, window } = await loadMain({ search: "?test-hook" });
   const hook = window[TEST_HOOK_GLOBAL];
   assert.ok(Object.isFrozen(hook));
-  assert.equal(hook.status().phase, "waiting");
+  assert.equal(hook.status().phase, "starting");
   assert.throws(() => { window[TEST_HOOK_GLOBAL] = {}; }, TypeError);
   assert.ok(elements.notices.children.some((item) => /test hook/.test(item.textContent)));
 });

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 /* The screen's rows above the who-line, whose clock and run state change by themselves. */
 const WHO_LINE_TOP = 938;
@@ -29,7 +29,7 @@ test("chromium: Help's Type it types (+ 1 2) into the running Listener", { skip:
     assert.equal(await page.locator("#help li").count(), 28);
     assert.equal(await typeIt.isDisabled(), true, "disabled before the machine runs");
     await page.click("#help .close");
-    await startRelease(page);
+    await whenRunning(page);
     /*
      * The screens before the click, once three seconds show no more than
      * both phases of the cursor's blink, which the screen after must not match.

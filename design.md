@@ -735,6 +735,21 @@ unacknowledged; the page expands them and paints. Input arrives as
 messages and is never coalesced. The page keeps no event log, so a page
 session runs under interactive time and does not replay (8.2).
 
+The page starts the machine by itself as it loads, on the release disk,
+from the best state that applies (11.2): the saved session when one
+pairs with the saved disk, else the shipped Listener checkpoint, else
+power-on; a notice says which. A worker holds one machine for its life,
+so every other start ends the running machine by terminating its worker,
+which releases the storage lock and loses only the writes not yet saved,
+as closing the tab does, and starts the next in a new worker. Reset,
+confirmed, starts a fresh machine on the running machine's disk, its
+saved overlay and session discarded before the overlay opens: the release
+disk then starts from the shipped Listener checkpoint, a picked disk from
+power-on. Boot image asks nothing: the running session is kept as its
+last checkpoint. Cold boot, confirmed,
+boots the running machine's disk from power-on with its saved changes
+kept. Boot image, under Settings, boots a disk file the user picked.
+
 The worker calls `lm_run` in slices bounded by both the budget and elapsed
 time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. It reads the

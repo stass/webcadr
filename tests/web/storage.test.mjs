@@ -72,7 +72,7 @@ test("the first tab claims the storage and keeps the lock; a second is refused b
   const first = await claimStorage(locks, LOCK, fs.open, WAIT_MS);
   assert.equal(first.root, root);
   const second = await claimStorage(locks, LOCK, fs.open, WAIT_MS);
-  assert.deepEqual(second, { root: null, reason: "another page holds the saved disk, or a closed one has not let it go yet (reload to try again)" });
+  assert.deepEqual(second, { root: null, reason: "another page holds the saved disk, or a closed one or an ended machine has not let it go yet (reload to try again)" });
   assert.equal(fs.opened, 1, "the second tab never opened the storage");
   assert.ok(locks.held.has(LOCK), "the first tab still holds the lock");
   assert.deepEqual(locks.queues.get(LOCK), [], "the refused claim waits no longer");

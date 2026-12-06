@@ -85,7 +85,7 @@ export async function claimStorage(locks: StorageLocks | undefined, name: string
     return { root: null, reason: "this page has no Web Locks, which need a secure context (HTTPS or localhost)" };
   try {
     if (!(await holdLock(locks, name, waitMs)))
-      return { root: null, reason: "another page holds the saved disk, or a closed one has not let it go yet (reload to try again)" };
+      return { root: null, reason: "another page holds the saved disk, or a closed one or an ended machine has not let it go yet (reload to try again)" };
     return { root: await openRoot() };
   } catch (error) {
     return { root: null, reason: describeStorageError(error) };

@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 const WHO_LINE_TOP = 938;
 const IPHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
@@ -42,7 +42,7 @@ test("chromium as an iPhone: a tap opens typing, the soft keyboard's text reache
     t.after(() => server.close());
     const [phone, desk] = await Promise.all([openPage("chromium", server.origin, IPHONE), openPage("chromium", server.origin)]);
     t.after(() => Promise.all([phone.close(), desk.close()]));
-    await Promise.all([startRelease(phone.page), startRelease(desk.page)]);
+    await Promise.all([whenRunning(phone.page), whenRunning(desk.page)]);
     const { page } = phone;
     await shot(page, "start");
     for (const selector of ["#screen", "#menu"]) assert.ok(await fitsWidth(page, selector), `${selector} fits the phone's width`);

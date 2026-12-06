@@ -1016,6 +1016,14 @@ that falls outside or between its packages.
 
 ### Web page
 
+- [Medium] web/page.ts Page.restart, web/storage.ts claimStorage: Reset,
+  Cold boot and Boot image terminate the worker and claim storage in a new
+  one at once. No browser test shows that the old worker's file handles
+  close before its Web Lock passes to the new one; if they do not, Reset
+  fails with "the saved changes were not discarded" and a Cold boot runs
+  memory-only. Add a browser test (start, let the write-behind land, Cold
+  boot and expect "saved", Reset and expect the discard notice and the
+  shipped checkpoint); if the race shows, retry the open briefly.
 - [Low] web/main.ts, web/style.css: the Keys pop-up takes focus off the
   screen and does not close on Escape; on short wide windows (about
   1200x420) the key clusters clip their rows.

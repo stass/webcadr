@@ -159,9 +159,16 @@ export async function waitFor(what, probe, { timeout = 60_000, interval = 250 } 
   }
 }
 
-/* Starts the release disk with Start and waits until the machine runs; returns the hook's status then. */
-export async function startRelease(page) {
-  await page.click("#start:not([disabled])");
+/*
+ * Waits until the machine the page started by itself runs; returns the
+ * hook's status then. Each test opens the page in a clean profile, so
+ * nothing is saved and the page starts the release disk from the shipped
+ * Listener checkpoint. The page starts as it loads, after openPage's
+ * init scripts, so a test's settings are in place first and the start
+ * needs no holding back: a test that compares screens waits for the
+ * checkpoint's screen before its first key.
+ */
+export async function whenRunning(page) {
   return waitFor("the machine to run", async () => {
     const status = await hook(page, "status");
     if (status.phase === "failed") throw new Error(`the page failed: ${status.failure}`);

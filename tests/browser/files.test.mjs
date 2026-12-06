@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { CADET_KEYS } from "../../web/cadet-keys.ts";
 import { RELEASE_BIT } from "../../web/keymap.ts";
 import { pieces } from "../web/peer-session.mjs";
-import { BROWSERS, hook, openPage, serve, skipReason, startRelease, waitFor } from "./harness.mjs";
+import { BROWSERS, hook, openPage, serve, skipReason, whenRunning, waitFor } from "./harness.mjs";
 
 const NOTES = Buffer.from("Notes from the host\n\tindented by a tab\n\fA new page\n\t\ttwo tabs\tand one\n\f\n", "latin1");
 
@@ -43,7 +43,7 @@ for (const name of BROWSERS) {
       t.after(() => server.close());
       const session = await openPage(name, server.origin);
       t.after(() => session.close());
-      await startRelease(session.page);
+      await whenRunning(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
         .find((text) => /MIT-OZ is ready/.test(text)));
       await session.page.setInputFiles("#upload", { name: "notes.text", mimeType: "text/plain", buffer: NOTES });
