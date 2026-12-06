@@ -2,14 +2,14 @@
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
 // The page's own typing: text the page types into the machine for the
-// user, the automatic login's form (web/login.ts) and the Help panel's
-// Type it (web/help.ts), as keys through the soft keyboard's text path
-// (web/input.ts Input.type). The page has one queue for all of it, so its
-// texts go in the order they were added, the pacing holds across them, and
-// none of the page's own keys is taken for the user's. The guest loses
-// keys of a long line typed at one boundary (tests/web/peer-session.mjs,
-// whose pacing this is), so text goes in pieces, one piece a status,
-// SPACING boundaries apart.
+// user, the automatic login's form (web/login.ts) and the Help and Demos
+// panels' Type it and Run (web/help.ts), as keys through the soft
+// keyboard's text path (web/input.ts Input.type). The page has one
+// queue for all of it, so its texts go in the order they were added, the
+// pacing holds across them, and none of the page's own keys is taken for
+// the user's. The guest loses keys of a long line typed at one boundary
+// (tests/web/peer-session.mjs, whose pacing this is), so text goes in
+// pieces, one piece a status, SPACING boundaries apart.
 
 /* The most characters of one piece. */
 export const PIECE = 24;

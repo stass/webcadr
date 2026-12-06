@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Keyboard, Latches, TextInput } from "../../web/input.ts";
 import { KEYS, TOUR, typedText } from "../../web/tour.ts";
+import { DEMOS } from "../../web/demos.ts";
 import { FUNCTION_KEYS } from "../../web/keymap.ts";
 import { PacedTyping, PIECE, SPACING } from "../../web/typing.ts";
 
@@ -111,4 +112,15 @@ test("the page's typing keeps its texts in order, SPACING apart, and a user's ke
   assert.deepEqual(dropped, ["x", "hi"]);
   typing.status(10n + 10n * SPACING);
   assert.equal(typed.length, 3);
+});
+
+test("the tour's show-offs are the demos table, which no other page module repeats", () => {
+  const showOffs = TOUR.find((section) => section.title === "Show-offs").items;
+  assert.deepEqual(showOffs.map((item) => item.title), DEMOS.map((demo) => demo.title));
+  assert.deepEqual(showOffs.map((item) => item.steps[1]), DEMOS.map((demo) => ({ type: demo.form })),
+    "each show-off types its demo's form, with no RETURN");
+  for (const file of ["tour.ts", "help.ts", "main.ts"]) {
+    const source = readFileSync(new URL(`../../web/${file}`, import.meta.url), "utf8");
+    for (const demo of DEMOS) assert.ok(!source.includes(demo.form), `web/${file} does not repeat ${demo.form}`);
+  }
 });

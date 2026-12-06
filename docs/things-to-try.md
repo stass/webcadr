@@ -18,7 +18,10 @@ order: the show-offs first, then first steps onward.
 The page's Help panel shows the same tour, shortened, from
 `web/tour.ts`; `tests/web/help.test.mjs` checks it against this file
 (sections, item titles, every form it types, the Keys table), so a
-change here goes there too.
+change here goes there too. The Show-offs come from one table,
+`web/demos.ts`, which the page's Demos panel shares: its Run button
+types a show-off's form into the Listener and says how to stop it
+where the item below records a way.
 
 ## Keys
 

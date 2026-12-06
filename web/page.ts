@@ -21,9 +21,10 @@
 // held the Pause button reads Continue, the run light and the status line
 // say paused, and the user's key or click continues it. It takes the
 // user's uploads and asks about the guest's downloads (web/transfers.ts),
-// and types the Help panel's forms for the user (typeText). The test hook (Page.testHook) is
-// a narrow interface a browser test drives the page through; web/main.ts
-// exposes it only when the page's URL asks for it (testHookWanted).
+// and types the Help and Demos panels' forms for the user (typeText).
+// The test hook (Page.testHook) is a narrow interface a browser test
+// drives the page through; web/main.ts exposes it only when the page's
+// URL asks for it (testHookWanted).
 
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport, Tier } from "./machine.ts";
@@ -93,7 +94,7 @@ export interface PageView {
   save(parts: (ArrayBuffer | Uint8Array<ArrayBuffer>)[], name: string): void;
   /* navigator.storage, absent where the browser has none. */
   persistence: PersistenceManager | undefined;
-  /* The Help panel's Type it buttons: enabled only while the machine runs (Page.showPhase). */
+  /* The Help and Demos panels' Type it and Run buttons: enabled only while the machine runs (Page.showPhase). */
   typeButtons: Pick<HTMLButtonElement, "disabled">[];
   /* Reads the login settings (web/login.ts) when the machine starts. */
   login: () => LoginSettings;
@@ -265,7 +266,7 @@ export class Page {
    * machine never reaches the next.
    */
   private transfers!: Transfers;
-  /* All the page's own typing, the login's and the Help panel's, in one queue (web/typing.ts). */
+  /* All the page's own typing, the login's and the Help and Demos panels', in one queue (web/typing.ts). */
   private typing!: PacedTyping;
   private login!: AutoLogin;
 
@@ -313,7 +314,7 @@ export class Page {
   }
 
   /*
-   * Types text into the machine for the user (the Help panel's Type it),
+   * Types text into the machine for the user (the Help and Demos panels' Type it and Run),
    * after whatever the page is typing already (the login's form); while
    * the machine is not running it types nothing, as its buttons are then
    * disabled.
@@ -666,7 +667,7 @@ export class Page {
    * The run light: lit while the machine runs, red once the page has
    * failed (a stop is a failure), dark before then. Its words are its
    * accessible name and tooltip; the status line stays the live region.
-   * The Help panel's Type it buttons work only while the machine runs.
+   * The Help and Demos panels' buttons work only while the machine runs.
    * The screen carries the phase as data-phase, and the style hides the
    * host pointer over it while the machine runs: the guest's mouse moves
    * by the pointer's motion, not to its place, so a shown host pointer

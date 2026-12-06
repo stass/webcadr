@@ -41,11 +41,12 @@
     </div>
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks" aria-describedby="keys-latched">Keys<span id="keys-latched"></span></button>
+      <a id="demos-link" class="item" href="#demos">Demos</a>
       <a id="help-link" class="item" href="#help">Help</a>
       <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
-      <!-- On a phone's width the bar shows Keys, Pause, Help and this; it opens the rest as a sheet (web/style.css). -->
+      <!-- On a phone's width the bar shows Keys, Demos, Help and this, which opens the rest as a sheet (web/style.css). -->
       <button id="menu-toggle" aria-expanded="false" aria-controls="menu" title="The other commands">Menu</button>
     </div>
     <!-- The storage line, repeated in the sheet, where the who-line has no room for it. -->
@@ -141,6 +142,11 @@
     <p>webcadr's source is at <a href="https://github.com/stass/webcadr">github.com/stass/webcadr</a>.</p>
     <p class="fine"><a href="licenses.html">Licences</a></p>
   </div>
+</section>
+<!-- web/help.ts fills the body from the demos (web/demos.ts). -->
+<section id="demos" class="window panel" aria-labelledby="demos-title">
+  <div class="label"><h2 id="demos-title">Demos</h2><a class="close" href="#">Close</a></div>
+  <div id="demos-body" class="body"></div>
 </section>
 <!-- web/help.ts fills the body from the tour (web/tour.ts). -->
 <section id="help" class="window panel" aria-labelledby="help-title">

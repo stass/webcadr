@@ -26,6 +26,7 @@ import { Keyboard, Latches, Mouse, TextInput } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { TOUR, typedText } from "../../web/tour.ts";
+import { DEMOS, runNotice } from "../../web/demos.ts";
 import { AssetError } from "../../web/assets.ts";
 import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, TEST_HOOK_GLOBAL,
   testHookWanted } from "../../web/page.ts";
@@ -861,7 +862,8 @@ let loads = 0;
 async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
   const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "keys-latched", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "pause",
+    "keys", "keys-menu", "keys-latched", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "demos-body",
+    "pause",
     "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept", "menu", "menu-toggle", "menu-storage"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
@@ -921,6 +923,28 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   assert.equal(globalThis.location.hash, "", "the panel closes");
   workers[0].onmessage({ data: { type: "stop", report: { kind: "budget", steps: 1n } } });
   assert.ok(buttons.every((button) => button.disabled), "disabled once the page has failed");
+});
+
+test("a demo's Run types its form into the running machine, closes the panel and says how to stop it", async () => {
+  const { elements, workers } = await loadMain();
+  const runs = descendants(elements["demos-body"]).filter((element) => element.textContent === "Run");
+  assert.equal(runs.length, DEMOS.length, "a Run button for every demo");
+  assert.ok(runs.every((button) => button.disabled), "disabled before the machine runs");
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true } });
+  assert.ok(runs.every((button) => !button.disabled), "enabled while it runs");
+  globalThis.location.hash = "#demos";
+  const qix = DEMOS.findIndex((demo) => demo.form === "(hacks:qix)");
+  runs[qix].onclick();
+  workers[0].onmessage({ data: { type: "status", status } });
+  const words = [];
+  new TextInput(null, new Latches(new Keyboard((event) => words.push(event.word)))).text("(hacks:qix)");
+  assert.deepEqual(workers[0].posted.filter((message) => message.type === "key").map((message) => message.word), words,
+    "the form alone, no RETURN: the Listener reads it at its closing parenthesis");
+  assert.equal(globalThis.location.hash, "", "the panel closes");
+  assert.deepEqual(elements.notices.children.map((item) => item.textContent), [runNotice(DEMOS[qix])]);
+  assert.equal(runNotice(DEMOS[qix]), "Qix: Any key stops it.");
+  workers[0].onmessage({ data: { type: "stop", report: { kind: "budget", steps: 1n } } });
+  assert.ok(runs.every((button) => button.disabled), "disabled once the page has failed");
 });
 
 test("the page starts the release disk by itself in its worker and enables the restarts, with no hook unless asked", async () => {
@@ -1259,7 +1283,7 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
   assert.match(css, /\.panel:target\s*\{\s*display:\s*block;?\s*\}/, "the panel the address names shows");
   const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   const targets = [...menu.matchAll(/<a [^>]*href="#([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(targets, ["help", "how", "settings", "about"]);
+  assert.deepEqual(targets, ["demos", "help", "how", "settings", "about"]);
   const panels = Object.fromEntries(targets.map((id) => {
     const sections = [...html.matchAll(new RegExp(`<section id="${id}" class="window panel" aria-labelledby="([\\w-]+)">([\\s\\S]*?)</section>`, "g"))];
     assert.equal(sections.length, 1, `#${id} names one panel`);
@@ -1271,27 +1295,28 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
   }));
   assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
     "How it works sits beside Help");
+  assert.match(menu, /<a id="demos-link" class="item" href="#demos">Demos<\/a>\s*<a id="help-link"/, "Demos sits beside Help");
   assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
   assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);
 });
 
-test("on a phone's width the bar is Keys, Pause, Help and a Menu that opens the other commands as a sheet", () => {
+test("on a phone's width the bar is Keys, Demos, Help and a Menu that opens the other commands as a sheet", () => {
   const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
   const css = readFileSync(new URL("../../web/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   /* One element per command: the sheet is the bar itself, not a copy of its commands. */
   assert.match(menu, /<button id="menu-toggle" aria-expanded="false" aria-controls="menu"[^>]*>Menu<\/button>/);
   assert.match(menu, /<p id="menu-storage"><\/p>/, "the sheet's storage line");
-  for (const id of ["upload", "export", "reset", "cold-boot", "pause", "keys", "help-link", "how-link", "settings-link", "about-link"]) {
+  for (const id of ["upload", "export", "reset", "cold-boot", "pause", "keys", "demos-link", "help-link", "how-link", "settings-link", "about-link"]) {
     assert.equal(html.split(`id="${id}"`).length, 2, `#${id} is one element`);
   }
   assert.match(css, /#menu #menu-toggle,\s*#menu #menu-storage\s*\{\s*display:\s*none;?\s*\}/, "outside a phone's width, no Menu");
   const phone = css.slice(css.lastIndexOf("@media (max-width: 560px)"));
-  assert.match(phone, /#menu #keys \{ order: -4; \}\s*#menu #pause \{ order: -3; \}\s*#menu #help-link \{ order: -2; \}/,
-    "Keys, Pause and Help come first");
-  assert.match(phone, /#menu \.group > :not\(#keys, #pause, #help-link, #menu-toggle\) \{ display: none;/,
+  assert.match(phone, /#menu #keys \{ order: -4; \}\s*#menu #demos-link \{ order: -3; \}\s*#menu #help-link \{ order: -2; \}/,
+    "Keys, Demos and Help come first");
+  assert.match(phone, /#menu \.group > :not\(#keys, #demos-link, #help-link, #menu-toggle\) \{ display: none;/,
     "the rest wait for the sheet");
-  assert.match(phone, /#menu\[data-open\] \.group > :not\(#keys, #pause, #help-link, #menu-toggle\) \{ display: flex;/,
+  assert.match(phone, /#menu\[data-open\] \.group > :not\(#keys, #demos-link, #help-link, #menu-toggle\) \{ display: flex;/,
     "the sheet shows them");
 });
 

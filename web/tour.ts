@@ -7,6 +7,10 @@
 // as the doc has it, what to type or press, and what you see.
 // tests/web/help.test.mjs checks it against the doc: every item title in
 // order, every typed form in the doc, and the Keys table row for row.
+// The Show-offs section comes from web/demos.ts, which the Demos panel
+// shares.
+
+import { type Demo, DEMOS } from "./demos.ts";
 
 /* Text typed into the machine; enter adds a RETURN after it, only where the doc's item has one. */
 export interface Typed { type: string; enter?: true }
@@ -35,6 +39,13 @@ const t = (type: string): Typed => ({ type });
 const tr = (type: string): Typed => ({ type, enter: true });
 const k = (key: string): Pressed => ({ key });
 
+/* A show-off as a tour item: type its form, do what follows; what you see, then how to stop it. */
+const showOff = (demo: Demo): TourItem => ({
+  title: demo.title,
+  steps: ["Type ", t(demo.form), ...demo.then ?? [], "."],
+  see: demo.stop === undefined ? [demo.shows] : [demo.shows, " ", ...demo.stop],
+});
+
 export const KEYS_INTRO = "The page maps your keyboard by position: Enter is RETURN, Backspace is RUBOUT, Tab is TAB, " +
   "Control is CONTROL, Alt (Option) is META and Command (the Windows key) is SUPER. Every other Space Cadet key " +
   "is a keycap beside the screen, or in the Keys pop-up on a narrow window. The function keys F1 to F11 press " +
@@ -62,22 +73,7 @@ export const KEYS: readonly KeyRow[] = [
 ];
 
 export const TOUR: readonly TourSection[] = [
-  {
-    title: "Show-offs",
-    items: [
-      { title: "Draw on the screen", steps: ["Type ", t("(send terminal-io ':draw-circle 500 600 150)"), "."],
-        see: ["A circle on the Listener, drawn by the window system's graphics."] },
-      { title: "Qix", steps: ["Type ", t("(hacks:qix)"), "."],
-        see: ["A bundle of lines sweeps and bounces across the Listener, drawn with XOR. Any key stops it."] },
-      { title: "Munching squares", steps: ["Type ", t("(hacks:munch)"), "."],
-        see: ["The Munching Squares window draws the classic XOR pattern, with a large numeral and switch glyphs."] },
-      { title: "The worm", steps: ["Type ", t("(hacks:worm)"), ", then press ", k("P"), "."],
-        see: ["Gosper and Holloway's fractal, and worms crawling over it. Any key stops them; ", k("Abort"), " leaves."] },
-      { title: "The demo menu", steps: ["Type ", t("(hacks:demo)"), " (after a cold boot, ", t("(si:setup-cpt)"), " first)."],
-        see: ["A menu of every demo (Qix, Worm, Life, Escher, Rotate and more): point at one and click the left " +
-          "button. Not every demo runs: some stop the machine at an operation the emulator does not implement."] },
-    ],
-  },
+  { title: "Show-offs", items: DEMOS.map(showOff) },
   {
     title: "First steps",
     items: [

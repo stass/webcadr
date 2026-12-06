@@ -26,7 +26,8 @@ import { autoSuspendChoice, autoSuspendDelay, autoSuspendOn, isMobile, LEAVE_OFF
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted, wantsT1 } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
-import { renderHelp } from "./help.ts";
+import { renderDemos, renderHelp } from "./help.ts";
+import { runNotice } from "./demos.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { screenScale, storedRendering } from "./screen.ts";
 
@@ -128,16 +129,26 @@ function keepSetting(key: string, value: string): string {
 }
 
 /*
- * The Help panel (web/help.ts): a Type it button types its form through
- * the page, then closes the panel and gives the screen the focus, so the
- * user sees the machine take it. The buttons go into the page's view
- * below; a click, which can only come after, reaches the page then made.
+ * The Help and Demos panels (web/help.ts): a Type it button types its
+ * form through the page, then closes the panel and gives the screen the
+ * focus, so the user sees the machine take it. A demo's Run does the same
+ * with the demo's form and adds a notice saying how to stop it. The
+ * buttons go into the page's view below; a click, which can only come
+ * after, reaches the page then made.
  */
-const typeButtons = renderHelp(document, byId<HTMLElement>("help-body"), (text) => {
+const typeAndShow = (text: string) => {
   page.typeText(text);
   location.hash = "";
   canvas.focus();
-});
+};
+const typeButtons = [
+  ...renderHelp(document, byId<HTMLElement>("help-body"), typeAndShow),
+  ...renderDemos(document, byId<HTMLElement>("demos-body"), (demo) => {
+    typeAndShow(demo.form);
+    const stop = runNotice(demo);
+    if (stop !== undefined) page.notice(stop);
+  }, typeAndShow),
+];
 
 /* Suspend when hidden, the Settings switch: its stored choice, once the user set it, wins over the device's default. */
 const SUSPEND_KEY = "webcadr-suspend-hidden";

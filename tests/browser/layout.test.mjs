@@ -7,9 +7,9 @@
 // screen lies wholly within the window's width, the command bar's
 // commands do not overlap and each can be scrolled to (on a short
 // window the bar is one row that scrolls sideways), a touch device's commands are at least 40px tall,
-// the Help panel and the Keys pop-up fit the window, two keys latched by touch are named whole on Keys,
-// and the maker strip stays one line in its box. On a
-// phone's width the bar is one row, Keys, Pause, Help and Menu, and Menu opens a sheet in which every
+// the Help and Demos panels and the Keys pop-up fit the window, two keys latched by touch are named whole
+// on Keys, and the maker strip stays one line in its box. On a
+// phone's width the bar is one row, Keys, Demos, Help and Menu, and Menu opens a sheet in which every
 // other command is reachable, How it works among them. The machine need not run: the layout is the
 // page's alone. With SCREENSHOTS set to a directory, each window's page
 // is saved there as layout-*.png.
@@ -79,12 +79,14 @@ for (const [name, options] of Object.entries(WINDOWS)) {
         if (options.hasTouch) assert.ok(a.height >= 40, `${a.name} is ${a.height}px tall, under a finger's 40px`);
       }
 
-      await page.click("#help-link");
-      const help = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth,
-        box: document.getElementById("help").getBoundingClientRect().toJSON() }));
-      assert.ok(help.scrollWidth <= width && within(help.box, width), "the Help panel fits the width");
-      assert.ok(help.box.top >= 0 && help.box.bottom <= height, "the Help panel fits the height, scrolling within");
-      await page.evaluate(() => { location.hash = ""; });
+      for (const [link, id, name] of [["#help-link", "help", "Help"], ["#demos-link", "demos", "Demos"]]) {
+        await page.click(link);
+        const panel = await page.evaluate((panelId) => ({ scrollWidth: document.documentElement.scrollWidth,
+          box: document.getElementById(panelId).getBoundingClientRect().toJSON() }), id);
+        assert.ok(panel.scrollWidth <= width && within(panel.box, width), `the ${name} panel fits the width`);
+        assert.ok(panel.box.top >= 0 && panel.box.bottom <= height, `the ${name} panel fits the height, scrolling within`);
+        await page.evaluate(() => { location.hash = ""; });
+      }
 
       if (await page.locator("#keys").isVisible()) {
         await page.click("#keys");
@@ -129,7 +131,7 @@ for (const [name, options] of Object.entries(WINDOWS)) {
       /* A phone's width: one row of commands, and Menu opens the rest as a sheet, each command in it reachable. */
       if (await page.locator("#menu-toggle").isVisible()) {
         assert.equal(new Set(shown.commands.map((c) => Math.round(c.top))).size, 1, "the command bar is one row");
-        assert.deepEqual(shown.commands.toSorted((a, b) => a.left - b.left).map((c) => c.name), ["Keys", "Pause", "Help", "Menu"]);
+        assert.deepEqual(shown.commands.toSorted((a, b) => a.left - b.left).map((c) => c.name), ["Keys", "Demos", "Help", "Menu"]);
         await page.click("#menu-toggle");
         const sheet = await page.evaluate(() => [...document.querySelectorAll("#menu button, #menu .item")].map((element) => {
           const { left, top, width, height } = element.getBoundingClientRect();
@@ -137,7 +139,7 @@ for (const [name, options] of Object.entries(WINDOWS)) {
           return { name: element.textContent.trim(), reachable: hit !== null && element.contains(hit), height, bottom: top + height };
         }));
         assert.deepEqual(sheet.map((c) => c.name).sort(),
-          ["About", "Cold boot", "Export", "Help", "How it works", "Keys", "Menu", "Pause", "Reset", "Settings", "Upload"]);
+          ["About", "Cold boot", "Demos", "Export", "Help", "How it works", "Keys", "Menu", "Pause", "Reset", "Settings", "Upload"]);
         for (const command of sheet) {
           assert.ok(command.reachable && command.bottom <= height, `${command.name} is reachable in the sheet`);
           assert.ok(command.height >= 40, `${command.name} is ${command.height}px tall in the sheet`);

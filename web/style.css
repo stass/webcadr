@@ -238,16 +238,17 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .licenses .body a { color: var(--ink); }
 .panel .fine { margin-top: 1.6em; font-size: 11px; }
 
-/* Help: the tour, each item's title, what to type or press, and what you see. */
+/* Help and Demos: the tour and the demos, each item's title, what to type or press, what you see and (Demos) how to stop it. */
 #help ol { padding-left: 2em; }
-#help li { margin: 0.9em 0; }
-#help li p { margin: 0.2em 0; }
-#help .see { color: var(--label); }
-#help code,
-#help kbd { font-family: var(--mono); font-size: 12px; }
-#help code { padding: 0 4px; background: rgba(20, 20, 20, 0.07); overflow-wrap: anywhere; }
-#help kbd { padding: 0 4px; border: 1px solid var(--ink); border-bottom-width: 2px; border-radius: 2px; white-space: nowrap; }
-#help .typed button {
+#demos ul.demos { padding-left: 0; list-style: none; }
+:is(#help, #demos) li { margin: 0.9em 0; }
+:is(#help, #demos) li p { margin: 0.2em 0; }
+:is(#help, #demos) .see { color: var(--label); }
+:is(#help, #demos) code,
+:is(#help, #demos) kbd { font-family: var(--mono); font-size: 12px; }
+:is(#help, #demos) code { padding: 0 4px; background: rgba(20, 20, 20, 0.07); overflow-wrap: anywhere; }
+:is(#help, #demos) kbd { padding: 0 4px; border: 1px solid var(--ink); border-bottom-width: 2px; border-radius: 2px; white-space: nowrap; }
+:is(#help, #demos) .typed button {
   margin-left: 4px;
   padding: 0 5px;
   font: 11px/1.4 var(--mono);
@@ -256,9 +257,9 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   border: 1px solid var(--ink);
   cursor: pointer;
 }
-#help .typed button:hover:enabled,
-#help .typed button:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
-#help .typed button:disabled { cursor: default; opacity: 0.4; }
+:is(#help, #demos) .typed button:hover:enabled,
+:is(#help, #demos) .typed button:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
+:is(#help, #demos) .typed button:disabled { cursor: default; opacity: 0.4; }
 #help table.keys { border-collapse: collapse; }
 #help table.keys th,
 #help table.keys td { padding: 2px 10px 2px 0; text-align: left; vertical-align: baseline; }
@@ -794,17 +795,18 @@ dialog button { margin-right: 6px; }
   dialog button { padding: 9px 12px; line-height: 20px; }
   .window .label { align-items: center; }
   .window .label a { padding: 9px 12px; line-height: 20px; }
-  #help .typed button { padding: 9px 10px; line-height: 20px; }
+  :is(#help, #demos) .typed button { padding: 9px 10px; line-height: 20px; }
 }
 
 /*
- * A phone's command bar: one row of four equal commands, Keys, Pause,
- * Help and Menu, over a band of the console's top kept for it. Menu opens
- * the sheet: the same bar drawn as a pop-up window, the other commands
- * two to a row under the first row, which stays where it was, and the
- * storage line the who-line has no room for. The sheet covers the console
- * rather than moving it, so the screen keeps its size; a touch on the
- * shade around it closes it (web/main.ts).
+ * A phone's command bar: one row of four equal commands, Keys, Demos,
+ * Help and Menu, over a band of the console's top kept for it; Pause,
+ * which reads the wider Continue while paused, waits in the sheet with the
+ * rest. Menu opens the sheet: the same bar drawn as a pop-up window, the
+ * other commands two to a row under the first row, which stays where it
+ * was, and the storage line the who-line has no room for. The sheet covers
+ * the console rather than moving it, so the screen keeps its size; a touch
+ * on the shade around it closes it (web/main.ts).
  */
 @media (max-width: 560px) {
   #console { position: relative; grid-template-rows: 48px minmax(0, 1fr) auto; }
@@ -833,11 +835,11 @@ dialog button { margin-right: 6px; }
     white-space: nowrap;
   }
   #menu #keys { order: -4; }
-  #menu #pause { order: -3; }
+  #menu #demos-link { order: -3; }
   #menu #help-link { order: -2; }
   #menu #menu-toggle { display: flex; order: -1; }
   #menu #menu-toggle[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
-  #menu .group > :not(#keys, #pause, #help-link, #menu-toggle) { display: none; grid-column: span 2; }
+  #menu .group > :not(#keys, #demos-link, #help-link, #menu-toggle) { display: none; grid-column: span 2; }
 
   #menu[data-open] {
     top: 6px;
@@ -855,7 +857,7 @@ dialog button { margin-right: 6px; }
     z-index: -1;
     inset: 0;
   }
-  #menu[data-open] .group > :not(#keys, #pause, #help-link, #menu-toggle) { display: flex; }
+  #menu[data-open] .group > :not(#keys, #demos-link, #help-link, #menu-toggle) { display: flex; }
   #menu[data-open] #menu-storage {
     display: block;
     grid-column: 1 / -1;
