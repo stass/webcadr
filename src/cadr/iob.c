@@ -73,6 +73,7 @@ static bool
 read_register(lm_cadr_iob_t *iob, uint32_t address, uint32_t *value)
 {
 	lm_cadr_iobd_t *s = &iob->state;
+	uint32_t mouse[2];
 
 	switch (address) {
 	case REG_KEYBOARD_LOW:
@@ -83,11 +84,13 @@ read_register(lm_cadr_iob_t *iob, uint32_t address, uint32_t *value)
 		*value = s->keyboard_word >> 16;
 		return true;
 	case REG_MOUSE_Y:
-		*value = s->mouse_y;
+		lm_cadr_iob_mouse_words(iob, mouse);
+		*value = mouse[0];
 		s->csr &= ~LM_CADR_IOB_CSR_MOUSE_READY;
 		return true;
 	case REG_MOUSE_X:
-		*value = s->mouse_x;
+		lm_cadr_iob_mouse_words(iob, mouse);
+		*value = mouse[1];
 		return true;
 	case REG_BEEPER:
 		*value = 0;
@@ -300,6 +303,13 @@ bool
 lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
 {
 	return !iob->m->deterministic && lm_cadr_iob_take_mouse(iob, dx, dy, switches);
+}
+
+void
+lm_cadr_iob_mouse_words(const lm_cadr_iob_t *iob, uint32_t out[2])
+{
+	out[0] = iob->state.mouse_y;
+	out[1] = iob->state.mouse_x;
 }
 
 void

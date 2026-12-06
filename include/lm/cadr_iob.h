@@ -172,6 +172,15 @@ bool lm_cadr_iob_take_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t
  */
 bool lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches);
 
+/*
+ * The words a bus read of the mouse registers returns, without the read's
+ * side effect (a read of 764104 clears CSR bit 4): out[0] the 764104 word,
+ * the switches in bits 14-12 and the Y counter in 11-0; out[1] the 764106
+ * word, the X counter in 11-0; every other bit 0. The bus read takes its
+ * value from here, so the two always agree.
+ */
+void lm_cadr_iob_mouse_words(const lm_cadr_iob_t *iob, uint32_t out[2]);
+
 /* One 60 Hz tick (line_clock): line_clock counts modulo 65536. */
 void lm_cadr_iob_tick(lm_cadr_iob_t *iob);
 

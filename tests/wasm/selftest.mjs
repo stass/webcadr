@@ -63,6 +63,7 @@ function refuses(core, args, reason) {
   if (core.lm_set_interactive()) fail("lm_set_interactive accepted a refused machine");
   if (core.lm_advance_time(1n) || core.lm_mouse(1, 0, 0)) fail("a refused machine took the host's time or a mouse event");
   if (core.lm_offer_key(1) !== -1) fail("a refused machine took a key");
+  if (core.lm_mouse_observe() !== 0) fail("lm_mouse_observe observed a refused machine");
   if (core.lm_peer_attach(0, 0, 0) || core.lm_pack_next_fetch() !== 0 || core.lm_pack_fetched(0) !== -1 ||
       core.lm_pack_fetch_failed(0)) fail("a refused machine attached a peer or handed out a fetch");
   if (core.lm_framebuffer() !== 0 || core.lm_framebuffer_words() !== 0) fail("a refused machine has a framebuffer");

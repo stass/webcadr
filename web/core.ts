@@ -45,6 +45,14 @@ export interface CoreExports {
   lm_advance_time(vtime: bigint): number;
   lm_offer_key(word: number): number;
   lm_mouse(dx: number, dy: number, switches: number): number;
+  /*
+   * Address of seven u32 words, refreshed at each call and read between
+   * slices (0 with no machine): A memory 115, 116, 117, 552, 553 (cursor
+   * state, X, Y, the 764104 and 764106 words at the guest's last reading;
+   * include/lm/guest_mouse.h), then the 764104 and 764106 words the board
+   * holds now. Changes nothing in the machine.
+   */
+  lm_mouse_observe(): number;
   lm_framebuffer(): number;
   lm_framebuffer_words(): number;
   lm_tv_mode(): number;

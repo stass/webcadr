@@ -370,6 +370,37 @@ LM_TEST(cadr_iob_take_mouse_is_the_device_under_either_time)
 	LM_CHECK(iob.state.mouse_x == 07777u && iob.state.mouse_y == (1u | 040000u));
 }
 
+/*
+ * lm_cadr_iob_mouse_words gives what reads of 764104 and 764106 return,
+ * for counters walked through negative values and every switch
+ * combination, and leaves CSR bit 4 set where the 764104 read clears it.
+ */
+LM_TEST(cadr_iob_mouse_words_are_the_bus_reads_without_clearing_ready)
+{
+	static const int32_t moves[][2] = {{0, 0}, {-1, -1}, {2047, -2048}, {-2048, 5}, {1000, -1700}, {-3, 2047}};
+	int32_t x = 0;
+	int32_t y = 0;
+
+	setup();
+	for (size_t i = 0; i < sizeof moves / sizeof moves[0]; i++) {
+		for (uint32_t switches = 0; switches < 8; switches++) {
+			uint32_t words[2];
+
+			LM_CHECK(lm_cadr_iob_take_mouse(&iob, moves[i][0], moves[i][1], switches));
+			x += moves[i][0];
+			y += moves[i][1];
+			lm_cadr_iob_mouse_words(&iob, words);
+			LM_CHECK(words[0] == (switches << 12 | ((uint32_t)y & 07777u)));
+			LM_CHECK(words[1] == ((uint32_t)x & 07777u));
+			LM_CHECK((iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) != 0);
+			LM_CHECK(reg_read(MOUSE_X) == words[1]);
+			LM_CHECK((iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) != 0);
+			LM_CHECK(reg_read(MOUSE_Y) == words[0]);
+			LM_CHECK((iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) == 0);
+		}
+	}
+}
+
 LM_TEST(cadr_iob_mouse_interrupt_reaches_the_request_with_vector_264)
 {
 	setup_board(false);

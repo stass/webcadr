@@ -45,6 +45,7 @@
 #include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm/events.h"
+#include "lm/guest_mouse.h"
 #include "lm/pack.h"
 #include "lm/peer.h"
 #include "lm/sink.h"
@@ -122,6 +123,7 @@ LM_WASM_EXPORT("lm_set_interactive") bool lm_wasm_set_interactive(void);
 LM_WASM_EXPORT("lm_advance_time") bool lm_wasm_advance_time(uint64_t vtime);
 LM_WASM_EXPORT("lm_offer_key") int32_t lm_wasm_offer_key(uint32_t word);
 LM_WASM_EXPORT("lm_mouse") bool lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches);
+LM_WASM_EXPORT("lm_mouse_observe") const uint32_t *lm_wasm_mouse_observe(void);
 LM_WASM_EXPORT("lm_framebuffer") const uint32_t *lm_wasm_framebuffer(void);
 LM_WASM_EXPORT("lm_framebuffer_words") uint32_t lm_wasm_framebuffer_words(void);
 LM_WASM_EXPORT("lm_disk_write_generation") uint64_t lm_wasm_disk_write_generation(void);
@@ -844,6 +846,33 @@ bool
 lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches)
 {
 	return vm != NULL && lm_cadr_iob_mouse(&vm->iob, dx, dy, switches);
+}
+
+/*
+ * What the host reads to track an absolute pointer (lm/guest_mouse.h):
+ * seven words, refreshed at each call, of which [0] to [4] are the A-memory
+ * words A-MOUSE-CURSOR-STATE, A-MOUSE-X, A-MOUSE-Y, A-MOUSE-LAST-H1 and
+ * A-MOUSE-LAST-H2, raw, and [5] and [6] the words a bus read of 764104 and
+ * 764106 would return now (lm_cadr_iob_mouse_words). It changes nothing in
+ * the machine: no bus read, so CSR bit 4 stays. The host calls it between
+ * slices only; NULL with no machine.
+ */
+const uint32_t *
+lm_wasm_mouse_observe(void)
+{
+	enum { A_WORDS = 5 };
+	static const uint32_t a_words[A_WORDS] = {LM_GUEST_A_MOUSE_CURSOR_STATE, LM_GUEST_A_MOUSE_X, LM_GUEST_A_MOUSE_Y,
+	                                          LM_GUEST_A_MOUSE_LAST_H1, LM_GUEST_A_MOUSE_LAST_H2};
+	static uint32_t observed[A_WORDS + 2];
+	/* The highest of the five; lm_cadr_a masks the index besides. */
+	_Static_assert(LM_GUEST_A_MOUSE_LAST_H2 < LM_CADR_A_MEMORY_WORDS, "the mouse words lie in A memory");
+
+	if (vm == NULL)
+		return NULL;
+	for (size_t i = 0; i < A_WORDS; i++)
+		observed[i] = *lm_cadr_a(&vm->m, a_words[i]);
+	lm_cadr_iob_mouse_words(&vm->iob, &observed[A_WORDS]);
+	return observed;
 }
 
 /*
