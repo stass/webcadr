@@ -1141,6 +1141,14 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Low] src/aot (T1 block code): on the cold boot T1 runs at 23.6 M
+  steps/s in Node against usim's 32.7 (webcadr-results
+  2026-12-06-usim-vs-t1, a loaded host). T0 takes 5.6% of the steps but
+  only about 11% of the time, so compiled blocks run at about 25 M
+  steps/s and the gap is mostly their code. Profile the emitted Wasm on
+  that workload, find the hottest blocks and what their code spends
+  time on, and tighten the emitter; measure before and after. Owner:
+  after the current page work.
 - [Low] src/cadr/step.c (engine 11.2): T0 decodes all 43 fields of each
   word and its census forms before executing it, about a sixth of a
   step on the boot (the S6.2 cache's gain). Extracting only the fields a
