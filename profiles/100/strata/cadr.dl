@@ -305,9 +305,9 @@ cadr_entry(id: :cadr_fields_dest_unused_24, section: :fields, position: 11,
         "modification").
   default(text: "With bit 25 set, bit 24 has no effect: A memory at bits "
         "23-14 gets the result, the memo's A write address, and nothing else "
-        "is written. With bit 25 clear, T0 stops UNIMPLEMENTED (S3): usim "
-        "then drops the functional destination and still writes M and A at "
-        "bits 18-14. That half is not the deviation: it keeps a stop for a form no executed word has shown (engine 4.2), and the fork is not asked to adopt it.").
+        "is written; usim does the same. With bit 25 clear, T0 stops "
+        "UNIMPLEMENTED (S3), keeping a stop for a form no executed word has "
+        "shown (engine 4.2).").
   census(text: "H12: no word of the PROM or MCR1 has this form "
         "(evidence/H12-census.md). Microcode 323 builds the form with bit 25 "
         "set at run time: control-store words 22405 and 22434 (XTVCHO2 + 4 "
@@ -318,14 +318,12 @@ cadr_entry(id: :cadr_fields_dest_unused_24, section: :fields, position: 11,
         "not used: with one row per font word the next row fetches a new "
         "word. Observed on T0 at 22405 drawing (hacks:munch) from the "
         "Listener checkpoint").
-  discrepancy(text: "The memo makes the A write address bits 23-14 and bit "
-        "24 unused. usim indexes A memory with bits 24-14 (11 bits) into a "
-        "1,024-word array, so a word with bits 25 and 24 set writes outside "
-        "the array in usim, where the C language leaves the effect undefined. "
-        "With bit 25 clear, usim decodes the functional destination from "
-        "bits 24-19, so bit 24 turns it into an unknown code that usim drops "
-        "(M and A are still written).").
-  default_basis(basis: :deviation).
+  discrepancy(text: "The memo makes bit 24 unused. With bit 25 clear, usim "
+        "decodes the functional destination from bits 24-19, so bit 24 turns "
+        "it into an unknown code that usim drops (M and A are still "
+        "written). With bit 25 set, usim masks the A index to bits 23-14, as "
+        "the memo gives the A write address.").
+  default_basis(basis: :unused).
 }
 cadr_entry(id: :cadr_fields_dest_a_address, section: :fields, position: 12,
     name: "dest_a_address") {

@@ -197,7 +197,7 @@ release_file(doc: :memo, file: "sys/doc/cadr.text",
 cites_by(doc: :memo, form: :section).
 
 document(doc: :usim, title: "usim, the reference simulator (project fork)").
-commit(doc: :usim, commit: "7de19135574bb11be97fb3f44ed60f49949afa91").
+commit(doc: :usim, commit: "b4a398729e707b208cfda540f0dc0f20f5bd3d92").
 pin(doc: :usim, file: "reference/usim.pin").
 cites_by(doc: :usim, form: :file).
 ```

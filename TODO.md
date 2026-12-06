@@ -206,18 +206,6 @@ that falls outside or between its packages.
   `export_upc` triggers only on an I-memory word, so no state of the PROM
   run can be exported, while engine 7.5 asks for an image at a micro-PC.
   Accept a PROM address too (the fetch source then selects it).
-- [High] usim fork (upstream code, `uexec.c` `writeDest`): an A-memory
-  destination is indexed with instruction bits 24-14 (11 bits) into the
-  1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes
-  past the array (in a macOS build of the fork the write lands on `dmem`
-  entry 1773 octal, inside dispatch table D-SINFS). Microcode 323 executes
-  such a word for each row after the first of a character of raster width
-  32 that TV-DRAW-CHAR draws
-  (control store 22405 and 22434, through OA-REG-LOW). The memo makes bit
-  24 unused and T0 writes A memory at bits 23-14 (`dest_unused_24`, a
-  deviation; machine contract 4.2 and decision 3). Mask the A index to 10
-  bits, so lockstep through such drawing compares; with bit 25 clear T0
-  stops, so the functional code's width there changes no comparison.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
@@ -908,7 +896,9 @@ that falls outside or between its packages.
   BYTE word with bits 25 and 24 set, which halts `(hacks:munch)`,
   `(hacks:abacus-demo)` and `(hacks:crock-demo)` at 22405. Apply machine
   contract 2.3 and 4.2: S3 only with `dest_a_select` 0, and the A write
-  address is bits 23-14 (the 4.2 vector in section 14).
+  address is bits 23-14 (the 4.2 vector in section 14). The pinned usim
+  fork writes the same A location and never writes outside its A memory,
+  so lockstep compares through such drawing once T0 does.
 - [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
   at one count reached the Listener without its last 22, though every
   key was delivered and recorded. That the guest loses them in its own

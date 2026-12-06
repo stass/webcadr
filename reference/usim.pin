@@ -15,6 +15,8 @@
 #                   the rest unstated)
 #
 # The fork has no public URL yet. reference/build-usim.sh builds exactly
-# this commit of it from $LM_USIM_REPO. This commit derives
-# interrupt-status bit 14 as the Xbus line (device contract 4).
-commit=7de19135574bb11be97fb3f44ed60f49949afa91
+# this commit of it from $LM_USIM_REPO. Its last two commits derive
+# interrupt-status bit 14 as the Xbus line (device contract 4) and write
+# A memory at IR bits 23-14 for a destination with bit 25 set (machine
+# contract 4.2).
+commit=b4a398729e707b208cfda540f0dc0f20f5bd3d92
