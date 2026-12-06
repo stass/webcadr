@@ -1016,6 +1016,16 @@ that falls outside or between its packages.
 
 ### Web page
 
+- [Low] web/page.ts COLD_BOOT_QUESTION, design.md 11.2: no measurement
+  backs how long a cold boot takes in the page. The Cold boot question
+  says "about a minute"; design 11.2 says "about 205 s at T0's target",
+  which (engine 11.5) is the whole 200 M-boundary window at usim's speed,
+  not the time to the Listener. Time a browser cold boot to the Listener
+  (tests/browser) and put the figure in both, and in the How it works
+  panel, which says only "takes a while".
+- [Low] docs/build.md, the web/ table rows: the Smooth/Sharp choice is
+  said to be in the About panel (it is in Settings), and the test hook's
+  status() is said to report a tier, which nothing in web/ has.
 - [Medium] web/page.ts Page.restart, web/storage.ts claimStorage: Reset,
   Cold boot and Boot image terminate the worker and claim storage in a new
   one at once. No browser test shows that the old worker's file handles

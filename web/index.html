@@ -39,6 +39,7 @@
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks">Keys</button>
       <a id="help-link" class="item" href="#help">Help</a>
+      <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
     </div>
@@ -90,6 +91,38 @@
       system. A small Chaosnet file server in the page stands in for the site's host MIT-OZ: it tells the
       machine the time and serves the System 100 source tree under <code>/tree/</code> and the files you
       upload under <code>/upload/</code>.</p>
+    <p>webcadr's source is at <a href="https://github.com/stass/webcadr">github.com/stass/webcadr</a>.</p>
+    <p class="fine"><a href="licenses.html">Licences</a></p>
+  </div>
+</section>
+<section id="how" class="window panel" aria-labelledby="how-title">
+  <div class="label"><h2 id="how-title">How it works</h2><a class="close" href="#">Close</a></div>
+  <div class="body">
+    <p>The CADR was microcoded. Lisp compiles to macroinstructions, and the processor does not run those
+      directly: its microcode, a lower-level program that the boot loads from the disk into the processor,
+      carries out each of them and implements everything beneath them, from the function call to tagged
+      memory and paging.</p>
+    <p>webcadr emulates the CADR processor one microinstruction at a time, with its memory, disk, display,
+      keyboard, mouse and Chaosnet interface. The emulator is written in C from the hardware's documents,
+      not from the original code, and compiled to WebAssembly; it runs in a Web Worker beside the page. It
+      runs the original boot PROM and microcode 323 unchanged, and they boot the saved System 100.0 Lisp
+      system from the release disk: nothing of Lisp is reimplemented. Every change to the emulator is
+      checked against usim, an established CADR simulator, and the two must reach the same states, bit for
+      bit.</p>
+    <p>A faster way to run is the microcode compiled to WebAssembly when the page is built. It must leave
+      exactly the state the emulator would, and the page uses it only if it runs at least twice as fast.</p>
+    <p>Booting from power-on takes a while, so the page resumes your own saved session, or else starts from
+      a checkpoint of the Listener saved when the page was built. Cold boot does the real boot.</p>
+    <p>The release disk is downloaded and checked against its digest. The machine's writes go into an
+      overlay, kept in this browser's private storage when the browser allows it, so the downloaded disk
+      never changes. Reset discards the overlay and your saved session; Export downloads the disk as an
+      image file.</p>
+    <p>A small Chaosnet file server in the page stands in for MIT-OZ, the site's system host that the
+      release expects. It tells the machine the time and serves, read-only, the System 100 source tree
+      under <code>/tree/</code> and the files you upload under <code>/upload/</code>. Files the machine
+      writes to it reach your computer only as downloads the page asks you about.</p>
+    <p>The screen is the CADR's 768 by 963 TV frame buffer, one bit a pixel, drawn into a canvas. Your
+      keystrokes and mouse movements go to the emulated Space Cadet keyboard and mouse.</p>
     <p>webcadr's source is at <a href="https://github.com/stass/webcadr">github.com/stass/webcadr</a>.</p>
     <p class="fine"><a href="licenses.html">Licences</a></p>
   </div>

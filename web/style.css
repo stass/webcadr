@@ -10,8 +10,8 @@
  * commands in one bar, as the Lisp Machine's own menus draw them: black
  * ink on paper, each item boxed, inverse while pressed. Below it, the
  * who-line: the run state, the latest notice and the disk's storage in
- * one inverse strip. The About and Settings panels, the download question and, on a
- * window with no room beside the screen, the keys open as the Lisp
+ * one inverse strip. The panels, the download question and, on a window
+ * with no room beside the screen, the keys open as the Lisp
  * Machine's pop-up windows: boxed in ink, an inverse label bar on top.
  */
 
@@ -189,7 +189,7 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .window .label a:hover,
 .window .label a:focus-visible { background: var(--paper); color: var(--ink); outline: none; }
 
-/* About, Help and Settings: pop-up windows over the console while the address names one. */
+/* About, How it works, Help and Settings: pop-up windows over the console while the address names one. */
 .panel {
   display: none;
   position: fixed;

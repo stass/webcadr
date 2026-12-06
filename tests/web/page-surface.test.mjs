@@ -1047,3 +1047,26 @@ test("a started message without its start point, peer or note fails the page", (
     assertFailed(p, "the worker sent a malformed started message");
   }
 });
+
+test("each command-bar link opens one labelled panel whose Close closes it, How it works among them", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../web/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.panel\s*\{[^}]*display:\s*none/, "a panel is hidden");
+  assert.match(css, /\.panel:target\s*\{\s*display:\s*block;?\s*\}/, "the panel the address names shows");
+  const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  const targets = [...menu.matchAll(/<a [^>]*href="#([\w-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(targets, ["help", "how", "settings", "about"]);
+  const panels = Object.fromEntries(targets.map((id) => {
+    const sections = [...html.matchAll(new RegExp(`<section id="${id}" class="window panel" aria-labelledby="([\\w-]+)">([\\s\\S]*?)</section>`, "g"))];
+    assert.equal(sections.length, 1, `#${id} names one panel`);
+    assert.equal(html.split(`id="${id}"`).length, 2, `#${id} is unique`);
+    const [, label, body] = sections[0];
+    assert.match(body, new RegExp(`<h2 id="${label}">`), `#${id} is labelled by its own heading`);
+    assert.match(body, /<a class="close" href="#">Close<\/a>/, `#${id}'s Close clears the address`);
+    return [id, body];
+  }));
+  assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
+    "How it works sits beside Help");
+  assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
+  assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);
+});
