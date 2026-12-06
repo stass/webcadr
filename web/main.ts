@@ -298,6 +298,46 @@ keysButton.onclick = () => {
   keysButton.setAttribute("aria-expanded", String(!keysMenu.hidden));
 };
 
+/*
+ * On a phone's width, Menu opens the command bar as a sheet holding the
+ * commands its one row has no room for (web/style.css), with the storage
+ * line as it reads at the moment. Choosing a command, Menu again, Escape,
+ * a touch on the shade around the sheet (whose target is the bar itself)
+ * or a window widened past a phone's width closes it; a command's own
+ * action runs first, as on the bar.
+ */
+const menu = byId<HTMLElement>("menu");
+const menuToggle = byId<HTMLButtonElement>("menu-toggle");
+const showSheet = (open: boolean) => {
+  if (open) byId<HTMLElement>("menu-storage").textContent = byId<HTMLElement>("storage").textContent;
+  menu.toggleAttribute("data-open", open);
+  menuToggle.setAttribute("aria-expanded", String(open));
+};
+menuToggle.onclick = () => showSheet(!menu.hasAttribute("data-open"));
+menu.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) || menuToggle.contains(target)) return;
+  if (target === menu || target.closest("button, .item") !== null) {
+    /* After the click's own default action, so a file command's picker opens while its label still shows. */
+    setTimeout(() => showSheet(false));
+  }
+});
+/*
+ * Escape closes the open sheet wherever the focus is, and the page's
+ * handlers after this one do not see it (the machine's own, registered
+ * earlier, still takes a key typed with the focus on the screen).
+ */
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && menu.hasAttribute("data-open")) {
+    event.stopPropagation();
+    event.preventDefault();
+    showSheet(false);
+    menuToggle.focus();
+  }
+}, true);
+/* A window widened past a phone's width has no sheet; one narrowed again starts with it closed. */
+matchMedia("(max-width: 560px)").addEventListener("change", () => showSheet(false));
+
 if (context !== null && unscaledContext !== null) {
   startFileButton.onclick = () => void page.bootPicked(diskInput.files?.[0]);
   exportButton.onclick = () => page.exportDisk();

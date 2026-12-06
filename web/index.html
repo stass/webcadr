@@ -45,7 +45,11 @@
       <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
+      <!-- On a phone's width the bar shows Keys, Pause, Help and this; it opens the rest as a sheet (web/style.css). -->
+      <button id="menu-toggle" aria-expanded="false" aria-controls="menu" title="The other commands">Menu</button>
     </div>
+    <!-- The storage line, repeated in the sheet, where the who-line has no room for it. -->
+    <p id="menu-storage"></p>
   </nav>
   <div id="leave-offer" class="window" role="alert" hidden>Pause to save this session before closing?
     <button id="leave-pause">Pause</button></div>

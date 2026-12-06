@@ -54,6 +54,12 @@ class FakeElement extends EventTarget {
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
+  toggleAttribute(name, force = !this.attributes.has(name)) {
+    if (force) this.attributes.set(name, "");
+    else this.attributes.delete(name);
+    return force;
+  }
+  contains(other) { return other === this; }
   focus() {}
   setPointerCapture() {}
   hasPointerCapture() { return false; }
@@ -856,7 +862,7 @@ async function loadMain({ search = "", context = { putImageData() {}, drawImage(
   const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
     "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "pause",
-    "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept"];
+    "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept", "menu", "menu-toggle", "menu-storage"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -1267,6 +1273,26 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
     "How it works sits beside Help");
   assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
   assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);
+});
+
+test("on a phone's width the bar is Keys, Pause, Help and a Menu that opens the other commands as a sheet", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../web/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  /* One element per command: the sheet is the bar itself, not a copy of its commands. */
+  assert.match(menu, /<button id="menu-toggle" aria-expanded="false" aria-controls="menu"[^>]*>Menu<\/button>/);
+  assert.match(menu, /<p id="menu-storage"><\/p>/, "the sheet's storage line");
+  for (const id of ["upload", "export", "reset", "cold-boot", "pause", "keys", "help-link", "how-link", "settings-link", "about-link"]) {
+    assert.equal(html.split(`id="${id}"`).length, 2, `#${id} is one element`);
+  }
+  assert.match(css, /#menu #menu-toggle,\s*#menu #menu-storage\s*\{\s*display:\s*none;?\s*\}/, "outside a phone's width, no Menu");
+  const phone = css.slice(css.lastIndexOf("@media (max-width: 560px)"));
+  assert.match(phone, /#menu #keys \{ order: -4; \}\s*#menu #pause \{ order: -3; \}\s*#menu #help-link \{ order: -2; \}/,
+    "Keys, Pause and Help come first");
+  assert.match(phone, /#menu \.group > :not\(#keys, #pause, #help-link, #menu-toggle\) \{ display: none;/,
+    "the rest wait for the sheet");
+  assert.match(phone, /#menu\[data-open\] \.group > :not\(#keys, #pause, #help-link, #menu-toggle\) \{ display: flex;/,
+    "the sheet shows them");
 });
 
 test("a phone lays the page out at its own width, the screen never wider than the console", () => {

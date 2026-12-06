@@ -6,8 +6,10 @@
 // the page never scrolls sideways and is no taller than the window, the
 // screen lies wholly within the window's width, the command bar's
 // commands do not overlap and each can be scrolled to (on a short
-// window the bar is one row that scrolls sideways), a touch device's commands are at least 40px tall, and
-// the Help panel and the Keys pop-up fit the window. The machine need not run: the layout is the
+// window the bar is one row that scrolls sideways), a touch device's commands are at least 40px tall,
+// the Help panel and the Keys pop-up fit the window, and the maker strip stays one line in its box. On a
+// phone's width the bar is one row, Keys, Pause, Help and Menu, and Menu opens a sheet in which every
+// other command is reachable, How it works among them. The machine need not run: the layout is the
 // page's alone. With SCREENSHOTS set to a directory, each window's page
 // is saved there as layout-*.png.
 
@@ -88,6 +90,42 @@ for (const [name, options] of Object.entries(WINDOWS)) {
           box: document.getElementById("keys-menu").getBoundingClientRect().toJSON() }));
         assert.ok(keys.scrollWidth <= width && within(keys.box, width), "the Keys pop-up fits the width");
         assert.ok(keys.box.top >= 0 && keys.box.bottom <= height, "the Keys pop-up fits the height, scrolling within");
+        await page.click("#keys");
+      }
+
+      const maker = await page.evaluate(() => {
+        const element = document.getElementById("maker");
+        return { shown: element.offsetParent !== null, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+          height: element.getBoundingClientRect().height };
+      });
+      if (maker.shown) {
+        assert.ok(maker.scrollWidth <= maker.clientWidth, `the maker strip's ${maker.scrollWidth}px fit its ${maker.clientWidth}px`);
+        assert.ok(maker.height <= 10, `the maker strip is one line, not ${maker.height}px`);
+      }
+
+      /* A phone's width: one row of commands, and Menu opens the rest as a sheet, each command in it reachable. */
+      if (await page.locator("#menu-toggle").isVisible()) {
+        assert.equal(new Set(shown.commands.map((c) => Math.round(c.top))).size, 1, "the command bar is one row");
+        assert.deepEqual(shown.commands.toSorted((a, b) => a.left - b.left).map((c) => c.name), ["Keys", "Pause", "Help", "Menu"]);
+        await page.click("#menu-toggle");
+        const sheet = await page.evaluate(() => [...document.querySelectorAll("#menu button, #menu .item")].map((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+          return { name: element.textContent.trim(), reachable: hit !== null && element.contains(hit), height, bottom: top + height };
+        }));
+        assert.deepEqual(sheet.map((c) => c.name).sort(),
+          ["About", "Cold boot", "Export", "Help", "How it works", "Keys", "Menu", "Pause", "Reset", "Settings", "Upload"]);
+        for (const command of sheet) {
+          assert.ok(command.reachable && command.bottom <= height, `${command.name} is reachable in the sheet`);
+          assert.ok(command.height >= 40, `${command.name} is ${command.height}px tall in the sheet`);
+        }
+        assert.match(await page.locator("#menu-storage").textContent(), /^Disk: /, "the sheet shows the storage line");
+        await page.click("#how-link");
+        await waitFor("the sheet to close", async () =>
+          (await page.evaluate(() => !document.getElementById("menu").hasAttribute("data-open"))) || undefined);
+        assert.ok(await page.locator("#how").isVisible(), "How it works, chosen in the sheet, opens its panel");
+        assert.equal(await page.locator("#upload").evaluate((input) => input.labels[0].offsetParent), null,
+          "the sheet closed behind it");
       }
       assert.deepEqual(session.errors, []);
       assert.deepEqual(session.offsite, [], "no request left 127.0.0.1");
