@@ -1,0 +1,426 @@
+# Machine observation from the host
+
+Question: what live machine state the page's "Inside" view can show,
+read passively and read-only through one core export at the end of a
+slice: the current Lisp function and macro PC, the micro-PC, a register
+set, paging and meter counters, and a disassembly of the current
+function. For each, where the value lives, its format, when it means
+something, and what is shown when it is unavailable.
+
+Sources (spec role): microcode 323's symbol table `sys/ubin/ucadr.sym`
+(`docs/source-map.md`), `sys/ucadr/uc-macrocode.lisp`,
+`uc-call-return.lisp`, `uc-page-fault.lisp`, `sys/cold/qcom.lisp`,
+`sys/sys/pack4.lisp`, `sys/window/peek.lisp`; the profile tables
+`profiles/100/strata/` (`ucode.dl`, `word.dl`, `objects.dl`, `fef.dl`,
+`isa.dl`); `docs/reference.md` (Boundary, State and digest),
+`docs/microcode-engine.md` 7.1, `docs/state-contract.md` 3.2-3.6.
+Numbers are octal unless marked decimal.
+
+## When a sample means something
+
+A slice of `lm_run` ends at a `BUDGET` stop (the step budget ran out,
+anywhere in the microcode) or at a `BOUNDARY` stop (the next step is the
+DISPATCH through `OPDTB`, D-memory 2300; engine 7.1). The macro-level
+values below (function, macro PC, frame) are consistent only at a
+`BOUNDARY` stop: there "the previous instruction has finished and
+nothing of the next has run" (`docs/reference.md`, Boundary). At a
+`BUDGET` stop LC can be part-way through an advance, M-AP part-way
+through building or popping a frame (`uc-call-return` 580-600; LC is
+restored at 688-689),
+and the page tables part-way through an update (`uc-page-fault`
+972-1027). A host that wants a function sample therefore:
+
+1. runs the frame's slice as usual (`boundary` 0);
+2. then makes one short tail call, `lm_run` with `boundary` = `icount` +
+   1 and a small host-fixed budget (a macroinstruction takes tens to a
+   few thousand steps);
+3. samples only if that call stops `BOUNDARY`. A `BUDGET` return, or no
+   budget left for the tail call, gives no function sample that frame.
+
+Counters (section 4) are meaningful at either stop; the per-frame page
+state is consistent only at a `BOUNDARY` stop, like the page tables.
+
+## 1. Current function and macro PC
+
+| Value | Where | Format |
+|---|---|---|
+| `pc` | LC (CPU record offset 88) minus 2 | the virtual byte address of the instruction being dispatched: word `pc >> 2`, halfword `(pc >> 1) & 1` (`docs/reference.md`) |
+| frame | M-AP, M 21 (`ucode.dl` `ucode_microload_mcr1_m_ap`) | bits 9-0: the PDL buffer index of the current frame's function slot |
+| function | PDL buffer word at M-AP | a Lisp word: data type bits 29-25, pointer bits 24-0 (`word.dl` `%%Q-DATA-TYPE` 3105, `%%Q-POINTER` 0031); an address is the low 24 bits |
+| frame address | A 431 + ((M-AP - A 432) mod 1024) | virtual, as `fp` of the boundary record (`docs/reference.md`) |
+
+The function slot is the word at `M-AP` itself: `QLLV` reads it through
+`PDL-INDEX` = M-AP and takes its pointer as the FEF's address
+(`uc-call-return` 590-594). The microcode saves the macro PC as a
+halfword offset from the FEF, `(LC - 4 * FEF) >> 1` (594), so the PC
+the view shows is `(pc - 4 * FEF) / 2` halfwords from the FEF's start,
+the unit the disassembler prints.
+
+**From the function to a name.** The function word's data type selects:
+
+| Type (`word.dl`, codes decimal) | Name |
+|---|---|
+| `DTP-FEF-POINTER` (16) | word 2 of the FEF, `%FEFHI-FCTN-NAME` (`fef.dl` `fef_header_words`): a symbol (`DTP-SYMBOL`, 3) or a list such as `(:METHOD flavor op)` (`DTP-LIST`, 14) |
+| `DTP-U-ENTRY` (15) | a microcoded function; its name is in `MICRO-CODE-ENTRY-NAME-AREA` (`qcom` 255; A 414 holds the area's address) at the entry's index. Provisional (see Results) |
+| other callables (`DTP-CLOSURE` 20, `DTP-ENTITY` 25, `DTP-INSTANCE` 23, `DTP-SELECT-METHOD` 22, `DTP-ARRAY-POINTER` 17, `DTP-STACK-GROUP` 19) | the type's name; no further walk |
+
+A symbol is five words (`objects.dl` `objects_symbol_words`): word 0 a
+`DTP-SYMBOL-HEADER` whose pointer is the print name's array header
+(`objects_symbol_cells_print_name`), word 2 the function cell, word 4
+the package. The print name is an `ART-STRING`: header bits 9-0 the
+length (`%%ARRAY-INDEX-LENGTH-IF-SHORT` 0012, `qcom` 616) unless bit 11
+(`%%ARRAY-LONG-LENGTH-FLAG` 1301, 614) is set, when the next word's
+pointer is the length and the characters start one word later;
+character i is byte i mod 4 of data word i div 4, least significant
+first (`objects_strings`). Before reading characters the walk checks that
+the header is a `DTP-ARRAY-HEADER` whose array type field (bits 23-19,
+`%%ARRAY-TYPE-FIELD`, `qcom` 609) is `ART-STRING`; anything else shows
+`...`. A list name is printed by following at most
+a few conses; past that, or for any word the walk cannot read, the view
+shows `...`.
+
+**Package prefix.** Word 4 of a symbol is the package, a `DTP-ARRAY-POINTER`
+to a named structure with an array leader (`pack4` 69); `PKG-NAME` is a
+leader slot (`pack4` 78). Reaching it is three more reads and one more
+string, so it is cheap when resident. Which leader index holds
+`PKG-NAME` (the `:NAMED` option takes a leader slot) is provisional.
+The view may omit the prefix; nothing else depends on it.
+
+**Virtual to physical.** The host reads physical memory only, through
+the core. A virtual address `v` (the low 24 bits of a pointer) is translated in two steps:
+
+1. The hardware map (state contract 1.1, 3.4): level-1 entry
+   `l1 = L1[v[23-13]]`, level-2 entry `e = L2[l1 * 32 + v[12-8]]`. If
+   bit 23 of `e` (read access) is set, the physical address is
+   `e[13-0] * 256 + v[7-0]` (`uc-page-fault` 29,
+   `MAP-PHYSICAL-PAGE-NUMBER`; 38, `MAP-HARDWARE-READ-ACCESS`).
+2. Otherwise the page hash table, which lists every page in core; the
+   hardware map is only a cache of it. Its virtual address is A 376
+   (`A-V-PAGE-TABLE-AREA`), its length in words A 306
+   (`A-PHT-INDEX-LIMIT`), its hash mask A 305 (`A-PHT-INDEX-MASK`). The
+   hash (`COMPUTE-PAGE-HASH`, `uc-page-fault` 681-690) is
+   `h = ((v[23-4] AND NOT 17) XOR v[23-14]) AND A305`, less A306 if at
+   or above it. Entries are two words; the search (`SEARCH-PAGE-HASH-TABLE`,
+   661-675) probes `h`, `h + 2`, ... wrapping at A306, and stops at the
+   first entry whose valid bit (word 1 bit 6) is clear: the page is not
+   in core. An entry matches when word 1 bits 23-8 equal `v[23-8]`
+   (`PHT1-VIRTUAL-PAGE-NUMBER`, 63); its word 2 bits 13-0 are the
+   physical page (`PHT2-PHYSICAL-PAGE-NUMBER`, 76).
+
+The page hash table and the physical page data (A 377) lie in wired
+areas whose virtual address equals their physical address (experiment
+below), so the host reads them directly. A 305, A 306, A 376, A 377 and
+A 311 are guest-writable, so they bound nothing: the host checks them
+before use (A 306 even and at most twice the configured frame count,
+A 305 below A 306, the tables inside physical memory) and caps the
+probes with a host constant (16,384 decimal, the entries the
+experiment found). The cap also covers a slice that ends mid-update
+(`PHTDEL`, `uc-page-fault` 981-1027), when the table need not hold an
+empty slot where a search expects one. A physical address at or above
+the configured memory is unavailable: the observation reads only the
+core's physical memory array and never routes an address to the bus
+or a device. A page whose map status is 5 (PDL buffer) may be stale in
+memory, its live words in the PDL buffer.
+
+That the page hash table lists every page in core, so that a page in
+neither is on disk, is provisional (see Results).
+
+**Not resident.** When a word the walk needs is in neither the map nor
+the page hash table, it is on disk and the name is unavailable: the
+view shows the function's type and address, as `FEF 12330075`, and the
+PC. It never asks the guest to fetch the page.
+
+## 2. Micro-PC
+
+At a `BOUNDARY` stop `upc` is always the address of the DISPATCH
+through `OPDTB`: 166 (`QMLP` + 2) in the main loop, 207 (`DMLP-1`) in
+the debug loop, 224 (`SINGLE-STEP` + 4) when single-stepping
+(`docs/reference.md`, Boundary; `uc-macrocode` 9-60). It tells only
+which of the three loops runs. The SPC stack at a boundary holds the
+main loop's return only as a stale word above the pointer: the POPJ
+that entered `QMLP` popped it, and the dispatch's XCT-NEXT word pushes
+it again (`A-MAIN-DISPATCH`, A 533, `uc-macrocode` 13) only after the
+stop. The stack says nothing about the work done. Boundary sampling of `upc` is useless for
+a heat map.
+
+What is meaningful: `upc` at `BUDGET` stops. A budget runs out at an
+arbitrary step, so `upc` there samples where the microcode spends its
+steps. T1 leaves exactly T0's state at every point control can leave
+compiled code (engine 3), so a `BUDGET` stop under T1 reports the same
+`upc` T0 would at that step, but under T1 the budget runs out only
+where compiled code returns control, so samples cluster there.
+Provisional: the experiment that confirms an unbiased profile is a
+T0 run that histograms `upc` over every step of a fixed window and
+compares it with `BUDGET` samples of the same window. If it is not run,
+the view labels the map a sample, not a profile.
+
+**Names.** `ucadr.sym` lists 2,264 `I-MEM` symbols (2,221 distinct
+addresses) for microcode 323, with A-MEM and M-MEM variables (382, 30).
+Each line is `NAME MEMORY ADDRESS`. A table mapping a micro-PC to the
+nearest `I-MEM` label at or below it (`QMLP`, `PGF-R-I` 23531, `TRAP`
+25434, `INTR` 25455, ...) is a pure function of the file and is
+reproducible as a page asset: sort the `I-MEM` lines by address,
+keep the first name of each address in file order (the file is
+pinned by its digest, so the order is fixed). The spec role generates
+it with the existing symbol-file reader (`docs/source-map.md`) as a
+profile table; the implementation consumes that table and never reads
+the symbol file. The file is AGPL System 100 data
+(`sources.lock`, `docs/source-map.md` digest `9071decf16fa8f11`). The
+generated table is a machine asset only if the machine uses it; the
+view only displays it, so it is page material and needs the System 100
+AGPL notice the page already gives its System 100 material: the
+licence list (`web/licenses.html`), which links the source archive
+(where `ucadr.sym` is the corresponding source) and
+`assets/COPYING.AGPL-3.0.txt`. The table belongs to the
+microload's digest (`ucode.dl` `ucode_microloads` key); the view uses
+it only when the running control store's digest matches.
+
+## 3. Registers
+
+State contract 3.2 names where each lives in the CPU record; at the
+boundary column, "yes" means the value is a fact of the macro machine at
+a `BOUNDARY` stop.
+
+| Register | CPU record | At a boundary |
+|---|---|---|
+| `upc` | 96 | one of 166, 207, 224 (section 2) |
+| LC | 88 | yes: `pc` + 2 |
+| `intctl` | 92 | yes: bits 29-26 byte mode, bus reset, interrupt enable, sequence-break request (machine contract 1, `cadr.dl` `interrupt_control` `register`; bit 26 read by `uc-macrocode` 16) |
+| PDL pointer | 104 | yes: `sp`, the top of the stack, converted with A 431, A 432 |
+| M-AP | M-memory, 256 + 4 * 21 | yes: the frame (section 1) |
+| PDL index | 106 | no: a microcode temporary |
+| SPC pointer, stack | 108, 128 | no (section 2) |
+| VMA, MD | 76, 80 | partly: they hold the last memory cycle, normally the instruction fetch the dispatch consumed |
+| Q | 72 | no: an ALU temporary |
+| `M-INST-BUFFER` | M 31 | yes: the instruction word, halfword selected by `pc` bit 1 |
+| `M-FLAGS` | M 26 | yes: the macro machine's flags (`ucadr.sym` 578), saved into the frame by `QLLV` (600) |
+| `A-QCSTKG` | A 46 | yes: the current stack group (`ucadr.sym` 253) |
+
+## 4. Memory and paging
+
+**Per physical page.** The physical page data (`PHYSICAL-PAGE-DATA`,
+`qcom` 234: "GC-DATA,,PHT-INDEX") is one word per frame at A 377, up to
+A 311 (`A-V-PHYSICAL-PAGE-DATA-END`). Its low 16 bits are the word
+offset of the frame's page hash table entry from A 376, an even value
+(`PHTDEL6` deposits `M-B` - A 376 there, `uc-page-fault` 1009-1015); a freed frame's word is -1
+(`COREFOUND2`, `uc-page-fault` 972-976). The entry gives:
+
+| Field | Bits | Meaning |
+|---|---|---|
+| valid | word 1 bit 6 | slot occupied (`qcom` 818) |
+| swap status | word 1 bits 2-0 | 1 normal, 2 flushable, 3 prepaged, 4 age trap, 5 wired (`qcom` 807-813) |
+| age | word 1 bits 4-3 | laps aged (`qcom` 814) |
+| modified | word 1 bit 5 | modified but not recorded in the map status (`qcom` 815) |
+| virtual page | word 1 bits 23-8 | 177777 marks a dummy entry for a free frame (`qcom` 804-805) |
+| map status | word 2 bits 22-20 | 2 read-only, 3 read/write not modified, 4 read/write modified, 5 PDL buffer (`qcom` 824-831) |
+
+A frame is dirty when the modified bit is set or the map status is 4.
+
+**Counters.** The A-memory counter block runs from A 146
+(`A-COUNTER-BLOCK-BASE`) to A 214 (`A-TIMESTAMPED-OUTPUT-COUNT-2`, the
+last block symbol in `ucadr.sym`); its words are, in order, the first
+39 decimal names of `A-MEMORY-COUNTER-BLOCK-NAMES` (`qcom` 1054-1103), the list Peek's
+Counters mode (`%`) shows (`peek.lisp` 317-327). They are raw 32-bit
+words, not tagged fixnums. The list's last three names have no word in
+microcode 323: A 215-217 are `A-TEM1` to `A-TEM3`, temporaries, and the
+view does not show them. Those worth graphing:
+
+| A | Name | Use |
+|---|---|---|
+| 146 | `%COUNT-FIRST-LEVEL-MAP-RELOADS` | map cache misses |
+| 147 | `%COUNT-SECOND-LEVEL-MAP-RELOADS` | map cache misses |
+| 150-152 | `%COUNT-PDL-BUFFER-READ-FAULTS`, `-WRITE-`, `-MEMORY-` | PDL buffer traffic |
+| 153 | `%COUNT-DISK-PAGE-READS` | pages read: page faults that went to disk |
+| 154 | `%COUNT-DISK-PAGE-WRITES` | pages written |
+| 156 | `%COUNT-FRESH-PAGES` | pages created in core |
+| 157, 160 | `%COUNT-AGED-PAGES`, `%COUNT-AGE-FLUSHED-PAGES` | the ager |
+| 166, 167 | `%COUNT-CONS-WORK`, `%COUNT-SCAVENGER-WORK` | GC: consing and scavenging |
+| 173, 174 | `%COUNT-FINDCORE-STEPS`, `-EMERGENCIES` | memory pressure |
+| 176, 177 | `%COUNT-DISK-PAGE-READ-OPERATIONS`, `-WRITE-` | disk transfers |
+| 205 | `%DISK-WAIT-TIME` | microseconds waited for the disk |
+
+Also in the block but not counters: 170 `%TV-CLOCK-RATE`, 171
+`%AGING-DEPTH`, 204 `%DISK-ERROR-LOG-POINTER`, 210
+`%LOWEST-DIRECT-VIRTUAL-ADDRESS`; 211-214 are timed-output and Lambda
+words. A GC flip has no A-memory counter; the view shows scavenger
+activity as the change of A 167 and `A-SCAV-REGION` (A 265) and the GC
+switches at A 135. A flip count would need Lisp state; it is out of
+scope.
+
+## 4a. The garbage collector
+
+Sources: `sys/sys2/gc.lisp`, `sys/cold/qcom.lisp` (`A-MEMORY-LOCATION-NAMES`
+993-1003, region bits 96-120, system communication area 160-169),
+`ucadr.sym`. Lisp booleans in A memory are symbols: A 142 holds NIL
+(`DTP-SYMBOL` 0) and A 143 holds T (`DTP-SYMBOL` 5) in the image.
+
+**On or off.** The Lisp variable `SI:GC-ON` says whether automatic GC is
+on; it starts NIL (`gc.lisp` 578). `GC-ON` (581-614) enables the GC
+process and sets `INHIBIT-SCAVENGING-FLAG` to NIL; `GC-OFF` (616 on)
+undoes both. `GC-ON` is a symbol's value cell, which the host cannot
+find without a symbol lookup, so the host reads the A-memory proxy:
+
+| A | Name | Meaning |
+|---|---|---|
+| 64 | `A-INHIBIT-SCAVENGING-FLAG` | non-NIL: the scavenger is off (`qcom` 993) |
+| 71 | `A-REGION-CONS-ALARM` | fixnum, counts new regions made (`qcom` 999) |
+| 72 | `A-PAGE-CONS-ALARM` | fixnum, counts pages given to regions (`qcom` 1000) |
+| 73 | `A-GC-FLIP-READY` | non-NIL: no pointers to oldspace remain, a flip may happen (`qcom` 1001; `gc.lisp` 88-90) |
+| 75 | `A-SCAVENGER-WS-ENABLE` | the scavenger working-set option (`qcom` 1003) |
+| 135 | `A-GC-SWITCHES` | `%GC-SWITCHES` |
+
+In the checkpoint A 64 and A 73 are T: the scavenger is off and no
+oldspace exists, so the shipped Listener does not run the GC (GC off
+by default). Turning it on is the user's `(si:gc-on)`, which may ask
+questions first when free space is short (581-605).
+
+**Flip.** `%GC-FLIP` turns newspace into oldspace (`gc.lisp` 151);
+then A 73 is NIL until the scavenger has cleaned up, and the GC
+process waits for it to become non-NIL again (551). The host sees a
+flip as A 73 going from T to NIL, and as oldspace regions appearing in
+the region tables. The flip count is `%GC-GENERATION-NUMBER`,
+"incremented at each flip" (`gc.lisp` 65-67), kept in the system
+communication area at index 9 (`qcom` 169), whose base is A 367
+(virtual 400): word 411. It reads fixnum 0 in the image. Provisional:
+that 411 is the counter (the index is counted from the list, and only
+a value of 0 was seen).
+
+**Scavenger.** A 262 `A-SCAV-PTR`, 263 `A-SCAV-COUNT`, 264
+`A-SCAV-SKIP`, 265 `A-SCAV-REGION`, 266 `A-SCAV-REGION-ORIGIN` and 267
+`A-SCAV-PDL-BASE` are its working registers (`ucadr.sym`); all are 0 in
+the image. The per-region progress is the region GC pointer table
+(A 401, `A-V-REGION-GC-POINTER`): the region scavenges from its origin
+up to its free pointer, and the GC pointer is how far it has got. The
+total left is the sum over regions whose scavenge-enable bit is set
+of free pointer less GC pointer. The work done is A 167
+(`%COUNT-SCAVENGER-WORK`) and the consing that drives it A 166
+(`%COUNT-CONS-WORK`). Provisional: the meaning of A 263 and 264
+(named only) and that the GC pointer is an offset from the region's
+origin rather than an address; confirmed by the run below.
+
+**Regions.** Five parallel tables, one word per region, indexed by
+region number; their virtual addresses are A-memory words:
+
+| A | Table | Word |
+|---|---|---|
+| 372 | `REGION-ORIGIN` | fixnum, the region's first virtual address |
+| 373 | `REGION-LENGTH` | fixnum, its length in words |
+| 374 | `REGION-BITS` | fixnum: bits 12-9 the space type (`%%REGION-SPACE-TYPE` 1104), bit 8 scavenge enable (1001), bits 4-0 swap-in quantum (`qcom` 96-120) |
+| 375 | `REGION-FREE-POINTER` | fixnum, words used, relative to the origin |
+| 401 | `REGION-GC-POINTER` | fixnum, the scavenger's progress (above) |
+
+Space types (octal): 0 free slot, 1 old, 2 new, 3-10 temporary new
+levels, 11 static, 12 fixed, 13 extra PDL, 14 copy. A region's fill is
+free pointer over length; an area's regions are chained through
+`REGION-LIST-THREAD` (A 402) from `AREA-REGION-LIST` (A 404), and the
+area's name is `AREA-NAME` (A 403), a symbol. In the image the tables
+are at 3400, 4000, 4400, 5000 and 126000, each 400 words (256 decimal
+regions), all resident; region 0 has origin 0, length 400, free
+pointer 12, type fixed. The count of regions by type is free 145, new
+39, static 39, fixed 31, extra PDL 1, copy 1 (decimal), and no
+oldspace. Consing rate per region is the change of its free pointer
+between samples; the machine-wide rate is A 166 and A 72.
+
+**Transport.** The transporter (oldspace references) has no counter in
+System 100: the counter block has none, and A memory names none. While
+it runs, bit 16 of `M-FLAGS` (M 26) is set (`%%M-FLAGS-TRANSPORT`
+2001, `qcom` 494), and bit 15 while the scavenger runs
+(`%%M-FLAGS-SCAVENGE` 1701, 493). At a `BOUNDARY` stop both are clear,
+so neither is a useful sample; a transport count is not observable.
+
+**Experiment not run.** The confirming run: from the Listener
+checkpoint, an events log typing `(si:gc-on)` and a consing loop such
+as `(dotimes (i 200000) (make-list 10))`, with state images saved
+before and at intervals after. Expected: A 64 NIL; A 166 and A 72
+rising; at a flip A 73 T to NIL, word 411 incremented, oldspace (1)
+and copyspace regions appearing; A 167 and GC pointers rising until
+A 73 is T again. It was not run because no tool types text into an
+events log; the log needs the keyboard's 24-bit words per character.
+
+## 5. Disassembly of the current function
+
+The opcode facts are in `profiles/100/strata/isa.dl` (formats and
+opcode tables, read by `lm disasm`) and the FEF layout in `fef.dl`
+(`fef_header_words`, `fef_header_fields`). The extra facts are in the
+FEF's first words:
+
+- Word 0 (`%FEFHI-IPC`), a header: bits 14-0 (`%%FEFH-PC`, `fef.dl`) the
+  first instruction as a halfword offset from the FEF; bits 14-1
+  (`%%FEFH-PC-IN-WORDS`, `objects.dl`) the boxed words, which are the
+  header, the special-variable pointers, the argument description and
+  the constants.
+- Word 1 (`%FEFHI-STORAGE-LENGTH`): pointer field, the FEF's length in
+  words. Instructions run from halfword `%%FEFH-PC` to twice the
+  length.
+- The constants area is the boxed words between the header words and
+  the first instruction; an instruction's register field 0-3 selects
+  FEF-relative operands (`isa.dl`). The view decodes the instructions
+  around `pc` with the same tables `lm disasm` uses, reading the FEF
+  through the translation of section 1.
+
+## Experiment
+
+A Ruby reader (scratch, not committed) over the Listener checkpoint's
+state image (`build/listener-checkpoint/a.state`, the `lm boot` stop
+`BOUNDARY` at `upc` 166, `icount` 224,999,999) parses CPU, AMEM, PDLB,
+MAPS and PMEM per state contract 3.2-3.6 and applies the rules above.
+It found:
+
+| Value | Read | Agrees with |
+|---|---|---|
+| LC, `upc` | 51541216, 166 | `QMLP` + 2 |
+| M-AP | 3 (and A 21, `A-AP`, the same) | PDL buffer word 3 is a `DTP-FEF-POINTER`, 12330075 |
+| FEF words 0-2 | header with `%%FEFH-PC` 134 (46 decimal words); length 336; name a `DTP-SYMBOL` 2105571 | `pc` lies inside: halfword 314 (204 decimal), past 134 and below 2 * 336 |
+| the symbol | page found by the hash search, not in the hardware map; function cell `DTP-FEF-POINTER` 12330075, the same FEF; package cell a `DTP-ARRAY-POINTER` | |
+| print name | array at 1700506: page neither mapped nor in the hash table | the not-resident case |
+| A 376, A 377, A 311 | 5400, 105400, 125400; each maps to the same physical address | the identity mapping; 125400 - 105400 = 20000 words = one per configured frame (8,192 decimal) |
+| A 306, A 305 | 100000, 177776 | 16,384 decimal entries |
+| page hash table | 8,020 valid entries; every non-dummy entry is found by the hash search at its own slot, and the 33 also in the hardware map agree on the physical page | the hash and the probe rule |
+| swap status | normal 1,248, flushable 6,718, age trap 32, wired 22 | |
+| map status | read-only 7,111, read/write 623, modified 274, PDL buffer 12; modified bit 274 | |
+| counters | 146 = 10,823,307; 147 = 21,746,130; 153 = 176 = 1,216; 154 = 0; 166 = 4,274; 167 = 0; 205 = 1,159 (decimal) | a booted, idle machine that has read but not written pages and has not scavenged |
+
+## Results
+
+- Verified (experiment): LC and M-AP locations; the function slot at
+  M-AP holds the current FEF and `pc` lies within it; FEF word 2 is the
+  name symbol, whose function cell points back; the hardware-map
+  translation; the page hash table's location, hash, probe and entry
+  format; the identity mapping of the page hash table and the physical
+  page data; the counter block's location and raw format.
+- Observed (experiment): the print name was not resident at a
+  boundary of an idle Listener, so the view must expect the
+  not-resident case.
+- Provisional: that the page hash table lists every page in core (8,020
+  valid entries were found for 8,192 decimal frames; dummy entries and
+  frames outside the table are not accounted for), so that a page in
+  neither the map nor the table is on disk. Confirmed by listing the
+  frames with no entry and the areas they belong to. Until then a page
+  not found is shown as unavailable, which is safe either way.
+- Provisional: the `ART-STRING` decode and the long-length rule were
+  confirmed on LOD2's FEF names (S1.8) but not in this image, whose
+  print name was paged out. Confirmed by the same reader on an image
+  where it is resident (a state saved after the Listener has printed
+  the function's name).
+- Provisional: the `PKG-NAME` leader slot index; the `DTP-U-ENTRY` name
+  through `MICRO-CODE-ENTRY-NAME-AREA`. Confirmed by reading a known
+  symbol's package (`SI` or `USER`) and a microcoded function's frame
+  from an image. Until then the view omits the prefix and shows a
+  U-entry by type and index.
+- Verified (experiment): the GC A-memory words of 4a hold T, T, 0
+  in the checkpoint (GC off, no oldspace, scavenger idle); the region
+  tables' addresses, resident, and their space-type field. Provisional:
+  every flip-time behaviour of 4a, until the run it names.
+- Provisional: `BUDGET`-stop `upc` samples as a microcode profile
+  (section 2).
+- Provisional: the per-frame physical page data word's low 16 bits as
+  the PHT word offset (from `PHTDEL6`, not read in the experiment).
+  Confirmed by
+  checking, for each recorded frame, that its entry's physical page is
+  the frame.
+- Limitations: all addresses are microcode 323's and System 100's; the
+  view uses them only when the control store's digest is the
+  microload record's. Every read is of untrusted guest data: data types
+  are checked before a pointer is followed, string lengths and list
+  walks are bounded by host constants, and guest-held table bounds are
+  checked against physical memory before use.

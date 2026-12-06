@@ -899,6 +899,74 @@ Chaosnet peer, which are a function of the guest's packets, the peer's
 files and the start time. Each input delivered counts in
 `events_delivered` ([`chaosnet-peer.md`](chaosnet-peer.md) 3.1).
 
+### 10.1 Observations the host may make
+
+Besides the services above, the host may read machine state between
+slices to show it: the mouse cursor's position (7.3) and the values
+below, which the page's Inside view shows. An observation is read-only.
+It reads registers, internal memories and physical memory through one
+core export, changes no state, takes no step and is not an input, so
+a run with and without observations leaves the same machine. It never
+starts a memory cycle, a map reload or a disk transfer: a word that is
+not in physical memory is reported unavailable. Every value it reads
+is untrusted guest data; the host checks data types before following a
+pointer and bounds every walk. The addresses are microcode 323's and
+System 100's and are used only while the control store's digest is the
+microload record's (engine 3.6). Facts, citations and the experiment
+are in `profiles/100/evidence/machine-observe.md`; numbers are octal.
+
+* **When.** Macro-level values (function, macro PC, frame) are
+  consistent only at a `BOUNDARY` stop (engine 7.1); a host that wants
+  them follows the frame's slice with one short call of `lm_run` with
+  `boundary` = `icount` + 1 and a small fixed budget, and samples only
+  if it stops `BOUNDARY`. Counters may be read at any stop.
+* **Function and PC.** `pc` is LC - 2, a virtual byte address. The
+  frame's function is the PDL buffer word at `M-AP` (M 21); for a
+  `DTP-FEF-POINTER` the PC shown is `(pc - 4 * FEF) / 2` halfwords and
+  the name is FEF word 2, a symbol (print name through word 0, an
+  `ART-STRING` checked as such) or a list. Other callables are shown by type.
+* **Virtual to physical.** Through the level-1 and level-2 maps when
+  the level-2 entry's bit 23 is set; otherwise through the page hash
+  table (A 376 its address, A 306 its length, A 305 the hash mask),
+  after checking those guest-held words against physical memory and
+  with a host-fixed cap on probes, string lengths and conses. A
+  physical address at or above the configured memory is unavailable;
+  no address is routed to the bus or a device. The page hash table and the
+  physical page data (A 377 to A 311) are read at their virtual
+  addresses, which equal their physical ones. A page in neither is on
+  disk: the view shows the function's type and address instead of its
+  name.
+* **Micro-PC.** At a `BOUNDARY` stop `upc` is always the `OPDTB`
+  dispatch (166, 207 or 224) and the SPC stack holds the main loop's
+  return only after the stop; a microcode heat map samples `upc` at `BUDGET` stops instead.
+  Names come from a table generated from `ucadr.sym`, page material
+  under the System 100 AGPL notice.
+* **Paging and meters.** Per frame, the physical page data word's low
+  16 bits are the word offset of its page hash table entry from A 376, whose swap status, modified
+  bit and map status give resident, wired and dirty. The A-memory
+  counter block (A 146 to 214, `A-MEMORY-COUNTER-BLOCK-NAMES`, the
+  list Peek's `%` mode shows) holds raw 32-bit counts: disk page reads
+  and writes (153, 154), disk operations (176, 177), map reloads (146,
+  147), cons and scavenger work (166, 167).
+* **Garbage collector.** A 64 (`A-INHIBIT-SCAVENGING-FLAG`) non-NIL
+  means the scavenger is off, as in the shipped checkpoint, where the
+  GC does not run until the user's `(si:gc-on)`; A 73
+  (`A-GC-FLIP-READY`) NIL means oldspace exists, so its fall from T to
+  NIL marks a flip. A 71 and A 72 count regions and pages given out.
+  The region tables (origin A 372, length 373, bits 374 with the space
+  type in bits 12-9, free pointer 375, GC pointer 401) give each
+  region's fill, its space type (new, old, copy, static, fixed) and the
+  scavenger's progress. No counter of transporter work exists.
+
+Provisional, each with the experiment that settles it in the evidence
+file: the print-name decode on this image, that the page hash table
+lists every page in core, the package prefix's leader slot, the name of a `DTP-U-ENTRY`
+function, `BUDGET`-stop samples as an unbiased microcode profile, and
+the physical page data's index field, and the flip-time behaviour of
+the garbage collector's words, including the flip count at virtual 411. Until settled the view omits the
+prefix, shows a U-entry by type and index, and labels the heat map a
+sample.
+
 ## 11. Unverified points
 
 Every `devices.dl` entry with a `status` names the experiment that
