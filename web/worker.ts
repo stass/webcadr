@@ -26,7 +26,8 @@
 // resume): the one saved with the disk's overlay, or for the release disk
 // with no saved changes the shipped Listener checkpoint; else, or when the
 // page asks for a cold boot, from power-on. While a saved disk runs, the
-// worker checkpoints the machine when the page is hidden and periodically.
+// worker checkpoints the machine periodically, and when the page saves
+// the session, holding the machine meanwhile (suspend below).
 //
 // Beside the disk, the worker fetches the release pack's index; after the
 // load and before the first slice it attaches the Chaosnet peer, which serves the pack at MIT-OZ: /tree/;
@@ -42,7 +43,7 @@ import { ASSETS } from "./asset-manifest.ts";
 import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
 import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
   WriteBehind } from "./block-store.ts";
-import { CheckpointSlots, Checkpointer, resume, resumedNote, sessionOrigin, startedText, type StartPoint } from "./checkpoint.ts";
+import { type CheckpointResult, CheckpointSlots, Checkpointer, holdAndTake, resume, resumedNote, sessionOrigin, startedText, type StartPoint } from "./checkpoint.ts";
 import { attachPeer, type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState,
   setOverlay, upload } from "./core.ts";
 import { DownloadSink } from "./downloads.ts";
@@ -88,7 +89,7 @@ const host: RunHost = {
   sliceEnded: () => {
     packFetcher?.pump();
     writer?.sliceEnded(performance.now());
-    checkpointer?.sliceEnded(performance.now());
+    checkpointer?.sliceEnded();
   },
 };
 
@@ -197,11 +198,12 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
       writer = new WriteBehind(store, source, (text) => storageState(false, text));
       if (started !== null && slots !== undefined)
         checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: notice,
-          origin: sessionOrigin(started, resumed, shipped), now: performance.now() });
+          origin: sessionOrigin(started, resumed, shipped), clock: () => performance.now() });
       storageState(true, "changes are saved in this browser");
     }
     await servePack(core, index);
-    post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note });
+    post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note,
+      checkpoints: checkpointer !== undefined });
     loop.start();
   } catch (error) {
     /* A machine that was built stays the worker's one machine, even stopped. */
@@ -338,7 +340,6 @@ scope.onmessage = (event: MessageEvent) => {
       return;
     case "hidden":
       writer?.tick();
-      void checkpointer?.take();
       return;
     case "export":
       exportDisk();
@@ -347,11 +348,35 @@ scope.onmessage = (event: MessageEvent) => {
     case "download-answer":
       takeFile(message);
       return;
+    case "suspend":
+      void suspend().then((answer) => post({ type: "suspended", ...answer }));
+      return;
   }
   if (loop === undefined) notice(`message refused: no machine runs yet for the ${message.type} message`);
+  else if (message.type === "continue") loop.release();
   else if (message.type === "shown") loop.shown(message.serial);
   else loop.input(message);
 };
+
+/*
+ * Saves the session for the page (web/autosuspend.ts Session) and holds
+ * the machine while it does (web/checkpoint.ts holdAndTake), answered by a
+ * suspended message. One at a time: a second would release the hold the
+ * first keeps, so it is refused.
+ */
+let suspending = false;
+async function suspend(): Promise<CheckpointResult> {
+  if (loop === undefined) return { saved: false, refused: true, reason: "no machine runs yet" };
+  if (checkpointer === undefined)
+    return { saved: false, refused: false, reason: "this machine's session cannot be saved in this browser" };
+  if (suspending) return { saved: false, refused: true, reason: "a save is under way" };
+  suspending = true;
+  try {
+    return await holdAndTake(loop, checkpointer);
+  } finally {
+    suspending = false;
+  }
+}
 
 scope.onmessageerror = () => notice("message refused: it could not be deserialised");
 

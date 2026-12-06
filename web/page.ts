@@ -15,9 +15,13 @@
 // machine with its worker and start the next in a new one (Page.restart).
 // The storage line says whether the disk's changes are saved in the
 // browser (design.md 10.2). Through the worker, the page exports the disk
-// and says when the page is hidden. It takes the user's uploads and
-// asks about the guest's downloads (web/transfers.ts), and types the Help
-// panel's forms for the user (typeText). The test hook (Page.testHook) is
+// and says when the page is hidden. It owns the session's hold
+// (Page.session, web/autosuspend.ts): Pause, Suspend when hidden and the
+// checkpoint on hiding save through the worker, and while the machine is
+// held the Pause button reads Continue, the run light and the status line
+// say paused, and the user's key or click continues it. It takes the
+// user's uploads and asks about the guest's downloads (web/transfers.ts),
+// and types the Help panel's forms for the user (typeText). The test hook (Page.testHook) is
 // a narrow interface a browser test drives the page through; web/main.ts
 // exposes it only when the page's URL asks for it (testHookWanted).
 
@@ -25,6 +29,7 @@ import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
+import { Session } from "./autosuspend.ts";
 import { checkFrame, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
   type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
@@ -62,7 +67,7 @@ export interface PageView {
   restartButtons: Pick<HTMLButtonElement, "disabled">[];
   /* A new worker running web/worker.ts, for each machine the page starts. */
   newWorker(): WorkerPort;
-  document: Pick<Document, "createElement">;
+  document: Pick<Document, "createElement" | "visibilityState">;
   /* Runs paint at the next animation frame. */
   requestFrame(paint: () => void): void;
   /* Paints the screen's rows from span.top up to span.bottom on the canvas. */
@@ -87,6 +92,10 @@ export interface PageView {
   typeButtons: Pick<HTMLButtonElement, "disabled">[];
   /* Reads the login settings (web/login.ts) when the machine starts. */
   login: () => LoginSettings;
+  /* Pause, which reads Continue while paused (Page.showSession). */
+  pauseButton: Pick<HTMLButtonElement, "textContent" | "disabled">;
+  /* Seconds a hidden tab waits before the machine is held (0: at once), or null: Suspend when hidden is off. */
+  suspendDelay(): number | null;
 }
 
 /* The worker as the page uses it. */
@@ -103,6 +112,8 @@ const LIGHT: Record<Phase, { state: string; words: string }> = {
   running: { state: "on", words: "Run light on: the machine is running" },
   failed: { state: "failed", words: "Run light red: the machine has stopped or the page failed" },
 };
+/* The run light while a running machine is held (Page.session): its session is saved and it runs no steps. */
+const PAUSED = { state: "paused", words: "Run light amber: the machine is paused, its session saved" };
 
 /* PointerEvent.buttons, which the hook's mouse takes: primary 1, secondary 2, auxiliary 4. */
 const POINTER_BUTTONS_MAX = 7;
@@ -220,6 +231,16 @@ export class Page {
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
   private persistence: string | null = null;
+  /* The started message's word: the running machine's session can be saved (it runs on a saved disk). */
+  private checkpoints = false;
+  /* The mouse switches last posted, so motion is told from a press or release. */
+  private switches = 0;
+  /*
+   * Whether the machine is held and why (web/autosuspend.ts): main.ts
+   * passes it the tab's visibility, the Pause button and beforeunload; the
+   * page tells it each machine's start and end and the user's input.
+   */
+  readonly session: Session;
   /*
    * The transfers, the page's typing and its login belong to one machine,
    * and beginMachine makes them anew for each, the transfers posting only
@@ -234,7 +255,19 @@ export class Page {
   /* makeInput wires the page's input to send, which posts only while the machine runs. */
   constructor(view: PageView, makeInput: (send: Send) => Input) {
     this.view = view;
-    this.showPhase();
+    this.session = new Session({
+      save: () => this.postDisk({ type: "suspend" }),
+      release: () => this.postDisk({ type: "continue" }),
+      running: () => this.phase === "running",
+      saves: () => this.phase === "running" && this.checkpoints && this.storage?.saved === true,
+      hidden: () => this.view.document.visibilityState === "hidden",
+      delayS: () => this.view.suspendDelay(),
+      notice: (text) => this.notice(text),
+      changed: () => this.showSession(),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    });
+    this.showSession();
     this.input = makeInput((event) => this.send(event));
     this.beginMachine();
   }
@@ -258,6 +291,8 @@ export class Page {
     this.unpainted = null;
     this.frames = 0;
     this.storage = null;
+    this.checkpoints = false;
+    this.switches = 0;
   }
 
   /*
@@ -267,8 +302,10 @@ export class Page {
    * disabled.
    */
   typeText(text: string): void {
-    if (this.phase === "running")
-      this.typing.add(text, { dropped: () => this.notice("the page stopped typing: a key was typed first") });
+    if (this.phase !== "running") return;
+    this.session.touched();
+    this.session.continue();
+    this.typing.add(text, { dropped: () => this.notice("the page stopped typing: a key was typed first") });
   }
 
   /*
@@ -280,6 +317,7 @@ export class Page {
   fail(text: string): void {
     if (this.failure !== null) return this.notice(`also failed: ${text}`);
     this.failure = text;
+    this.endMachine();
     this.view.status.textContent = text + RESTART_HINT;
     this.view.status.title = "";
     this.view.status.className = "failed";
@@ -324,7 +362,8 @@ export class Page {
     const message = data as WorkerMessage;
     switch (message.type) {
       case "started":
-        if (!STARTS.has(message.from) || typeof message.peer !== "boolean" || typeof message.note !== "string")
+        if (!STARTS.has(message.from) || typeof message.peer !== "boolean" || typeof message.note !== "string" ||
+          typeof message.checkpoints !== "boolean")
           return this.fail("the worker sent a malformed started message");
         /*
          * A key or button held before the machine ran was never pressed in
@@ -335,6 +374,8 @@ export class Page {
         this.startNote = message.note;
         this.setStatus(this.withNote("running"), this.noteDetail());
         this.view.exportButton.disabled = false;
+        this.checkpoints = message.checkpoints;
+        this.session.started(message.from === "checkpoint");
         return this.login.started(message.from, message.peer);
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
@@ -342,7 +383,7 @@ export class Page {
         /* A failed page posts no keys, so it types nothing. */
         if (this.failure === null) this.typing.status(s.icount);
         /* The run state on the line; the counters behind it, for the curious, on hover. */
-        this.setStatus(this.withNote(s.idle ? "running, idle" : "running"), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
+        this.setStatus(this.runText(), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
         return;
       }
@@ -354,7 +395,10 @@ export class Page {
       case "storage":
         if (typeof message.saved !== "boolean" || typeof message.text !== "string")
           return this.fail("the worker sent a malformed storage message");
-        return this.showStorage({ saved: message.saved, text: message.text });
+        this.showStorage({ saved: message.saved, text: message.text });
+        return this.showSession();
+      case "suspended":
+        return this.suspended(message);
       case "disk-image":
         if (!isDiskImage(message)) return this.fail("the worker sent a malformed disk-image message");
         this.view.exportButton.disabled = false;
@@ -447,6 +491,8 @@ export class Page {
       old.onmessage = old.onmessageerror = old.onerror = null;
       old.terminate();
       this.worker = null;
+      /* A failed page has told the view already, and a page not yet wired has had no machine. */
+      if (this.failure === null && this.progress !== "loading") this.endMachine();
     }
     this.failure = null;
     this.view.status.className = "";
@@ -505,6 +551,29 @@ export class Page {
   /* The page is hidden and may be closed at any time: the worker saves the disk's changes at once rather than within a second. */
   hidden(): void {
     if (this.progress === "running") this.postDisk({ type: "hidden" });
+  }
+
+  /*
+   * The worker's answer to the session's suspend message (web/autosuspend.ts
+   * Session.saved). A malformed one fails the page, as does one nothing
+   * asked for while the page is working; a failed page has ended its
+   * machine, so an answer still coming then is ignored.
+   */
+  private suspended(message: Record<string, unknown>): void {
+    if (this.session.state.kind !== "saving") {
+      if (this.failure === null) this.fail("the worker sent a suspended message nothing asked for");
+      return;
+    }
+    const { saved, refused, reason } = message;
+    if (saved === true) return this.session.saved({ saved });
+    if (saved !== false || typeof refused !== "boolean" || typeof reason !== "string")
+      return this.fail("the worker sent a malformed suspended message");
+    this.session.saved({ saved, refused, reason });
+  }
+
+  /* The machine has ended: the session holds nothing, and its worker answers no more. */
+  private endMachine(): void {
+    this.session.ended();
   }
 
   /* The test hook over this page; web/main.ts exposes it when testHookWanted. */
@@ -587,10 +656,30 @@ export class Page {
   private showPhase(): void {
     for (const button of this.view.typeButtons) button.disabled = this.phase !== "running";
     this.view.screen.dataset.phase = this.phase;
-    const { state, words } = LIGHT[this.phase];
+    const { state, words } = this.phase === "running" && this.session.state.kind === "held" ? PAUSED : LIGHT[this.phase];
     this.view.light.className = state;
     this.view.light.title = words;
     this.view.light.setAttribute("aria-label", words);
+  }
+
+  /*
+   * The session's state on the page: the Pause button reads Continue while
+   * paused, and Continue then works whatever the storage says; else Pause
+   * is enabled while it would save. A held machine's run light and status
+   * line say paused.
+   */
+  private showSession(): void {
+    const paused = this.session.paused;
+    this.view.pauseButton.textContent = paused ? "Continue" : "Pause";
+    this.view.pauseButton.disabled = !paused && !this.session.canPause;
+    this.showPhase();
+    if (this.phase === "running") this.setStatus(this.runText(), this.view.status.title);
+  }
+
+  /* The status line's run state: paused while held, else whether the machine is idle; with the started note. */
+  private runText(): string {
+    const held = this.session.state.kind === "held";
+    return this.withNote(held ? "paused" : this.lastRun?.idle === true ? "running, idle" : "running");
   }
 
   /* Failed once the page has failed, whatever it was doing. */
@@ -598,10 +687,25 @@ export class Page {
     return this.failure === null ? this.progress : "failed";
   }
 
-  /* Input reaches the worker only while its machine runs and the page has not failed. */
+  /*
+   * Input reaches the worker only while its machine runs and the page has
+   * not failed. The user's key or mouse button makes the machine worth
+   * keeping and continues a held one (web/autosuspend.ts); the page's own
+   * typing does neither. Motion alone (the switches as last posted) does
+   * not continue it, and is not posted while the session saves or holds,
+   * where the worker would only queue it; a press or release always is.
+   */
   private send(event: InputEvent): void {
     if (event.type === "key") this.typing.cancel();
-    if (this.phase === "running") this.post(event);
+    if (this.phase !== "running") return;
+    if (event.type === "mouse" && event.switches === this.switches) {
+      if (this.session.state.kind !== "idle") return;
+    } else if (!this.typing.own) {
+      this.session.touched();
+      this.session.continue();
+    }
+    if (event.type === "mouse") this.switches = event.switches;
+    this.post(event);
   }
 
   /* Posts to the worker; a failed page starts no machine, even one whose images were read before it failed. */

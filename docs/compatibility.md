@@ -106,6 +106,20 @@ says that an older version of the page made it when the session descends
 from another shipped checkpoint or was saved without a record of its
 origin (web/checkpoint.ts startedText); Reset discards the session.
 
+A session is saved every two minutes while the machine runs, when the tab
+is hidden (a machine the user has typed into or clicked, or one resumed),
+and by Pause or Suspend when hidden (web/autosuspend.ts), which
+then hold the machine; a held machine keeps its memory, since freeing it
+would mean repeating the whole start. A machine continued after a hold
+leaves the held checkpoint as the resume point until the next save, so a
+reload within two minutes of continuing, with no disk write since,
+resumes the older state. The disk overlay is saved by its own
+write-behind pass, so a guest's disk write after the last checkpoint keeps
+that checkpoint from loading and the next load cold boots. The question on
+closing is the browser's own, shown only after the user interacted with
+the page and mostly not on phones. A machine whose disk's changes are kept
+in memory only cannot be paused or suspended.
+
 ## Microloads other than the release's
 
 The microload record (engine 3.6), and with it the macroinstruction

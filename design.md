@@ -835,10 +835,29 @@ refuses on any mismatch and cold boots instead. It is written as a new
 generation and becomes current by one atomic record update; the machine
 keeps running if the save fails. Timeouts around a save count time the
 worker was awake, because a frozen background tab otherwise expires them.
-On mobile browsers, which discard hidden tabs, the page
-checkpoints when it is hidden. Beside it an advisory session record
-names what the session descends from (the shipped checkpoint's digest,
-or power-on) and when it was saved, so a page that resumes the session
+The worker checkpoints a running machine every two minutes. The page
+also saves the session itself (`web/autosuspend.ts`): the worker holds the
+machine, running no slices, while it takes the checkpoint, so the state
+stored is the state held. Whether the machine stays held afterwards has
+one owner on the page, the session, in one of three states: idle, saving
+(then held, or then running on) or held, by Pause or by the hidden tab.
+Hiding the tab saves a machine worth keeping (one the user typed into or
+clicked, or one resumed) and lets it run on. Suspend when hidden, a
+Settings switch, holds it while the tab stays hidden: on by default on
+phones and tablets, which discard hidden tabs, holding at once there;
+off by default elsewhere, holding after 30 seconds hidden. Pause in the
+command bar holds it until Continue, or the user's key or click on the
+screen; Pause during a hide's save or hold makes it Pause's. The
+machine stays held only when its checkpoint is stored; a save that is
+not stored releases it, and one the core refused is tried again a few
+times while the tab stays hidden. Continuing leaves the stored checkpoint
+as the resume point until the next one supersedes it, and a disk write
+after it keeps it from loading. Closing the page while a machine worth
+keeping runs unsaved asks the browser's question; a user who stays is
+offered Pause.
+
+Each checkpoint also writes an advisory session record, which names what
+the session descends from (the shipped checkpoint's digest, or power-on) and when it was saved, so a page that resumes the session
 says so on its status line, with the date, and says when an older
 version of the page made it; the record never decides whether the image
 loads.
@@ -1017,7 +1036,10 @@ left out because its clock follows the host. Its first steps type through
 the browser's own keyboard events, so the key map from
 `KeyboardEvent.code` to Space Cadet keys is checked end to end, and the
 rest through the hook. Playwright does not hide a page,
-so the hidden page's path is tested under Node.
+so the hidden page's path (the checkpoint on hiding and Suspend when
+hidden) is tested under Node; a browser test types into the machine,
+pauses it and reloads the page, which asks no question and resumes the
+paused session.
 
 ### 13.3 Performance
 

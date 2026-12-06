@@ -37,6 +37,7 @@
     <div class="group">
       <button id="reset" disabled title="Discard your saved session and the disk's changes kept in this browser, and start a fresh machine from the shipped Listener checkpoint">Reset</button>
       <button id="cold-boot" disabled title="Boot the disk from power-on, keeping its saved changes">Cold boot</button>
+      <button id="pause" disabled title="Save the session and hold the machine; Continue, or a key or click on the screen, goes on, and a page closed meanwhile resumes it">Pause</button>
     </div>
     <div class="group">
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks">Keys</button>
@@ -46,6 +47,8 @@
       <a id="about-link" class="item" href="#about">About</a>
     </div>
   </nav>
+  <div id="leave-offer" class="window" role="alert" hidden>Pause to save this session before closing?
+    <button id="leave-pause">Pause</button></div>
   <div id="screen-area">
     <div id="rig">
       <div id="monitor">
@@ -145,6 +148,15 @@
       <p><label><input type="radio" name="rendering" value="sharp"> Sharp</label>: the most whole device pixels
         a pixel that fit, every edge hard, though the screen may then not fill the window.</p>
     </div>
+    <h3>Saving the session</h3>
+    <p>Pause, beside Cold boot, saves the running machine's session in this browser and holds it; Continue, or
+      a key or click on the screen, goes on, and a page closed meanwhile resumes the session when it loads.
+      Hiding the tab saves the session of a machine you have typed into or clicked, and it runs on.</p>
+    <p><label class="check"><input id="suspend-hidden" type="checkbox"> Suspend when hidden</label>:
+      while the tab is hidden, the machine is also held, and it goes on when the tab is shown.
+      On phones and tablets, which may close a hidden tab, it is on by default and holds at once; elsewhere it
+      is off by default and holds after the tab has been hidden 30 seconds.
+      <span id="suspend-kept" role="status"></span></p>
     <h3>Logging in</h3>
     <p>System 100 opens no file before someone logs in. When the machine starts from the shipped Listener
       checkpoint with the Chaosnet peer attached, the page types <code>(login 'name)</code> into the Listener

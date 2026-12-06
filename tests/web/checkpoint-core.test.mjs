@@ -136,7 +136,7 @@ test("the release disk starts at the Listener, and a checkpoint over its saved d
       });
       const writer = new WriteBehind(store, coreDisk(core, base), (text) => notices.push(text));
       const checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: (t) => notices.push(t),
-        origin: "power-on", now: 0 });
+        origin: "power-on", clock: () => 0 });
       return { core, point, checkpointer, store };
     };
 

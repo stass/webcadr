@@ -347,6 +347,28 @@ test("under an idle policy quiet slices sleep to the policy's rate, and input wa
   assert.equal(host.delays.at(-1), 0);
 });
 
+test("a held loop runs no slice, even for input, until it is released, then takes the input it queued", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock, { msPerRun: 1 });
+  const loop = new RunLoop(core, host, options({ idle: { quietSlices: 1, stepsPerSecond: 1_000_000 } }));
+  loop.start();
+  host.run(2); // a quiet slice, then an idle one that sleeps
+  const before = runs(core);
+  const delays = host.delays.length;
+  loop.hold();
+  loop.input({ type: "key", word: 5 });
+  assert.equal(host.delays.length, delays, "input does not wake a held loop");
+  host.run(host.pending.length); // the callback scheduled before the hold runs nothing
+  assert.equal(runs(core), before);
+  loop.release();
+  assert.equal(host.delays.at(-1), 0);
+  host.run();
+  assert.ok(runs(core) > before);
+  assert.ok(core.calls.some((c) => c[0] === "key"));
+  loop.release(); // releasing a loop that is not held schedules nothing more
+  assert.equal(host.pending.length, 1);
+});
+
 test("a stop posts the screen as the stopping chunk left it", () => {
   const host = manualHost();
   const core = scriptedCore(host.clock, { script: (n, c) => { c.poke(0, 0xdead); return Status.HALT; } });

@@ -71,9 +71,11 @@ export type ShownMessage = { type: "shown"; serial: number };
 /*
  * Page to worker, for the saved disk (design.md 10.2): the page is hidden,
  * so save the disk's changes now; send the disk as it stands as a
- * disk-image message.
+ * disk-image message; save the session, holding the machine until a
+ * continue message when it is stored, answered by a suspended message
+ * (web/autosuspend.ts Session); end the hold.
  */
-export type DiskMessage = { type: "hidden" } | { type: "export" };
+export type DiskMessage = { type: "hidden" } | { type: "export" } | { type: "suspend" } | { type: "continue" };
 /*
  * Page to worker, for the Chaosnet peer's files (docs/chaosnet-peer.md
  * 6.3, 6.4): add a file the user handed over to the upload store, which
@@ -91,10 +93,12 @@ export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage
 export type WorkerMessage =
   /*
    * The machine runs: from where it started (web/checkpoint.ts StartPoint),
-   * whether the Chaosnet peer is attached, and for a resumed session the
-   * words the status line keeps (web/checkpoint.ts resumedNote), else "".
+   * whether the Chaosnet peer is attached, for a resumed session the words
+   * the status line keeps (web/checkpoint.ts resumedNote), else "", and
+   * whether its session can be saved (a saved disk; a suspend message
+   * answers so).
    */
-  | { type: "started"; from: StartPoint; peer: boolean; note: string }
+  | { type: "started"; from: StartPoint; peer: boolean; note: string; checkpoints: boolean }
   | { type: "status"; status: RunStatus }
   | FrameMessage
   | { type: "notice"; text: string }
@@ -108,7 +112,13 @@ export type WorkerMessage =
   /* The guest completed a file under /download/, which awaits the user's answer. */
   | { type: "download"; id: number; name: string; size: number }
   /* The bytes of the download the user chose to save, in order. */
-  | { type: "download-file"; id: number; parts: Uint8Array<ArrayBuffer>[] };
+  | { type: "download-file"; id: number; parts: Uint8Array<ArrayBuffer>[] }
+  /*
+   * The answer to a suspend message: the session is stored and the machine
+   * held; or it is not, the machine runs on, and whether the core refused
+   * the image (else the storage failed), and why.
+   */
+  | { type: "suspended"; saved: true } | { type: "suspended"; saved: false; refused: boolean; reason: string };
 
 /* The checked message, or the reason it is refused. */
 export type Checked = { ok: true; message: PageMessage } | { ok: false; reason: string };
@@ -161,6 +171,8 @@ export function checkPageMessage(data: unknown): Checked {
       return { ok: true, message: { type: "shown", serial: data.serial } };
     case "hidden":
     case "export":
+    case "suspend":
+    case "continue":
       return { ok: true, message: { type: data.type } };
     case "upload":
       if (typeof data.name !== "string" || data.name.length === 0 || data.name.length > NAME_MAX)

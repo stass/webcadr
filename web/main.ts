@@ -9,7 +9,9 @@
 // a disk file the user picks in Settings, and shows the
 // worker's status, notices, stop report and frames, and whether the
 // disk's changes are saved; it exports the disk to the browser's save
-// and tells the worker when the page is hidden.
+// and tells the worker when the page is hidden. It passes the session
+// (web/autosuspend.ts, owned by the page) the Pause button, the Settings
+// switch Suspend when hidden, visibilitychange and beforeunload.
 // It takes uploads from the file picker and from files dropped anywhere on
 // the page, and asks each download's question in a modal dialog
 // (web/transfers.ts).
@@ -20,12 +22,13 @@
 // the elements, and web/index.html shows a failure before them.
 
 import { attachInput } from "./input.ts";
+import { autoSuspendChoice, autoSuspendDelay, autoSuspendOn, isMobile, LEAVE_OFFER_MS, LEAVE_STAYED_MS } from "./autosuspend.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
 import { arrangeKeys } from "./key-clusters.ts";
 import { renderHelp } from "./help.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
-import { type Rendering, screenScale, storedRendering } from "./screen.ts";
+import { screenScale, storedRendering } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -38,6 +41,7 @@ const canvas = byId<HTMLCanvasElement>("screen");
 const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
 const palette = byId<HTMLElement>("palette");
+const textSink = byId<HTMLTextAreaElement>("text-sink");
 const exportButton = byId<HTMLButtonElement>("export");
 const resetButton = byId<HTMLButtonElement>("reset");
 const coldBootButton = byId<HTMLButtonElement>("cold-boot");
@@ -89,6 +93,27 @@ const settingsStore: SettingsStore = (() => {
 })();
 const loginSettings = readLoginSettings(settingsStore);
 
+/* Another setting kept in settingsStore, or null when absent or the browser refuses the storage. */
+function readSetting(key: string): string | null {
+  try {
+    return settingsStore?.getItem(key) ?? null;
+  } catch (error) {
+    if (error instanceof DOMException) return null;
+    throw error;
+  }
+}
+/* Keeps a setting for the next load; answers the words that say whether it was kept. */
+function keepSetting(key: string, value: string): string {
+  try {
+    if (settingsStore === undefined) return "Not kept: this browser keeps no page storage here.";
+    settingsStore.setItem(key, value);
+    return "Kept.";
+  } catch (error) {
+    if (!(error instanceof DOMException)) throw error;
+    return `Not kept: ${error.message}.`;
+  }
+}
+
 /*
  * The Help panel (web/help.ts): a Type it button types its form through
  * the page, then closes the panel and gives the screen the focus, so the
@@ -100,6 +125,11 @@ const typeButtons = renderHelp(document, byId<HTMLElement>("help-body"), (text) 
   location.hash = "";
   canvas.focus();
 });
+
+/* Suspend when hidden, the Settings switch: its stored choice, once the user set it, wins over the device's default. */
+const SUSPEND_KEY = "webcadr-suspend-hidden";
+const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userAgent);
+let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
 const page = new Page({
   status: statusLine,
@@ -120,7 +150,9 @@ const page = new Page({
   persistence: navigator.storage,
   login: () => readLoginSettings(settingsStore),
   typeButtons,
-}, (send) => attachInput({ screen: canvas, sink: byId<HTMLTextAreaElement>("text-sink"), document, window, palette,
+  pauseButton: byId<HTMLButtonElement>("pause"),
+  suspendDelay: () => autoSuspendDelay(suspendChoice, mobile),
+}, (send) => attachInput({ screen: canvas, sink: textSink, document, window, palette,
   scale: () => shownScale }, send));
 page.watch(window);
 /* web/input.ts filled the palette above; its keys go to their clusters as keycaps (web/key-clusters.ts). */
@@ -207,27 +239,12 @@ let shownScale = 1;
  * in a WebView with it off) leaves the default and the choice unsaved.
  */
 const RENDERING_KEY = "webcadr-rendering";
-function loadRendering(): Rendering {
-  try {
-    return storedRendering(globalThis.localStorage?.getItem(RENDERING_KEY) ?? null);
-  } catch (error) {
-    if (error instanceof DOMException) return storedRendering(null);
-    throw error;
-  }
-}
-function saveRendering(value: Rendering): void {
-  try {
-    globalThis.localStorage?.setItem(RENDERING_KEY, value);
-  } catch (error) {
-    if (!(error instanceof DOMException)) throw error;
-  }
-}
-let rendering = loadRendering();
+let rendering = storedRendering(readSetting(RENDERING_KEY));
 for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="rendering"]')) {
   choice.checked = choice.value === rendering;
   choice.onchange = () => {
     rendering = storedRendering(choice.value);
-    saveRendering(rendering);
+    keepSetting(RENDERING_KEY, rendering);
     fit();
   };
 }
@@ -311,10 +328,79 @@ if (context !== null && unscaledContext !== null) {
     }
     void page.upload([...(files ?? [])]);
   });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") page.hidden();
-  });
-  addEventListener("pagehide", () => page.hidden());
+  wireSession();
   /* The machine starts by itself, once everything above is wired. */
   page.ready();
+}
+
+/*
+ * The session (web/autosuspend.ts, owned by the page) wired to the
+ * browser: visibilitychange, the Pause button, the Settings switch, and
+ * the question on closing a machine worth keeping that runs or is being
+ * saved (the browser's own text, after the user interacted; mostly not on
+ * phones). Nothing can be saved from inside the question, and a user who
+ * stays may go on working, so nothing happens by itself: a notice offers
+ * Pause for a moment. Timers wait while Chrome and Safari ask; Firefox
+ * asks from its parent process, so the page also waits to have the focus
+ * back.
+ */
+function wireSession(): void {
+  const { session } = page;
+  /* Hidden, the disk's changes are saved at once, and the session as the Settings switch says. */
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      page.hidden();
+      session.hidden();
+    } else {
+      session.shown();
+    }
+  });
+  byId<HTMLButtonElement>("pause").onclick = () => (session.paused ? session.continue() : session.pause());
+
+  const suspendHidden = byId<HTMLInputElement>("suspend-hidden");
+  const suspendKept = byId<HTMLElement>("suspend-kept");
+  suspendHidden.checked = autoSuspendOn(suspendChoice, mobile);
+  suspendHidden.onchange = () => {
+    suspendChoice = suspendHidden.checked;
+    suspendKept.textContent = keepSetting(SUSPEND_KEY, String(suspendChoice));
+  };
+
+  const leaveOffer = byId<HTMLElement>("leave-offer");
+  let stayedTimer: ReturnType<typeof setTimeout> | undefined;
+  let offerTimer: ReturnType<typeof setTimeout> | undefined;
+  let onFocus: (() => void) | null = null;
+  const stopWaiting = () => {
+    clearTimeout(stayedTimer);
+    if (onFocus !== null) removeEventListener("focus", onFocus);
+    onFocus = null;
+  };
+  /* The user stayed: Pause is offered for a moment; doing nothing keeps the machine running. */
+  const stayed = () => {
+    if (!session.canPause || session.state.kind !== "idle") return;
+    leaveOffer.hidden = false;
+    clearTimeout(offerTimer);
+    offerTimer = setTimeout(() => { leaveOffer.hidden = true; }, LEAVE_OFFER_MS);
+  };
+  addEventListener("beforeunload", (event) => {
+    if (!session.asksOnLeaving) return;
+    event.preventDefault();
+    event.returnValue = ""; /* engines before the preventDefault() form */
+    stopWaiting();
+    stayedTimer = setTimeout(() => {
+      if (document.hasFocus()) return stayed();
+      onFocus = () => {
+        stopWaiting();
+        stayed();
+      };
+      addEventListener("focus", onFocus);
+    }, LEAVE_STAYED_MS);
+  });
+  byId<HTMLButtonElement>("leave-pause").onclick = () => {
+    leaveOffer.hidden = true;
+    session.pause();
+  };
+  addEventListener("pagehide", () => {
+    page.hidden();
+    stopWaiting();
+  });
 }

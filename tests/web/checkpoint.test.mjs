@@ -6,8 +6,9 @@
 // was saved at, and whose load refuses another, as the core's does: the
 // slots' alternation and their refusal of a torn or foreign slot after a
 // crash at every step; a checkpoint pairs with the write-behind pass it
-// starts, and one whose pass fails is reported and leaves the machine
-// running; the start point resume chooses; and kill-and-reload, which
+// starts, and one whose pass fails is answered and leaves the machine
+// running; a session save holds the run loop until it is stored, and
+// releases it when it is not; the start point resume chooses; and kill-and-reload, which
 // resumes the checkpoint over the saved disk, or cold boots once the disk
 // has moved past it. tests/web/checkpoint-core.test.mjs runs the real core.
 //
@@ -16,7 +17,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BlockStore, crc32, EXTENT_BLOCKS, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-store.ts";
-import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, RECORD_FILE, resume,
+import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, holdAndTake, RECORD_FILE, resume,
   resumedNote, sessionOrigin, startedText, SLOT_HEADER_BYTES } from "../../web/checkpoint.ts";
 import { BLOCK_BYTES } from "../../web/core.ts";
 import { CRASH_MODES, MemoryStorage } from "./memory-storage.mjs";
@@ -165,7 +166,7 @@ async function session(storage, { reports = [] } = {}) {
   const slots = new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY));
   const writer = new WriteBehind(store, disk, (text) => reports.push(text));
   const checkpointer = new Checkpointer({ writer, slots, save: () => machine.save(), report: (text) => reports.push(text),
-    origin: "power-on", now: 0 });
+    origin: "power-on", clock: () => 0 });
   return { store, disk, machine, slots, writer, checkpointer, reports };
 }
 
@@ -176,47 +177,58 @@ test("a checkpoint lands only after the pass that saves its disk, so the two nam
   s.disk.write(1, 0x11);
   s.disk.write(EXTENT_BLOCKS + 2, 0x22);
   s.machine.state = 41;
-  await s.checkpointer.take();
+  assert.deepEqual(await s.checkpointer.take(), { saved: true });
   assert.equal(s.store.generation, 2n);
   const image = JSON.parse(new TextDecoder().decode(await new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY)).read()));
   assert.deepEqual(image, { state: 41, overlay: Buffer.from(s.store.id).toString("hex"), generation: "2" });
   assert.deepEqual(s.reports, []);
 });
 
-test("a checkpoint whose pass fails is reported once, writes no slot and leaves the machine running", async () => {
+test("a checkpoint whose pass fails is answered as the storage's failure, writes no slot and leaves the machine running", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);
   s.machine.setOverlay(s.store.id);
   storage.failWrite = (name) => name.startsWith("e");
   s.disk.write(3, 0x33);
-  await s.checkpointer.take();
+  const failed = await s.checkpointer.take();
+  assert.equal(failed.saved, false);
+  assert.equal(failed.refused, false, "a failed pass is the storage's, not the core's refusal");
+  assert.match(failed.reason, /./);
   assert.equal(await s.slots.read(), null);
-  assert.equal(s.reports.length, 2);
+  assert.equal(s.reports.length, 1, "take() leaves telling the user to its caller");
   assert.match(s.reports[0], /changes are no longer saved/);
-  assert.match(s.reports[1], /not checkpointed/);
   await s.checkpointer.take();
-  assert.equal(s.reports.length, 3, "the writer reports its failure once");
+  assert.equal(s.reports.length, 1, "the writer reports its failure once");
   s.machine.state++;
 });
 
-test("a refused save is reported and the disk is still saved", async () => {
+test("a refused save is answered as the core's refusal, a periodic one is reported, and the disk is still saved", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);
-  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", now: 0,
+  let now = 0;
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", clock: () => now,
     save: () => { throw new Error("the state is not saved: stopped"); }, report: (text) => s.reports.push(text) });
   s.disk.write(3, 0x33);
-  await checkpointer.take();
+  const refused = await checkpointer.take();
+  assert.deepEqual(refused, { saved: false, refused: true, reason: "the state is not saved: stopped" });
+  assert.deepEqual(s.reports, []);
+  now = CHECKPOINT_MS;
+  checkpointer.sliceEnded();
+  await checkpointer.close();
+  assert.equal(s.reports.length, 1);
   assert.match(s.reports[0], /not checkpointed.*stopped/);
   assert.equal(await s.slots.read(), null);
 });
 
-test("checkpoints are taken every CHECKPOINT_MS of slices, one at a time, those asked for meanwhile once after, and none after close", async () => {
+test("checkpoints are taken every CHECKPOINT_MS of slices after the last, one at a time, those asked for meanwhile once after, and none after close", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);
   let saves = 0;
-  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", now: 1000, report: (text) => s.reports.push(text),
-    save: () => { saves++; return s.machine.save(); } });
-  checkpointer.sliceEnded(1000 + CHECKPOINT_MS - 1);
+  let now = 1000;
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", clock: () => now,
+    report: (text) => s.reports.push(text), save: () => { saves++; return s.machine.save(); } });
+  now += CHECKPOINT_MS - 1;
+  checkpointer.sliceEnded();
   assert.equal(saves, 0);
   const first = checkpointer.take();
   const next = checkpointer.take();
@@ -224,13 +236,57 @@ test("checkpoints are taken every CHECKPOINT_MS of slices, one at a time, those 
   assert.equal(saves, 1, "one runs");
   await Promise.all([first, next]);
   assert.equal(saves, 2);
-  checkpointer.sliceEnded(1000 + CHECKPOINT_MS);
+  now += CHECKPOINT_MS - 1;
+  checkpointer.sliceEnded();
+  assert.equal(saves, 2, "the interval restarts at the last checkpoint asked for");
+  now += 1;
+  checkpointer.sliceEnded();
   assert.equal(saves, 3, "the slice took one");
+  checkpointer.sliceEnded();
   await checkpointer.take();
   assert.equal(saves, 4, "and one after it for the caller");
   await checkpointer.close();
   await checkpointer.take();
+  now += CHECKPOINT_MS;
+  checkpointer.sliceEnded();
   assert.equal(saves, 4);
+  assert.deepEqual(s.reports, []);
+});
+
+/* A run loop that records its hold and release (web/machine.ts RunLoop). */
+function fakeLoop() {
+  const loop = { calls: [] };
+  loop.hold = () => loop.calls.push("hold");
+  loop.release = () => loop.calls.push("release");
+  return loop;
+}
+
+test("a session save holds the loop before the image is taken and keeps it held once stored", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  const loop = fakeLoop();
+  const checkpointer = { take: () => (loop.calls.push("take"), s.checkpointer.take()) };
+  assert.deepEqual(await holdAndTake(loop, checkpointer), { saved: true });
+  assert.deepEqual(loop.calls, ["hold", "take"]);
+  assert.notEqual(await s.slots.read(), null);
+});
+
+test("a session save that is not stored releases the loop and answers why", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  storage.failWrite = (name) => name.startsWith("e");
+  s.disk.write(3, 0x33);
+  const loop = fakeLoop();
+  const failed = await holdAndTake(loop, s.checkpointer);
+  assert.equal(failed.saved, false);
+  assert.equal(failed.refused, false);
+  assert.deepEqual(loop.calls, ["hold", "release"]);
+  const refusing = fakeLoop();
+  const refused = await holdAndTake(refusing, { take: async () => ({ saved: false, refused: true, reason: "busy" }) });
+  assert.deepEqual(refused, { saved: false, refused: true, reason: "busy" });
+  assert.deepEqual(refusing.calls, ["hold", "release"]);
 });
 
 /* The resume options for a machine, with the notices kept. */
@@ -374,13 +430,13 @@ test("a slot whose sequence number belongs to the other file is refused", async 
   assert.equal(await new CheckpointSlots(dir).read(), null);
 });
 
-test("a checkpoint asked for while one runs is taken after it, so a hide after a write is not left with the older one", async () => {
+test("a checkpoint asked for while one runs is taken after it, so a save after a guest's write is not left with the older one", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);
   s.machine.setOverlay(s.store.id);
   s.disk.write(1, 0x11);
   const periodic = s.checkpointer.take();
-  /* The periodic pass has copied the disk at generation 1; the guest writes, then the page is hidden. */
+  /* The periodic pass has copied the disk at generation 1; the guest writes, then the page saves the session. */
   await Promise.resolve();
   s.disk.write(2, 0x22);
   s.machine.state = 7;
@@ -421,7 +477,7 @@ test("a checkpoint writes its session record, and a missing or malformed record 
   const s = await session(storage);
   assert.equal(await s.slots.record(), null, "no record before the first checkpoint");
   const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, save: () => s.machine.save(),
-    report: (text) => s.reports.push(text), origin: SHIPPED, now: 0 });
+    report: (text) => s.reports.push(text), origin: SHIPPED, clock: () => 0 });
   const before = Date.now();
   s.machine.setOverlay(s.store.id);
   s.machine.state = 3;

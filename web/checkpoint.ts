@@ -254,13 +254,23 @@ function writeAll(file: StorageFile, bytes: Uint8Array, at: number): void {
 }
 
 /*
- * Takes host checkpoints of the running machine: when the page is hidden
- * (mobile browsers discard hidden tabs) and every CHECKPOINT_MS while it
- * runs. save is the core's state image (web/core.ts saveState), which
- * throws on a refusal; each checkpoint's session record names origin
- * (sessionOrigin) and the time. One checkpoint runs at a time. A failure is
- * reported through report and the machine runs on; a failed write-behind
- * pass has already stopped the saved disk, as the writer reports.
+ * What a checkpoint came to: stored, or not, and then whether the core
+ * refused the image (refused; the machine's state may allow one later) or
+ * the storage failed, and why.
+ */
+export type CheckpointResult = { saved: true } | { saved: false; refused: boolean; reason: string };
+
+/*
+ * Takes host checkpoints of the running machine: every CHECKPOINT_MS of
+ * slices, and when the page saves the session (holdAndTake). save is the
+ * core's state image (web/core.ts saveState), which throws on a refusal.
+ * One checkpoint runs at a time, and each restarts the CHECKPOINT_MS
+ * interval (clock). take() answers whether the checkpoint is stored and
+ * leaves telling the user to its caller: a periodic checkpoint that is not
+ * stored is reported through report, and a session save's answer goes to
+ * the page. Either way the machine runs on; a failed write-behind pass has
+ * already stopped the saved disk, as the writer reports. Each checkpoint's
+ * session record names origin (sessionOrigin) and the time.
  */
 export class Checkpointer {
   private readonly writer: WriteBehind;
@@ -268,33 +278,39 @@ export class Checkpointer {
   private readonly save: () => Uint8Array;
   private readonly report: (text: string) => void;
   private readonly origin: string;
+  private readonly clock: () => number;
   private lastTaken: number;
-  private running: Promise<void> | undefined;
+  private running: Promise<CheckpointResult> | undefined;
   /* The one checkpoint asked for while another runs, taken once that one ends. */
-  private next: Promise<void> | undefined;
+  private next: Promise<CheckpointResult> | undefined;
   private closed = false;
 
   constructor(options: { writer: WriteBehind; slots: CheckpointSlots; save: () => Uint8Array;
-    report: (text: string) => void; origin: string; now: number }) {
-    ({ writer: this.writer, slots: this.slots, save: this.save, report: this.report, origin: this.origin } = options);
-    this.lastTaken = options.now;
+    report: (text: string) => void; origin: string; clock: () => number }) {
+    ({ writer: this.writer, slots: this.slots, save: this.save, report: this.report, origin: this.origin,
+      clock: this.clock } = options);
+    this.lastTaken = this.clock();
   }
 
-  sliceEnded(now: number): void {
-    if (now - this.lastTaken < CHECKPOINT_MS) return;
-    this.lastTaken = now;
-    void this.take();
+  /* A slice ended: a checkpoint is due CHECKPOINT_MS after the last one began. */
+  sliceEnded(): void {
+    if (this.closed || this.clock() - this.lastTaken < CHECKPOINT_MS) return;
+    void this.take().then((result) => {
+      if (!result.saved) this.report(`the machine is not checkpointed, so a reload cold boots: ${result.reason}`);
+    });
   }
 
   /*
    * Takes a checkpoint of the machine as it is now, unless the checkpointer
-   * is closed, and resolves once it has ended. While one runs, the next is
-   * taken after it: the running one may hold an older disk generation than
-   * the caller has seen written (a hide after a write), and every caller
-   * asking meanwhile shares that one next checkpoint.
+   * is closed, and resolves once it has ended, with whether it is stored.
+   * While one runs, the next is taken after it: the running one may hold an
+   * older disk generation than the caller has seen written (a session save
+   * after a guest's disk write), and every caller asking meanwhile shares
+   * that one next checkpoint.
    */
-  take(): Promise<void> {
-    if (this.closed) return Promise.resolve();
+  take(): Promise<CheckpointResult> {
+    if (this.closed) return Promise.resolve({ saved: false, refused: false, reason: "checkpoints are closed" });
+    this.lastTaken = this.clock();
     if (this.running !== undefined) {
       this.next ??= this.running.then(() => {
         this.next = undefined;
@@ -302,15 +318,22 @@ export class Checkpointer {
       });
       return this.next;
     }
-    this.running = (async () => {
+    this.running = (async (): Promise<CheckpointResult> => {
+      /* Set when the core refused the image, as opposed to the storage failing. */
+      let refused = false;
       try {
-        const image = await this.writer.saveWith(this.save);
+        const image = await this.writer.saveWith(() => {
+          refused = true;
+          const taken = this.save();
+          refused = false;
+          return taken;
+        });
         await this.slots.write(image);
         /* Advisory (see the top of this file): the slot is written, so a failed record is not reported. */
         await this.slots.writeRecord({ origin: this.origin, savedAt: Date.now() }).catch(() => undefined);
+        return { saved: true };
       } catch (error) {
-        this.report(`the machine is not checkpointed, so a reload cold boots: ${
-          error instanceof Error ? error.message : String(error)}`);
+        return { saved: false, refused, reason: error instanceof Error ? error.message : String(error) };
       } finally {
         this.running = undefined;
       }
@@ -321,8 +344,23 @@ export class Checkpointer {
   /* Takes no more checkpoints; resolves once the running one has ended. */
   close(): Promise<void> {
     this.closed = true;
-    return this.next ?? this.running ?? Promise.resolve();
+    return (this.next ?? this.running ?? Promise.resolve()).then(() => undefined);
   }
+}
+
+/*
+ * Saves the session for the page (web/autosuspend.ts Session): the loop
+ * runs no slice from here, so the image taken is the machine as held.
+ * Stored, the loop stays held until the page's continue message (the page
+ * sends one at once when it wanted only the checkpoint); not stored, it
+ * runs on.
+ */
+export async function holdAndTake(loop: { hold(): void; release(): void },
+  checkpointer: Pick<Checkpointer, "take">): Promise<CheckpointResult> {
+  loop.hold();
+  const result = await checkpointer.take();
+  if (!result.saved) loop.release();
+  return result;
 }
 
 /* What the machine started from. */

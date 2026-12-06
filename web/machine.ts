@@ -129,6 +129,7 @@ export class RunLoop {
   private generation = 0;
   private stopped = false;
   private sleeping = false;
+  private held = false;
   private quietSlices = 0;
   /* The screen's rows the page has not had yet, and when the last frame was posted. */
   private readonly rows = new ScreenRows();
@@ -156,6 +157,27 @@ export class RunLoop {
 
   start(): void {
     this.scheduleSlice(0);
+  }
+
+  /*
+   * Runs no slice until release(): the processor executes nothing while
+   * the session is saved and held (web/checkpoint.ts holdAndTake). What
+   * the worker hands the core outside slices, such as a file the user
+   * uploads to the Chaosnet peer, may still change it meanwhile. The
+   * scheduled slice is dropped as a wake drops a sleeping one; input still
+   * queues, and is taken once released.
+   */
+  hold(): void {
+    this.held = true;
+    this.sleeping = false;
+    this.generation++;
+  }
+
+  /* Ends a hold: the next slice runs at once. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    if (!this.stopped) this.scheduleSlice(0);
   }
 
   input(event: InputEvent): void {

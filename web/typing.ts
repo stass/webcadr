@@ -48,6 +48,11 @@ export class PacedTyping {
   /* True while the queue's own keys reach the page, which cancel leaves alone. */
   private typing = false;
 
+  /* The key reaching the page now is the queue's own. */
+  get own(): boolean {
+    return this.typing;
+  }
+
   constructor(type: (text: string) => void) {
     this.type = type;
   }

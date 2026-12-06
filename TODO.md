@@ -1034,6 +1034,11 @@ that falls outside or between its packages.
   memory-only. Add a browser test (start, let the write-behind land, Cold
   boot and expect "saved", Reset and expect the discard notice and the
   shipped checkpoint); if the race shows, retry the open briefly.
+- [Low] web/checkpoint.ts, web/block-store.ts: persist the disk overlay
+  only together with host checkpoints (one commit per save) so a saved
+  session always pairs; not needed while ordinary use writes no blocks
+  (results 2026-12-05-disk-write-rate); revisit if collector-heavy or long
+  paging sessions on the page lose their session.
 - [Low] web/main.ts, web/style.css: the Keys pop-up takes focus off the
   screen and does not close on Escape; on short wide windows (about
   1200x420) the key clusters clip their rows.
