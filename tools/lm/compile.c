@@ -15,7 +15,7 @@
 #include "compile.h"
 #include "file.h"
 #include "micro_machine.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/aot.h"
 
 /*
  * The boot form's step limit (P9): ten times the 1,352,365 steps the
@@ -197,7 +197,7 @@ append(char *text, size_t *at, size_t end, const char *s)
  * Returns false after a report.
  */
 static bool
-write_report(const char *path, lm_cadr_fetch_t *fetch, const lm_jit_report_t *report)
+write_report(const char *path, lm_cadr_fetch_t *fetch, const lm_aot_report_t *report)
 {
 	enum { LINE_BYTES = 160 };
 	char *text = malloc((size_t)LM_CADR_CONTROL_STORE_WORDS * LINE_BYTES);
@@ -219,7 +219,7 @@ write_report(const char *path, lm_cadr_fetch_t *fetch, const lm_jit_report_t *re
 		fits = append(text, &at, end, head);
 		for (uint32_t op = 0; fits && op < LM_T1_OPERATIONS; op++)
 			if (report->calls[a] & (1u << op))
-				fits = append(text, &at, end, " ") && append(text, &at, end, lm_jit_operation_name(op));
+				fits = append(text, &at, end, " ") && append(text, &at, end, lm_aot_operation_name(op));
 		fits = fits && append(text, &at, end, report->calls[a] != 0 ? "\n" : " -\n");
 	}
 	if (!fits) {
@@ -235,7 +235,7 @@ write_report(const char *path, lm_cadr_fetch_t *fetch, const lm_jit_report_t *re
 }
 
 static uint32_t
-compiled_words(const lm_jit_report_t *report)
+compiled_words(const lm_aot_report_t *report)
 {
 	uint32_t count = 0;
 
@@ -252,9 +252,9 @@ lm_compile_main(int argc, char **argv)
 	void *storage = NULL;
 	lm_cadr_fetch_t *fetch;
 	uint8_t *module = NULL;
-	lm_jit_report_t *report = NULL;
+	lm_aot_report_t *report = NULL;
 	size_t length = 0;
-	lm_jit_status_t status;
+	lm_aot_status_t status;
 	int rc = 1;
 
 	if (!parse(argc, argv, &o))
@@ -270,14 +270,14 @@ lm_compile_main(int argc, char **argv)
 	module = malloc(o.capacity > 0 ? (size_t)o.capacity : 1);
 	report = malloc(sizeof *report);
 	status = module != NULL && report != NULL
-	             ? lm_jit_emit(fetch, &(lm_jit_options_t){ .no_inline_forms = o.no_inline_forms, .report = report },
+	             ? lm_aot_emit(fetch, &(lm_aot_options_t){ .no_inline_forms = o.no_inline_forms, .report = report },
 	                   module, (size_t)o.capacity, &length)
-	             : LM_JIT_NO_MEMORY;
-	if (status == LM_JIT_TOO_LARGE)
+	             : LM_AOT_NO_MEMORY;
+	if (status == LM_AOT_TOO_LARGE)
 		fprintf(stderr, "lm compile: the module does not fit %llu bytes\n",
 		    (unsigned long long)o.capacity);
-	else if (status != LM_JIT_OK)
-		fprintf(stderr, "lm compile: %s\n", lm_jit_status_name(status));
+	else if (status != LM_AOT_OK)
+		fprintf(stderr, "lm compile: %s\n", lm_aot_status_name(status));
 	else if (o.report != NULL && !write_report(o.report, fetch, report))
 		; /* reported */
 	else if (!lm_write_private(o.out, module, length))

@@ -316,7 +316,7 @@ A module is valid for one control store and one core:
 * **The control store's digest**: the SHA-256 of its 16,384 words, the
   digest of engine 3.6 that keys the microload record.
 * **The code ABI version**: the SHA-256 of the emitter's source,
-  `src/jit` (6.2).
+  `src/aot` (6.2).
   It is a digest so that nobody has to remember to change a number.
 
 The two are the module's *key*, 64 bytes in a custom section (6.1).
@@ -737,7 +737,7 @@ steps call an operation, and the engine asks that the pure data path be
 inline (11.3).
 
 The emitter may replace a call by inline code only for a form in the
-*table of inline forms*, one file of `src/jit`, so that an edit to a
+*table of inline forms*, one file of `src/aot`, so that an edit to a
 row changes the code ABI version (6.2). A row gives the field values it
 covers, the Wasm it emits, and the T0 function it stands for.
 The rows:
@@ -849,14 +849,14 @@ link reserves the region is P6.
 ### 6.2 The code ABI version
 
 Everything a module assumes about the core is written into it by the
-emitter, and the emitter is one directory, `src/jit`. The code ABI
+emitter, and the emitter is one directory, `src/aot`. The code ABI
 version is the SHA-256 of that directory: the name and the bytes of
 every file in it, in name order, each file as its name, a NUL, its size
 in decimal, a NUL and its bytes, so that no two directories give one
 message. The directory is flat and holds no generated file.
 
 The hash does not judge which edits are compatible. Any edit in
-`src/jit` gives another version, a comment's included, and that costs
+`src/aot` gives another version, a comment's included, and that costs
 nothing: the build emits the module from the tree it builds the core
 from, and the manifest names the two together.
 
@@ -901,7 +901,7 @@ test until the row is edited, and the edit changes the version.
 
 The third thing is not in the key. A change to how T0 reads a word (a
 field's extraction, the classification, a byte mask) that needs no edit
-in `src/jit` keeps the version, and a module emitted before it holds
+in `src/aot` keeps the version, and a module emitted before it holds
 the earlier constants. The build covers that case and the version does
 not: a module is emitted from the tree its core is built from, and the
 page enters only the module its manifest pins by digest (design 10.3).
@@ -942,7 +942,7 @@ from two boots, and fails if the bytes differ.
 
 ### 6.5 `lm compile` and the build
 
-The emitter is C in `src/jit`, linked into `lm` and into no core library
+The emitter is C in `src/aot`, linked into `lm` and into no core library
 or deployed module (engine 3.8). It calls T0's decoder, classification
 and pure functions and has no other dependency.
 
@@ -1112,7 +1112,7 @@ source cannot be addressed (6.2).
 **Limits.** The module's size; the block's length; the asset's size in
 the manifest. Each has a test that reaches it.
 
-**The fuzz target** (`tests/fuzz/fuzz_jit.c`) runs the emitter under
+**The fuzz target** (`tests/fuzz/fuzz_aot.c`) runs the emitter under
 ASan and UBSan over arbitrary control-store contents, given as a list of
 address and word pairs over a zeroed store so that inputs stay small,
 and with a capacity small enough that some inputs reach `TOO_LARGE`.
@@ -1188,7 +1188,7 @@ checked by `wasm-tools validate` only (section 14).
 | Area | Passing case | Seeded failure it must catch |
 |---|---|---|
 | Framing | A control store whose every word has a stop form, so every word is declined, emits a module that validates and instantiates against the core; the routine that emits an operation call and its status test, emitted into a one-function module by a test entry, validates; two emissions are identical; a capacity below the module's size gives `TOO_LARGE` and no file | The process id written into the module, so two emissions differ; the append check removed, so the oversized module is written |
-| Key and ABI | The module's key section holds the core's ABI version and the control store's digest; the Wasm build's offset, width and size assertions hold; the generator run on a copy of `src/jit` with one edit gives another version, for an edit to each of an operation's argument row, a field's width, an inline row and the code that emits a step; a module that carries the unedited copy's version is refused by the loader at step 3 of section 7 and writes no slot | One offset of the table changed: the Wasm build fails, and the ABI version differs. The generator hashing only the offsets and function types: the edited copies keep the version, and the loader admits the module emitted before the edit |
+| Key and ABI | The module's key section holds the core's ABI version and the control store's digest; the Wasm build's offset, width and size assertions hold; the generator run on a copy of `src/aot` with one edit gives another version, for an edit to each of an operation's argument row, a field's width, an inline row and the code that emits a step; a module that carries the unedited copy's version is refused by the loader at step 3 of section 7 and writes no slot | One offset of the table changed: the Wasm build fails, and the ABI version differs. The generator hashing only the offsets and function types: the edited copies keep the version, and the loader admits the module emitted before the edit |
 | Inline forms | Each row against the function it stands for, over every value of its fields and the vector set | One row emitting its neighbour's function: a wrong ALU function, a mask index off by one. No inline form computes a condition (5.4: conditional words and jump conditions are their operations'), so there is no inverted condition to seed |
 | A step's stores | Whole-state equality at every exit of the microprograms | Each store of rules 1, 3 and 11 omitted in turn; MD not delivered in a tail |
 | Transfers | Every JUMP transfer type with and without N, taken and not taken, with and without POPJ; a DISPATCH of each transfer type in the dispatch word, with and without N, push-own-address and POPJ, including a fall-through with both, after which the next address is inhibited once and then executed, and a call with both, which returns to the DISPATCH; a transfer at address 16,383, whose tail is address 0; a tail whose word is declined; a tail that a constant N inhibits over a declined word | The tail emitted with constant `unpc` after a return; the POPJ made by the emitter after a DISPATCH; the inhibited tail executing its word |
@@ -1217,7 +1217,7 @@ under Node a difference from T0, `cmp` two emissions that differ. A crash,
 a harness error or an unknown seed is an error of the run, never a catch.
 The Key and ABI row's seeded generator is a Ruby test of `make
 check-tools` (`tests/tools/test_t1_abi.rb`), run on the edited copies of
-`src/jit`. The page switch's seed needs the worker's loading of section 7
+`src/aot`. The page switch's seed needs the worker's loading of section 7
 and runs with it. Hostile input's seeds need the fuzz target built with
 the seed and run under the sanitizers, which belongs with the sanitizer
 and fuzz runs before a landing, not in `make check-seeded`; its unchecked

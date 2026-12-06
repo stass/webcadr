@@ -6,8 +6,8 @@
 # Writes to standard output T1's ABI header (tools/lib/lm/t1_abi.rb) from
 # the emitter's directory: its interface table and its code ABI version.
 #
-#   tools/gen-t1-abi src/jit > include/lm/t1_abi.h
-#   tools/gen-t1-abi --version src/jit
+#   tools/gen-t1-abi src/aot > include/lm/t1_abi.h
+#   tools/gen-t1-abi --version src/aot
 #
 # --version prints the version alone, in hex. The header is committed;
 # `make generate` rewrites it and `make check` fails while it differs from
@@ -16,7 +16,7 @@
 require "json"
 require_relative "lib/lm/t1_abi"
 
-USAGE = "usage: tools/gen-t1-abi [--version] JIT-DIR"
+USAGE = "usage: tools/gen-t1-abi [--version] AOT-DIR"
 version_only = ARGV.first == "--version"
 args = version_only ? ARGV.drop(1) : ARGV
 abort USAGE unless args.size == 1

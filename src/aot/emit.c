@@ -150,7 +150,7 @@ put_operation_call(writer_t *w, uint32_t op)
 #ifdef LM_T1_SEEDED
 /* WORD_OF_FIRST_STEP's word: the first step's of the block being emitted. */
 static uint64_t seed_first_word;
-/* DISPATCH_TARGET_AT_BUILD's dispatch memory (lm_jit_options_t). */
+/* DISPATCH_TARGET_AT_BUILD's dispatch memory (lm_aot_options_t). */
 static const uint32_t *seed_dmem;
 #else
 #define seed_first_word UINT64_C(0)
@@ -168,7 +168,7 @@ typedef struct plan {
 	uint32_t block_count;
 	uint16_t slot[WORDS]; /* the address's block, or block_count, the declining function */
 	bool inline_forms;
-	lm_jit_report_t *report;
+	lm_aot_report_t *report;
 } plan_t;
 
 _Static_assert(WORDS <= UINT16_MAX, "a slot's function index fits 16 bits");
@@ -209,7 +209,7 @@ cut(plan_t *p)
 		block_t *b;
 		bool ends;
 
-		if (!lm_jit_compiled(p->words[address])) {
+		if (!lm_aot_compiled(p->words[address])) {
 			address++;
 			continue;
 		}
@@ -220,7 +220,7 @@ cut(plan_t *p)
 			address++;
 			b->count++;
 		} while (!ends && address < WORDS && b->count < LM_T1_BLOCK_STEPS &&
-		    lm_jit_compiled(p->words[address]) &&
+		    lm_aot_compiled(p->words[address]) &&
 		    (!is_dispatch(p->words[address]) || LM_T1_SEED(DISPATCH_MID_BLOCK)));
 	}
 	for (address = 0; address < WORDS; address++)
@@ -385,7 +385,7 @@ put_tail(writer_t *w, const plan_t *p, uint32_t address, start_t next)
 	uint64_t word = p->words[at];
 
 	if (next.inhibit == INHIBITED ||
-	    (lm_jit_compiled(word) && (!is_dispatch(word) || LM_T1_SEED(DISPATCH_AS_TAIL))))
+	    (lm_aot_compiled(word) && (!is_dispatch(word) || LM_T1_SEED(DISPATCH_AS_TAIL))))
 		(void)put_step(w, p, at, next, TAIL);
 }
 
@@ -681,7 +681,7 @@ typedef struct contents {
  * the functions, an element segment that fills all 16,384 slots of the
  * block region, and the bodies.
  */
-static lm_jit_status_t
+static lm_aot_status_t
 emit_module(const uint8_t digest[LM_SHA256_BYTES], const contents_t *c, uint8_t *out, size_t capacity,
             size_t *length)
 {
@@ -694,16 +694,16 @@ emit_module(const uint8_t digest[LM_SHA256_BYTES], const contents_t *c, uint8_t 
 
 	*length = 0;
 	if (module.capacity < sizeof magic_and_version)
-		return LM_JIT_TOO_LARGE;
+		return LM_AOT_TOO_LARGE;
 	scratch = malloc(2 * module.capacity);
 	if (scratch == NULL)
-		return LM_JIT_NO_MEMORY;
+		return LM_AOT_NO_MEMORY;
 	section = writer(scratch, module.capacity);
 	body = writer(scratch + module.capacity, module.capacity);
 
 	put_bytes(&module, magic_and_version, sizeof magic_and_version);
 
-	put_name(&section, LM_JIT_KEY_SECTION);
+	put_name(&section, LM_AOT_KEY_SECTION);
 	put_bytes(&section, version, sizeof version);
 	put_bytes(&section, digest, LM_SHA256_BYTES);
 	put_section(&module, SECTION_CUSTOM, &section);
@@ -759,29 +759,29 @@ emit_module(const uint8_t digest[LM_SHA256_BYTES], const contents_t *c, uint8_t 
 
 	free(scratch);
 	if (module.full && !LM_T1_SEED(MODULE_FULL_IGNORED))
-		return LM_JIT_TOO_LARGE;
+		return LM_AOT_TOO_LARGE;
 	*length = module.length;
-	return LM_JIT_OK;
+	return LM_AOT_OK;
 }
 
 const char *
-lm_jit_status_name(lm_jit_status_t status)
+lm_aot_status_name(lm_aot_status_t status)
 {
 	switch (status) {
-	case LM_JIT_OK:
+	case LM_AOT_OK:
 		return "OK";
-	case LM_JIT_TOO_LARGE:
+	case LM_AOT_TOO_LARGE:
 		return "TOO_LARGE";
-	case LM_JIT_NO_MEMORY:
+	case LM_AOT_NO_MEMORY:
 		return "NO_MEMORY";
-	case LM_JIT_INVALID:
+	case LM_AOT_INVALID:
 		return "INVALID";
 	}
 	return "unknown";
 }
 
 const char *
-lm_jit_operation_name(uint32_t op)
+lm_aot_operation_name(uint32_t op)
 {
 	return op < LM_T1_OPERATIONS ? operations[op].name : NULL;
 }
@@ -793,7 +793,7 @@ lm_jit_operation_name(uint32_t op)
  * or BYTE word writes either memory or halts.
  */
 bool
-lm_jit_compiled(uint64_t word)
+lm_aot_compiled(uint64_t word)
 {
 	const lm_cadr_fields_t f = lm_cadr_decode(word);
 
@@ -809,17 +809,17 @@ lm_jit_compiled(uint64_t word)
 	}
 }
 
-lm_jit_status_t
-lm_jit_emit(lm_cadr_fetch_t *fetch, const lm_jit_options_t *options, uint8_t *out, size_t capacity,
+lm_aot_status_t
+lm_aot_emit(lm_cadr_fetch_t *fetch, const lm_aot_options_t *options, uint8_t *out, size_t capacity,
             size_t *length)
 {
 	uint8_t digest[LM_SHA256_BYTES];
 	plan_t *p = malloc(sizeof *p);
-	lm_jit_status_t status;
+	lm_aot_status_t status;
 
 	*length = 0;
 	if (p == NULL)
-		return LM_JIT_NO_MEMORY;
+		return LM_AOT_NO_MEMORY;
 	p->inline_forms = options == NULL || !options->no_inline_forms;
 	p->report = options != NULL ? options->report : NULL;
 #ifdef LM_T1_SEEDED
@@ -841,15 +841,15 @@ lm_jit_emit(lm_cadr_fetch_t *fetch, const lm_jit_options_t *options, uint8_t *ou
 	return status;
 }
 
-lm_jit_status_t
-lm_jit_emit_call_module(const uint8_t digest[LM_SHA256_BYTES], uint32_t operation, uint8_t *out,
+lm_aot_status_t
+lm_aot_emit_call_module(const uint8_t digest[LM_SHA256_BYTES], uint32_t operation, uint8_t *out,
                         size_t capacity, size_t *length)
 {
 	static const uint16_t first[WORDS]; /* every slot holds function 0 */
 
 	*length = 0;
 	if (operation >= LM_T1_OPERATIONS)
-		return LM_JIT_INVALID;
+		return LM_AOT_INVALID;
 	return emit_module(digest,
 	    &(contents_t){ .functions = 1, .put_body = put_call_test_body, .arg = &operation, .slot = first },
 	    out, capacity, length);

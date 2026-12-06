@@ -9,8 +9,8 @@
  * Every read is bounded by the module's length.
  */
 
-#ifndef LM_TESTS_JIT_MODULE_H
-#define LM_TESTS_JIT_MODULE_H
+#ifndef LM_TESTS_AOT_MODULE_H
+#define LM_TESTS_AOT_MODULE_H
 
 #include <errno.h>
 #include <spawn.h>
@@ -24,7 +24,7 @@
 
 #include "lm/cadr.h"
 #include "lm/t1_abi.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/aot.h"
 
 extern char **environ;
 
@@ -39,7 +39,7 @@ validates(const uint8_t *bytes, size_t length)
 	pid_t pid;
 	bool written;
 
-	if (snprintf(path, sizeof path, "%s/lm-jit-XXXXXX", tmp != NULL ? tmp : "/tmp") >= (int)sizeof path)
+	if (snprintf(path, sizeof path, "%s/lm-aot-XXXXXX", tmp != NULL ? tmp : "/tmp") >= (int)sizeof path)
 		return false;
 	fd = mkstemp(path);
 	if (fd < 0)
@@ -81,7 +81,7 @@ read_u32(const uint8_t *bytes, size_t length, size_t *at, uint32_t *value)
  * after its name, which must be lm.t1.key.
  */
 static bool
-framing(const uint8_t *m, size_t length, uint8_t key[LM_JIT_KEY_BYTES])
+framing(const uint8_t *m, size_t length, uint8_t key[LM_AOT_KEY_BYTES])
 {
 	static const uint8_t order[] = { 0, 1, 2, 3, 9, 10 };
 	static const uint8_t header[8] = { 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00 };
@@ -100,11 +100,11 @@ framing(const uint8_t *m, size_t length, uint8_t key[LM_JIT_KEY_BYTES])
 		if (order[i] == 0) {
 			uint32_t name;
 
-			if (!read_u32(m, length, &at, &name) || name != strlen(LM_JIT_KEY_SECTION) ||
-			    at > start + size || name > start + size - at || memcmp(m + at, LM_JIT_KEY_SECTION, name) != 0 ||
-			    start + size - (at + name) != LM_JIT_KEY_BYTES)
+			if (!read_u32(m, length, &at, &name) || name != strlen(LM_AOT_KEY_SECTION) ||
+			    at > start + size || name > start + size - at || memcmp(m + at, LM_AOT_KEY_SECTION, name) != 0 ||
+			    start + size - (at + name) != LM_AOT_KEY_BYTES)
 				return false;
-			memcpy(key, m + at + name, LM_JIT_KEY_BYTES);
+			memcpy(key, m + at + name, LM_AOT_KEY_BYTES);
 		}
 		at = start + size;
 	}
@@ -170,7 +170,7 @@ static bool
 well_formed(const uint8_t *m, size_t length)
 {
 	static uint32_t slot[LM_CADR_CONTROL_STORE_WORDS];
-	uint8_t key[LM_JIT_KEY_BYTES];
+	uint8_t key[LM_AOT_KEY_BYTES];
 	uint32_t functions;
 
 	if (!framing(m, length, key) || !read_slots(m, length, slot))
@@ -182,4 +182,4 @@ well_formed(const uint8_t *m, size_t length)
 	return true;
 }
 
-#endif /* LM_TESTS_JIT_MODULE_H */
+#endif /* LM_TESTS_AOT_MODULE_H */

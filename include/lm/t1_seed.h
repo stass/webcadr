@@ -11,7 +11,7 @@
  *
  * The test that must catch each seed:
  * - native: the T1 tests of the seeded unit-test binary (test_cadr_t1.c
- *   and test_jit.c), the core's dispatcher with a block written in C;
+ *   and test_aot.c), the core's dispatcher with a block written in C;
  * - programs: the equivalence harness under Node (tests/wasm/t1.mjs
  *   programs) running the generated microprograms on modules the seeded
  *   writer emitted;

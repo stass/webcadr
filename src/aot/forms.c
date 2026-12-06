@@ -33,13 +33,13 @@
  * arithmetic one is the exact sum of its terms, each sign-extended and
  * negated where negates says, plus constant and the carry-in.
  *
- * The rows restate src/cadr/alu_table.h rather than include it: src/jit
+ * The rows restate src/cadr/alu_table.h rather than include it: src/aot
  * holds no generated file and reads nothing outside it but T0's
  * functions (6.2, 6.5), so an edit to a row changes the code ABI
- * version. jit_alu_forms_agree_with_lm_cadr_alu in tests/unit/test_jit.c
+ * version. aot_alu_forms_agree_with_lm_cadr_alu in tests/unit/test_aot.c
  * holds each row to lm_cadr_alu().
  */
-static const lm_jit_alu_form_t alu_forms[32] = {
+static const lm_aot_alu_form_t alu_forms[32] = {
 	[LM_CADR_ALU_SETZ] = { false, { 0x0, 0x0 }, { false, false }, 0 },
 	[LM_CADR_ALU_AND] = { false, { 0x8, 0x0 }, { false, false }, 0 },
 	[LM_CADR_ALU_ANDCA] = { false, { 0x4, 0x0 }, { false, false }, 0 },
@@ -77,8 +77,8 @@ static const lm_jit_alu_form_t alu_forms[32] = {
 _Static_assert(sizeof alu_forms / sizeof alu_forms[0] == 1u << LM_CADR_F_ALU_FUNCTION_SIZE,
                "a form for every alu_function code");
 
-const lm_jit_alu_form_t *
-lm_jit_alu_form(uint32_t function)
+const lm_aot_alu_form_t *
+lm_aot_alu_form(uint32_t function)
 {
 	return &alu_forms[function & LM_CADR_FIELD_MASK(LM_CADR_F_ALU_FUNCTION_SIZE)];
 }
@@ -160,7 +160,7 @@ put_term(writer_t *w, uint32_t table)
  * leaves its exact sum in LOCAL_EXACT, whose bit 32 is the sign.
  */
 static void
-put_alu_function(writer_t *w, const lm_jit_alu_form_t *form, uint32_t carry)
+put_alu_function(writer_t *w, const lm_aot_alu_form_t *form, uint32_t carry)
 {
 	if (!form->arithmetic) {
 		put_term(w, form->terms[0]);
@@ -182,7 +182,7 @@ put_alu_function(writer_t *w, const lm_jit_alu_form_t *form, uint32_t carry)
 
 /* lm_cadr_output_bus, into LOCAL_RESULT, with Q as it was before the step. */
 static void
-put_output_bus(writer_t *w, const lm_cadr_fields_t *f, const lm_jit_alu_form_t *form)
+put_output_bus(writer_t *w, const lm_cadr_fields_t *f, const lm_aot_alu_form_t *form)
 {
 	switch (f->output_bus & LM_CADR_FIELD_MASK(LM_CADR_F_OUTPUT_BUS_SIZE)) {
 	case LM_CADR_OBUS_BYTE_EXTRACTOR:
@@ -269,7 +269,7 @@ put_q_control(writer_t *w, uint32_t control)
 static bool
 put_alu(writer_t *w, const lm_cadr_fields_t *f)
 {
-	const lm_jit_alu_form_t *form = lm_jit_alu_form(f->alu_function ^ (LM_T1_SEED(FORM_ALU_NEIGHBOUR) ? 1u : 0u));
+	const lm_aot_alu_form_t *form = lm_aot_alu_form(f->alu_function ^ (LM_T1_SEED(FORM_ALU_NEIGHBOUR) ? 1u : 0u));
 
 	if (f->alu_conditional)
 		return false;

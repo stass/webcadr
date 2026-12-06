@@ -86,7 +86,7 @@ test("the manifest's module is served under assets/ with the release's notice, l
   assert.match(ASSETS.t1.sha256, /^[0-9a-f]{64}$/);
   assert.equal(ASSETS.t1.license, "AGPL-3.0-or-later");
   assert.equal(ASSETS.t1.source, ASSETS.disk.source);
-  assert.match(ASSETS.t1.notice, /corresponding source .* src\/jit, .* tools\/lm, .* t1-module recipe\) at the commit that built it/);
+  assert.match(ASSETS.t1.notice, /corresponding source .* src\/aot, .* tools\/lm, .* t1-module recipe\) at the commit that built it/);
 });
 
 test("a module whose bytes are not the manifest's digest is never compiled, claimed or offered", async () => {

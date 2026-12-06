@@ -8,18 +8,18 @@ require "tmpdir"
 require_relative "../../tools/lib/lm/t1_abi"
 
 # T1's code ABI (tools/lib/lm/t1_abi.rb; docs/design-ucode-compiler.md
-# 6.2): the committed header is the generator's output for src/jit, and
-# the version, run over a copy of src/jit, changes with any one edit to
+# 6.2): the committed header is the generator's output for src/aot, and
+# the version, run over a copy of src/aot, changes with any one edit to
 # the interface table or the emitter's code.
 class TestT1Abi < Minitest::Test
   A = LM::T1Abi
   ROOT = File.expand_path("../..", __dir__)
-  JIT = File.join(ROOT, "src/jit")
+  AOT = File.join(ROOT, "src/aot")
 
   def with_copy
     Dir.mktmpdir do |dir|
-      copy = File.join(dir, "jit")
-      FileUtils.cp_r(JIT, copy)
+      copy = File.join(dir, "aot")
+      FileUtils.cp_r(AOT, copy)
       yield copy
     end
   end
@@ -32,7 +32,7 @@ class TestT1Abi < Minitest::Test
   end
 
   def test_the_committed_header_is_the_generators_output
-    assert_equal File.read(File.join(ROOT, "include/lm/t1_abi.h")), A.header(JIT)
+    assert_equal File.read(File.join(ROOT, "include/lm/t1_abi.h")), A.header(AOT)
   end
 
   def test_the_version_is_the_sha256_of_each_file_named_and_sized_in_name_order
@@ -53,7 +53,7 @@ class TestT1Abi < Minitest::Test
            ["forms.c", "[LM_CADR_ALU_AND] = { false, { 0x8,", "[LM_CADR_ALU_AND] = { false, { 0x9,"],
            ["emit.c", "(start.unpc + 1u) & ADDRESS_MASK", "(start.unpc + 2u) & ADDRESS_MASK"]].freeze
 
-  # The versions `version` gives src/jit and each edited copy, distinct ones only.
+  # The versions `version` gives src/aot and each edited copy, distinct ones only.
   def distinct_versions(version)
     edited = EDITS.map do |file, from, to|
       with_copy do |copy|
@@ -61,7 +61,7 @@ class TestT1Abi < Minitest::Test
         version.call(copy)
       end
     end
-    [version.call(JIT), *edited].uniq.size
+    [version.call(AOT), *edited].uniq.size
   end
 
   # The seeded generator of section 11's Key and ABI row: one that hashes
@@ -78,10 +78,10 @@ class TestT1Abi < Minitest::Test
   end
 
   def test_a_comment_a_new_file_or_a_rename_changes_the_version
-    base = A.version(JIT)
+    base = A.version(AOT)
     changed = [->(c) { File.write(File.join(c, "emit.c"), "/* */\n", mode: "a") },
                ->(c) { File.write(File.join(c, "notes.h"), "") },
-               ->(c) { File.rename(File.join(c, "jit.h"), File.join(c, "jit2.h")) }]
+               ->(c) { File.rename(File.join(c, "aot.h"), File.join(c, "aot2.h")) }]
     versions = changed.map do |change|
       with_copy do |copy|
         change.(copy)
@@ -113,7 +113,7 @@ class TestT1Abi < Minitest::Test
   end
 
   def test_the_header_lists_each_operation_with_its_arguments_and_yields
-    header = A.header(JIT)
+    header = A.header(AOT)
     ["X(READ_SOURCES, 0, 0, 0, 0, LM_T1_YIELDS_SOURCES)",
      "X(WRITE_DESTINATION, 1, LM_T1_VALUE_RESULT, 0, 0, LM_T1_YIELDS_NOTHING)",
      "X(JUMP_CONDITION, 2, LM_T1_VALUE_M, LM_T1_VALUE_A, 0, LM_T1_YIELDS_RESULT)",

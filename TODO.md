@@ -689,8 +689,8 @@ that falls outside or between its packages.
   destinations in particular; each such class wants a program run under
   both modules.
 - [Medium] Hostile input row of docs/design-ucode-compiler.md 11: no
-  build of tests/fuzz/fuzz_jit.c with LM_T1_SEEDED exists. Add a seed
-  that skips `put_bytes`'s capacity test in src/jit/emit.h (the row's
+  build of tests/fuzz/fuzz_aot.c with LM_T1_SEEDED exists. Add a seed
+  that skips `put_bytes`'s capacity test in src/aot/emit.h (the row's
   unchecked append; MODULE_FULL_IGNORED keeps every append checked) and
   a seeded fuzz build that runs it and FORM_LEAVES_A_VALUE under the
   sanitizers in the pre-landing sanitizer and fuzz runs.
@@ -715,25 +715,25 @@ that falls outside or between its packages.
   the vectors.
 - [Medium] Passing cases of docs/design-ucode-compiler.md 11 that no
   harness runs with a module in force: a transfer at 16,383 whose tail at
-  address 0 executes (tests/unit/test_jit.c checks only the emitted
+  address 0 executes (tests/unit/test_aot.c checks only the emitted
   code), the Stale words row, and the offer after a state load and after
   a boot signal. tests/wasm/t1.mjs requires only that the boot retires
   some step in blocks, not section 12's compiled share.
 
-- [Low] src/jit/emit.h `put_store`: section 10's rule that every store is
+- [Low] src/aot/emit.h `put_store`: section 10's rule that every store is
   at an interface-table row plus a masked index holds only while each
   caller pushes `put_base` of the same field first. Its eleven call sites,
   seven in emit.c and four in forms.c, pair correctly. A routine that
   emits base, value and store together would make it hold by
   construction.
-- [Low] src/jit/forms.c: design 5.4 names JUMP rows (the bit test and
+- [Low] src/aot/forms.c: design 5.4 names JUMP rows (the bit test and
   the conditions on the two sources or the page-fault flag; the branch's
   `unpc` and `inhibit`) that the table does not have, so every compiled
   JUMP calls `JUMP_CONDITION` and `JUMP_TRANSFER`. By 5.4 rule 4, measure
   the share of steps that call them (the report weighted by H13) and add
   the rows the measurement asks for, with the forms test (S6.6); the
   page-fault condition needs a machine-field row for `page_fault`.
-- [Low] src/jit module size (P2): MCR1's module is 4,503,478 bytes with
+- [Low] src/aot module size (P2): MCR1's module is 4,503,478 bytes with
   every class compiled, 54% of the bound. A further saving is to emit
   simplified ALU terms (SETM is `(m & ~a) | (m & a)` today).
 - [Low] src/image/state_core.c `lm_state_digest`: the scratch is cleared

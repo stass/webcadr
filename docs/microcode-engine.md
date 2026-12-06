@@ -1593,7 +1593,7 @@ Written for the engine:
   `state_image.c`;
 * the Chaosnet peer in `src/peer`;
 * `src/host/wasm.c`'s exports; `lm boot`, `lm state`; the fixtures;
-* the emitter in `src/jit`, linked into `lm` only;
+* the emitter in `src/aot`, linked into `lm` only;
 * `tools/uasm`; under `tests/fixtures`, the PROM and the `MCR1`
   control-store and dispatch-memory contents with their AGPL notice (O2).
 

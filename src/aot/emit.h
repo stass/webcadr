@@ -13,15 +13,15 @@
  * a pointer value or the host's byte order.
  */
 
-#ifndef LM_JIT_EMIT_H
-#define LM_JIT_EMIT_H
+#ifndef LM_AOT_EMIT_H
+#define LM_AOT_EMIT_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-#include "jit.h"
+#include "aot.h"
 #include "lm/t1_seed.h"
 
 /* WebAssembly 1.0 encodings (the core specification's chapter 5). */
@@ -279,4 +279,4 @@ bool put_form_compute(writer_t *w, const lm_cadr_fields_t *f);
 /* LOCAL_RESULT to the destination, as WRITE_DESTINATION writes it. */
 bool put_form_destination(writer_t *w, const lm_cadr_fields_t *f);
 
-#endif /* LM_JIT_EMIT_H */
+#endif /* LM_AOT_EMIT_H */

@@ -3,7 +3,7 @@
 
 /*
  * libFuzzer target for T1's emitter (docs/design-ucode-compiler.md
- * section 10): lm_jit_emit over arbitrary control-store contents. The
+ * section 10): lm_aot_emit over arbitrary control-store contents. The
  * input's first byte holds three flags: bit 0, emit again with a capacity
  * one byte below the module, which must give TOO_LARGE with nothing
  * written; bit 1, --no-inline-forms; bit 2, a report. The rest is records
@@ -12,7 +12,7 @@
  * control store. A trailing partial record is ignored.
  *
  * Each input must give a module, within LM_T1_MODULE_BYTES, that passes
- * the in-process framing check (tests/unit/jit_module.h) and that
+ * the in-process framing check (tests/unit/aot_module.h) and that
  * `wasm-tools validate` (WASM_TOOLS, default wasm-tools), run as a child
  * process, accepts, or TOO_LARGE with nothing written. Every module
  * emitted is validated; anything else aborts. A zeroed store's module is
@@ -23,15 +23,15 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#include "../unit/jit_module.h"
+#include "../unit/aot_module.h"
 #include "lm/cadr.h"
 #include "lm/t1_abi.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/aot.h"
 
 enum { RECORD_BYTES = 8, REFUSE_BELOW = 1, NO_INLINE_FORMS = 2, REPORT = 4 };
 
 static uint8_t out[LM_T1_MODULE_BYTES];
-static lm_jit_report_t report;
+static lm_aot_report_t report;
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
@@ -56,16 +56,16 @@ int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	lm_cadr_fetch_t *fetch;
-	lm_jit_options_t options;
+	lm_aot_options_t options;
 	size_t length = 1;
-	lm_jit_status_t status;
+	lm_aot_status_t status;
 
 	if (size < 1)
 		return 0;
 	fetch = fetch_source();
 	if (fetch == NULL)
 		abort();
-	options = (lm_jit_options_t){ .no_inline_forms = (data[0] & NO_INLINE_FORMS) != 0,
+	options = (lm_aot_options_t){ .no_inline_forms = (data[0] & NO_INLINE_FORMS) != 0,
 	    .report = (data[0] & REPORT) != 0 ? &report : NULL };
 	for (size_t at = 1; size - at >= RECORD_BYTES; at += RECORD_BYTES) {
 		const uint8_t *r = data + at;
@@ -77,17 +77,17 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		lm_cadr_fetch_store(fetch, address, word);
 	}
 
-	status = lm_jit_emit(fetch, &options, out, sizeof out, &length);
-	if (status == LM_JIT_TOO_LARGE && length == 0)
+	status = lm_aot_emit(fetch, &options, out, sizeof out, &length);
+	if (status == LM_AOT_TOO_LARGE && length == 0)
 		return 0;
-	if (status != LM_JIT_OK || length == 0 || length > sizeof out || !well_formed(out, length) ||
+	if (status != LM_AOT_OK || length == 0 || length > sizeof out || !well_formed(out, length) ||
 	    !validates(out, length))
 		abort();
 	if (data[0] & REFUSE_BELOW) {
 		size_t module = length;
 
 		length = 1;
-		if (lm_jit_emit(fetch, &options, out, module - 1, &length) != LM_JIT_TOO_LARGE || length != 0)
+		if (lm_aot_emit(fetch, &options, out, module - 1, &length) != LM_AOT_TOO_LARGE || length != 0)
 			abort();
 	}
 	return 0;

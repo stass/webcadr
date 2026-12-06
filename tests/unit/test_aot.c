@@ -17,13 +17,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "jit_module.h"
+#include "aot_module.h"
 #include "lm/cadr.h"
 #include "lm/sha256.h"
 #include "lm/t1_abi.h"
 #include "lm_test.h"
-#include "../../src/jit/emit.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/emit.h"
+#include "../../src/aot/aot.h"
 
 #define CAPACITY LM_T1_MODULE_BYTES
 
@@ -44,7 +44,7 @@ emit(lm_cadr_fetch_t *fetch, size_t capacity, size_t *length)
 {
 	uint8_t *out = malloc(capacity > 0 ? capacity : 1);
 
-	if (out == NULL || lm_jit_emit(fetch, NULL, out, capacity, length) != LM_JIT_OK) {
+	if (out == NULL || lm_aot_emit(fetch, NULL, out, capacity, length) != LM_AOT_OK) {
 		free(out);
 		return NULL;
 	}
@@ -62,13 +62,13 @@ contains(const uint8_t *m, size_t length, const uint8_t *needle, size_t size)
 	return false;
 }
 
-LM_TEST(jit_zero_control_store_emits_a_module_that_validates)
+LM_TEST(aot_zero_control_store_emits_a_module_that_validates)
 {
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);
 	size_t length = 0;
 	uint8_t *m = fetch != NULL ? emit(fetch, CAPACITY, &length) : NULL;
-	uint8_t key[LM_JIT_KEY_BYTES];
+	uint8_t key[LM_AOT_KEY_BYTES];
 
 	LM_CHECK(m != NULL);
 	if (m != NULL) {
@@ -79,12 +79,12 @@ LM_TEST(jit_zero_control_store_emits_a_module_that_validates)
 	free(storage);
 }
 
-LM_TEST(jit_key_section_holds_the_abi_version_then_the_control_store_digest)
+LM_TEST(aot_key_section_holds_the_abi_version_then_the_control_store_digest)
 {
 	static const uint8_t version[LM_T1_ABI_VERSION_BYTES] = LM_T1_ABI_VERSION;
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);
-	uint8_t digest[LM_SHA256_BYTES], key[LM_JIT_KEY_BYTES], zero_key[LM_JIT_KEY_BYTES];
+	uint8_t digest[LM_SHA256_BYTES], key[LM_AOT_KEY_BYTES], zero_key[LM_AOT_KEY_BYTES];
 	size_t length = 0;
 	uint8_t *m;
 
@@ -108,7 +108,7 @@ LM_TEST(jit_key_section_holds_the_abi_version_then_the_control_store_digest)
 	free(storage);
 }
 
-LM_TEST(jit_two_emissions_of_one_control_store_are_identical)
+LM_TEST(aot_two_emissions_of_one_control_store_are_identical)
 {
 	void *storage_a, *storage_b;
 	lm_cadr_fetch_t *a = fetch_new(&storage_a);
@@ -135,7 +135,7 @@ LM_TEST(jit_two_emissions_of_one_control_store_are_identical)
 	free(storage_b);
 }
 
-LM_TEST(jit_a_capacity_below_the_module_size_gives_too_large)
+LM_TEST(aot_a_capacity_below_the_module_size_gives_too_large)
 {
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);
@@ -157,7 +157,7 @@ LM_TEST(jit_a_capacity_below_the_module_size_gives_too_large)
 		uint8_t *out = malloc(capacity + 1);
 
 		refused = 1;
-		LM_CHECK(out != NULL && lm_jit_emit(fetch, NULL, out, capacity, &refused) == LM_JIT_TOO_LARGE &&
+		LM_CHECK(out != NULL && lm_aot_emit(fetch, NULL, out, capacity, &refused) == LM_AOT_TOO_LARGE &&
 		    refused == 0);
 		free(out);
 	}
@@ -187,7 +187,7 @@ LM_TEST(jit_a_capacity_below_the_module_size_gives_too_large)
 #define JUMP_ALWAYS (FIELD(JUMP_TEST_KIND, 1) | FIELD(JUMP_TEST, LM_CADR_JCOND_JUMP_ALWAYS))
 #define JUMP_NEVER (JUMP_ALWAYS | FIELD(JUMP_INVERT, 1))
 
-LM_TEST(jit_compiles_every_class_but_stop_forms_memory_writes_and_halts)
+LM_TEST(aot_compiles_every_class_but_stop_forms_memory_writes_and_halts)
 {
 	static const struct {
 		uint64_t word;
@@ -217,7 +217,7 @@ LM_TEST(jit_compiles_every_class_but_stop_forms_memory_writes_and_halts)
 	};
 
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++)
-		LM_CHECK(lm_jit_compiled(cases[i].word) == cases[i].compiled);
+		LM_CHECK(lm_aot_compiled(cases[i].word) == cases[i].compiled);
 }
 
 /* lm_cadr_alu()'s term(), as T0 states it. */
@@ -229,14 +229,14 @@ term(uint32_t table, uint32_t m, uint32_t a)
 }
 
 /* The table of inline forms states each ALU function as lm_cadr_alu() computes it. */
-LM_TEST(jit_alu_forms_agree_with_lm_cadr_alu)
+LM_TEST(aot_alu_forms_agree_with_lm_cadr_alu)
 {
 	static const uint32_t values[] = { 0, 1, 2, 0x7fffffffu, 0x80000000u, 0x80000001u, 0xfffffffeu,
 	    0xffffffffu, 0x12345678u, 0xdeadbeefu };
 	const size_t count = sizeof values / sizeof values[0];
 
 	for (uint32_t function = 0; function < 32; function++) {
-		const lm_jit_alu_form_t *form = lm_jit_alu_form(function);
+		const lm_aot_alu_form_t *form = lm_aot_alu_form(function);
 
 		for (uint32_t c = 0; c < 2; c++)
 			for (size_t i = 0; i < count * count; i++) {
@@ -266,7 +266,7 @@ LM_TEST(jit_alu_forms_agree_with_lm_cadr_alu)
  * words, the last ending at 16,383; with a POPJ word at 10, which ends
  * its block; and with a declined word at 100, in no block.
  */
-LM_TEST(jit_cut_ends_blocks_at_32_words_a_popj_and_a_declined_word)
+LM_TEST(aot_cut_ends_blocks_at_32_words_a_popj_and_a_declined_word)
 {
 	static uint32_t slot[WORDS];
 	void *storage;
@@ -305,7 +305,7 @@ LM_TEST(jit_cut_ends_blocks_at_32_words_a_popj_and_a_declined_word)
  * transfers, at 20, ends its block; a JUMP that may and one that never
  * transfers, at 30 and 35, do not.
  */
-LM_TEST(jit_cut_gives_a_dispatch_a_block_of_its_own_and_ends_after_a_jump_that_always_transfers)
+LM_TEST(aot_cut_gives_a_dispatch_a_block_of_its_own_and_ends_after_a_jump_that_always_transfers)
 {
 	static uint32_t slot[WORDS];
 	void *storage;
@@ -444,13 +444,13 @@ ends_block(uint64_t word)
  * (an inhibited tail), a JUMP's return and a POPJ (loaded unpc) and a
  * DISPATCH (loaded unpc and inhibit). Each layout is emitted with and
  * without inline forms; each module validates, every word is compiled as
- * lm_jit_compiled says, and the report gives each address its own step's
+ * lm_aot_compiled says, and the report gives each address its own step's
  * calls, never those of a tail copy of it.
  */
-LM_TEST(jit_every_generated_word_in_every_position_emits_a_module_that_validates)
+LM_TEST(aot_every_generated_word_in_every_position_emits_a_module_that_validates)
 {
 	static generated_t words[WORDS / 3];
-	static lm_jit_report_t report;
+	static lm_aot_report_t report;
 	static const generated_t prefixes[] = { { 0, 0 },
 		{ JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 07777),
 		    CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER) },
@@ -482,15 +482,15 @@ LM_TEST(jit_every_generated_word_in_every_position_emits_a_module_that_validates
 
 			lm_cadr_fetch_store(fetch, (uint32_t)(3 * i), first);
 			lm_cadr_fetch_store(fetch, (uint32_t)(3 * i + 1), words[i].word);
-			if (layout == 0 && lm_jit_compiled(words[i].word))
+			if (layout == 0 && lm_aot_compiled(words[i].word))
 				blocks += ends_block(words[i].word) ? 2 : 1;
 		}
 		for (int no_inline = 0; no_inline < 2; no_inline++) {
-			lm_jit_options_t options = { .no_inline_forms = no_inline != 0, .report = &report };
+			lm_aot_options_t options = { .no_inline_forms = no_inline != 0, .report = &report };
 			uint8_t prefix_calls = 0;
 			size_t length = 0;
 
-			LM_CHECK(lm_jit_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_JIT_OK);
+			LM_CHECK(lm_aot_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_AOT_OK);
 			LM_CHECK(validates(out, length));
 			LM_CHECK(layout != 0 || function_count(out, length) == blocks + 1);
 			if (layout != 0) {
@@ -500,7 +500,7 @@ LM_TEST(jit_every_generated_word_in_every_position_emits_a_module_that_validates
 			}
 			for (size_t i = 0; i < count; i++) {
 				const lm_cadr_fields_t f = lm_cadr_decode(words[i].word);
-				bool compiled = lm_jit_compiled(words[i].word);
+				bool compiled = lm_aot_compiled(words[i].word);
 				uint8_t calls = !compiled ? 0 : no_inline ? every_call(&f) : words[i].calls;
 				uint32_t a = (uint32_t)(3 * i);
 
@@ -674,7 +674,7 @@ md_deliveries(const uint8_t *m, size_t length)
  * nothing, though that tail is emitted last. A declined word ORed into a
  * distinct word makes a declined word whose copies can be counted.
  */
-LM_TEST(jit_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
+LM_TEST(aot_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
 {
 	const uint64_t branch = JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 05555);
 	const uint64_t inhibiting = branch | FIELD(JUMP_N, 1);
@@ -683,8 +683,8 @@ LM_TEST(jit_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
 	const uint64_t popj = ALU_WORD | SCRATCHPAD_SOURCES | A_DESTINATION | SETM | FIELD(POPJ, 1);
 	const uint64_t second = JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(JUMP_NEW_PC, 04444);
 	const uint64_t dispatch = DISPATCH_WORD | SCRATCHPAD_SOURCES | FIELD(DISPATCH_ADDRESS, 0777);
-	static lm_jit_report_t report;
-	lm_jit_options_t options = { .report = &report };
+	static lm_aot_report_t report;
+	lm_aot_options_t options = { .report = &report };
 	uint64_t word[9];
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);
@@ -720,7 +720,7 @@ LM_TEST(jit_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
 	lm_cadr_fetch_store(fetch, 0, word[0]);
 	lm_cadr_fetch_store(fetch, WORDS - 1, inhibiting);
 	m = malloc(CAPACITY);
-	LM_CHECK(m != NULL && lm_jit_emit(fetch, &options, m, CAPACITY, &length) == LM_JIT_OK);
+	LM_CHECK(m != NULL && lm_aot_emit(fetch, &options, m, CAPACITY, &length) == LM_AOT_OK);
 	LM_CHECK(m != NULL && validates(m, length));
 	LM_CHECK(report.calls[0] == CALL(ALU) && report.calls[WORDS - 1] == (CALL(JUMP_CONDITION) | CALL(JUMP_TRANSFER)));
 	if (m != NULL) {
@@ -749,7 +749,7 @@ LM_TEST(jit_a_transfer_emits_the_next_step_as_its_tail_from_the_state_it_left)
  * POPJ calls RETURN once, outside its taken path; a DISPATCH's is its
  * operation's, so the emitter calls RETURN for none.
  */
-LM_TEST(jit_popj_is_returned_once_for_a_jump_and_never_for_a_dispatch)
+LM_TEST(aot_popj_is_returned_once_for_a_jump_and_never_for_a_dispatch)
 {
 	const uint64_t words[] = { JUMP_WORD | SCRATCHPAD_SOURCES | JUMP_IF_LESS | FIELD(POPJ, 1),
 		DISPATCH_WORD | SCRATCHPAD_SOURCES | FIELD(POPJ, 1) };
@@ -837,11 +837,11 @@ yield_loads(uint32_t op, uint8_t *out)
 	}
 }
 
-LM_TEST(jit_operation_call_module_passes_and_loads_each_operations_values)
+LM_TEST(aot_operation_call_module_passes_and_loads_each_operations_values)
 {
 	static const uint8_t digest[LM_SHA256_BYTES] = { 1 };
 	uint8_t *out = malloc(CAPACITY);
-	uint8_t key[LM_JIT_KEY_BYTES];
+	uint8_t key[LM_AOT_KEY_BYTES];
 	_Static_assert(LM_T1_WORKING_RESULT_OFFSET < 0x80 && LM_T1_OPERATIONS * LM_T1_OP_ENTRY_BYTES < 0x80,
 	    "the offsets are one-byte LEB128");
 
@@ -849,7 +849,7 @@ LM_TEST(jit_operation_call_module_passes_and_loads_each_operations_values)
 		uint8_t prefix[40], yields[20];
 		size_t length = 0, size = call_prefix(op, prefix), loads = yield_loads(op, yields);
 
-		LM_CHECK(lm_jit_emit_call_module(digest, op, out, CAPACITY, &length) == LM_JIT_OK);
+		LM_CHECK(lm_aot_emit_call_module(digest, op, out, CAPACITY, &length) == LM_AOT_OK);
 		LM_CHECK(framing(out, length, key) && memcmp(key + LM_T1_ABI_VERSION_BYTES, digest,
 		    sizeof digest) == 0);
 		LM_CHECK(contains(out, length, prefix, size));
@@ -860,18 +860,18 @@ LM_TEST(jit_operation_call_module_passes_and_loads_each_operations_values)
 	free(out);
 }
 
-LM_TEST(jit_operation_call_module_refuses_an_operation_outside_the_table)
+LM_TEST(aot_operation_call_module_refuses_an_operation_outside_the_table)
 {
 	static const uint8_t digest[LM_SHA256_BYTES] = { 0 };
 	uint8_t out[64];
 	size_t length = 1;
 
-	LM_CHECK(lm_jit_emit_call_module(digest, LM_T1_OPERATIONS, out, sizeof out, &length) == LM_JIT_INVALID);
+	LM_CHECK(lm_aot_emit_call_module(digest, LM_T1_OPERATIONS, out, sizeof out, &length) == LM_AOT_INVALID);
 	LM_CHECK(length == 0);
 }
 
 /* The validator the tests rely on accepts a module and rejects it broken. */
-LM_TEST(jit_validator_accepts_a_module_and_rejects_it_truncated)
+LM_TEST(aot_validator_accepts_a_module_and_rejects_it_truncated)
 {
 	void *storage;
 	lm_cadr_fetch_t *fetch = fetch_new(&storage);

@@ -22,7 +22,7 @@
 #include "lm/t1_abi.h"
 #include "lm_test.h"
 #include "../../src/cadr/step.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/aot.h"
 
 #define MCR1 "tests/fixtures/100/microload/mcr1.imem"
 #define PROM_IMAGE "tests/fixtures/100/microload/promh.mcr"
@@ -180,7 +180,7 @@ c_block(struct lm_cadr_step *s, uint32_t address)
 		bool transferred = f.opcode == LM_CADR_CLASS_DISPATCH || f.popj;
 		uint32_t status;
 
-		if (!lm_jit_compiled(w) || (n > 0 && f.opcode == LM_CADR_CLASS_DISPATCH))
+		if (!lm_aot_compiled(w) || (n > 0 && f.opcode == LM_CADR_CLASS_DISPATCH))
 			return LM_T1_STATUS_CONTINUE;
 		s->pc = x;                                     /* rule 1 */
 		s->word = w;

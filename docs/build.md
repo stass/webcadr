@@ -468,7 +468,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 | `build/fuzz/fuzz-pack` | a release pack, for the pack reader (`tests/fuzz/fuzz_pack.c`); seeds from `tests/fuzz/pack-seeds DIR`; opened whole and as an index; an accepted pack is read entry by entry through verification, whole and in two pieces, and each entry looked up by its name; the lazy store is driven through `lm_pack_wanted`, `lm_pack_supply` (with the pack's bytes or one byte changed) and `lm_pack_fetch_failed` as the input's bytes choose; traps on a refused pack whose store has entries, the two forms disagreeing, an accepted entry outside the name rules or limits, names out of order, a read answering bytes for an entry that failed verification or not for one that passed, a lazy entry ending in another state than the whole pack's, a fetch outside the data area, or a lookup that misses an entry |
 | `build/fuzz/fuzz-cadr-step` | flags (deterministic time, start in the PROM, a save and load mid-run), the first address, a register seed, dispatch-memory words and control-store words, for T0's run loop in four slices of 512 budget units, so a computed control-store digest costs a slice rather than the run, in a machine of 4 frames with every device model and a disk of 8 blocks reading as zeros (`tests/fuzz/fuzz_cadr_step.c`); every stop is a valid outcome; traps on a save refused to a machine that may be saved, a saved image that does not load, a loaded machine that differs from the machine saved, or a window of 16 steps after the load whose stops, image or architectural state (compared directly, also at a terminal stop) differ from the same steps before it; seeds from `tests/fuzz/cadr-step-seeds DIR`, from the committed microload fixture |
-| `build/fuzz/fuzz-jit` | a flags byte (emit again one byte below the module, which must be `TOO_LARGE`; `--no-inline-forms`; a report), then control-store addresses and words over a zeroed store, for T1's emitter (`tests/fuzz/fuzz_jit.c`); seeds from `tests/fuzz/jit-seeds DIR`; each input gives a module that passes the framing check and `wasm-tools validate`, run as a child process for every module emitted |
+| `build/fuzz/fuzz-aot` | a flags byte (emit again one byte below the module, which must be `TOO_LARGE`; `--no-inline-forms`; a report), then control-store addresses and words over a zeroed store, for T1's emitter (`tests/fuzz/fuzz_aot.c`); seeds from `tests/fuzz/aot-seeds DIR`; each input gives a module that passes the framing check and `wasm-tools validate`, run as a child process for every module emitted |
 
 Run a target with finite limits, for example
 `build/fuzz/fuzz-band -max_total_time=600 -rss_limit_mb=2048 -timeout=10
@@ -486,7 +486,7 @@ reads the committed PROM fixture from `$LM_PROM` or, by default, the path
 relative to the repository root, so it runs from the root: after
 `tests/fuzz/cadr-step-seeds CORPUS_DIR`, `build/fuzz/fuzz-cadr-step
 -max_total_time=600 -max_len=131072 -rss_limit_mb=2048 -timeout=10
-CORPUS_DIR`. `fuzz-jit` runs after `tests/fuzz/jit-seeds CORPUS_DIR` with
+CORPUS_DIR`. `fuzz-aot` runs after `tests/fuzz/aot-seeds CORPUS_DIR` with
 `-max_len=131072 -rss_limit_mb=4096 -timeout=30`, `wasm-tools` on `PATH`
 (or `WASM_TOOLS` naming it) and `TMPDIR` writable, since it validates
 every module it emits in a child process; that validation makes it slow,
@@ -498,18 +498,18 @@ validation off.
 
 T1 is the microload compiled to WebAssembly at build time
 ([docs/design-ucode-compiler.md](design-ucode-compiler.md)). Its emitter is
-`src/jit`, linked into `lm` and the unit tests and never into the core
+`src/aot`, linked into `lm` and the unit tests and never into the core
 library or the Wasm core.
 
-* **The ABI header.** `tools/gen-t1-abi src/jit` writes
-  `include/lm/t1_abi.h` from `src/jit/interface.json` with the code ABI
-  version, the SHA-256 over every file of `src/jit` in name order, each
+* **The ABI header.** `tools/gen-t1-abi src/aot` writes
+  `include/lm/t1_abi.h` from `src/aot/interface.json` with the code ABI
+  version, the SHA-256 over every file of `src/aot` in name order, each
   as its name, a NUL, its size in decimal, a NUL and its bytes (design
-  6.2). `src/jit` is flat and holds only `.c`, `.h` and `.json` files
+  6.2). `src/aot` is flat and holds only `.c`, `.h` and `.json` files
   with lower-case names; the generator refuses anything else, an editor's
-  backup included. Any edit in `src/jit` changes the version, so it is
+  backup included. Any edit in `src/aot` changes the version, so it is
   followed by `make generate`; `check-generated` fails until then.
-  `tools/gen-t1-abi --version src/jit` prints the version alone. The
+  `tools/gen-t1-abi --version src/aot` prints the version alone. The
   generator also refuses a table whose two types are not the signatures
   the emitter writes, `BLOCK` (i32) -> i32 and `OPERATION` (four i32) ->
   i32, and an operation whose arguments are not at most three of `M`,
@@ -550,7 +550,7 @@ library or the Wasm core.
   `check-wasm` compiles `mcr1.imem` and checks it against that pin, so
   an emitter change that changes the module fails `make check` until
   `make pin-t1-module` and `make generate` pin it again.
-* **Tests.** `tests/unit/test_jit.c` checks the emitter's framing, key,
+* **Tests.** `tests/unit/test_aot.c` checks the emitter's framing, key,
   determinism, size bound and operation-call routine, validating each
   module with `WASM_TOOLS` as a child process; `tests/tools/test_t1_abi.rb`
   the generator and the version; `tests/integration/test_lm_compile.rb`
@@ -631,7 +631,7 @@ lands.
 | `src/isa/`, `src/image/` | `make check-unit` with the affected tests | `make check` |
 | `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run, `make check-t1` |
 | `src/peer/`, `include/lm/peer.h` | `lm-tests` with the affected `peer_...` tests | `make check`, a `fuzz-peer` run |
-| `src/jit/`, `tools/gen-t1-abi`, `tools/lm/compile.c` | `make generate`, `lm-tests jit_...`, `ruby tests/tools/test_t1_abi.rb`, `LM=build/native/lm ruby tests/integration/test_lm_compile.rb`, `make check-wasm` | `make check`, `make t1-module`, a `fuzz-jit` run |
+| `src/aot/`, `tools/gen-t1-abi`, `tools/lm/compile.c` | `make generate`, `lm-tests aot_...`, `ruby tests/tools/test_t1_abi.rb`, `LM=build/native/lm ruby tests/integration/test_lm_compile.rb`, `make check-wasm` | `make check`, `make t1-module`, a `fuzz-aot` run |
 | `src/host/wasm.c`, `src/host/wasm-imports.txt`, `tools/wasm-boot.mjs`, `web/core.ts` | `make check-wasm`, `make check-web`, `make check-g2w` | `make check`, `make check-g2w`, `make check-web-screen` |
 | `web/` | `make check-web` | `make check`, `make check-web-screen`, `make check-web-browser` |
 | `tools/lm/` | `make check-unit` | `make check` |

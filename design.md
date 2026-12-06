@@ -909,7 +909,7 @@ src/cadr/        the emulated machine: processor step, fetch source, decode
                  Chaosnet, bus interface), power-on and the run loop
 src/core/        word utilities, sha256, the event log, the object walker,
                  version
-src/jit/         Wasm emitter (linked into lm only)
+src/aot/         Wasm emitter (linked into lm only)
 src/image/       disk label, band reader, state image, the attached disk
                  image's whole-block access and copy-on-write overlay
 src/peer/        the Chaosnet peer and the release pack's store

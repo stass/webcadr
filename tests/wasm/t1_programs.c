@@ -41,7 +41,7 @@
 #include "lm/cadr.h"
 #include "lm/state_core.h"
 #include "lm/t1_abi.h"
-#include "../../src/jit/jit.h"
+#include "../../src/aot/aot.h"
 #include "../../tools/lm/file.h"
 #include "../../tools/lm/micro_machine.h"
 
@@ -149,7 +149,7 @@ forms(void)
 		uint64_t w = ALU_WORD | FIELD(ALU_CONDITIONAL, i & 1u) | FIELD(ALU_FUNCTION, (i >> 1) & 31u) |
 		             FIELD(CARRY_IN, (i >> 6) & 1u) | FIELD(OUTPUT_BUS, (i >> 7) & 3u) | FIELD(Q_CONTROL, i >> 9);
 
-		if (lm_jit_compiled(place(w, n)) && ENTRY + n < WORDS)
+		if (lm_aot_compiled(place(w, n)) && ENTRY + n < WORDS)
 			program.words[ENTRY + n] = place(w, n), n++;
 	}
 	for (uint32_t i = 0; i < 4 * 4 * 32 * 32; i++) {
@@ -158,7 +158,7 @@ forms(void)
 
 		if (((i >> 10) & 3u) != 0 && (i & 0x3ffu) % 97u != 0)
 			continue; /* each misc on a sample of rotations and lengths */
-		if (lm_jit_compiled(place(w, n)) && ENTRY + n < WORDS)
+		if (lm_aot_compiled(place(w, n)) && ENTRY + n < WORDS)
 			program.words[ENTRY + n] = place(w, n), n++;
 	}
 	program.steps = ENTRY + n; /* 0 to ENTRY + n - 1; the stop at ENTRY + n */
@@ -373,7 +373,7 @@ static bool
 write_module(lm_cadr_fetch_t *fetch, const uint32_t *dmem, bool no_inline_forms, const char *path, uint8_t *out)
 {
 	size_t length = 0;
-	lm_jit_options_t options = { .no_inline_forms = no_inline_forms };
+	lm_aot_options_t options = { .no_inline_forms = no_inline_forms };
 
 #ifdef LM_T1_SEEDED
 	options.seed_dmem = dmem;
@@ -381,7 +381,7 @@ write_module(lm_cadr_fetch_t *fetch, const uint32_t *dmem, bool no_inline_forms,
 	(void)dmem;
 #endif
 
-	return lm_jit_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_JIT_OK &&
+	return lm_aot_emit(fetch, &options, out, LM_T1_MODULE_BYTES, &length) == LM_AOT_OK &&
 	       lm_write_private(path, out, length);
 }
 

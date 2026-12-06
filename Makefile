@@ -89,7 +89,7 @@ CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/cadr/*.c \
 LM_SRCS   := $(wildcard tools/lm/*.c)
 # T1's emitter (docs/design-ucode-compiler.md 6.5): in lm and the unit
 # tests, never in the core library or the Wasm core.
-JIT_SRCS  := $(wildcard src/jit/*.c)
+AOT_SRCS  := $(wildcard src/aot/*.c)
 # The native host's parts (docs/chaosnet-peer.md section 2): the CHUDP
 # socket. src/host/wasm.c is the Wasm core's.
 HOST_SRCS := src/host/chudp_socket.c
@@ -97,7 +97,7 @@ TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
-LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o) $(HOST_SRCS:%.c=$(O)/%.o) $(JIT_SRCS:%.c=$(O)/%.o)
+LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o) $(HOST_SRCS:%.c=$(O)/%.o) $(AOT_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the lockstep record, trace, event log, the
 # micro-record machine and the CHUDP front end (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
@@ -107,7 +107,7 @@ TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/peer_chudp.c $(HOST_SRCS) tests/unit/small_disk.c \
 	tests/unit/peer_guest.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
-	$(TEST_TOOL_SRCS:%.c=$(O)/%.o) $(JIT_SRCS:%.c=$(O)/%.o)
+	$(TEST_TOOL_SRCS:%.c=$(O)/%.o) $(AOT_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
 
 CORE_LIB   := $(O)/liblm-core.a
@@ -215,7 +215,7 @@ $(O)/%.o: %.c
 # so a deleted file's object does not linger in them.
 $(O)/sources.list $(W)/sources.list: FORCE
 	@mkdir -p $(@D)
-	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(HOST_SRCS) $(JIT_SRCS) $(TEST_SRCS)) > $@.tmp
+	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(HOST_SRCS) $(AOT_SRCS) $(TEST_SRCS)) > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
 $(CORE_LIB): $(CORE_OBJS) $(O)/sources.list
@@ -348,10 +348,10 @@ $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/str
 	$(RUBY) tools/gen-keymap profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-# Every file of src/jit is an input: the version is their SHA-256.
+# Every file of src/aot is an input: the version is their SHA-256.
 $(BUILD)/gen/include/lm/t1_abi.h: tools/gen-t1-abi tools/lib/lm/t1_abi.rb tools/lib/lm/error.rb FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-t1-abi src/jit > $@.tmp
+	$(RUBY) tools/gen-t1-abi src/aot > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
@@ -700,10 +700,10 @@ $(SEEDED)/cut-seeded: $(CUT_SEEDED_SRCS) $(CORE_SRCS) \
 # which tests/seeded/t1-seeded runs once per seed, requiring the test
 # named beside it to fail. The writer's programs need the release disk in
 # LM_REF; without it those seeds are reported skipped.
-T1_SEEDED_TESTS := tests/unit/test_cadr_t1.c tests/unit/test_jit.c
+T1_SEEDED_TESTS := tests/unit/test_cadr_t1.c tests/unit/test_aot.c
 T1_PROGRAMS_SRCS := tests/wasm/t1_programs.c tools/lm/micro_machine.c tools/lm/file.c tools/lm/image.c \
 	tools/lm/micro_record.c tools/lm/lockstep.c tools/lm/peer_host.c tools/lm/peer_chudp.c $(HOST_SRCS)
-T1_SEEDED_DEPS := $(CORE_SRCS) $(JIT_SRCS) $(wildcard include/lm/*.h src/core/*.h src/cadr/*.h src/jit/*.h \
+T1_SEEDED_DEPS := $(CORE_SRCS) $(AOT_SRCS) $(wildcard include/lm/*.h src/core/*.h src/cadr/*.h src/aot/*.h \
 	tools/lm/*.h tests/unit/*.h)
 $(SEEDED)/t1/registry.h: $(T1_SEEDED_TESTS)
 	@mkdir -p $(@D)
@@ -711,11 +711,11 @@ $(SEEDED)/t1/registry.h: $(T1_SEEDED_TESTS)
 $(SEEDED)/t1-tests: tests/seeded/t1_seed.c tests/unit/runner.c $(T1_SEEDED_TESTS) $(SEEDED)/t1/registry.h \
 		$(T1_SEEDED_DEPS)
 	$(CC) $(WARNINGS) -O1 -DLM_T1_SEEDED -Iinclude -Itests/unit -I$(SEEDED)/t1 -o $@ \
-		tests/seeded/t1_seed.c tests/unit/runner.c $(T1_SEEDED_TESTS) $(CORE_SRCS) $(JIT_SRCS)
+		tests/seeded/t1_seed.c tests/unit/runner.c $(T1_SEEDED_TESTS) $(CORE_SRCS) $(AOT_SRCS)
 $(SEEDED)/t1-programs: tests/seeded/t1_seed.c $(T1_PROGRAMS_SRCS) $(T1_SEEDED_DEPS)
 	@mkdir -p $(@D)
 	$(CC) $(WARNINGS) -O1 -DLM_T1_SEEDED -Iinclude -o $@ tests/seeded/t1_seed.c $(T1_PROGRAMS_SRCS) \
-		$(CORE_SRCS) $(JIT_SRCS)
+		$(CORE_SRCS) $(AOT_SRCS)
 
 check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded $(SEEDED)/t1-tests $(SEEDED)/t1-programs \
 		$(WASM_CORE)
@@ -834,8 +834,8 @@ check-g2w: $(LM_BIN) $(WASM_CORE)
 # it needs the module and the release disk. Skipped, with a message,
 # without them.
 T1_PROGRAMS := $(O)/t1-programs
-$(T1_PROGRAMS): $(T1_PROGRAMS_SRCS) $(CORE_LIB) $(JIT_SRCS) $(wildcard include/lm/*.h src/jit/*.h tools/lm/*.h)
-	$(CC) $(NATIVE_CFLAGS) $(NATIVE_LDFLAGS) -o $@ $(T1_PROGRAMS_SRCS) $(JIT_SRCS) $(CORE_LIB)
+$(T1_PROGRAMS): $(T1_PROGRAMS_SRCS) $(CORE_LIB) $(AOT_SRCS) $(wildcard include/lm/*.h src/aot/*.h tools/lm/*.h)
+	$(CC) $(NATIVE_CFLAGS) $(NATIVE_LDFLAGS) -o $@ $(T1_PROGRAMS_SRCS) $(AOT_SRCS) $(CORE_LIB)
 
 check-t1: $(WASM_CORE) $(T1_PROGRAMS)
 	@if [ -f "$(T1_MODULE)" ] && [ -n "$$LM_REF" ] && [ -f "$$LM_REF/disk-sys-100-0.img" ]; then \
@@ -998,7 +998,7 @@ FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
 	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
-	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp $(F)/fuzz-jit
+	$(F)/fuzz-cadr-step $(F)/fuzz-pack $(F)/fuzz-peer $(F)/fuzz-chudp $(F)/fuzz-aot
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -1056,10 +1056,10 @@ $(F)/fuzz-pack: tests/fuzz/fuzz_pack.c src/peer/pack.c src/peer/store.c src/core
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_pack.c src/peer/pack.c \
 		src/peer/store.c src/core/sha256.c
 
-$(F)/fuzz-jit: tests/fuzz/fuzz_jit.c tests/unit/jit_module.h $(CORE_SRCS) $(JIT_SRCS) \
-		$(wildcard include/lm/*.h src/core/*.h src/jit/*.h)
+$(F)/fuzz-aot: tests/fuzz/fuzz_aot.c tests/unit/aot_module.h $(CORE_SRCS) $(AOT_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h src/aot/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_jit.c $(CORE_SRCS) $(JIT_SRCS)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_aot.c $(CORE_SRCS) $(AOT_SRCS)
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
