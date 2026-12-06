@@ -27,6 +27,7 @@
 
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport, Tier } from "./machine.ts";
+import { SPEED_TITLE, SpeedMeter, speedText } from "./speed.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
 import { Session } from "./autosuspend.ts";
@@ -80,6 +81,8 @@ export interface PageView {
   exportButton: Pick<HTMLButtonElement, "disabled">;
   /* The run light on the monitor's chin: its class and words follow the page's phase (Page.showPhase). */
   light: Pick<HTMLElement, "className" | "title" | "setAttribute">;
+  /* The who-line's speed against a CADR (web/speed.ts): shown while the machine runs steps, else empty (Page.showSpeed). */
+  speed: Pick<HTMLElement, "textContent" | "title">;
   /* The screen: its data-phase is the page's phase (Page.showPhase), which the style reads for its pointer. */
   screen: Pick<HTMLElement, "dataset">;
   /* Asks the user a yes-or-no question (window.confirm). */
@@ -130,6 +133,8 @@ export interface HookStatus {
   /* The tier the machine runs (web/machine.ts Tier): 0 until the worker reports T1's module offered. */
   tier: Tier;
   run: { steps: string; icount: string; vtime: string; idle: boolean; compiledSteps: string } | null;
+  /* The who-line's speed against a CADR (web/speed.ts), null while it shows none. */
+  speed: number | null;
   notices: string[];
 }
 
@@ -234,6 +239,7 @@ export class Page {
   private readonly kept: string[] = [];
   private noticesDropped = 0;
   private lastRun: RunStatus | null = null;
+  private readonly speed = new SpeedMeter();
   /* The started message's note (a resumed session), kept on the status line after the run state; "" when none. */
   private startNote = "";
   /* The rows applied and not yet painted, and the frame to acknowledge once they are; null when none waits. */
@@ -397,7 +403,8 @@ export class Page {
         this.setStatus(this.runText(), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}, ` +
           (s.tier === 1 ? `compiled microcode on (${s.compiledSteps} steps)` : "emulator alone"));
-        return;
+        if (this.runningSteps) this.speed.sample(performance.now(), s.steps);
+        return this.showSpeed();
       }
       case "frame":
         return this.takeFrame(message);
@@ -672,6 +679,24 @@ export class Page {
     this.view.light.className = state;
     this.view.light.title = words;
     this.view.light.setAttribute("aria-label", words);
+    this.showSpeed();
+  }
+
+  /* Whether the machine is running steps: running, neither held nor held for a save. */
+  private get runningSteps(): boolean {
+    return this.phase === "running" && this.session.state.kind === "idle";
+  }
+  /*
+   * The who-line's speed against a CADR, while the machine runs steps and
+   * once the meter has a figure; else empty, and the meter starts again,
+   * so a figure never spans a pause, a stop or an earlier machine.
+   */
+  private showSpeed(): void {
+    if (!this.runningSteps) this.speed.reset();
+    const ratio = this.speed.ratio;
+    this.view.speed.textContent = ratio === null ? "" : speedText(ratio);
+    this.view.speed.title = ratio === null ? "" :
+      `${SPEED_TITLE} Compiled microcode is ${this.lastRun?.tier === 1 ? "on" : "off: the emulator runs alone"}.`;
   }
 
   /*
@@ -784,6 +809,7 @@ export class Page {
       tier: run?.tier ?? 0,
       run: run === null ? null : { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime),
         idle: run.idle, compiledSteps: String(run.compiledSteps) },
+      speed: this.speed.ratio,
       notices: [...this.kept],
     };
   }

@@ -77,6 +77,8 @@
   </div>
   <div id="wholine">
     <p id="status" role="status">loading the page</p>
+    <!-- How fast the machine runs against a CADR, while it runs: web/page.ts showSpeed sets its text and title. -->
+    <span id="speed"></span>
     <ul id="notices" tabindex="0" aria-label="Notices: the latest is shown; hover or focus for all"></ul>
     <span id="storage">Disk: not opened yet</span>
   </div>
@@ -117,6 +119,9 @@
     <p>To run faster, the page runs the microcode compiled to WebAssembly when the page is built, and the
       emulator runs the words it does not compile. The compiled code must leave exactly the state the
       emulator would. Add <code>?tier=0</code> to the page's address to run the emulator alone.</p>
+    <p>While the machine runs, the bar under the screen shows how fast it goes against a real CADR: the
+      microinstructions it ran over the last few seconds, divided by the 5.56 million a second of a CADR's
+      nominal 180 ns microcycle; a real CADR's waits made it slower than that, so the figure is a lower bound.</p>
     <p>Booting from power-on takes a while, so the page resumes your own saved session, or else starts from
       a checkpoint of the Listener saved when the page was built. Cold boot does the real boot.</p>
     <p>The release disk is downloaded and checked against its digest. The machine's writes go into an

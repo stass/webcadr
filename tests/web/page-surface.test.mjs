@@ -33,6 +33,7 @@ import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../w
 import { Screen } from "../../web/screen.ts";
 import { PIECE, SPACING } from "../../web/typing.ts";
 import { FIRST_AFTER } from "../../web/login.ts";
+import { CADR_STEPS_PER_SECOND, SPEED_TITLE } from "../../web/speed.ts";
 
 /* An element as far as the page and the input wiring use one. */
 class FakeElement extends EventTarget {
@@ -76,7 +77,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   login = { userName: "LISPM", autoLogin: true }, suspendDelay = null } = {}) {
   const els = { status: new FakeElement(), notices: new FakeElement(),
     restartButtons: [new FakeElement(), new FakeElement(), new FakeElement()], storage: new FakeElement(),
-    exportButton: new FakeElement(), light: new FakeElement(), screen: new FakeElement(),
+    exportButton: new FakeElement(), light: new FakeElement(), speed: new FakeElement(), screen: new FakeElement(),
     typeButtons: [new FakeElement(), new FakeElement()], pauseButton: new FakeElement() };
   els.restartButtons.forEach((button) => (button.disabled = true));
   els.exportButton.disabled = true;
@@ -854,7 +855,7 @@ let loads = 0;
 async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
   const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "help-body", "pause",
+    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "pause",
     "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
@@ -1004,6 +1005,33 @@ test("Pause is enabled only while the session can be saved, and Continue stays e
   q.fromWorker({ type: "storage", saved: false, text: "changes are kept in memory only" });
   assert.equal(q.els.pauseButton.textContent, "Continue");
   assert.equal(q.els.pauseButton.disabled, false);
+});
+
+test("the who-line shows the speed against a CADR once a window of statuses is in, and none while paused", async (t) => {
+  assert.match(readFileSync(new URL("../../web/index.html", import.meta.url), "utf8"), /<span id="speed"/);
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const p = await savingPage();
+  const at = (i, tier) => {
+    clock = i * 500;
+    p.fromWorker({ type: "status", status: { ...status, steps: BigInt(i) * 5_000_000n, tier } });
+  };
+  for (let i = 0; i < 6; i++) at(i, 1);
+  assert.equal(p.els.speed.textContent, "", "no figure before the window spans enough time");
+  assert.equal(p.page.testHook().status().speed, null);
+  at(6, 1);
+  assert.equal(p.els.speed.textContent, "1.8x a CADR");
+  assert.equal(p.els.speed.title, SPEED_TITLE + " Compiled microcode is on.");
+  assert.ok(Math.abs(p.page.testHook().status().speed - 10_000_000 / CADR_STEPS_PER_SECOND) < 1e-9);
+  at(7, 0);
+  assert.equal(p.els.speed.title, SPEED_TITLE + " Compiled microcode is off: the emulator runs alone.");
+  p.page.session.pause();
+  assert.equal(p.els.speed.textContent, "", "no figure while the save holds the machine");
+  p.fromWorker({ type: "suspended", saved: true });
+  await settle();
+  assert.equal(p.els.speed.textContent, "", "no figure while paused");
+  at(8, 0);
+  assert.equal(p.els.speed.textContent, "", "a status while paused adds no figure");
 });
 
 test("while held the run light and status line say paused, motion is not posted, and the user's key continues", async () => {

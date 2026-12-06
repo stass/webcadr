@@ -630,6 +630,9 @@ dialog button { margin-right: 6px; }
 
 #status { flex: 0 1 auto; max-width: 45%; margin: 0; color: #c9c6bc; }
 #storage { flex: 0 1 auto; max-width: 30%; color: #c9c6bc; }
+/* The speed against a CADR: short, so it never shrinks; it takes no room while it shows nothing. */
+#speed { flex: none; white-space: nowrap; }
+#speed:empty { display: none; }
 #status, #storage { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* A failure holds the status line: unmistakable, and all of it shown. */

@@ -144,6 +144,7 @@ const page = new Page({
   storage: byId<HTMLElement>("storage"),
   exportButton,
   light: byId<HTMLElement>("run-light"),
+  speed: byId<HTMLElement>("speed"),
   screen: canvas,
   confirm: (text) => confirm(text),
   ask,
