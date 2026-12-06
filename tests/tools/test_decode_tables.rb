@@ -4,6 +4,7 @@
 
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/decode_tables"
+require_relative "../../tools/lib/lm/misc"
 
 # The generator over invented tables of the profile's shape: invented names,
 # a few misc entries, the field layout the decoder's C structure expects.
@@ -87,14 +88,19 @@ class TestDecodeTables < Minitest::Test
                        offset: [{position: 0, size: 6, offset_position: 0}, {position: 9, size: 4, offset_position: 6}]}
   }.freeze
 
-  def self.misc(number, name, instruction: name, arguments: 1, rest: nil, unverified: false) =
-    {number:, name:, instruction:, arguments:, rest_arguments: rest, lisp_function: true, qintcmp: true}
-      .merge(unverified ? {status: "unverified"} : {})
+  def self.misc(number, name, instruction: name, arguments: 1, rest: nil, conflicts_with: []) =
+    LM::Misc::Entry.new(number:, name:, instruction:, arguments:, rest_arguments: rest, lisp_function: true,
+                        qintcmp: true, conflicts_with:, citation: nil)
 
-  MISC = {table: "misc", instructions: {entries: [
+  MISC_ENTRIES = [
     misc(200, "FOO"), misc(200, "FOO-ALIAS", instruction: "FOO"), misc(202, "LISTY", arguments: 0, rest: 1),
-    misc(300, "ONE", unverified: true), misc(300, "TWO", unverified: true), misc(600, "HIGH")
-  ]}}.freeze
+    misc(300, "ONE", conflicts_with: ["TWO"]), misc(300, "TWO", conflicts_with: ["ONE"]), misc(600, "HIGH")
+  ].freeze
+  MISC = LM::Misc::Model.new(entries: MISC_ENTRIES)
+
+  # The misc fixture with entry index changed.
+  def misc_with(index, **changes) =
+    LM::Misc::Model.new(entries: MISC_ENTRIES.each_with_index.map { |entry, i| i == index ? entry.with(**changes) : entry })
 
   def generate(isa: ISA, misc: MISC) = LM::DecodeTables.call(isa:, misc:, profile: "t")
 
@@ -165,24 +171,20 @@ class TestDecodeTables < Minitest::Test
     assert_refused(/malformed run/, isa: changed { _1[:address_modes][:extended][0][:index][:of] = "displacement" })
   end
 
-  def test_rejects_unmarked_conflicts_and_disagreeing_aliases
-    unmarked = changed(MISC) { _1[:instructions][:entries][4].delete(:status) }
-    assert_refused(/not marked unverified/, misc: unmarked)
-    disagree = changed(MISC) { _1[:instructions][:entries][1][:arguments] = 2 }
-    assert_refused(/disagree on arguments/, misc: disagree)
-    assert_refused(/outside/, misc: changed(MISC) { _1[:instructions][:entries][0][:number] = 1024 })
-    assert_refused(/outside/, misc: changed(MISC) { _1[:instructions][:entries][0][:number] = 5 })
+  def test_rejects_misc_numbers_outside_the_misc_encoding
+    assert_refused(/outside/, misc: misc_with(0, number: 1024))
+    assert_refused(/outside/, misc: misc_with(0, number: 5))
   end
 
   def test_rejects_inconsistent_layouts
     assert_refused(/marker differs/, isa: changed { _1[:long_branch][:displacement][:value] = 510 })
     assert_refused(/two forms share/, isa: changed { _1[:operations][:entries][3][:when][0][:value] = 9 })
-    assert_refused(/no entries/, misc: changed(MISC) { _1[:instructions][:entries].clear })
+    assert_refused(/no entries/, misc: LM::Misc::Model.new(entries: []))
     assert_refused(/missing instruction_length/, isa: changed { _1.delete(:instruction_length) })
   end
 
   def test_rejects_bad_names
     assert_refused(/bad name/, isa: changed { _1[:operations][:entries][2][:names][0][:names][0] = "A B" })
-    assert_refused(/bad name/, misc: changed(MISC) { _1[:instructions][:entries][5][:instruction] = "caf\u00e9" })
+    assert_refused(/bad name/, misc: misc_with(5, instruction: "caf\u00e9"))
   end
 end

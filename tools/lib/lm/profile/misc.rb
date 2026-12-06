@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
+require_relative "misc_facts"
 
 module LM
   module Profile
@@ -69,6 +70,9 @@ module LM
       end
 
       module_function
+
+      # The table's facts, for strata/misc.dl (MiscFacts).
+      def facts(sections) = MiscFacts.call(sections)
 
       # The table's one section: the DEFMIC entries in file order.
       def extract(file)

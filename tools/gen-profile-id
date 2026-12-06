@@ -5,17 +5,15 @@
 
 # Writes to standard output the C header that names the profile the core is
 # built from: the profile directory's name and the release archive every
-# table in it was extracted from. All tables must name the same archive:
-# every JSON table, and the word table's facts, whose load requires
-# documents.dl's archive (strata/rules/metadata.dl declares one), the archive
-# every facts table loaded with documents.dl shares.
+# table in it was extracted from: the word table's, whose load requires it
+# to be documents.dl's archive (strata/rules/extracted.dl's foreign_archive),
+# the archive every extracted table loaded with documents.dl shares.
 #
 #   tools/gen-profile-id profiles/100 > src/core/profile_id.h
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
 require_relative "lib/lm/error"
 require_relative "lib/lm/word"
 
@@ -25,34 +23,14 @@ module GenProfileId
   module_function
 
   def call(dir)
-    tables = Dir.glob(File.join(dir, "*.json")).sort
-    raise LM::Error, "#{dir}: no profile tables" if tables.empty?
-
-    archives = tables.to_h { [_1, archive_of(_1)] }.merge(File.join(dir, "strata", "word.dl") => facts_archive(dir))
-    header(profile: File.basename(dir), archive: common_archive(archives))
+    archive = LM::Word.load(dir).archive
+    header(profile: File.basename(dir), archive: Archive.new(name: archive[:name], sha256: archive[:sha256].downcase))
   end
-
-  # archives maps each table's path to the archive it names.
-  def common_archive(archives)
-    distinct = archives.values.uniq
-    return distinct.first if distinct.one?
-
-    raise LM::Error, "profile tables name different archives: #{archives.map { "#{_1}=#{_2.name}" }.join(", ")}"
-  end
-
-  def archive_of(path)
-    case JSON.parse(File.read(path), symbolize_names: true)
-    in {archive: {name: /\A[A-Za-z0-9._-]+\z/ => name, sha256: /\A\h{64}\z/ => sha256}}
-      Archive.new(name:, sha256: sha256.downcase)
-    else
-      raise LM::Error, "#{path}: missing or malformed archive header"
-    end
-  end
-
-  def facts_archive(dir) = LM::Word.load(dir).archive.then { Archive.new(name: _1[:name], sha256: _1[:sha256].downcase) }
 
   def header(profile:, archive:)
     raise LM::Error, "bad profile name #{profile.inspect}" unless profile.match?(/\A[A-Za-z0-9._-]+\z/)
+    raise LM::Error, "bad archive name #{archive.name.inspect}" unless archive.name.match?(/\A[A-Za-z0-9._-]+\z/)
+    raise LM::Error, "bad archive digest #{archive.sha256.inspect}" unless archive.sha256.match?(/\A\h{64}\z/)
 
     <<~C
       /* SPDX-License-Identifier: MIT */
@@ -75,6 +53,6 @@ end
 abort "usage: tools/gen-profile-id PROFILE-DIR" unless ARGV.size == 1
 begin
   print GenProfileId.call(ARGV.first)
-rescue LM::Error, Strata::Error, JSON::ParserError, SystemCallError => e
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-profile-id: #{e.message}"
 end

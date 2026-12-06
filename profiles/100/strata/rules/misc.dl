@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/misc.dl, the misc table: the miscellaneous
+# instructions, one entry per DEFMIC form of sys/cold/defmic.lisp, read
+# from the System 100 release. The table is extracted, so its program
+# loads strata/rules/metadata.dl and strata/rules/extracted.dl. Its
+# numbers are held to the isa table's misc encoding where both are read,
+# by tools/lib/lm/decode_tables.rb: a database holding two extracted
+# tables states their shared archive twice (docs/profile-datalog.md
+# section 10). profiles/100/README.md says what the table holds,
+# docs/profile-datalog.md is the design, and the loader is
+# tools/lib/lm/misc.rb.
+
+# ---- Vocabulary ----
+
+relation misc_truth(name: symbol).
+misc_truth(name: :true).
+misc_truth(name: :false).
+
+# ---- The facts of strata/misc.dl ----
+
+# The DEFMIC form cited at the entry's line: misc number number is the
+# instruction instruction, which the Lisp function name also names. It
+# takes arguments arguments before &REST (all of them without it).
+# lisp_function: the initial environment defines a Lisp function for it;
+# qintcmp: the compiler compiles calls to name as the instruction. The id
+# is the form's line, since two forms may give one name the same id
+# (*CATCH and CATCH); a name written twice is two entries in conflict.
+relation misc_entry(id: symbol, number: 0..0o1777, name: string, instruction: string, arguments: 0..63,
+                    lisp_function: misc_truth, qintcmp: misc_truth)
+    lone per id.
+
+# The arguments an entry takes after &REST; an entry without &REST has
+# no row (the extractor refuses a form with nothing after &REST).
+relation misc_rest(entry: misc_entry, count: 1..63) lone per entry.
+
+fact(name: i, relation: :misc_entry) if misc_entry(id: i).
+text(owner: i, text: n) if misc_entry(id: i, name: n).
+text(owner: i, text: n) if misc_entry(id: i, instruction: n).
+
+# ---- Aliases and conflicts ----
+
+# A symbol an entry uses, as its name or its instruction.
+relation misc_symbol(entry: misc_entry, symbol: string).
+misc_symbol(entry: e, symbol: s) if misc_entry(id: e, name: s).
+misc_symbol(entry: e, symbol: s) if misc_entry(id: e, instruction: s).
+
+# Two entries share a key: the number, or a symbol.
+relation misc_shares(entry: misc_entry, other: misc_entry).
+misc_shares(entry: a, other: b) if misc_entry(id: a, number: n), misc_entry(id: b, number: n), a != b.
+misc_shares(entry: a, other: b) if misc_symbol(entry: a, symbol: s), misc_symbol(entry: b, symbol: s), a != b.
+
+# Two entries differ after &REST: in the count, or one has &REST and the
+# other has not.
+relation misc_rest_differs(entry: misc_entry, other: misc_entry).
+misc_rest_differs(entry: a, other: b) if misc_rest(entry: a, count: r), misc_rest(entry: b, count: s), r != s.
+misc_rest_differs(entry: a, other: b) if misc_rest(entry: a), misc_entry(id: b), not misc_rest(entry: b).
+misc_rest_differs(entry: a, other: b) if misc_entry(id: a), not misc_rest(entry: a), misc_rest(entry: b).
+
+# An alias adds a name to an instruction: another name that agrees on
+# everything else, flags included, so aliases that differ in a flag
+# conflict rather than being judged consistent.
+relation misc_alias(entry: misc_entry, other: misc_entry).
+misc_alias(entry: a, other: b) if
+    misc_entry(id: a, number: n, name: x, instruction: i, arguments: g, lisp_function: f, qintcmp: q),
+    misc_entry(id: b, number: n, name: y, instruction: i, arguments: g, lisp_function: f, qintcmp: q),
+    x != y, not misc_rest_differs(entry: a, other: b).
+
+# Any other two entries that share a key conflict: each is kept as read,
+# unverified, and names the other (conflicts_with), and an entry with a
+# status is one in conflict.
+relation misc_conflict(entry: misc_entry, other: misc_entry).
+misc_conflict(entry: a, other: b) if misc_shares(entry: a, other: b), not misc_alias(entry: a, other: b).
+forbid conflict_unmarked if misc_conflict(entry: a, other: b), not conflicts_with(fact: a, other: b).
+forbid conflict_unfounded if conflicts_with(fact: a, other: b), misc_entry(id: a), not misc_conflict(entry: a, other: b).
+forbid status_unfounded if misc_entry(id: a), status(fact: a), not conflicts_with(fact: a).
+
+# The entries of a number agree on the arguments the instruction takes,
+# conflicting or not: a reader gives each number one argument count.
+forbid number_arguments if misc_entry(id: a, number: n, arguments: g), misc_entry(id: b, number: n, arguments: h), g != h.
+forbid number_rest if misc_entry(id: a, number: n), misc_entry(id: b, number: n), misc_rest_differs(entry: a, other: b).

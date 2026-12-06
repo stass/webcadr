@@ -869,8 +869,7 @@ from `cadr.dl` and `io.dl`) reads.
 | Hand-maintained | `state-image`, `devices`, `cadr`, `keyboard` |
 | Extracted | `word`, `disk`, `layout`, `fef`, `objects`, `isa`, `io`, `misc`, `ucode` |
 
-A move in either direction is weighed by the whole mechanism it adds
-against the whole mechanism it removes (CLAUDE.md, "Weigh mechanism
+The form is weighed by the whole mechanism it adds against the whole mechanism it removes (CLAUDE.md, "Weigh mechanism
 against what it buys"), not by Ruby lines against rules. A table as
 facts brings its declarations; the normalised relations (one per
 optional key and per kind, section 2); a loader; the metadata joins and
@@ -886,38 +885,37 @@ mechanism: every finding is reported, labelled, with its row, rather
 than the first failed assertion, and the metadata rules are stated once
 for every cited table. A maintainer's model is the measure: concepts,
 files and obligations before and after, stated in the commit message of
-the change that moves a table.
+the change that adds a table or a check.
 
-Weighed table by table, a reference table that only its own extractor
-checks would stay JSON: its structure is fixed by the extractor, which
-refuses a source that breaks it, and `make check-profile-tables` holds
-the committed file to the extractor's output, so rules over it repeat
-the extractor. Three things outweigh that. Each of `io`, `misc` and
-`ucode` is read against another table, and those checks are Ruby
-written once per reader: `io`'s device placement against the device and
-cadr tables (`strata/rules/io.dl`'s placement constraints), `misc`'s
-numbers against `isa`'s misc opcodes and the catalog's misc encodings,
-and `ucode`'s microinstruction field positions against `cadr`'s. Each
-carries the marks of section 2 (`derived`, `unverified`, `confirm`),
-which only `strata/rules/metadata.dl` checks, and only for a table in
-this form. And while one table stays JSON the profile has two formats:
-the extractor's JSON branch, a reader per JSON table that parses and
-re-validates its shape by hand (`tools/gen-microload-table`,
-`tools/gen-decode-tables`, `tools/gen-catalog`, `tools/measure-boot`),
-and this section's question for every new table. With no JSON table
-left, `profiles/100/extract` writes facts only and every table has one
-loader convention (section 4). There is no separate citation or
-archive-digest check of a JSON table to delete: a JSON table is checked
-only by being regenerated.
+Every table is in this form, so the profile has one format:
+`profiles/100/extract` writes facts only, each table in the columns its
+loader's rules declare, and every table is read by one loader
+convention (section 4). A table only its own extractor checks gains
+little from rules over its structure, which the extractor fixes and
+refuses a source that breaks, while `make check-profile-tables` holds
+the committed file to the extractor's output. What the form gives
+every extracted table is the marks of section 2 (`derived`,
+`unverified`, `confirm`), checked by `strata/rules/metadata.dl` with
+each finding reported with its row, and no second format with a
+reader that re-validates its shape by hand.
 
-What a table in this form costs is section 9's list, and a cross-table
+What a table in this form costs is section 9's list. A cross-table
 rule loads the other table's files into the table's program, as `io`'s
-loads `cadr` and `devices`, `ucode`'s loads `cadr` and `misc`'s loads
-`isa`. `ucode`'s facts hold the sections its tools
-(`tools/gen-microload-table`, `tools/measure-boot`) and the microcode
-contracts (docs/microcode-notes) read, and the microload's contents
-digest against `sources.lock` stays a Ruby check in `LM::Ucode`, since
-it compares a file Strata does not read.
+loads `cadr` and `devices` and `ucode`'s loads `cadr`: hand-maintained
+tables, whose facts state no archive. Two extracted tables cannot share
+a database: each states `extracted_from` and the `cited_file` of every
+release file it cites, so a database holding both states those rows
+twice, a finding (R22). A check between two extracted tables is
+therefore Ruby in the tool that reads both: `misc`'s numbers lie above
+the disassembler's misc array references and within the ten bits of
+`isa`'s misc encoding (`tools/lib/lm/decode_tables.rb`), and every misc
+number is some instruction word's catalog row
+(`tools/lib/lm/catalog/build.rb`, which decodes the words). `ucode`'s
+facts hold the sections its tools (`tools/gen-microload-table`,
+`tools/measure-boot`) and the microcode contracts (docs/microcode-notes)
+read, and the microload's contents digest against `sources.lock` stays
+a Ruby check in `LM::Ucode`, since it compares a file Strata does not
+read.
 
 `isa`'s consumers are the tool code the
 [engine design](microcode-engine.md) A.2 keeps (`lm disasm`, `lm census`

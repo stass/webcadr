@@ -188,6 +188,11 @@ STRATA_IO := $(addprefix profiles/100/strata/,io.dl cadr.dl devices.dl documents
 STRATA_UCODE := $(addprefix profiles/100/strata/,ucode.dl cadr.dl documents.dl) \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl ucode.dl)
 
+# The misc table with its rules (docs/profile-datalog.md section 4), which
+# tools/gen-decode-tables and tools/gen-catalog read.
+STRATA_MISC := profiles/100/strata/misc.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl misc.dl)
+
 .PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
@@ -263,7 +268,7 @@ $(BUILD)/gen/include/lm/disk_layout.h: $(STRATA_DISK) FORCE
 	$(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/isa/decode_tables.h: $(STRATA_ISA) profiles/100/misc.json FORCE
+$(BUILD)/gen/src/isa/decode_tables.h: $(STRATA_ISA) $(STRATA_MISC) FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
@@ -308,12 +313,12 @@ $(BUILD)/gen/tests/unit/cadr_alu_vectors.h: $(STRATA_CADR) FORCE
 	$(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/catalog.json: $(STRATA_ISA) FORCE
+$(BUILD)/gen/profiles/100/catalog/catalog.json: $(STRATA_ISA) $(STRATA_MISC) FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-catalog profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/frequency.txt: $(STRATA_ISA) FORCE
+$(BUILD)/gen/profiles/100/catalog/frequency.txt: $(STRATA_ISA) $(STRATA_MISC) FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@

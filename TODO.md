@@ -315,11 +315,6 @@ that falls outside or between its packages.
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
   `shr`, or as the `sum` of its fields shifted into place.
-- [Medium] profiles/100/misc.json, profiles/100/extract: the last JSON
-  table is to become Strata facts (docs/profile-datalog.md section 10):
-  rules, a mapping, a loader read by `LM::DecodeTables` and
-  `tools/gen-catalog`, its numbers against `isa`'s misc opcodes as rules.
-  The conversion deletes the extractor's JSON branch.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/strata/io.dl: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
@@ -466,7 +461,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/profile/disassembly.rb: `operations` gives no operand
   kind for ND4 sub-opcodes 0-4 (local slot or immediate), and the two
   FLOOR misc clauses (304 and 328) differ only in the value they test
-  (misc.json names them INTERNAL-FLOOR-1 and -2). The module also reads
+  (strata/misc.dl names them INTERNAL-FLOOR-1 and -2). The module also reads
   Isa's constants and must be required after them (bottom of isa.rb);
   move the shared constants to a module both require if it grows.
 - [Low] tools/lib/lm/profile/isa.rb: `microcode_tests` records the
@@ -612,7 +607,7 @@ that falls outside or between its packages.
   file but the constants file and its patch names a fast-FEF type or
   field) would replace them and hold by construction.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
-  disassembler's count, number - 127 (`operations`), while misc.json names
+  disassembler's count, number - 127 (`operations`), while strata/misc.dl names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names
   (`POPPDL-0` at 144, count number - 144). Settle the UNBIND count with E2
   (the guest's DISASSEMBLE of an UNBIND) and the microcode trace.

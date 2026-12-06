@@ -189,10 +189,4 @@ class TestProfileWord < Minitest::Test
     assert_equal [{ id: :word_fixnum, bits: 15, min: -16_384, max: 16_383 }], rows(:fixnum, text)
     assert_equal [{ fact: :word_fixnum, status: :derived }], rows(:status, text)
   end
-
-  # The layout is the project's own (LM::JsonText), not the json gem's
-  # pretty printer, whose empty-container layout varies by version.
-  def test_dump_writes_empty_containers_on_one_line
-    assert_equal "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1\n  ]\n}\n", P.dump({ "a" => [], "b" => {}, "c" => [1] })
-  end
 end

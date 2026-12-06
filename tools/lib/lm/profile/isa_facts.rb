@@ -8,8 +8,7 @@ require_relative "../isa"
 module LM
   module Profile
     # The isa table's record, as LM::Profile::Isa extracts it and
-    # profiles/100/extract reads it back from its JSON text (plain values),
-    # written as the facts strata/isa.dl by docs/profile-datalog.md section
+    # profiles/100/extract gives it (plain values), written as the facts strata/isa.dl by docs/profile-datalog.md section
     # 2's mapping:
     #
     # * every list a relation with an ordinal, and every citation a
@@ -103,7 +102,7 @@ module LM
       def section(name, value) = LM::Isa::DISPATCHES.include?(name) ? dispatch(name, value) : send(name, value)
 
       # Every release file a citation names, with its digest.
-      def files(json)
+      def files(record)
         found = []
         walk = lambda do |value|
           case value
@@ -113,7 +112,7 @@ module LM
           else nil
           end
         end
-        walk.(json)
+        walk.(record)
         found.uniq.group_by(&:first).to_h do |file, pairs|
           raise ExtractError, "isa: #{file} has two digests" unless pairs.size == 1
 

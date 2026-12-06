@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require "digest"
-require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/fef_facts"
@@ -603,9 +602,8 @@ class TestProfileFef < Minitest::Test
   # ---- The record written as facts ----
 
   # The extractor writes its record as facts strata/fef.dl (profiles/100/extract,
-  # LM::Profile::FefFacts), reading the record as its JSON text holds it:
-  # plain values.
-  def written_record(**) = JSON.parse(P.dump(P.document(table: "fef", archive: ARCHIVE, sections: table(**))))
+  # LM::Profile::FefFacts) from its record.
+  def written_record(**) = P.document(table: "fef", archive: ARCHIVE, sections: table(**))
 
   # The Strata program the written facts are read by, and the columns it
   # declares, which the writer takes (profiles/100/extract).

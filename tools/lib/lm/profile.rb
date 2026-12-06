@@ -2,8 +2,6 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
-require_relative "json_text"
 require_relative "lisp_reader"
 
 module LM
@@ -279,8 +277,6 @@ module LM
     # The table document: a header naming the archive, then the sections.
     def document(table:, archive:, sections:) =
       { "table" => table, "archive" => { "name" => archive.name, "sha256" => archive.sha256 } }.merge(sections)
-
-    def dump(document) = "#{JsonText.call(document)}\n"
 
     private_class_method :assignment, :byte_fields, :expect_symbol, :dispatch_entry, :assembly_list, :decide
   end

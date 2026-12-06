@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require "digest"
-require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/isa_facts"
@@ -466,9 +465,8 @@ class TestProfileIsa < Minitest::Test
   # ---- The record written as facts ----
 
   # The extractor writes its record as the facts strata/isa.dl
-  # (profiles/100/extract, LM::Profile::IsaFacts), reading the record as
-  # its JSON text holds it: plain values.
-  def written_record(**) = JSON.parse(P.dump(P.document(table: "isa", archive: ARCHIVE, sections: table(**))))
+  # (profiles/100/extract, LM::Profile::IsaFacts) from its record.
+  def written_record(**) = P.document(table: "isa", archive: ARCHIVE, sections: table(**))
 
   # The program of the table's rules, which declares the columns the facts
   # are written with and reads them back.

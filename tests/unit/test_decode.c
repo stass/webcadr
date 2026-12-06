@@ -65,10 +65,10 @@ static int same(const char *a, const char *b)
  *   opcodes x 4 destinations) and ND1-ND3 (6 opcodes x 4), all 7 for the
  *   two ND4 sub-opcodes with an address (5 and 6); ND4 sub-opcode 7, 512
  *   words; misc numbers with no operation, x 4 destinations. Misc numbers
- *   0-127 are array references, 128-159 UNBIND and PDL-POP, and misc.json
+ *   0-127 are array references, 128-159 UNBIND and PDL-POP, and strata/misc.dl
  *   names 397 distinct numbers from 160 up (counted with
- *   ruby -rjson -e 'e = JSON.parse(File.read("profiles/100/misc.json"))
- *     ["instructions"]["entries"]; p e.map { _1["number"] }.uniq.count { _1 >= 160 }'),
+ *   ruby -Itools/lib -rlm/misc -e 'p LM::Misc.load("profiles/100").entries
+ *     .map(&:number).uniq.count { _1 >= 160 }'),
  *   so 1024 - 128 - 32 - 397 = 467 numbers are undefined.
  *
  *   unverified: branch displacement 256, where the microcode's sign bound

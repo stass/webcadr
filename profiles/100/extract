@@ -14,7 +14,6 @@
 # nothing is written: it fails unless each committed table is what it
 # would write (`make check-profile-tables`).
 
-require "json"
 require "optparse"
 require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/disk_facts"
@@ -36,6 +35,7 @@ require_relative "../../tools/lib/lm/source_archive"
 require_relative "../../tools/lib/lm/io"
 require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/layout"
+require_relative "../../tools/lib/lm/misc"
 require_relative "../../tools/lib/lm/ucode"
 require_relative "../../tools/lib/lm/word"
 
@@ -57,7 +57,7 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
 # declares the columns of strata/T.dl.
 LOADERS = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
             "objects" => LM::ObjectsTable, "fef" => LM::Fef, "io" => LM::Io,
-            "ucode" => LM::Ucode }.freeze
+            "ucode" => LM::Ucode, "misc" => LM::Misc }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
 # rules declare and its loader's header.
@@ -74,28 +74,23 @@ end
 def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
   sections = extractor.extract(*files)
-  # A table with facts, its extractor's own or a mapping of its record
-  # (FACTS), is written in Strata's language as strata/T.dl, with the
-  # columns its loader's rules declare (LOADERS); any other table is written
-  # as T.json. A table with facts and no loader is refused with a named
-  # error. Every text is made before any is written.
+  # Every table is written in Strata's language as strata/T.dl, with the
+  # columns its loader's rules declare (LOADERS): by a mapping of its
+  # record (FACTS) or by its extractor's own facts. Every text is made
+  # before any is written.
   mapping = FACTS[name]
   own_facts = extractor.respond_to?(:facts)
   raise LM::Error, "#{name}: both a mapping and its extractor write facts" if mapping && own_facts
-  raise LM::Error, "#{name}: facts and no Strata loader" if (mapping || own_facts) && !LOADERS.key?(name)
+  raise LM::Error, "#{name}: neither a mapping nor its extractor writes facts" unless mapping || own_facts
 
-  json = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
-  outputs = {}
-  outputs["#{name}.json"] = json unless mapping || own_facts
-  if mapping
-    # A mapping reads the record as its JSON text holds it: plain values.
-    outputs["strata/#{name}.dl"] = mapping.write(JSON.parse(json), **facts_format(LOADERS.fetch(name)))
-  elsif own_facts
-    outputs["strata/#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, sections: extractor.facts(sections),
-                                                            files: files.to_h { [_1.path, _1.sha256] },
-                                                            **facts_format(LOADERS.fetch(name)))
-  end
-  outputs
+  format = facts_format(LOADERS.fetch(name) { raise LM::Error, "#{name}: no Strata loader" })
+  text = if mapping
+           mapping.write(LM::Profile.document(table: name, archive:, sections:), **format)
+         else
+           LM::Profile::Facts.write(table: name, archive:, sections: extractor.facts(sections),
+                                    files: files.to_h { [_1.path, _1.sha256] }, **format)
+         end
+  { "strata/#{name}.dl" => text }
 end
 
 def write_table(path, text)
@@ -133,7 +128,7 @@ begin
   else
     outputs.each { |file, text| write_table(File.join(PROFILE, file), text) }
   end
-rescue LM::Error, Strata::Error, SystemCallError, JSON::ParserError, OptionParser::ParseError => e
+rescue LM::Error, Strata::Error, SystemCallError, OptionParser::ParseError => e
   warn "extract: #{e.message}"
   exit 1
 end

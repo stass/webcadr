@@ -300,11 +300,13 @@ fails rather than write output from a malformed one. The set:
 * `src/isa/decode_tables.h`, which `tools/gen-decode-tables`
   (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/strata/isa.dl`
   (through `LM::Isa`, whose rules `profiles/100/strata/rules/isa.dl` check the
-  table) and `misc.json`: the instruction decoder's field layout, names,
+  table) and `profiles/100/strata/misc.dl` (through `LM::Misc`, likewise):
+  the instruction decoder's field layout, names,
   address-mode runs and misc table. The generator keeps the checks of
   what it reads by form: the disassembler's clauses in their order, the
   misc ranges, the mode names it maps to C, the dispatch tables' sizes
-  against the fields the C indexes them by, and `misc.json`.
+  against the fields the C indexes them by, and the misc numbers against
+  the misc clause and encoding.
 * `include/lm/address_layout.h`, which `tools/gen-address-layout` writes
   from `profiles/100/strata/layout.dl` (through `LM::Layout`, whose rules
   `profiles/100/strata/rules/layout.dl` check the table), the window aliases of

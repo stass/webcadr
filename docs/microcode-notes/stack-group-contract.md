@@ -40,8 +40,8 @@ the microcode takes them, as in `docs/microcode-notes/instruction-contract.md`.
 | return out of the first frame | (14.8 step 7) | `QMXSG` (uc-call-return 921-933) | 8.4 |
 | sequence break | (at a boundary) | `SBSER` (uc-page-fault 104-124) | 10 |
 
-The misc numbers and argument counts are `misc.json`'s (defmic 232,
-236). System 100 has no `%STACK-GROUP-RETURN-MULTI`: neither `misc.json`
+The misc numbers and argument counts are `strata/misc.dl`'s (defmic 232,
+236). System 100 has no `%STACK-GROUP-RETURN-MULTI`: neither `strata/misc.dl`
 nor the microcode defines it, so it has no row.
 
 Outside this contract: the trap entry (`TRAP`, uc-interrupt 8-26), which

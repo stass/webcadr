@@ -1,0 +1,2122 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The misc table, written by profiles/100/extract from the System 100
+# release; do not edit. strata/rules/misc.dl, extracted.dl and metadata.dl
+# say what must hold of these facts; docs/profile-datalog.md is the design.
+
+extracted_from(name: "sys-100-0.tar.gz",
+    sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file(file: "sys/cold/defmic.lisp",
+    sha256: "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e").
+
+# instructions
+misc_entry(id: :misc_28, number: 0o242, name: "CAR", instruction: "M-CAR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 28).
+}
+misc_entry(id: :misc_29, number: 0o243, name: "CDR", instruction: "M-CDR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 29).
+}
+misc_entry(id: :misc_30, number: 0o244, name: "CAAR", instruction: "M-CAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 30).
+}
+misc_entry(id: :misc_31, number: 0o245, name: "CADR", instruction: "M-CADR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 31).
+}
+misc_entry(id: :misc_32, number: 0o246, name: "CDAR", instruction: "M-CDAR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 32).
+}
+misc_entry(id: :misc_33, number: 0o247, name: "CDDR", instruction: "M-CDDR",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 33).
+}
+misc_entry(id: :misc_34, number: 0o250, name: "CAAAR", instruction: "CAAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 34).
+}
+misc_entry(id: :misc_35, number: 0o251, name: "CAADR", instruction: "CAADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 35).
+}
+misc_entry(id: :misc_36, number: 0o252, name: "CADAR", instruction: "CADAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 36).
+}
+misc_entry(id: :misc_37, number: 0o253, name: "CADDR", instruction: "CADDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 37).
+}
+misc_entry(id: :misc_38, number: 0o254, name: "CDAAR", instruction: "CDAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 38).
+}
+misc_entry(id: :misc_39, number: 0o255, name: "CDADR", instruction: "CDADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 39).
+}
+misc_entry(id: :misc_40, number: 0o256, name: "CDDAR", instruction: "CDDAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 40).
+}
+misc_entry(id: :misc_41, number: 0o257, name: "CDDDR", instruction: "CDDDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 41).
+}
+misc_entry(id: :misc_42, number: 0o260, name: "CAAAAR", instruction: "CAAAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 42).
+}
+misc_entry(id: :misc_43, number: 0o261, name: "CAAADR", instruction: "CAAADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 43).
+}
+misc_entry(id: :misc_44, number: 0o262, name: "CAADAR", instruction: "CAADAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 44).
+}
+misc_entry(id: :misc_45, number: 0o263, name: "CAADDR", instruction: "CAADDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 45).
+}
+misc_entry(id: :misc_46, number: 0o264, name: "CADAAR", instruction: "CADAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 46).
+}
+misc_entry(id: :misc_47, number: 0o265, name: "CADADR", instruction: "CADADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 47).
+}
+misc_entry(id: :misc_48, number: 0o266, name: "CADDAR", instruction: "CADDAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 48).
+}
+misc_entry(id: :misc_49, number: 0o267, name: "CADDDR", instruction: "CADDDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 49).
+}
+misc_entry(id: :misc_50, number: 0o270, name: "CDAAAR", instruction: "CDAAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 50).
+}
+misc_entry(id: :misc_51, number: 0o271, name: "CDAADR", instruction: "CDAADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 51).
+}
+misc_entry(id: :misc_52, number: 0o272, name: "CDADAR", instruction: "CDADAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 52).
+}
+misc_entry(id: :misc_53, number: 0o273, name: "CDADDR", instruction: "CDADDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 53).
+}
+misc_entry(id: :misc_54, number: 0o274, name: "CDDAAR", instruction: "CDDAAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 54).
+}
+misc_entry(id: :misc_55, number: 0o275, name: "CDDADR", instruction: "CDDADR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 55).
+}
+misc_entry(id: :misc_56, number: 0o276, name: "CDDDAR", instruction: "CDDDAR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 56).
+}
+misc_entry(id: :misc_57, number: 0o277, name: "CDDDDR", instruction: "CDDDDR",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 57).
+}
+misc_entry(id: :misc_59, number: 0o300, name: "%LOAD-FROM-HIGHER-CONTEXT",
+    instruction: "%LOAD-FROM-HIGHER-CONTEXT", arguments: 1,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 59).
+}
+misc_entry(id: :misc_60, number: 0o301, name: "%LOCATE-IN-HIGHER-CONTEXT",
+    instruction: "%LOCATE-IN-HIGHER-CONTEXT", arguments: 1,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 60).
+}
+misc_entry(id: :misc_61, number: 0o302, name: "%STORE-IN-HIGHER-CONTEXT",
+    instruction: "%STORE-IN-HIGHER-CONTEXT", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 61).
+}
+misc_entry(id: :misc_62, number: 0o303, name: "%DATA-TYPE",
+    instruction: "%DATA-TYPE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 62).
+}
+misc_entry(id: :misc_63, number: 0o304, name: "%POINTER",
+    instruction: "%POINTER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 63).
+}
+misc_entry(id: :misc_64, number: 0o305, name: "%MAKE-REST-ARG-SAFE",
+    instruction: "%MAKE-REST-ARG-SAFE", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 64).
+}
+misc_entry(id: :misc_65, number: 0o306, name: "%PERMIT-TAIL-RECURSION",
+    instruction: "%PERMIT-TAIL-RECURSION", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 65).
+}
+misc_entry(id: :misc_66, number: 0o307, name: "INTERNAL-FLOAT",
+    instruction: "INTERNAL-FLOAT", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 66).
+}
+misc_entry(id: :misc_67, number: 0o310, name: "%MAKE-POINTER",
+    instruction: "%MAKE-POINTER", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 67).
+}
+misc_entry(id: :misc_68, number: 0o311, name: "%SPREAD", instruction: "%SPREAD",
+    arguments: 1, lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 68).
+}
+misc_entry(id: :misc_69, number: 0o312, name: "%P-STORE-CONTENTS",
+    instruction: "%P-STORE-CONTENTS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 69).
+}
+misc_entry(id: :misc_70, number: 0o313, name: "%LOGLDB", instruction: "%LOGLDB",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 70).
+}
+misc_entry(id: :misc_71, number: 0o314, name: "%LOGDPB", instruction: "%LOGDPB",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 71).
+}
+misc_entry(id: :misc_72, number: 0o315, name: "LDB", instruction: "LDB",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 72).
+}
+misc_entry(id: :misc_73, number: 0o316, name: "DPB", instruction: "DPB",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 73).
+}
+misc_entry(id: :misc_74, number: 0o317, name: "%P-STORE-TAG-AND-POINTER",
+    instruction: "%P-STORE-TAG-AND-POINTER", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 74).
+}
+misc_entry(id: :misc_76, number: 0o320, name: "INTERNAL-GET-2",
+    instruction: "INTERNAL-GET-2", arguments: 2, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 76).
+}
+misc_entry(id: :misc_77, number: 0o321, name: "GETL", instruction: "GETL",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 77).
+}
+misc_entry(id: :misc_78, number: 0o322, name: "ASSQ", instruction: "ASSQ",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 78).
+}
+misc_entry(id: :misc_79, number: 0o323, name: "LAST", instruction: "LAST",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 79).
+}
+misc_entry(id: :misc_80, number: 0o324, name: "LENGTH", instruction: "LENGTH",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 80).
+}
+misc_entry(id: :misc_81, number: 0o325, name: "1+", instruction: "1+",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 81).
+}
+misc_entry(id: :misc_82, number: 0o326, name: "1-", instruction: "1-",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 82).
+}
+misc_entry(id: :misc_83, number: 0o327, name: "RPLACA", instruction: "RPLACA",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 83).
+}
+misc_entry(id: :misc_84, number: 0o330, name: "RPLACD", instruction: "RPLACD",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 84).
+}
+misc_entry(id: :misc_85, number: 0o331, name: "ZEROP", instruction: "ZEROP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 85).
+}
+misc_entry(id: :misc_86, number: 0o332, name: "SET", instruction: "SET",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 86).
+}
+misc_entry(id: :misc_87, number: 0o333, name: "INTEGERP",
+    instruction: "INTEGERP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 87).
+}
+misc_entry(id: :misc_88, number: 0o333, name: "FIXP", instruction: "INTEGERP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 88).
+}
+misc_entry(id: :misc_89, number: 0o334, name: "FLOATP", instruction: "FLOATP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 89).
+}
+misc_entry(id: :misc_90, number: 0o335, name: "EQUAL", instruction: "EQUAL",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 90).
+}
+misc_entry(id: :misc_91, number: 0o336, name: "%SET-SELF-MAPPING-TABLE",
+    instruction: "%SET-SELF-MAPPING-TABLE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 91).
+}
+misc_entry(id: :misc_92, number: 0o337, name: "PDL-WORD",
+    instruction: "PDL-WORD", arguments: 1, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 92).
+}
+misc_entry(id: :misc_93, number: 0o340, name: "FALSE", instruction: "FALSE",
+    arguments: 0, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 93).
+}
+misc_entry(id: :misc_94, number: 0o341, name: "TRUE", instruction: "TRUE",
+    arguments: 0, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 94).
+}
+misc_entry(id: :misc_95, number: 0o342, name: "NOT", instruction: "NOT",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 95).
+}
+misc_entry(id: :misc_96, number: 0o342, name: "NULL", instruction: "NOT",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 96).
+}
+misc_entry(id: :misc_97, number: 0o343, name: "ATOM", instruction: "ATOM",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 97).
+}
+misc_entry(id: :misc_98, number: 0o344, name: "ODDP", instruction: "ODDP",
+    arguments: 1, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 98).
+}
+misc_entry(id: :misc_99, number: 0o345, name: "EVENP", instruction: "EVENP",
+    arguments: 1, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 99).
+}
+misc_entry(id: :misc_100, number: 0o346, name: "%HALT", instruction: "%HALT",
+    arguments: 0, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 100).
+}
+misc_entry(id: :misc_101, number: 0o347, name: "GET-PNAME",
+    instruction: "GET-PNAME", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 101).
+}
+misc_entry(id: :misc_102, number: 0o347, name: "SYMBOL-NAME",
+    instruction: "GET-PNAME", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 102).
+}
+misc_entry(id: :misc_103, number: 0o350, name: "LSH", instruction: "LSH",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 103).
+}
+misc_entry(id: :misc_104, number: 0o351, name: "ROT", instruction: "ROT",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 104).
+}
+misc_entry(id: :misc_105, number: 0o352, name: "*BOOLE", instruction: "*BOOLE",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 105).
+}
+misc_entry(id: :misc_106, number: 0o353, name: "NUMBERP",
+    instruction: "NUMBERP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 106).
+}
+misc_entry(id: :misc_107, number: 0o354, name: "PLUSP", instruction: "PLUSP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 107).
+}
+misc_entry(id: :misc_108, number: 0o355, name: "MINUSP", instruction: "MINUSP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 108).
+}
+misc_entry(id: :misc_109, number: 0o356, name: "\\", instruction: "\\",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 109).
+}
+misc_entry(id: :misc_110, number: 0o357, name: "MINUS", instruction: "MINUS",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 110).
+}
+misc_entry(id: :misc_111, number: 0o360, name: "%SXHASH-STRING",
+    instruction: "%SXHASH-STRING", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 111).
+}
+misc_entry(id: :misc_112, number: 0o361, name: "VALUE-CELL-LOCATION",
+    instruction: "VALUE-CELL-LOCATION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 112).
+}
+misc_entry(id: :misc_113, number: 0o362, name: "FUNCTION-CELL-LOCATION",
+    instruction: "FUNCTION-CELL-LOCATION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 113).
+}
+misc_entry(id: :misc_114, number: 0o363, name: "PROPERTY-CELL-LOCATION",
+    instruction: "PROPERTY-CELL-LOCATION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 114).
+}
+misc_entry(id: :misc_115, number: 0o364, name: "NCONS", instruction: "NCONS",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 115).
+}
+misc_entry(id: :misc_116, number: 0o365, name: "NCONS-IN-AREA",
+    instruction: "NCONS-IN-AREA", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 116).
+}
+misc_entry(id: :misc_117, number: 0o366, name: "CONS", instruction: "CONS",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 117).
+}
+misc_entry(id: :misc_118, number: 0o367, name: "CONS-IN-AREA",
+    instruction: "CONS-IN-AREA", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 118).
+}
+misc_entry(id: :misc_119, number: 0o370, name: "XCONS", instruction: "XCONS",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 119).
+}
+misc_entry(id: :misc_120, number: 0o371, name: "XCONS-IN-AREA",
+    instruction: "XCONS-IN-AREA", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 120).
+}
+misc_entry(id: :misc_121, number: 0o372, name: "%SPREAD-N",
+    instruction: "%SPREAD-N", arguments: 2, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 121).
+}
+misc_entry(id: :misc_122, number: 0o373, name: "SYMEVAL",
+    instruction: "SYMEVAL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 122).
+}
+misc_entry(id: :misc_123, number: 0o373, name: "SYMBOL-VALUE",
+    instruction: "SYMEVAL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 123).
+}
+misc_entry(id: :misc_124, number: 0o374, name: "POP-M-FROM-UNDER-N",
+    instruction: "POP-M-FROM-UNDER-N", arguments: 2, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 124).
+}
+misc_entry(id: :misc_125, number: 0o375, name: "GET-LEXICAL-VALUE-CELL",
+    instruction: "GET-LEXICAL-VALUE-CELL", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 125).
+}
+misc_entry(id: :misc_126, number: 0o376, name: "%CALL-MULT-VALUE",
+    instruction: "%CALL-MULT-VALUE", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 126).
+}
+misc_entry(id: :misc_127, number: 0o377, name: "%CALL0-MULT-VALUE",
+    instruction: "%CALL0-MULT-VALUE", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 127).
+}
+misc_entry(id: :misc_128, number: 0o400, name: "%RETURN-2",
+    instruction: "%RETURN-2", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 128).
+}
+misc_entry(id: :misc_129, number: 0o401, name: "%RETURN-3",
+    instruction: "%RETURN-3", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 129).
+}
+misc_entry(id: :misc_130, number: 0o402, name: "%RETURN-N",
+    instruction: "%RETURN-N", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 130).
+}
+misc_entry(id: :misc_131, number: 0o403, name: "RETURN-NEXT-VALUE",
+    instruction: "RETURN-NEXT-VALUE", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 131).
+}
+misc_entry(id: :misc_132, number: 0o404, name: "RETURN-LIST",
+    instruction: "RETURN-LIST", arguments: 1, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 132).
+}
+misc_entry(id: :misc_133, number: 0o405, name: "UNBIND-TO-INDEX-UNDER-N",
+    instruction: "UNBIND-TO-INDEX-UNDER-N", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 133).
+}
+misc_entry(id: :misc_134, number: 0o406, name: "%BIND", instruction: "%BIND",
+    arguments: 2, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 134).
+}
+misc_entry(id: :misc_135, number: 0o406, name: "BIND", instruction: "%BIND",
+    arguments: 2, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 135).
+}
+misc_entry(id: :misc_137, number: 0o410, name: "MEMQ", instruction: "MEMQ",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 137).
+}
+misc_entry(id: :misc_138, number: 0o411, name: "INTERNAL-<", instruction: "M-<",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 138).
+}
+misc_entry(id: :misc_139, number: 0o412, name: "INTERNAL->", instruction: "M->",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 139).
+}
+misc_entry(id: :misc_140, number: 0o413, name: "INTERNAL-=", instruction: "M-=",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 140).
+}
+misc_entry(id: :misc_141, number: 0o414, name: "INTERNAL-CHAR-EQUAL",
+    instruction: "INTERNAL-CHAR-EQUAL", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 141).
+}
+misc_entry(id: :misc_142, number: 0o415, name: "%STRING-SEARCH-CHAR",
+    instruction: "%STRING-SEARCH-CHAR", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 142).
+}
+misc_entry(id: :misc_143, number: 0o416, name: "%STRING-EQUAL",
+    instruction: "%STRING-EQUAL", arguments: 5, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 143).
+}
+misc_entry(id: :misc_144, number: 0o417, name: "NTH", instruction: "NTH",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 144).
+}
+misc_entry(id: :misc_145, number: 0o420, name: "NTHCDR", instruction: "NTHCDR",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 145).
+}
+misc_entry(id: :misc_146, number: 0o421, name: "*PLUS", instruction: "M-+",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 146).
+}
+misc_entry(id: :misc_147, number: 0o422, name: "*DIF", instruction: "M--",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 147).
+}
+misc_entry(id: :misc_148, number: 0o423, name: "*TIMES", instruction: "M-*",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 148).
+}
+misc_entry(id: :misc_149, number: 0o424, name: "*QUO", instruction: "M-/",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 149).
+}
+misc_entry(id: :misc_150, number: 0o425, name: "*LOGAND",
+    instruction: "M-LOGAND", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 150).
+}
+misc_entry(id: :misc_151, number: 0o426, name: "*LOGXOR",
+    instruction: "M-LOGXOR", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 151).
+}
+misc_entry(id: :misc_152, number: 0o427, name: "*LOGIOR",
+    instruction: "M-LOGIOR", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 152).
+}
+misc_entry(id: :misc_153, number: 0o430, name: "ARRAY-LEADER",
+    instruction: "ARRAY-LEADER", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 153).
+}
+misc_entry(id: :misc_154, number: 0o431, name: "STORE-ARRAY-LEADER",
+    instruction: "STORE-ARRAY-LEADER", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 154).
+}
+misc_entry(id: :misc_155, number: 0o432, name: "GET-LIST-POINTER-INTO-ARRAY",
+    instruction: "GET-LIST-POINTER-INTO-ARRAY", arguments: 1,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 155).
+}
+misc_entry(id: :misc_156, number: 0o433, name: "ARRAY-PUSH",
+    instruction: "ARRAY-PUSH", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 156).
+}
+misc_entry(id: :misc_157, number: 0o434, name: "INTERNAL-APPLY",
+    instruction: "INTERNAL-APPLY", arguments: 2, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 157).
+}
+misc_entry(id: :misc_158, number: 0o435, name: "%MAKE-LIST",
+    instruction: "%MAKE-LIST", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 158).
+}
+misc_entry(id: :misc_159, number: 0o436, name: "LIST", instruction: "LIST",
+    arguments: 0, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 159).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_160, number: 0o437, name: "LIST*", instruction: "LIST*",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 160).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_161, number: 0o440, name: "LIST-IN-AREA",
+    instruction: "LIST-IN-AREA", arguments: 1, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 161).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_162, number: 0o441, name: "LIST*-IN-AREA",
+    instruction: "LIST*-IN-AREA", arguments: 2, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 162).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_163, number: 0o442, name: "LOCATE-IN-INSTANCE",
+    instruction: "LOCATE-IN-INSTANCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 163).
+}
+misc_entry(id: :misc_164, number: 0o443, name: "%P-CDR-CODE",
+    instruction: "%P-CDR-CODE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 164).
+}
+misc_entry(id: :misc_165, number: 0o444, name: "%P-DATA-TYPE",
+    instruction: "%P-DATA-TYPE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 165).
+}
+misc_entry(id: :misc_166, number: 0o445, name: "%P-POINTER",
+    instruction: "%P-POINTER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 166).
+}
+misc_entry(id: :misc_167, number: 0o446, name: "%PAGE-TRACE",
+    instruction: "%PAGE-TRACE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 167).
+}
+misc_entry(id: :misc_168, number: 0o447, name: "THROW-N",
+    instruction: "THROW-N", arguments: 1, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 168).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_169, number: 0o450, name: "%P-STORE-CDR-CODE",
+    instruction: "%P-STORE-CDR-CODE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 169).
+}
+misc_entry(id: :misc_170, number: 0o451, name: "%P-STORE-DATA-TYPE",
+    instruction: "%P-STORE-DATA-TYPE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 170).
+}
+misc_entry(id: :misc_171, number: 0o452, name: "%P-STORE-POINTER",
+    instruction: "%P-STORE-POINTER", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 171).
+}
+misc_entry(id: :misc_172, number: 0o453, name: "FLOAT-EXPONENT",
+    instruction: "FLOAT-EXPONENT", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 172).
+}
+misc_entry(id: :misc_173, number: 0o454, name: "FLOAT-FRACTION",
+    instruction: "FLOAT-FRACTION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 173).
+}
+misc_entry(id: :misc_174, number: 0o455, name: "SCALE-FLOAT",
+    instruction: "SCALE-FLOAT", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 174).
+}
+misc_entry(id: :misc_175, number: 0o456, name: "%CATCH-OPEN",
+    instruction: "%CATCH-OPEN", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 175).
+}
+misc_entry(id: :misc_176, number: 0o457, name: "%CATCH-OPEN-MV",
+    instruction: "%CATCH-OPEN-MV", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 176).
+}
+misc_entry(id: :misc_177, number: 0o460, name: "INTERNAL-FLOOR-1",
+    instruction: "INTERNAL-FLOOR-1", arguments: 2, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 177).
+}
+misc_entry(id: :misc_182, number: 0o461, name: "%DIV", instruction: "%DIV",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 182).
+}
+misc_entry(id: :misc_183, number: 0o462, name: "%FEXPR-CALL",
+    instruction: "%FEXPR-CALL", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 183).
+}
+misc_entry(id: :misc_184, number: 0o463, name: "%FEXPR-CALL-MV",
+    instruction: "%FEXPR-CALL-MV", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 184).
+}
+misc_entry(id: :misc_185, number: 0o464, name: "%FEXPR-CALL-MV-LIST",
+    instruction: "%FEXPR-CALL-MV-LIST", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 185).
+}
+misc_entry(id: :misc_186, number: 0o465, name: "%CATCH-OPEN-MV-LIST",
+    instruction: "%CATCH-OPEN-MV-LIST", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 186).
+}
+misc_entry(id: :misc_187, number: 0o466, name: "*CATCH", instruction: "*CATCH",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 187).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_188, number: 0o466, name: "CATCH", instruction: "*CATCH",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 188).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_189, number: 0o467, name: "%BLT", instruction: "%BLT",
+    arguments: 4, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 189).
+}
+misc_entry(id: :misc_190, number: 0o470, name: "*THROW", instruction: "*THROW",
+    arguments: 2, lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 190).
+}
+misc_entry(id: :misc_191, number: 0o470, name: "THROW", instruction: "*THROW",
+    arguments: 2, lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 191).
+}
+misc_entry(id: :misc_192, number: 0o471, name: "%XBUS-WRITE-SYNC",
+    instruction: "%XBUS-WRITE-SYNC", arguments: 6, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 192).
+}
+misc_entry(id: :misc_193, number: 0o472, name: "%P-LDB", instruction: "%P-LDB",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 193).
+}
+misc_entry(id: :misc_194, number: 0o473, name: "%P-DPB", instruction: "%P-DPB",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 194).
+}
+misc_entry(id: :misc_195, number: 0o474, name: "MASK-FIELD",
+    instruction: "MASK-FIELD", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 195).
+}
+misc_entry(id: :misc_196, number: 0o475, name: "%P-MASK-FIELD",
+    instruction: "%P-MASK-FIELD", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 196).
+}
+misc_entry(id: :misc_197, number: 0o476, name: "DEPOSIT-FIELD",
+    instruction: "DEPOSIT-FIELD", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 197).
+}
+misc_entry(id: :misc_198, number: 0o477, name: "%P-DEPOSIT-FIELD",
+    instruction: "%P-DEPOSIT-FIELD", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 198).
+}
+misc_entry(id: :misc_199, number: 0o500, name: "COPY-ARRAY-CONTENTS",
+    instruction: "COPY-ARRAY-CONTENTS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 199).
+}
+misc_entry(id: :misc_200, number: 0o501, name: "COPY-ARRAY-CONTENTS-AND-LEADER",
+    instruction: "COPY-ARRAY-CONTENTS-AND-LEADER", arguments: 2,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 200).
+}
+misc_entry(id: :misc_201, number: 0o502, name: "%FUNCTION-INSIDE-SELF",
+    instruction: "%FUNCTION-INSIDE-SELF", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 201).
+}
+misc_entry(id: :misc_202, number: 0o503, name: "ARRAY-HAS-LEADER-P",
+    instruction: "ARRAY-HAS-LEADER-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 202).
+}
+misc_entry(id: :misc_203, number: 0o504, name: "COPY-ARRAY-PORTION",
+    instruction: "COPY-ARRAY-PORTION", arguments: 6, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 203).
+}
+misc_entry(id: :misc_204, number: 0o505, name: "FIND-POSITION-IN-LIST",
+    instruction: "FIND-POSITION-IN-LIST", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 204).
+}
+misc_entry(id: :misc_205, number: 0o506, name: "%GET-SELF-MAPPING-TABLE",
+    instruction: "%GET-SELF-MAPPING-TABLE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 205).
+}
+misc_entry(id: :misc_206, number: 0o507, name: "G-L-P", instruction: "G-L-P",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 206).
+}
+misc_entry(id: :misc_207, number: 0o510, name: "INTERNAL-FLOOR-2",
+    instruction: "INTERNAL-FLOOR-2", arguments: 2, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 207).
+}
+misc_entry(id: :misc_210, number: 0o511, name: "EQL", instruction: "EQL",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 210).
+}
+misc_entry(id: :misc_211, number: 0o512, name: "AR-1", instruction: "AR-1",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 211).
+}
+misc_entry(id: :misc_212, number: 0o513, name: "AR-2", instruction: "AR-2",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 212).
+}
+misc_entry(id: :misc_213, number: 0o514, name: "AR-3", instruction: "AR-3",
+    arguments: 4, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 213).
+}
+misc_entry(id: :misc_214, number: 0o515, name: "AS-1", instruction: "AS-1",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 214).
+}
+misc_entry(id: :misc_215, number: 0o516, name: "AS-2", instruction: "AS-2",
+    arguments: 4, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 215).
+}
+misc_entry(id: :misc_216, number: 0o517, name: "AS-3", instruction: "AS-3",
+    arguments: 5, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 216).
+}
+misc_entry(id: :misc_217, number: 0o520, name: "%INSTANCE-REF",
+    instruction: "%INSTANCE-REF", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 217).
+}
+misc_entry(id: :misc_218, number: 0o521, name: "%INSTANCE-LOC",
+    instruction: "%INSTANCE-LOC", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 218).
+}
+misc_entry(id: :misc_219, number: 0o522, name: "%INSTANCE-SET",
+    instruction: "%INSTANCE-SET", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 219).
+}
+misc_entry(id: :misc_220, number: 0o523, name: "%BINDING-INSTANCES",
+    instruction: "%BINDING-INSTANCES", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 220).
+}
+misc_entry(id: :misc_221, number: 0o524, name: "%EXTERNAL-VALUE-CELL",
+    instruction: "%EXTERNAL-VALUE-CELL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 221).
+}
+misc_entry(id: :misc_222, number: 0o525, name: "%USING-BINDING-INSTANCES",
+    instruction: "%USING-BINDING-INSTANCES", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 222).
+}
+misc_entry(id: :misc_223, number: 0o526, name: "%GC-CONS-WORK",
+    instruction: "%GC-CONS-WORK", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 223).
+}
+misc_entry(id: :misc_224, number: 0o527, name: "%P-CONTENTS-OFFSET",
+    instruction: "%P-CONTENTS-OFFSET", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 224).
+}
+misc_entry(id: :misc_225, number: 0o530, name: "%DISK-RESTORE",
+    instruction: "%DISK-RESTORE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 225).
+}
+misc_entry(id: :misc_226, number: 0o531, name: "%DISK-SAVE",
+    instruction: "%DISK-SAVE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 226).
+}
+misc_entry(id: :misc_227, number: 0o532, name: "%ARGS-INFO",
+    instruction: "%ARGS-INFO", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 227).
+}
+misc_entry(id: :misc_228, number: 0o533, name: "%OPEN-CALL-BLOCK",
+    instruction: "%OPEN-CALL-BLOCK", arguments: 3, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 228).
+}
+misc_entry(id: :misc_229, number: 0o534, name: "%PUSH", instruction: "%PUSH",
+    arguments: 1, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 229).
+}
+misc_entry(id: :misc_230, number: 0o535, name: "%ACTIVATE-OPEN-CALL-BLOCK",
+    instruction: "%ACTIVATE-OPEN-CALL-BLOCK", arguments: 0,
+    lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 230).
+}
+misc_entry(id: :misc_231, number: 0o536, name: "%ASSURE-PDL-ROOM",
+    instruction: "%ASSURE-PDL-ROOM", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 231).
+}
+misc_entry(id: :misc_232, number: 0o537, name: "STACK-GROUP-RETURN",
+    instruction: "STACK-GROUP-RETURN", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 232).
+}
+misc_entry(id: :misc_233, number: 0o540, name: "AS-2-REVERSE",
+    instruction: "AS-2-REVERSE", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 233).
+}
+misc_entry(id: :misc_235, number: 0o541, name: "%MAKE-STACK-LIST",
+    instruction: "%MAKE-STACK-LIST", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 235).
+}
+misc_entry(id: :misc_236, number: 0o542, name: "STACK-GROUP-RESUME",
+    instruction: "STACK-GROUP-RESUME", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 236).
+}
+misc_entry(id: :misc_237, number: 0o543, name: "%CALL-MULT-VALUE-LIST",
+    instruction: "%CALL-MULT-VALUE-LIST", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 237).
+}
+misc_entry(id: :misc_238, number: 0o544, name: "%CALL0-MULT-VALUE-LIST",
+    instruction: "%CALL0-MULT-VALUE-LIST", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 238).
+}
+misc_entry(id: :misc_239, number: 0o545, name: "%GC-SCAV-RESET",
+    instruction: "%GC-SCAV-RESET", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 239).
+}
+misc_entry(id: :misc_240, number: 0o546, name: "%P-STORE-CONTENTS-OFFSET",
+    instruction: "%P-STORE-CONTENTS-OFFSET", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 240).
+}
+misc_entry(id: :misc_241, number: 0o547, name: "%GC-FREE-REGION",
+    instruction: "%GC-FREE-REGION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 241).
+}
+misc_entry(id: :misc_242, number: 0o550, name: "%GC-FLIP",
+    instruction: "%GC-FLIP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 242).
+}
+misc_entry(id: :misc_243, number: 0o551, name: "ARRAY-LENGTH",
+    instruction: "ARRAY-LENGTH", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 243).
+  status(status: :unverified).
+  confirm(text: "E2: find the misc dispatch target of each number in the 323 "
+        "microcode symbol table; in the booted LOD2 world, read the QLVAL "
+        "and QINTCMP properties of each name listed and how DISASSEMBLE "
+        "prints a call to each").
+  conflicts_with(other: :misc_244).
+}
+misc_entry(id: :misc_244, number: 0o551, name: "ARRAY-TOTAL-SIZE",
+    instruction: "ARRAY-TOTAL-SIZE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 244).
+  status(status: :unverified).
+  confirm(text: "E2: find the misc dispatch target of each number in the 323 "
+        "microcode symbol table; in the booted LOD2 world, read the QLVAL "
+        "and QINTCMP properties of each name listed and how DISASSEMBLE "
+        "prints a call to each").
+  conflicts_with(other: :misc_243).
+}
+misc_entry(id: :misc_245, number: 0o552, name: "ARRAY-ACTIVE-LENGTH",
+    instruction: "ARRAY-ACTIVE-LENGTH", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 245).
+}
+misc_entry(id: :misc_246, number: 0o553, name: "%COMPUTE-PAGE-HASH",
+    instruction: "%COMPUTE-PAGE-HASH", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 246).
+}
+misc_entry(id: :misc_247, number: 0o554, name: "THROW-SPREAD",
+    instruction: "THROW-SPREAD", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 247).
+}
+misc_entry(id: :misc_248, number: 0o555, name: "%UNIBUS-READ",
+    instruction: "%UNIBUS-READ", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 248).
+}
+misc_entry(id: :misc_249, number: 0o556, name: "%UNIBUS-WRITE",
+    instruction: "%UNIBUS-WRITE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 249).
+}
+misc_entry(id: :misc_250, number: 0o557, name: "%GC-SCAVENGE",
+    instruction: "%GC-SCAVENGE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 250).
+}
+misc_entry(id: :misc_251, number: 0o560, name: "%CHAOS-WAKEUP",
+    instruction: "%CHAOS-WAKEUP", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 251).
+}
+misc_entry(id: :misc_252, number: 0o561, name: "%AREA-NUMBER",
+    instruction: "%AREA-NUMBER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 252).
+}
+misc_entry(id: :misc_253, number: 0o562, name: "*MAX", instruction: "*MAX",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 253).
+}
+misc_entry(id: :misc_254, number: 0o563, name: "*MIN", instruction: "*MIN",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 254).
+}
+misc_entry(id: :misc_255, number: 0o565, name: "CLOSURE",
+    instruction: "CLOSURE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 255).
+}
+misc_entry(id: :misc_256, number: 0o566, name: "AR-2-REVERSE",
+    instruction: "AR-2-REVERSE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 256).
+}
+misc_entry(id: :misc_257, number: 0o567, name: "LISTP", instruction: "LISTP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 257).
+}
+misc_entry(id: :misc_258, number: 0o570, name: "NLISTP", instruction: "NLISTP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 258).
+}
+misc_entry(id: :misc_259, number: 0o571, name: "SYMBOLP",
+    instruction: "SYMBOLP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 259).
+}
+misc_entry(id: :misc_260, number: 0o572, name: "NSYMBOLP",
+    instruction: "NSYMBOLP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 260).
+}
+misc_entry(id: :misc_261, number: 0o573, name: "ARRAYP", instruction: "ARRAYP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 261).
+}
+misc_entry(id: :misc_262, number: 0o574, name: "FBOUNDP",
+    instruction: "FBOUNDP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 262).
+}
+misc_entry(id: :misc_263, number: 0o575, name: "STRINGP",
+    instruction: "STRINGP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 263).
+}
+misc_entry(id: :misc_264, number: 0o576, name: "BOUNDP", instruction: "BOUNDP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 264).
+}
+misc_entry(id: :misc_265, number: 0o577, name: "INTERNAL-\\\\",
+    instruction: "INTERNAL-\\\\", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 265).
+}
+misc_entry(id: :misc_266, number: 0o600, name: "FSYMEVAL",
+    instruction: "FSYMEVAL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 266).
+}
+misc_entry(id: :misc_267, number: 0o600, name: "SYMBOL-FUNCTION",
+    instruction: "FSYMEVAL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 267).
+}
+misc_entry(id: :misc_268, number: 0o601, name: "AP-1", instruction: "AP-1",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 268).
+}
+misc_entry(id: :misc_269, number: 0o602, name: "AP-2", instruction: "AP-2",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 269).
+}
+misc_entry(id: :misc_270, number: 0o603, name: "AP-3", instruction: "AP-3",
+    arguments: 4, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 270).
+}
+misc_entry(id: :misc_271, number: 0o604, name: "AP-LEADER",
+    instruction: "AP-LEADER", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 271).
+}
+misc_entry(id: :misc_272, number: 0o605, name: "%P-LDB-OFFSET",
+    instruction: "%P-LDB-OFFSET", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 272).
+}
+misc_entry(id: :misc_273, number: 0o606, name: "%P-DPB-OFFSET",
+    instruction: "%P-DPB-OFFSET", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 273).
+}
+misc_entry(id: :misc_274, number: 0o607, name: "%P-MASK-FIELD-OFFSET",
+    instruction: "%P-MASK-FIELD-OFFSET", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 274).
+}
+misc_entry(id: :misc_275, number: 0o610, name: "%P-DEPOSIT-FIELD-OFFSET",
+    instruction: "%P-DEPOSIT-FIELD-OFFSET", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 275).
+}
+misc_entry(id: :misc_276, number: 0o611, name: "%MULTIPLY-FRACTIONS",
+    instruction: "%MULTIPLY-FRACTIONS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 276).
+}
+misc_entry(id: :misc_277, number: 0o612, name: "%DIVIDE-DOUBLE",
+    instruction: "%DIVIDE-DOUBLE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 277).
+}
+misc_entry(id: :misc_278, number: 0o613, name: "%REMAINDER-DOUBLE",
+    instruction: "%REMAINDER-DOUBLE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 278).
+}
+misc_entry(id: :misc_279, number: 0o614, name: "HAULONG",
+    instruction: "HAULONG", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 279).
+}
+misc_entry(id: :misc_280, number: 0o615, name: "%ALLOCATE-AND-INITIALIZE",
+    instruction: "%ALLOCATE-AND-INITIALIZE", arguments: 6, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 280).
+}
+misc_entry(id: :misc_281, number: 0o616, name: "%ALLOCATE-AND-INITIALIZE-ARRAY",
+    instruction: "%ALLOCATE-AND-INITIALIZE-ARRAY", arguments: 5,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 281).
+}
+misc_entry(id: :misc_282, number: 0o617, name: "%MAKE-POINTER-OFFSET",
+    instruction: "%MAKE-POINTER-OFFSET", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 282).
+}
+misc_entry(id: :misc_283, number: 0o620, name: "^", instruction: "^",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 283).
+}
+misc_entry(id: :misc_284, number: 0o621, name: "%CHANGE-PAGE-STATUS",
+    instruction: "%CHANGE-PAGE-STATUS", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 284).
+}
+misc_entry(id: :misc_285, number: 0o622, name: "%CREATE-PHYSICAL-PAGE",
+    instruction: "%CREATE-PHYSICAL-PAGE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 285).
+}
+misc_entry(id: :misc_286, number: 0o623, name: "%DELETE-PHYSICAL-PAGE",
+    instruction: "%DELETE-PHYSICAL-PAGE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 286).
+}
+misc_entry(id: :misc_287, number: 0o624, name: "%24-BIT-PLUS",
+    instruction: "%24-BIT-PLUS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 287).
+}
+misc_entry(id: :misc_288, number: 0o625, name: "%24-BIT-DIFFERENCE",
+    instruction: "%24-BIT-DIFFERENCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 288).
+}
+misc_entry(id: :misc_289, number: 0o626, name: "%24-BIT-TIMES",
+    instruction: "%24-BIT-TIMES", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 289).
+}
+misc_entry(id: :misc_290, number: 0o627, name: "ABS", instruction: "ABS",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 290).
+}
+misc_entry(id: :misc_291, number: 0o630, name: "%POINTER-DIFFERENCE",
+    instruction: "%POINTER-DIFFERENCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 291).
+}
+misc_entry(id: :misc_292, number: 0o631, name: "%P-CONTENTS-AS-LOCATIVE",
+    instruction: "%P-CONTENTS-AS-LOCATIVE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 292).
+}
+misc_entry(id: :misc_293, number: 0o632, name: "%P-CONTENTS-AS-LOCATIVE-OFFSET",
+    instruction: "%P-CONTENTS-AS-LOCATIVE-OFFSET", arguments: 2,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 293).
+}
+misc_entry(id: :misc_294, number: 0o633, name: "EQ", instruction: "M-EQ",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 294).
+}
+misc_entry(id: :misc_295, number: 0o634, name: "%STORE-CONDITIONAL",
+    instruction: "%STORE-CONDITIONAL", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 295).
+}
+misc_entry(id: :misc_296, number: 0o635, name: "%STACK-FRAME-POINTER",
+    instruction: "%STACK-FRAME-POINTER", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 296).
+}
+misc_entry(id: :misc_297, number: 0o636, name: "*UNWIND-STACK",
+    instruction: "*UNWIND-STACK", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 297).
+}
+misc_entry(id: :misc_298, number: 0o637, name: "%XBUS-READ",
+    instruction: "%XBUS-READ", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 298).
+}
+misc_entry(id: :misc_299, number: 0o640, name: "%XBUS-WRITE",
+    instruction: "%XBUS-WRITE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 299).
+}
+misc_entry(id: :misc_300, number: 0o641, name: "ELT", instruction: "ELT",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 300).
+}
+misc_entry(id: :misc_301, number: 0o642, name: "MOVE-PDL-TOP",
+    instruction: "MOVE-PDL-TOP", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 301).
+}
+misc_entry(id: :misc_302, number: 0o643, name: "SHRINK-PDL-SAVE-TOP",
+    instruction: "SHRINK-PDL-SAVE-TOP", arguments: 2, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 302).
+}
+misc_entry(id: :misc_303, number: 0o644, name: "SPECIAL-PDL-INDEX",
+    instruction: "SPECIAL-PDL-INDEX", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 303).
+}
+misc_entry(id: :misc_304, number: 0o645, name: "UNBIND-TO-INDEX",
+    instruction: "UNBIND-TO-INDEX", arguments: 1, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 304).
+}
+misc_entry(id: :misc_305, number: 0o646, name: "UNBIND-TO-INDEX-MOVE",
+    instruction: "UNBIND-TO-INDEX-MOVE", arguments: 2, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 305).
+}
+misc_entry(id: :misc_306, number: 0o647, name: "FIX", instruction: "FIX",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 306).
+}
+misc_entry(id: :misc_308, number: 0o650, name: "FLOAT", instruction: "FLOAT",
+    arguments: 2, lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 308).
+}
+misc_entry(id: :misc_309, number: 0o651, name: "SMALL-FLOAT",
+    instruction: "SMALL-FLOAT", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 309).
+}
+misc_entry(id: :misc_310, number: 0o652, name: "%FLOAT-DOUBLE",
+    instruction: "%FLOAT-DOUBLE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 310).
+}
+misc_entry(id: :misc_311, number: 0o653, name: "BIGNUM-TO-ARRAY",
+    instruction: "BIGNUM-TO-ARRAY", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 311).
+}
+misc_entry(id: :misc_312, number: 0o654, name: "ARRAY-TO-BIGNUM",
+    instruction: "ARRAY-TO-BIGNUM", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 312).
+}
+misc_entry(id: :misc_313, number: 0o655, name: "%UNWIND-PROTECT-CONTINUE",
+    instruction: "%UNWIND-PROTECT-CONTINUE", arguments: 4,
+    lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 313).
+}
+misc_entry(id: :misc_314, number: 0o656,
+    name: "%WRITE-INTERNAL-PROCESSOR-MEMORIES",
+    instruction: "%WRITE-INTERNAL-PROCESSOR-MEMORIES", arguments: 4,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 314).
+}
+misc_entry(id: :misc_315, number: 0o657, name: "%PAGE-STATUS",
+    instruction: "%PAGE-STATUS", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 315).
+}
+misc_entry(id: :misc_316, number: 0o660, name: "%REGION-NUMBER",
+    instruction: "%REGION-NUMBER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 316).
+}
+misc_entry(id: :misc_317, number: 0o661, name: "%FIND-STRUCTURE-HEADER",
+    instruction: "%FIND-STRUCTURE-HEADER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 317).
+}
+misc_entry(id: :misc_318, number: 0o662, name: "%STRUCTURE-BOXED-SIZE",
+    instruction: "%STRUCTURE-BOXED-SIZE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 318).
+}
+misc_entry(id: :misc_319, number: 0o663, name: "%STRUCTURE-TOTAL-SIZE",
+    instruction: "%STRUCTURE-TOTAL-SIZE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 319).
+}
+misc_entry(id: :misc_320, number: 0o664, name: "%MAKE-REGION",
+    instruction: "%MAKE-REGION", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 320).
+}
+misc_entry(id: :misc_321, number: 0o665, name: "BITBLT", instruction: "BITBLT",
+    arguments: 9, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 321).
+}
+misc_entry(id: :misc_322, number: 0o666, name: "%DISK-OP",
+    instruction: "%DISK-OP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 322).
+}
+misc_entry(id: :misc_323, number: 0o667, name: "%PHYSICAL-ADDRESS",
+    instruction: "%PHYSICAL-ADDRESS", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 323).
+}
+misc_entry(id: :misc_324, number: 0o670, name: "POP-OPEN-CALL",
+    instruction: "POP-OPEN-CALL", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 324).
+}
+misc_entry(id: :misc_325, number: 0o671, name: "%BEEP", instruction: "%BEEP",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 325).
+}
+misc_entry(id: :misc_326, number: 0o672, name: "%FIND-STRUCTURE-LEADER",
+    instruction: "%FIND-STRUCTURE-LEADER", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 326).
+}
+misc_entry(id: :misc_327, number: 0o673, name: "BPT", instruction: "BPT",
+    arguments: 0, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 327).
+}
+misc_entry(id: :misc_328, number: 0o674, name: "%FINDCORE",
+    instruction: "%FINDCORE", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 328).
+}
+misc_entry(id: :misc_329, number: 0o675, name: "%PAGE-IN",
+    instruction: "%PAGE-IN", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 329).
+}
+misc_entry(id: :misc_330, number: 0o676, name: "ASH", instruction: "ASH",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 330).
+}
+misc_entry(id: :misc_331, number: 0o677, name: "%MAKE-EXPLICIT-STACK-LIST",
+    instruction: "%MAKE-EXPLICIT-STACK-LIST", arguments: 1,
+    lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 331).
+}
+misc_entry(id: :misc_332, number: 0o700, name: "%DRAW-CHAR",
+    instruction: "%DRAW-CHAR", arguments: 6, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 332).
+}
+misc_entry(id: :misc_333, number: 0o701, name: "%DRAW-RECTANGLE",
+    instruction: "%DRAW-RECTANGLE", arguments: 6, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 333).
+}
+misc_entry(id: :misc_334, number: 0o702, name: "%DRAW-LINE",
+    instruction: "%DRAW-LINE", arguments: 7, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 334).
+}
+misc_entry(id: :misc_335, number: 0o703, name: "%DRAW-TRIANGLE",
+    instruction: "%DRAW-TRIANGLE", arguments: 8, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 335).
+}
+misc_entry(id: :misc_336, number: 0o704, name: "%COLOR-TRANSFORM",
+    instruction: "%COLOR-TRANSFORM", arguments: 21, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 336).
+}
+misc_entry(id: :misc_338, number: 0o705, name: "%RECORD-EVENT",
+    instruction: "%RECORD-EVENT", arguments: 7, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 338).
+}
+misc_entry(id: :misc_339, number: 0o706, name: "%AOS-TRIANGLE",
+    instruction: "%AOS-TRIANGLE", arguments: 8, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 339).
+}
+misc_entry(id: :misc_340, number: 0o707, name: "%SET-MOUSE-SCREEN",
+    instruction: "%SET-MOUSE-SCREEN", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 340).
+}
+misc_entry(id: :misc_341, number: 0o710, name: "%OPEN-MOUSE-CURSOR",
+    instruction: "%OPEN-MOUSE-CURSOR", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 341).
+}
+misc_entry(id: :misc_342, number: 0o711, name: "SETELT", instruction: "SETELT",
+    arguments: 3, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 342).
+}
+misc_entry(id: :misc_343, number: 0o712, name: "%BLT-TYPED",
+    instruction: "%BLT-TYPED", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 343).
+}
+misc_entry(id: :misc_347, number: 0o714, name: "AR-1-FORCE",
+    instruction: "AR-1-FORCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 347).
+}
+misc_entry(id: :misc_348, number: 0o715, name: "AS-1-FORCE",
+    instruction: "AS-1-FORCE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 348).
+}
+misc_entry(id: :misc_349, number: 0o716, name: "AP-1-FORCE",
+    instruction: "AP-1-FORCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 349).
+}
+misc_entry(id: :misc_350, number: 0o717, name: "AREF", instruction: "AREF",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 350).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_351, number: 0o720, name: "ASET", instruction: "ASET",
+    arguments: 2, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 351).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_352, number: 0o721, name: "ALOC", instruction: "ALOC",
+    arguments: 1, lisp_function: :true, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 352).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_354, number: 0o722, name: "EQUALP", instruction: "EQUALP",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 354).
+}
+misc_entry(id: :misc_355, number: 0o723, name: "%MAKE-EXPLICIT-STACK-LIST*",
+    instruction: "%MAKE-EXPLICIT-STACK-LIST*", arguments: 1,
+    lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 355).
+}
+misc_entry(id: :misc_356, number: 0o724, name: "SETCAR", instruction: "SETCAR",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 356).
+}
+misc_entry(id: :misc_357, number: 0o725, name: "SETCDR", instruction: "SETCDR",
+    arguments: 2, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 357).
+}
+misc_entry(id: :misc_358, number: 0o726, name: "GET-LOCATION-OR-NIL",
+    instruction: "GET-LOCATION-OR-NIL", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 358).
+}
+misc_entry(id: :misc_359, number: 0o727, name: "%STRING-WIDTH",
+    instruction: "%STRING-WIDTH", arguments: 6, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 359).
+}
+misc_entry(id: :misc_360, number: 0o730, name: "AR-1-CACHED-1",
+    instruction: "AR-1-CACHED-1", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 360).
+}
+misc_entry(id: :misc_361, number: 0o731, name: "AR-1-CACHED-2",
+    instruction: "AR-1-CACHED-2", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 361).
+}
+misc_entry(id: :misc_363, number: 0o732, name: "%MULTIBUS-READ-16",
+    instruction: "%MULTIBUS-READ-16", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 363).
+}
+misc_entry(id: :misc_364, number: 0o733, name: "%MULTIBUS-WRITE-16",
+    instruction: "%MULTIBUS-WRITE-16", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 364).
+}
+misc_entry(id: :misc_365, number: 0o734, name: "%MULTIBUS-READ-8",
+    instruction: "%MULTIBUS-READ-8", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 365).
+}
+misc_entry(id: :misc_366, number: 0o735, name: "%MULTIBUS-WRITE-8",
+    instruction: "%MULTIBUS-WRITE-8", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 366).
+}
+misc_entry(id: :misc_367, number: 0o736, name: "%MULTIBUS-READ-32",
+    instruction: "%MULTIBUS-READ-32", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 367).
+}
+misc_entry(id: :misc_368, number: 0o737, name: "%MULTIBUS-WRITE-32",
+    instruction: "%MULTIBUS-WRITE-32", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 368).
+}
+misc_entry(id: :misc_370, number: 0o740, name: "SET-AR-1",
+    instruction: "SET-AR-1", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 370).
+}
+misc_entry(id: :misc_371, number: 0o741, name: "SET-AR-2",
+    instruction: "SET-AR-2", arguments: 4, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 371).
+}
+misc_entry(id: :misc_372, number: 0o742, name: "SET-AR-3",
+    instruction: "SET-AR-3", arguments: 5, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 372).
+}
+misc_entry(id: :misc_373, number: 0o743, name: "SET-AR-1-FORCE",
+    instruction: "SET-AR-1-FORCE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 373).
+}
+misc_entry(id: :misc_374, number: 0o744, name: "SET-AREF",
+    instruction: "SET-AREF", arguments: 1, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 374).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_375, number: 0o745, name: "SET-ARRAY-LEADER",
+    instruction: "SET-ARRAY-LEADER", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 375).
+}
+misc_entry(id: :misc_376, number: 0o746, name: "SET-%INSTANCE-REF",
+    instruction: "SET-%INSTANCE-REF", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 376).
+}
+misc_entry(id: :misc_377, number: 0o747, name: "VECTOR-PUSH",
+    instruction: "VECTOR-PUSH", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 377).
+}
+misc_entry(id: :misc_378, number: 0o750, name: "ARRAY-HAS-FILL-POINTER-P",
+    instruction: "ARRAY-HAS-FILL-POINTER-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 378).
+}
+misc_entry(id: :misc_379, number: 0o751, name: "ARRAY-LEADER-LENGTH",
+    instruction: "ARRAY-LEADER-LENGTH", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 379).
+}
+misc_entry(id: :misc_380, number: 0o752, name: "ARRAY-RANK",
+    instruction: "ARRAY-RANK", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 380).
+}
+misc_entry(id: :misc_381, number: 0o753, name: "ARRAY-DIMENSION",
+    instruction: "ARRAY-DIMENSION", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 381).
+}
+misc_entry(id: :misc_382, number: 0o754, name: "ARRAY-IN-BOUNDS-P",
+    instruction: "ARRAY-IN-BOUNDS-P", arguments: 1, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 382).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_383, number: 0o755, name: "ARRAY-ROW-MAJOR-INDEX",
+    instruction: "ARRAY-ROW-MAJOR-INDEX", arguments: 1, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 383).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_385, number: 0o756, name: "RETURN-N-KEEP-CONTROL",
+    instruction: "RETURN-N-KEEP-CONTROL", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 385).
+  misc_rest(count: 2).
+}
+misc_entry(id: :misc_386, number: 0o757, name: "RETURN-SPREAD-KEEP-CONTROL",
+    instruction: "RETURN-SPREAD-KEEP-CONTROL", arguments: 1,
+    lisp_function: :false, qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 386).
+}
+misc_entry(id: :misc_387, number: 0o760, name: "COMMON-LISP-LISTP",
+    instruction: "COMMON-LISP-LISTP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 387).
+}
+misc_entry(id: :misc_389, number: 0o761, name: "%NUBUS-READ",
+    instruction: "%NUBUS-READ", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 389).
+}
+misc_entry(id: :misc_392, number: 0o762, name: "%NUBUS-WRITE",
+    instruction: "%NUBUS-WRITE", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 392).
+}
+misc_entry(id: :misc_393, number: 0o763, name: "%MICROSECOND-TIME",
+    instruction: "%MICROSECOND-TIME", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 393).
+}
+misc_entry(id: :misc_394, number: 0o764, name: "%FIXNUM-MICROSECOND-TIME",
+    instruction: "%FIXNUM-MICROSECOND-TIME", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 394).
+}
+misc_entry(id: :misc_395, number: 0o765, name: "%IO-SPACE-READ",
+    instruction: "%IO-SPACE-READ", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 395).
+}
+misc_entry(id: :misc_398, number: 0o766, name: "%IO-SPACE-WRITE",
+    instruction: "%IO-SPACE-WRITE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 398).
+}
+misc_entry(id: :misc_400, number: 0o767, name: "%NUBUS-PHYSICAL-ADDRESS",
+    instruction: "%NUBUS-PHYSICAL-ADDRESS", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 400).
+}
+misc_entry(id: :misc_405, number: 0o770, name: "VECTORP",
+    instruction: "VECTORP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 405).
+}
+misc_entry(id: :misc_406, number: 0o771, name: "SIMPLE-VECTOR-P",
+    instruction: "SIMPLE-VECTOR-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 406).
+}
+misc_entry(id: :misc_407, number: 0o772, name: "SIMPLE-ARRAY-P",
+    instruction: "SIMPLE-ARRAY-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 407).
+}
+misc_entry(id: :misc_408, number: 0o773, name: "SIMPLE-STRING-P",
+    instruction: "SIMPLE-STRING-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 408).
+}
+misc_entry(id: :misc_409, number: 0o774, name: "BIT-VECTOR-P",
+    instruction: "BIT-VECTOR-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 409).
+}
+misc_entry(id: :misc_410, number: 0o775, name: "SIMPLE-BIT-VECTOR-P",
+    instruction: "SIMPLE-BIT-VECTOR-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 410).
+}
+misc_entry(id: :misc_411, number: 0o776, name: "NAMED-STRUCTURE-P",
+    instruction: "NAMED-STRUCTURE-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 411).
+  status(status: :unverified).
+  confirm(text: "E2: find the misc dispatch target of each number in the 323 "
+        "microcode symbol table; in the booted LOD2 world, read the QLVAL "
+        "and QINTCMP properties of each name listed and how DISASSEMBLE "
+        "prints a call to each").
+  conflicts_with(other: :misc_412).
+}
+misc_entry(id: :misc_412, number: 0o776, name: "NAMED-STRUCTURE-SYMBOL",
+    instruction: "NAMED-STRUCTURE-SYMBOL", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 412).
+  status(status: :unverified).
+  confirm(text: "E2: find the misc dispatch target of each number in the 323 "
+        "microcode symbol table; in the booted LOD2 world, read the QLVAL "
+        "and QINTCMP properties of each name listed and how DISASSEMBLE "
+        "prints a call to each").
+  conflicts_with(other: :misc_411).
+}
+misc_entry(id: :misc_413, number: 0o777, name: "TYPEP-STRUCTURE-OR-FLAVOR",
+    instruction: "TYPEP-STRUCTURE-OR-FLAVOR", arguments: 2,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 413).
+}
+misc_entry(id: :misc_414, number: 0o1000, name: "FIXNUMP",
+    instruction: "FIXNUMP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 414).
+}
+misc_entry(id: :misc_415, number: 0o1001, name: "SMALL-FLOATP",
+    instruction: "SMALL-FLOATP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 415).
+}
+misc_entry(id: :misc_416, number: 0o1002, name: "CHARACTERP",
+    instruction: "CHARACTERP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 416).
+}
+misc_entry(id: :misc_418, number: 0o1003, name: "CAR-SAFE",
+    instruction: "CAR-SAFE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 418).
+}
+misc_entry(id: :misc_419, number: 0o1004, name: "CDR-SAFE",
+    instruction: "CDR-SAFE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 419).
+}
+misc_entry(id: :misc_420, number: 0o1005, name: "CADR-SAFE",
+    instruction: "CADR-SAFE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 420).
+}
+misc_entry(id: :misc_421, number: 0o1006, name: "CDDR-SAFE",
+    instruction: "CDDR-SAFE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 421).
+}
+misc_entry(id: :misc_422, number: 0o1007, name: "CDDDDR-SAFE",
+    instruction: "CDDDDR-SAFE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 422).
+}
+misc_entry(id: :misc_423, number: 0o1010, name: "NTHCDR-SAFE",
+    instruction: "NTHCDR-SAFE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 423).
+}
+misc_entry(id: :misc_424, number: 0o1011, name: "NTH-SAFE",
+    instruction: "NTH-SAFE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 424).
+}
+misc_entry(id: :misc_425, number: 0o1012, name: "CARCDR", instruction: "CARCDR",
+    arguments: 1, lisp_function: :false, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 425).
+}
+misc_entry(id: :misc_426, number: 0o1013, name: "ENDP", instruction: "ENDP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 426).
+}
+misc_entry(id: :misc_427, number: 0o1014, name: "CONSP-OR-POP",
+    instruction: "CONSP-OR-POP", arguments: 1, lisp_function: :false,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 427).
+}
+misc_entry(id: :misc_428, number: 0o1015, name: "INDICATORS-VALUE",
+    instruction: "INDICATORS-VALUE", arguments: 1, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 428).
+}
+misc_entry(id: :misc_429, number: 0o1016, name: "%POINTER-TIMES",
+    instruction: "%POINTER-TIMES", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 429).
+}
+misc_entry(id: :misc_430, number: 0o1017, name: "COMMON-LISP-AREF",
+    instruction: "COMMON-LISP-AREF", arguments: 1, lisp_function: :true,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 430).
+  misc_rest(count: 1).
+}
+misc_entry(id: :misc_431, number: 0o1020, name: "COMMON-LISP-AR-1",
+    instruction: "COMMON-LISP-AR-1", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 431).
+}
+misc_entry(id: :misc_432, number: 0o1021, name: "COMMON-LISP-AR-1-FORCE",
+    instruction: "COMMON-LISP-AR-1-FORCE", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 432).
+}
+misc_entry(id: :misc_433, number: 0o1022, name: "INTERNAL-GET-3",
+    instruction: "INTERNAL-GET-3", arguments: 3, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 433).
+}
+misc_entry(id: :misc_435, number: 0o1023, name: "CHAR-INT",
+    instruction: "CHAR-INT", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 435).
+}
+misc_entry(id: :misc_436, number: 0o1024, name: "INT-CHAR",
+    instruction: "INT-CHAR", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 436).
+}
+misc_entry(id: :misc_437, number: 0o1025, name: "ALPHA-CHAR-P",
+    instruction: "ALPHA-CHAR-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 437).
+}
+misc_entry(id: :misc_438, number: 0o1026, name: "UPPER-CASE-P",
+    instruction: "UPPER-CASE-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 438).
+}
+misc_entry(id: :misc_439, number: 0o1027, name: "ALPHANUMERICP",
+    instruction: "ALPHANUMERICP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 439).
+}
+misc_entry(id: :misc_440, number: 0o1030, name: "PACKAGE-CELL-LOCATION",
+    instruction: "PACKAGE-CELL-LOCATION", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 440).
+}
+misc_entry(id: :misc_441, number: 0o1031, name: "MEMBER-EQL",
+    instruction: "MEMBER-EQL", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 441).
+}
+misc_entry(id: :misc_442, number: 0o1032, name: "RATIONALP",
+    instruction: "RATIONALP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 442).
+}
+misc_entry(id: :misc_443, number: 0o1033, name: "RATIOP", instruction: "RATIOP",
+    arguments: 1, lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 443).
+}
+misc_entry(id: :misc_444, number: 0o1034, name: "COMPLEXP",
+    instruction: "COMPLEXP", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 444).
+}
+misc_entry(id: :misc_445, number: 0o1035, name: "%RATIO-CONS",
+    instruction: "%RATIO-CONS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 445).
+}
+misc_entry(id: :misc_446, number: 0o1036, name: "%COMPLEX-CONS",
+    instruction: "%COMPLEX-CONS", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 446).
+}
+misc_entry(id: :misc_447, number: 0o1037, name: "BOTH-CASE-P",
+    instruction: "BOTH-CASE-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 447).
+}
+misc_entry(id: :misc_448, number: 0o1040, name: "CHAR-UPCASE",
+    instruction: "CHAR-UPCASE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 448).
+}
+misc_entry(id: :misc_449, number: 0o1041, name: "CHAR-DOWNCASE",
+    instruction: "CHAR-DOWNCASE", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 449).
+}
+misc_entry(id: :misc_450, number: 0o1042, name: "LOWER-CASE-P",
+    instruction: "LOWER-CASE-P", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 450).
+}
+misc_entry(id: :misc_452, number: 0o1100, name: "%MICRO-PAGING",
+    instruction: "%MICRO-PAGING", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 452).
+}
+misc_entry(id: :misc_453, number: 0o1101, name: "%PROCESSOR-SWITCHES",
+    instruction: "%PROCESSOR-SWITCHES", arguments: 1, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 453).
+}
+misc_entry(id: :misc_454, number: 0o1102, name: "%COLD-BOOT",
+    instruction: "%COLD-BOOT", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 454).
+}
+misc_entry(id: :misc_456, number: 0o1103, name: "%TEST-MULTIPLY-RETURN-LOW",
+    instruction: "%TEST-MULTIPLY-RETURN-LOW", arguments: 2,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 456).
+}
+misc_entry(id: :misc_457, number: 0o1104, name: "%TEST-MULTIPLY-RETURN-HIGH",
+    instruction: "%TEST-MULTIPLY-RETURN-HIGH", arguments: 2,
+    lisp_function: :true, qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 457).
+}
+misc_entry(id: :misc_458, number: 0o1105, name: "%MULT-16",
+    instruction: "%MULT-16", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 458).
+}
+misc_entry(id: :misc_459, number: 0o1106, name: "%MULT-32",
+    instruction: "%MULT-32", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 459).
+}
+misc_entry(id: :misc_461, number: 0o1107, name: "%QUART-TRANSFER",
+    instruction: "%QUART-TRANSFER", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 461).
+}
+misc_entry(id: :misc_463, number: 0o1110, name: "%NUBUS-READ-8",
+    instruction: "%NUBUS-READ-8", arguments: 2, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 463).
+}
+misc_entry(id: :misc_465, number: 0o1111, name: "%NUBUS-WRITE-8",
+    instruction: "%NUBUS-WRITE-8", arguments: 3, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 465).
+}
+misc_entry(id: :misc_467, number: 0o1112, name: "%LAMBDA-RG-QUAD-SLOT",
+    instruction: "%LAMBDA-RG-QUAD-SLOT", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 467).
+}
+misc_entry(id: :misc_468, number: 0o1113, name: "%LAMBDA-TV-QUAD-SLOT",
+    instruction: "%LAMBDA-TV-QUAD-SLOT", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 468).
+}
+misc_entry(id: :misc_469, number: 0o1114, name: "%LAMBDA-MOUSE-BUTTONS",
+    instruction: "%LAMBDA-MOUSE-BUTTONS", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 469).
+}
+misc_entry(id: :misc_472, number: 0o1115, name: "%SYS-CONF-PHYSICAL-PAGE",
+    instruction: "%SYS-CONF-PHYSICAL-PAGE", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 472).
+}
+misc_entry(id: :misc_473, number: 0o1116, name: "%LAMBDA-SDU-QUAD-SLOT",
+    instruction: "%LAMBDA-SDU-QUAD-SLOT", arguments: 0, lisp_function: :true,
+    qintcmp: :true) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 473).
+}
+misc_entry(id: :misc_560, number: 0o200, name: "UNBIND-0",
+    instruction: "UNBIND-0", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 560).
+}
+misc_entry(id: :misc_561, number: 0o201, name: "UNBIND-1",
+    instruction: "UNBIND-1", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 561).
+}
+misc_entry(id: :misc_562, number: 0o202, name: "UNBIND-2",
+    instruction: "UNBIND-2", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 562).
+}
+misc_entry(id: :misc_563, number: 0o203, name: "UNBIND-3",
+    instruction: "UNBIND-3", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 563).
+}
+misc_entry(id: :misc_564, number: 0o204, name: "UNBIND-4",
+    instruction: "UNBIND-4", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 564).
+}
+misc_entry(id: :misc_565, number: 0o205, name: "UNBIND-5",
+    instruction: "UNBIND-5", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 565).
+}
+misc_entry(id: :misc_566, number: 0o206, name: "UNBIND-6",
+    instruction: "UNBIND-6", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 566).
+}
+misc_entry(id: :misc_567, number: 0o207, name: "UNBIND-7",
+    instruction: "UNBIND-7", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 567).
+}
+misc_entry(id: :misc_568, number: 0o210, name: "UNBIND-10",
+    instruction: "UNBIND-10", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 568).
+}
+misc_entry(id: :misc_569, number: 0o211, name: "UNBIND-11",
+    instruction: "UNBIND-11", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 569).
+}
+misc_entry(id: :misc_570, number: 0o212, name: "UNBIND-12",
+    instruction: "UNBIND-12", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 570).
+}
+misc_entry(id: :misc_571, number: 0o213, name: "UNBIND-13",
+    instruction: "UNBIND-13", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 571).
+}
+misc_entry(id: :misc_572, number: 0o214, name: "UNBIND-14",
+    instruction: "UNBIND-14", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 572).
+}
+misc_entry(id: :misc_573, number: 0o215, name: "UNBIND-15",
+    instruction: "UNBIND-15", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 573).
+}
+misc_entry(id: :misc_574, number: 0o216, name: "UNBIND-16",
+    instruction: "UNBIND-16", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 574).
+}
+misc_entry(id: :misc_575, number: 0o217, name: "UNBIND-17",
+    instruction: "UNBIND-17", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 575).
+}
+misc_entry(id: :misc_577, number: 0o220, name: "POPPDL-0",
+    instruction: "POPPDL-0", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 577).
+}
+misc_entry(id: :misc_578, number: 0o221, name: "POPPDL-1",
+    instruction: "POPPDL-1", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 578).
+}
+misc_entry(id: :misc_579, number: 0o222, name: "POPPDL-2",
+    instruction: "POPPDL-2", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 579).
+}
+misc_entry(id: :misc_580, number: 0o223, name: "POPPDL-3",
+    instruction: "POPPDL-3", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 580).
+}
+misc_entry(id: :misc_581, number: 0o224, name: "POPPDL-4",
+    instruction: "POPPDL-4", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 581).
+}
+misc_entry(id: :misc_582, number: 0o225, name: "POPPDL-5",
+    instruction: "POPPDL-5", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 582).
+}
+misc_entry(id: :misc_583, number: 0o226, name: "POPPDL-6",
+    instruction: "POPPDL-6", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 583).
+}
+misc_entry(id: :misc_584, number: 0o227, name: "POPPDL-7",
+    instruction: "POPPDL-7", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 584).
+}
+misc_entry(id: :misc_585, number: 0o230, name: "POPPDL-10",
+    instruction: "POPPDL-10", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 585).
+}
+misc_entry(id: :misc_586, number: 0o231, name: "POPPDL-11",
+    instruction: "POPPDL-11", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 586).
+}
+misc_entry(id: :misc_587, number: 0o232, name: "POPPDL-12",
+    instruction: "POPPDL-12", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 587).
+}
+misc_entry(id: :misc_588, number: 0o233, name: "POPPDL-13",
+    instruction: "POPPDL-13", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 588).
+}
+misc_entry(id: :misc_589, number: 0o234, name: "POPPDL-14",
+    instruction: "POPPDL-14", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 589).
+}
+misc_entry(id: :misc_590, number: 0o235, name: "POPPDL-15",
+    instruction: "POPPDL-15", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 590).
+}
+misc_entry(id: :misc_591, number: 0o236, name: "POPPDL-16",
+    instruction: "POPPDL-16", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 591).
+}
+misc_entry(id: :misc_592, number: 0o237, name: "POPPDL-17",
+    instruction: "POPPDL-17", arguments: 0, lisp_function: :false,
+    qintcmp: :false) {
+  cite_line(file: "sys/cold/defmic.lisp", line: 592).
+}

@@ -33,7 +33,8 @@ module LM
 
       Row = Data.define(:id, :form, :misc_entries)
 
-      # isa, misc, contracts: parsed tables (string keys); histogram: a
+      # isa, contracts: parsed tables (string keys); misc: LM::Misc's
+      # model; histogram: a
       # Histogram; digests: {input file => SHA-256}. Returns the catalog as
       # a Hash in output order.
       def self.call(isa:, misc:, contracts:, histogram:, digests:)
@@ -82,7 +83,7 @@ module LM
         rows
       end
 
-      def self.misc_by_number(misc) = misc.fetch("instructions").fetch("entries").group_by { _1.fetch("number") }
+      def self.misc_by_number(misc) = misc.entries.group_by(&:number)
 
       # Instructions by opcode and selecting values, then misc numbers; the
       # id breaks any tie.
@@ -128,15 +129,15 @@ module LM
         generated = {
           "id" => row.id,
           "kind" => form.misc ? "misc" : "instruction",
-          "name" => entries ? entries.first.fetch("name") : form.name,
+          "name" => entries ? entries.first.name : form.name,
           "dispatch" => form.group,
           "encoding" => form.encoding,
           "operands" => form.operands,
-          **(entries ? misc_fields(row.id, entries) : {})
+          **(entries ? misc_fields(entries) : {})
         }
         fields = HAND_FIELDS.to_h { [_1, nil] }.merge("status" => "unverified", **hand)
         generated.merge(fields.except("status"))
-                 .merge("evidence" => [form.citation, *entries&.map { _1.fetch("citation") }].compact,
+                 .merge("evidence" => [form.citation, *entries&.map(&:citation)].compact,
                         "status" => fields.fetch("status"), "counts" => counts)
       end
 
@@ -145,15 +146,13 @@ module LM
       # function (a DEFMIC with lisp-function-p true gets a DTP-U-ENTRY
       # function cell that reaches the same microcode entry,
       # sys/cold/coldut.lisp), and any conflict the misc table records.
-      # Aliases must agree on the argument counts.
-      def self.misc_fields(id, entries)
-        arguments = entries.map { _1.values_at("arguments", "rest_arguments") }.uniq
-        raise TableError, "#{id}: aliases disagree on arguments" unless arguments.one?
-
-        conflicts = entries.flat_map { _1.fetch("conflicts_with", []) }.map { _1.fetch("name") }.uniq
-        {"names" => entries.map { _1.fetch("name") }.uniq,
-         "arguments" => arguments.first.first, "rest_arguments" => arguments.first.last,
-         "call_entry" => entries.any? { _1.fetch("lisp_function") },
+      # The misc table's rules hold the entries of a number to one
+      # argument count.
+      def self.misc_fields(entries)
+        conflicts = entries.flat_map(&:conflicts_with).uniq
+        {"names" => entries.map(&:name).uniq,
+         "arguments" => entries.first.arguments, "rest_arguments" => entries.first.rest_arguments,
+         "call_entry" => entries.any?(&:lisp_function),
          **(conflicts.empty? ? {} : {"conflicts_with" => conflicts})}
       end
 

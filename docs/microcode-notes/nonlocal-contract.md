@@ -83,7 +83,7 @@ tag of `NIL` a catch-all.
 ## 2. Rows
 
 Misc numbers in octal; catalog ids are `MISC` and the decimal number
-(`misc.json`, `sys/cold/defmic.lisp`).
+(`strata/misc.dl`, `sys/cold/defmic.lisp`).
 
 | Misc | Name | Args (popped, top last) | Section |
 |---|---|---|---|

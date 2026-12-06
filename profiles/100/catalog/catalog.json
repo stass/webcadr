@@ -10,8 +10,8 @@
       "sha256": "402a6b2f716e356e8dd605529be9b95283868bad218869f229aad0ac0f1ce662"
     },
     {
-      "input": "misc.json",
-      "sha256": "6799b0ddda3624befe76e0c93120154e280ecf651b115a91e29f2dcdeb7efda7"
+      "input": "strata/misc.dl",
+      "sha256": "99e0ca1ecff53b783845896a7e3504bde2caf44eaac2e8f193abd1a7a95675f4"
     },
     {
       "input": "catalog/contracts.json",

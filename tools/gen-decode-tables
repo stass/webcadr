@@ -9,14 +9,14 @@
 #   tools/gen-decode-tables profiles/100 > src/isa/decode_tables.h
 #
 # It reads PROFILE-DIR/strata/isa.dl (LM::Isa, which checks it with the
-# vendored Strata) and PROFILE-DIR/misc.json.
+# vendored Strata) and PROFILE-DIR/strata/misc.dl (LM::Misc, likewise).
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
 require_relative "lib/lm/decode_tables"
 require_relative "lib/lm/isa"
+require_relative "lib/lm/misc"
 
 # The table with Symbol keys, the shape LM::DecodeTables reads.
 symbolized = lambda do |value|
@@ -30,8 +30,8 @@ end
 abort "usage: tools/gen-decode-tables PROFILE-DIR" unless ARGV.size == 1
 dir = ARGV.first
 begin
-  misc = JSON.parse(File.read(File.join(dir, "misc.json")), symbolize_names: true)
-  print LM::DecodeTables.call(isa: symbolized.(LM::Isa.load(dir).table), misc:, profile: File.basename(dir))
-rescue LM::Error, Strata::Error, JSON::ParserError, SystemCallError => e
+  isa = symbolized.(LM::Isa.load(dir).table)
+  print LM::DecodeTables.call(isa:, misc: LM::Misc.load(dir), profile: File.basename(dir))
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-decode-tables: #{e.message}"
 end

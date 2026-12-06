@@ -5,6 +5,7 @@
 require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/misc"
+require_relative "../../tools/lib/lm/profile/misc_facts"
 
 # Runs the misc extractor on an invented miniature of the DEFMIC file: the
 # form is the release's, the names and numbers are made up to exercise each
@@ -47,6 +48,19 @@ class TestProfileMisc < Minitest::Test
     assert_equal({ "file" => "sys/cold/mini.lisp", "line" => 3, "sha256" => Digest::SHA256.hexdigest(MINI) },
                  entries.first.fetch("citation"))
     assert_equal({ "form" => "DEFMIC" }, P::Misc.extract(file(MINI)).fetch("instructions").except("entries"))
+  end
+
+  # The facts give an entry with &REST a misc_rest row of its own and one
+  # without none; a key no row maps fails rather than being dropped.
+  def test_the_facts_give_rest_arguments_a_row_and_refuse_an_unmapped_key
+    facts = P::MiscFacts.call(P::Misc.extract(file(MINI))).flat_map(&:facts)
+    ids = facts.select { _1.relation == "misc_entry" }.to_h { [_1.values[:name], _1.values[:id]] }
+    assert_equal [[ids.fetch("GATHER"), 1], [ids.fetch("SPILL"), 2]],
+                 facts.select { _1.relation == "misc_rest" }.map { _1.values.values_at(:entry, :count) }
+    section = P::Misc.extract(file(MINI))
+    extra = { "instructions" => section.fetch("instructions").then { _1.merge("entries" => [_1.fetch("entries").first.merge("note" => "x")]) } }
+    error = assert_raises(P::ExtractError) { P::MiscFacts.call(extra) }
+    assert_match(/misc: a key or value the facts do not map/, error.message)
   end
 
   def test_numbers_are_read_in_the_file_base_unless_written_decimal

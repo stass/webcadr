@@ -16,11 +16,11 @@ deterministic: running it twice gives byte-identical files.
 
 ## Format
 
-A table written as Datalog facts (docs/profile-datalog.md), such as `word`,
-is written in Strata's language as `strata/<table>.dl`, by section 2 of
-docs/profile-datalog.md ("Extracted tables"). Every other table is one
-pretty-printed JSON file, `<table>.json`, with keys in a fixed order. Its
-header names the table and the archive the facts come from:
+Every table is written as Datalog facts in Strata's language,
+`strata/<table>.dl`, by section 2 of docs/profile-datalog.md ("Extracted
+tables"). An extractor reads the release into a record, shown here as
+JSON, which its table's mapping writes as facts. The record's header
+names the table and the archive the facts come from:
 
 ```json
 {
@@ -72,7 +72,7 @@ An entry read directly from the source has no `status`. Otherwise:
   instruction, which differ when the source writes (function .
   instruction); `number` is the misc number; `arguments` counts the
   argument symbols before `&REST` (all of them without it) and
-  `rest_arguments` those after it (`null` without `&REST`).
+  `rest_arguments` those after it (none without `&REST`).
   `arguments` is not the minimum argument count of a `&REST` entry: the
   cold-load generator (sys/cold/coldut.lisp) gives such an entry at least
   `arguments + rest_arguments - 1` arguments and at most 63. For example
@@ -792,7 +792,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `strata/isa.dl` | Strata facts written by `extract` (docs/profile-datalog.md), checked by `strata/rules/isa.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`. Sources: `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `strata/layout.dl` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ubin/ucadr.sym` | Strata facts written by `extract` (docs/profile-datalog.md), checked by `strata/rules/layout.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`; a section's fact id is `layout_` and its name (`layout_area_layout`), a sub-object's its owner's and its key, and the keys of the layout table's bullet above are those names. Integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry, hash (derived) and A-memory registers, physical-page data (derived), map reload and wired map bits (derived), direct address windows and the lowest direct address, state registers, A-memory arrays |
 | `strata/objects.dl` | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/objects.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`. Sources: `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing, the bignum, flonum and small-flonum fields and exponent constants |
-| `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
+| `strata/misc.dl` | `sys/cold/defmic.lisp` | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/misc.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`: miscellaneous instructions, one `misc_entry` per DEFMIC form (id from its line): number, function and instruction names, argument counts (a `misc_rest` row for the arguments after `&REST`, none without it), Lisp-function and QINTCMP flags, and `conflicts_with` between conflicting entries |
 | `strata/state-image.dl` | `docs/state-contract.md` 2 and 3 (no release source: the image is the project's format) | Strata facts (docs/profile-datalog.md), checked by `strata/rules/state-image.dl`: the fixed layouts of state image version 3, every field's offset, type, element count and kind (`value` with its mask, `reserved`, `checked` with its rule, or `any`), nested layouts, record lists and the section order; `tools/gen-state-layout` checks the layouts against the contract's tables and writes `include/lm/state_layout.h` |
 | `strata/ucode.dl` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/ucode.dl` (with the cadr table, whose microinstruction fields it holds to its own), `strata/rules/extracted.dl` and `strata/rules/metadata.dl`: microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, M-memory variables with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, continuation tokens, the `MCR1` microload record, the microinstruction fields it reads, error-table entries with restart addresses |
 | `strata/word.dl` | `sys/cold/qcom.lisp` | Datalog facts in Strata's language (docs/profile-datalog.md), checked by `strata/rules/word.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`; a list's fact id is `word_` and its section name (`word_data_types`). Data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

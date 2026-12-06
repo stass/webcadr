@@ -45,13 +45,11 @@ module LM
       def to_c = "{#{to_h.values.join(", ")}}"
     end
 
-    # isa and misc are the tables with Symbol keys: LM::Isa's, and misc.json
-    # parsed with symbolized names.
-    # Citations are dropped first: they document a fact, they do not
-    # change its shape.
+    # isa is LM::Isa's table with Symbol keys, misc LM::Misc's model.
+    # isa's citations are dropped first: they document a fact, they do
+    # not change its shape.
     def call(isa:, misc:, profile:)
       isa = without_citations(isa)
-      misc = without_citations(misc)
       fields = fields(isa)
       ops = operations(isa:, fields:)
       check_traps(isa:, fields:, ops:)
@@ -484,15 +482,15 @@ module LM
     def mode_unverified?(register:, minus:, reg7:) =
       register == reg7[:register] && (reg7[:status] == "unverified" || minus != 0)
 
-    # misc.json grouped by number. Aliases (same instruction, arguments
-    # and rest arguments) become one row named by the instruction. A
-    # number the table marks as a conflict keeps every instruction name,
-    # joined by "/", and is unverified.
+    # The misc table's entries (LM::Misc) grouped by number. Its rules
+    # hold the entries of a number to one argument count, and mark
+    # conflicting ones unverified. Aliases become one row named by the
+    # instruction; a number with conflicting instructions keeps every
+    # instruction name, joined by "/", and is unverified.
     def misc_table(misc, ops)
-      entries = fetch(misc, :instructions, :entries)
-      raise Error, "misc: no entries" if entries.empty?
+      rows = misc.entries.group_by { misc_number(_1, ops) }.transform_values { misc_row(_1) }
+      raise Error, "misc: no entries" if rows.empty?
 
-      rows = entries.group_by { misc_number(_1, ops) }.transform_values { misc_row(_1) }
       first, last = rows.keys.minmax
       body = (first..last).map do |n|
         row = rows[n]
@@ -501,30 +499,19 @@ module LM
       macros(LM_ISA_MISC_FIRST: first, LM_ISA_MISC_LAST: last) + "\n" + c_array("lm_isa_misc", "lm_misc_info_t", rows: body)
     end
 
+    # A misc number lies past the misc clause's array references and in
+    # the ten bits misc and misc1 encode (misc_encoding).
     def misc_number(entry, ops)
-      number = entry[:number]
       limit = ops[:misc][:array][:below]
-      raise Error, "misc: number #{number.inspect} outside #{limit}..1023" unless number.is_a?(Integer) && number.between?(limit, 1023)
+      raise Error, "misc: number #{entry.number} outside #{limit}..1023" unless entry.number.between?(limit, 1023)
 
-      number
+      entry.number
     end
 
     def misc_row(entries)
-      rows = entries.map do
-        case _1
-        in {instruction: String => instruction, arguments: Integer => arguments, rest_arguments: Integer | nil => rest}
-          {name: name(instruction), arguments:, rest: rest || -1, unverified: _1[:status] == "unverified"}
-        else
-          raise Error, "misc: malformed entry #{_1.inspect}"
-        end
-      end
-      shapes = rows.map { _1.slice(:arguments, :rest) }.uniq
-      raise Error, "misc #{entries.first[:number]}: entries disagree on arguments" unless shapes.one?
-      names = rows.map { _1[:name] }.uniq
-      raise Error, "misc #{entries.first[:number]}: conflicting instructions not marked unverified" if
-        names.size > 1 && !rows.all? { _1[:unverified] }
-
-      shapes.first.merge(name: names.join("/"), unverified: rows.any? { _1[:unverified] })
+      entries.first => { arguments:, rest_arguments: }
+      {name: entries.map { name(_1.instruction) }.uniq.join("/"), arguments:, rest: rest_arguments || -1,
+       unverified: entries.any?(&:unverified?)}
     end
 
     # Helpers.

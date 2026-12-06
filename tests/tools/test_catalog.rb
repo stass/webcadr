@@ -8,6 +8,7 @@ require "stringio"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/catalog/build"
 require_relative "../../tools/lib/lm/isa"
+require_relative "../../tools/lib/lm/misc"
 require_relative "../../tools/lib/lm/trace_histogram"
 
 # The catalog decoder and builder, run on the committed System 100 isa and
@@ -22,7 +23,7 @@ module CatalogFixture
   def table(name) = JSON.parse(File.read(File.join(PROFILE, "#{name}.json")))
 
   ISA = LM::Isa.load(PROFILE).table
-  MISC = table("misc")
+  MISC = LM::Misc.load(PROFILE)
   DECODER = LM::Catalog::Decoder.new(ISA)
 
   def word(op:, sub: 0, reg: 0, disp: 0) = (sub << 13) | (op << 9) | (reg << 6) | disp
@@ -123,7 +124,7 @@ class TestCatalogBuild < Minitest::Test
 
   def test_every_misc_number_has_one_row
     rows = rows_by_id(build)
-    numbers = MISC.fetch("instructions").fetch("entries").map { _1.fetch("number") }.uniq
+    numbers = MISC.entries.map(&:number).uniq
     assert(numbers.all? { rows.key?("MISC #{_1}") })
     assert_equal rows.size, build.fetch("rows").size
   end
@@ -182,7 +183,7 @@ class TestCatalogBuild < Minitest::Test
   # still match.
   def test_the_committed_catalog_names_each_input_with_its_digest
     inputs = table("catalog/catalog").fetch("inputs")
-    assert_equal %w[strata/isa.dl misc.json catalog/contracts.json evidence/S0.11-histogram.txt], inputs.map { _1.fetch("input") }
+    assert_equal %w[strata/isa.dl strata/misc.dl catalog/contracts.json evidence/S0.11-histogram.txt], inputs.map { _1.fetch("input") }
     inputs.each do |input|
       assert_equal Digest::SHA256.file(File.join(PROFILE, input.fetch("input"))).hexdigest, input.fetch("sha256"),
                    input.fetch("input")
