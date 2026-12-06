@@ -6,6 +6,7 @@ require "digest"
 require_relative "../profile"
 require_relative "../sources"
 require_relative "symbol_file"
+require_relative "ucode_facts"
 
 module LM
   module Profile
@@ -60,7 +61,8 @@ module LM
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, SYMBOLS => { base: 8 }, ERRORS => { base: 8 },
                   LOADER => {}, ASSEMBLER => {} }.freeze
       ORDER = %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
-                 other_forwarded symbols continuation_tokens microloads error_table].freeze
+                 other_forwarded symbols continuation_tokens microloads microinstruction_fields
+                 error_table].freeze
 
       NUMBER = SymbolFile::NUMBER
       VERSION_SYMBOL = "VERSION-NUMBER"
@@ -136,7 +138,9 @@ module LM
                              "A-PDL-BUFFER-HEAD" => ["A-MEM", %w[sp fp]] }.freeze
       # Microinstruction fields (cadr.dl fields): the opcode, whose code 2
       # is DISPATCH; the M source; a DISPATCH's dispatch address; the
-      # miscellaneous function; the rotation's top bit.
+      # miscellaneous function; the rotation's top bit. The table states
+      # them (microinstruction_fields) and strata/rules/ucode.dl holds
+      # them to cadr.dl.
       OPCODE = (43..44)
       DISPATCH = 2
       M_SOURCE = (26..31)
@@ -184,6 +188,9 @@ module LM
 
       module_function
 
+      # The table's facts, for strata/ucode.dl (UcodeFacts).
+      def facts(sections) = UcodeFacts.call(sections)
+
       # The table's sections, in a fixed order, from the files in SOURCES
       # and the lock's entries for MICROLOADS. tokens and contents are
       # replaced only by tests.
@@ -204,9 +211,10 @@ module LM
           "forwarding" => forwarding(file[COLD_LOAD], stores:),
           "m_memory_variables" => m_memory_variables(constants, **layout),
           "other_forwarded" => other_forwarded(file[COLD_LOAD], stores.fetch(:quoted), constants:),
-          "symbols" => named_symbols(symbols, errors:),
+          "symbols" => named_symbols(symbols, errors:, tokens:),
           "continuation_tokens" => continuation_tokens(symbols, tokens:, sizes:),
           "microloads" => microloads(symbols, contents:, sizes:),
+          "microinstruction_fields" => microinstruction_fields,
           "error_table" => errors
         }
         unique_names(sections.values_at("m_memory_variables", "other_forwarded"))
@@ -442,14 +450,16 @@ module LM
 
       # The symbols the profile names: TRACE_LABELS, then every symbol an
       # error-table argument mentions that the symbol file defines (a match
-      # by name only; a restart's name is not looked up), in first-use order.
-      def named_symbols(symbols, errors:)
+      # by name only; a restart's name is not looked up), then the labels
+      # of the continuation tokens, in first-use order.
+      def named_symbols(symbols, errors:, tokens:)
         trace = TRACE_LABELS.map { [SymbolFile.fetch(symbols, _1, memory: "I-MEM"), "trace"] }
+        labels = tokens.map { [SymbolFile.fetch(symbols, _1.label, memory: "I-MEM"), "continuation"] }
         mentioned = errors.fetch("entries").reject { _1.fetch("name") == RESTART }
                           .flat_map { [_1.fetch("arguments")].flatten.grep(String) }
                           .uniq.filter_map { symbols[_1] }.map { [_1, "error_table"] }
-        entries = (trace + mentioned).group_by(&:first).map do |symbol, uses|
-          { **symbol.to_h.except("citation"), "uses" => uses.map(&:last), "citation" => symbol.citation }
+        entries = (trace + mentioned + labels).group_by(&:first).map do |symbol, uses|
+          { **symbol.to_h.except("citation"), "uses" => uses.map(&:last).uniq, "citation" => symbol.citation }
         end
         { "entries" => entries }
       end
@@ -546,6 +556,14 @@ module LM
                             "does not take a halfword of #{INSTRUCTION_REGISTER} (#{source.to_s(8)}) chosen by LC"
       end
 
+      # The fields check_boundary_dispatches reads, for the rules to hold
+      # to cadr.dl.
+      def microinstruction_fields
+        fields = { "opcode" => OPCODE, "m_source" => M_SOURCE, "dispatch_address" => DISPATCH_ADDRESS, "misc" => MISC }
+        { "fields" => fields.map { |name, bits| { "name" => name, "low" => bits.begin, "high" => bits.end } },
+          "top_bits" => [{ "field" => "rotation", "bit" => ROTATION_TOP.begin }], "dispatch_class" => DISPATCH }
+      end
+
       # The error table after its version form: the writer's citation, the
       # annotation names and every entry.
       def error_table(file, assembler:, sizes:)
@@ -604,7 +622,7 @@ module LM
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
                            :m_memory_loop, :forwarding, :other_forwarded, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :continuation_tokens, :error_table, :error_entry,
-                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store,
+                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store, :microinstruction_fields,
                            :check_boundary_dispatches
     end
   end

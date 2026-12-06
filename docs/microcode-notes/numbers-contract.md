@@ -29,7 +29,7 @@ the routine. Word fields are those of `profiles/100/strata/word.dl`; number
 fields are those of `profiles/100/strata/objects.dl` `objects_number_field`. State fields
 are those of `docs/state-contract.md` section 2.1. Error-table entries
 are named as in `docs/microcode-notes/instruction-contract.md` section 13: I-memory
-address in octal, name and arguments as `ucode.json` `error_table`
+address in octal, name and arguments as `strata/ucode.dl` `error_table`
 gives them. A "unit in the last place" (ulp) is the value of bit 0 of a
 mantissa.
 
@@ -620,7 +620,7 @@ own pops say (two-operand rows: `a` popped, `b` taken from `t`).
 the arguments above; `lm_ucall(vm, n, tokens, ntokens)` with `n` 2
 (one operand, `ARITH-OUT` 1643) or 3 (two, `I-ARG 3` at 2011 and
 2084). `tokens` is the micro-stack the CADR holds at that point
-(`ucode.json` `continuation_tokens`, octal addresses), outermost first:
+(`strata/ucode.dl` `continuation_tokens`, octal addresses), outermost first:
 
 1. the row's entry continuation: for a MISC row the token its
    destination pushes (none for `D-IGNORE`, 444 `M-T-TO-STACK` for

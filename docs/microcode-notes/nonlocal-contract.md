@@ -12,7 +12,7 @@ rows of section 2.
 
 It follows the conventions of the instruction contract: numbered steps
 in the order the microcode runs them, octal numbers unless marked
-decimal, `frame.json` and `ucode.json` for every field and table,
+decimal, `frame.json` and `strata/ucode.dl` for every field and table,
 `uc-call-return` for `sys/ucadr/uc-call-return.lisp` and `qcp2` for
 `sys/sys/qcp2.lisp` of the System 100 release, and "stop with a report"
 for a case the runtime refuses rather than guesses. A word written "`FIX
@@ -734,7 +734,7 @@ token list:
      empty, and the source says the action must not return
      (1653-1657).
 3. The nonlocal package supplies token 2535's continuation (the return
-   above); its entry in `ucode.json` `continuation_tokens` (the token
+   above); its entry in `strata/ucode.dl` `continuation_tokens` (the token
    registry of stack-group contract 7.4) names this section. S3.5 owns
    `lm_ucall`; S3.7 restores and runs the list when the action returns.
 

@@ -200,8 +200,9 @@ bool lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES
  * The facts of one microload (engine 3.6, 7.1): where its macroinstruction
  * boundary is and which registers the boundary record reads, keyed by the
  * digest of the control store they hold for. The records are generated
- * from profiles/100/ucode.json `microloads` into a table private to
- * src/cadr/fetch.c, so they reach C only through lm_cadr_fetch_lookup().
+ * from the microload records of profiles/100/strata/ucode.dl into a
+ * table private to src/cadr/fetch.c, so they reach C only through
+ * lm_cadr_fetch_lookup().
  */
 typedef struct lm_cadr_microload {
 	uint8_t digest[LM_SHA256_BYTES];

@@ -4,21 +4,21 @@
 # frozen_string_literal: true
 
 # Writes to standard output the table of microload records
-# (tools/lib/lm/gen/microload_table.rb) from a profile's ucode table.
+# (tools/lib/lm/gen/microload_table.rb) from a profile's ucode table,
+# strata/ucode.dl (LM::Ucode).
 #
-#   tools/gen-microload-table profiles/100/ucode.json > src/cadr/microload_table.h
+#   tools/gen-microload-table profiles/100 > src/cadr/microload_table.h
 #
 # The output is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
 require_relative "lib/lm/gen/microload_table"
+require_relative "lib/lm/ucode"
 
-abort "usage: tools/gen-microload-table UCODE-JSON" unless ARGV.size == 1
-path = ARGV.first
+abort "usage: tools/gen-microload-table PROFILE-DIR" unless ARGV.size == 1
+dir = ARGV.first
 begin
-  ucode = JSON.parse(File.read(path), symbolize_names: true)
-  print LM::Gen::MicroloadTable.call(ucode, profile: File.basename(File.dirname(path)))
-rescue LM::Error, JSON::ParserError, SystemCallError => e
+  print LM::Gen::MicroloadTable.call(LM::Ucode.load(dir).microloads, profile: File.basename(dir))
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-microload-table: #{e.message}"
 end

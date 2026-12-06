@@ -367,7 +367,7 @@ An entry read directly from the source has no `status`. Otherwise:
   `%CREATE-PHYSICAL-PAGE` halts at the table's end). Its `registers` are the A-memory registers
   that locate and size the table, `A-V-PAGE-TABLE-AREA` (the table's virtual
   address) and the two hash registers, each a `ucadr.sym` symbol as
-  `ucode.json` `symbols` records one: `memory` `A-MEM` and `value` its
+  `strata/ucode.dl` `symbols` records one: `memory` `A-MEM` and `value` its
   A-memory address. `physical_page_data`
   (derived) gives the fields of a frame's word: `pht_index`, the byte field
   `FINDCORE1` reads, `no_entry` its all-ones value that the block compares
@@ -501,8 +501,9 @@ An entry read directly from the source has no `status`. Otherwise:
     `DEF-DATA-FIELD` or `ASSIGN` with its citation
     (`docs/microcode-notes/numbers-contract.md` section 2).
 
-* The ucode table gives the microcode variables Lisp reaches, the
-  microcode symbols the profile names and the error table. A-memory indexes are word addresses in A memory; a
+* The ucode table (`strata/ucode.dl`) gives the microcode variables Lisp
+  reaches, the microcode symbols the profile names, the microload records
+  and the error table. A-memory indexes are word addresses in A memory; a
   `virtual_address` is `a_memory_virtual_address.value` plus the index.
   `microcode` lists, as a cross-reference only, the microcode symbols the
   symbol file places at that index (a symbol there is not evidence that it
@@ -541,7 +542,8 @@ An entry read directly from the source has no `status`. Otherwise:
     mentions that the symbol file defines (`error_table`). The match is by
     name only. A `RESTART` entry's name is not looked up, but the same name
     may appear as another entry's argument, so a restart name that is also
-    a label is listed with the label's address, not the restart's.
+    a label is listed with the label's address, not the restart's. The
+    labels of the continuation tokens follow (`continuation`).
   - `continuation_tokens`: the one registry of the micro-stack return
     addresses the contracts resume from or name (design 5.4 at 52fa4de): the misc
     destination tokens, `XUWR1+1` of the nonlocal contract, `UAPLY4R+1`
@@ -555,12 +557,15 @@ An entry read directly from the source has no `status`. Otherwise:
     microcode (a `CALL` returns to the instruction after it, a
     `CALL-XCT-NEXT` to the one after that); the extractor checks that
     each label is an I-memory symbol, that label plus offset is the
-    address the contracts state (`value`), that each address lies in
+    address the contracts state (`address`), that each address lies in
     I-memory and that no two tokens share one. `contract` names the file
     and section that give the token's continuation. A contract that
-    names a new token adds it here.
+    names a new token adds it here. `strata/rules/ucode.dl` restates
+    the address as a rule: each token's label is a `symbols` entry with
+    the `continuation` use, and the token's address is its value plus the
+    offset.
   - `microloads`: the microload records of docs/microcode-engine.md 3.6,
-    one per microload (`name` is its partition). `control_store_sha256`
+    one per microload (`name` is its partition). `sha256`
     is the record's key, formed as `key` says; it is the SHA-256 that
     `sources.lock` (`lock`) records for the committed control-store
     contents (`contents`). `boundary`
@@ -568,13 +573,18 @@ An entry read directly from the source has no `status`. Otherwise:
     and `registers` are the A-memory and M-memory registers the boundary
     record reads, each with the values it `gives` (`definitions` names
     where those are defined). Each is a `ucadr.sym` symbol in the memory
-    stated, as `symbols` records one. The symbol file and the contents
+    stated, as `symbols` records one. `LM::Ucode` checks the key
+    against `sources.lock` when it loads the table. The symbol file and the contents
     are separate artifacts, so the extractor reads the contents file and
     writes the record only if the file has the SHA-256 the lock records,
     holds the whole control store, and has at least one DISPATCH through
     `boundary`, every one of them taking a halfword of `M-INST-BUFFER`
     chosen by LC (that M source, miscellaneous function 3, rotation bit 4
     set). `evidence/H9.md` section 5 gives the field set's reasons.
+  - `microinstruction_fields`: the fields the extractor reads a control
+    store by (opcode, M source, dispatch address, miscellaneous function,
+    with the rotation field's top bit and the DISPATCH class code), which
+    `strata/rules/ucode.dl` holds to the cadr table's fields and classes.
   - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
     base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
     entry's `address` is what the table's `address` key says (from the
@@ -582,10 +592,11 @@ An entry read directly from the source has no `status`. Otherwise:
     `name`; `kind`, `annotation` for the names the error handler files in
     lists of its own (`annotations`, each with what it keeps, prose written
     from the function `annotations_source` names, which the reader cannot
-    read whole) and `error` otherwise; `arguments` as data, a symbol as its
-    name, an integer as a number and a list as an array; and, for a
-    `RESTART`, `restart_address`, the address its first argument names
-    (the entry's address plus one).
+    read whole) and `error` otherwise; each argument (`ucode_error_argument`) a
+    string as the table writes it: a symbol as its name, an integer in
+    base 8, `'x` for a quoted form and a list in parentheses; and, for a
+    `RESTART`, `ucode_restart`, the address its first argument names (the
+    entry's address plus one).
 
 ## Processor table
 
@@ -783,5 +794,5 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `strata/objects.dl` | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/objects.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`. Sources: `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing, the bignum, flonum and small-flonum fields and exponent constants |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `strata/state-image.dl` | `docs/state-contract.md` 2 and 3 (no release source: the image is the project's format) | Strata facts (docs/profile-datalog.md), checked by `strata/rules/state-image.dl`: the fixed layouts of state image version 3, every field's offset, type, element count and kind (`value` with its mask, `reserved`, `checked` with its rule, or `any`), nested layouts, record lists and the section order; `tools/gen-state-layout` checks the layouts against the contract's tables and writes `include/lm/state_layout.h` |
-| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, M-memory variables with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |
+| `strata/ucode.dl` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/ucode.dl` (with the cadr table, whose microinstruction fields it holds to its own), `strata/rules/extracted.dl` and `strata/rules/metadata.dl`: microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, M-memory variables with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, continuation tokens, the `MCR1` microload record, the microinstruction fields it reads, error-table entries with restart addresses |
 | `strata/word.dl` | `sys/cold/qcom.lisp` | Datalog facts in Strata's language (docs/profile-datalog.md), checked by `strata/rules/word.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`; a list's fact id is `word_` and its section name (`word_data_types`). Data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

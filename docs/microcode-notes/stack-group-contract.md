@@ -433,7 +433,7 @@ tokens are pushed in front of the list). After the operation that
 switched has finished, the runtime runs the list from the innermost
 token, each with `t` as its value:
 
-The tokens are the entries of `ucode.json` `continuation_tokens`, the
+The tokens are the entries of `strata/ucode.dl` `continuation_tokens`, the
 one registry of them: each entry gives the token's label, offset and
 address and the contract section that gives its continuation, and a
 contract that names a new token adds it there. A token runs by its

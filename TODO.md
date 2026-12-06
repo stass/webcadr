@@ -315,14 +315,11 @@ that falls outside or between its packages.
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
   `shr`, or as the `sum` of its fields shifted into place.
-- [Medium] profiles/100/misc.json, ucode.json, profiles/100/extract: the
-  last two JSON tables are to become Strata facts (docs/profile-datalog.md
-  section 10). `ucode`: rules, a mapping, a loader read by
-  `tools/gen-microload-table` and `tools/measure-boot`, and the field
-  positions against `cadr.dl` as a rule. `misc`: rules, a mapping, a
-  loader read by `LM::DecodeTables` and `tools/gen-catalog`, its numbers
-  against `isa`'s misc opcodes as rules. The second conversion deletes
-  the extractor's JSON branch.
+- [Medium] profiles/100/misc.json, profiles/100/extract: the last JSON
+  table is to become Strata facts (docs/profile-datalog.md section 10):
+  rules, a mapping, a loader read by `LM::DecodeTables` and
+  `tools/gen-catalog`, its numbers against `isa`'s misc opcodes as rules.
+  The conversion deletes the extractor's JSON branch.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/strata/io.dl: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
@@ -400,8 +397,8 @@ that falls outside or between its packages.
   nodes. The release has no such form.
 - [Low] tools/lib/lm/profile/ucode.rb: only a four-item `PUTPROP` of
   FORWARDING-VIRTUAL-ADDRESS is recognised; a `DEFPROP` or `(SETF (GET
-  ...))` setting it would go unnoticed (none in the release). A
-  `restart_address` is not checked against I memory.
+  ...))` setting it would go unnoticed (none in the release).
+
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.
@@ -507,7 +504,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/profile/fef.rb: the ADL walkers of sys/sys/qev.lisp
   and sys/sys/qcp2.lisp, further witnesses for `adl_entry_words`, are not
   read.
-- [Medium] profiles/100/ucode.json: the closed token set of design 5.4 at 52fa4de has a
+- [Medium] profiles/100/strata/ucode.dl: the closed token set of design 5.4 at 52fa4de has a
   third part, the return addresses of every microinstruction that pushes
   the micro-stack (calls, and dispatches with the push bit). E7 observed
   three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set

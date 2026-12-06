@@ -912,11 +912,12 @@ only by being regenerated.
 
 What a table in this form costs is section 9's list, and a cross-table
 rule loads the other table's files into the table's program, as `io`'s
-loads `cadr` and `devices` and `misc`'s loads `isa`. `ucode`'s facts
-hold the sections a kept reader uses (`tools/gen-microload-table`,
-`tools/measure-boot`), and the microload's contents digest against
-`sources.lock` stays a Ruby check, since it compares a file Strata does
-not read.
+loads `cadr` and `devices`, `ucode`'s loads `cadr` and `misc`'s loads
+`isa`. `ucode`'s facts hold the sections its tools
+(`tools/gen-microload-table`, `tools/measure-boot`) and the microcode
+contracts (docs/microcode-notes) read, and the microload's contents
+digest against `sources.lock` stays a Ruby check in `LM::Ucode`, since
+it compares a file Strata does not read.
 
 `isa`'s consumers are the tool code the
 [engine design](microcode-engine.md) A.2 keeps (`lm disasm`, `lm census`

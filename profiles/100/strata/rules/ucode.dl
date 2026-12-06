@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/ucode.dl, the ucode table: the microcode and
+# error-table versions, the symbol file's layout, the A-memory window,
+# the forwarded variables, the microcode symbols the profile names, the
+# continuation tokens, the microload records and the error table, all
+# read from the System 100 release. The table is extracted, so its
+# program loads strata/rules/metadata.dl and strata/rules/extracted.dl.
+# It also loads strata/rules/cadr.dl with its facts: the constraints
+# under "Microinstruction fields" hold the fields the extractor reads a
+# control store by to the cadr table's. profiles/100/README.md says what
+# the table holds, docs/profile-datalog.md is the design, and the loader
+# is tools/lib/lm/ucode.rb. The microload records' contents digests are
+# checked against profiles/100/sources.lock by the loader, which reads
+# the lock.
+
+# ---- Vocabulary ----
+
+# The memories of the symbol file (sys/sys2/usymld.lisp): NUMBER holds
+# assembler constants, the others are the processor's memories.
+relation ucode_memory(name: string).
+ucode_memory(name: "I-MEM").
+ucode_memory(name: "D-MEM").
+ucode_memory(name: "A-MEM").
+ucode_memory(name: "M-MEM").
+ucode_memory(name: "NUMBER").
+# Why the profile names a symbol: a label the reference trace needs, a
+# symbol an error-table entry mentions, or a continuation token's label.
+relation ucode_use(name: symbol).
+ucode_use(name: :trace).
+ucode_use(name: :error_table).
+ucode_use(name: :continuation).
+# What a microload record's symbol is: the boundary's dispatch table or a
+# register the boundary record reads.
+relation ucode_role(name: symbol).
+ucode_role(name: :boundary).
+ucode_role(name: :register).
+# An error-table entry is an error description or an annotation.
+relation ucode_error_kind(name: symbol).
+ucode_error_kind(name: :error).
+ucode_error_kind(name: :annotation).
+
+# ---- The facts of strata/ucode.dl ----
+
+# The microcode's version (VERSION-NUMBER of the symbol file) and the
+# error table's, unverified when they differ.
+relation ucode_version(id: symbol, microcode: 0..65535, error_table: 0..65535) one.
+
+# The symbol file: file, read in base, with symbols symbols; its blocks in
+# order, each a header and what it holds; the symbols in each memory.
+relation ucode_symbol_file(id: symbol, file: string, base: 2..36, symbols: 0..65535) one.
+relation ucode_symbol_block(header: integer, holds: string, ordinal: 0..255) lone per header, lone per ordinal.
+relation ucode_memory_count(memory: ucode_memory, count: 0..65535) lone per memory.
+
+# The A-memory window's base virtual address: value is the microcode's
+# symbol, constant the release's constant written as literal.
+relation ucode_a_memory_base(id: symbol, value: 0..0o177777777, constant: string, literal: 0..0o37777777777) one.
+
+# How the cold load forwards the variables' value cells: the forward's
+# data type, the A-memory index of the first A-memory variable and the
+# property holding each M-memory variable's address.
+relation ucode_forwarding(id: symbol, forward: string, a_memory_first: 0..0o1777, m_memory_property: string) one.
+
+# The M-memory variables section, and each variable: name is forwarded to
+# a_memory, at virtual_address. Each microcode symbol at that index is a
+# cross-reference, cited.
+relation ucode_m_memory_variables(id: symbol) one.
+relation ucode_variable(id: symbol, name: string, a_memory: 0..0o1777, virtual_address: 0..0o177777777)
+    lone per id, lone per name.
+relation ucode_variable_symbol(id: symbol, variable: ucode_variable, name: string) lone per id, lone per (variable, name).
+
+# The other forwarded names: each at origin plus index, the value of a
+# system-communication-area word.
+relation ucode_other_forwarded(id: symbol) one.
+relation ucode_forwarded(id: symbol, name: string, origin: 0..0o177777777, word: string, index: 0..0o1777,
+    virtual_address: 0..0o177777777) lone per id, lone per name.
+
+# A microcode symbol the profile names: name in memory at value, with
+# each use.
+relation ucode_symbol(id: symbol, name: string, memory: ucode_memory, value: 0..0o177777777)
+    lone per id, lone per (name, memory).
+relation ucode_symbol_use(symbol: ucode_symbol, use: ucode_use).
+
+# A continuation token: the I-memory address of label plus offset, named
+# name, whose continuation the contract names.
+relation ucode_continuation(id: symbol, name: string, label: string, offset: 0..0o37777, address: 0..0o37777,
+    contract: string) lone per id, lone per name, lone per address.
+
+# The microload records: the key's definition, the lock and the boundary
+# definitions; each record is a control store's contents file with its
+# SHA-256, the boundary dispatch table and the registers, each a symbol
+# in its memory; a register gives the values named.
+relation ucode_microloads(id: symbol, key: string, lock: string, definitions: string) one.
+relation ucode_microload(id: symbol, name: string, contents: string, sha256: string) lone per id, lone per name.
+relation ucode_microload_symbol(id: symbol, microload: ucode_microload, role: ucode_role, name: string,
+    memory: ucode_memory, value: 0..0o177777777) lone per id, lone per (microload, name).
+relation ucode_register_gives(register: ucode_microload_symbol, value: string).
+
+# The microinstruction fields the extractor reads a control store by,
+# each from low to high; the top bit of field; the instruction class code
+# of DISPATCH.
+relation ucode_field(name: string, low: 0..47, high: 0..47) lone per name.
+relation ucode_top_bit(field: string, bit: 0..47) lone per field.
+relation ucode_dispatch_class(code: 0..3) one.
+
+# The error table: the list, read in base, and what an entry's address
+# means; the annotation names, with what the error handler keeps of each,
+# from function in file; each entry, in order, with its arguments as the
+# table writes them (integers in base 8), and the restart address a
+# RESTART names.
+relation ucode_error_table(id: symbol, list: string, base: 2..36, address: string) one.
+relation ucode_annotation(name: string, holds: string) lone per name.
+relation ucode_annotations_source(file: string, function: string) one.
+relation ucode_error(id: symbol, address: 0..0o37777, name: string, kind: ucode_error_kind, ordinal: 0..65535)
+    lone per id, lone per ordinal.
+relation ucode_error_argument(error: ucode_error, ordinal: 0..255, value: string) lone per (error, ordinal).
+relation ucode_restart(error: ucode_error, address: 0..0o37777) lone per error.
+
+relation ucode_fact(name: symbol, relation: symbol) lone per name.
+ucode_fact(name: i, relation: :ucode_version) if ucode_version(id: i).
+ucode_fact(name: i, relation: :ucode_symbol_file) if ucode_symbol_file(id: i).
+ucode_fact(name: i, relation: :ucode_a_memory_base) if ucode_a_memory_base(id: i).
+ucode_fact(name: i, relation: :ucode_forwarding) if ucode_forwarding(id: i).
+ucode_fact(name: i, relation: :ucode_m_memory_variables) if ucode_m_memory_variables(id: i).
+ucode_fact(name: i, relation: :ucode_variable) if ucode_variable(id: i).
+ucode_fact(name: i, relation: :ucode_variable_symbol) if ucode_variable_symbol(id: i).
+ucode_fact(name: i, relation: :ucode_other_forwarded) if ucode_other_forwarded(id: i).
+ucode_fact(name: i, relation: :ucode_forwarded) if ucode_forwarded(id: i).
+ucode_fact(name: i, relation: :ucode_symbol) if ucode_symbol(id: i).
+ucode_fact(name: i, relation: :ucode_continuation) if ucode_continuation(id: i).
+ucode_fact(name: i, relation: :ucode_microloads) if ucode_microloads(id: i).
+ucode_fact(name: i, relation: :ucode_microload) if ucode_microload(id: i).
+ucode_fact(name: i, relation: :ucode_microload_symbol) if ucode_microload_symbol(id: i).
+ucode_fact(name: i, relation: :ucode_error_table) if ucode_error_table(id: i).
+ucode_fact(name: i, relation: :ucode_error) if ucode_error(id: i).
+fact(name:, relation:) if ucode_fact(name:, relation:).
+
+text(owner: :ucode_symbol_file, text: t) if ucode_symbol_block(holds: t).
+text(owner: :ucode_error_table, text: t) if ucode_annotation(holds: t).
+text(owner: i, text: t) if ucode_continuation(id: i, contract: t).
+
+# The other forwarded names, the microload records and their section are
+# evidenced by the cited symbols they hold.
+evidenced(fact: i) if ucode_other_forwarded(id: i), ucode_forwarded(id: f), evidenced(fact: f).
+evidenced(fact: i) if ucode_microload(id: i), ucode_microload_symbol(id: s, microload: i), evidenced(fact: s).
+evidenced(fact: i) if ucode_microloads(id: i), ucode_microload(id: m), evidenced(fact: m).
+
+# ---- Versions and addresses ----
+
+# The error handler requires the two versions to agree.
+forbid version_disagrees if ucode_version(id: i, microcode: m, error_table: t), m != t,
+    not status(fact: i, status: :unverified).
+
+# The A-memory window's base, when derived, is the low 25 bits (the
+# pointer field) of the constant's literal.
+forbid base_not_literal if ucode_a_memory_base(id: i, value: v, literal: l), status(fact: i, status: :derived),
+    band(l, 0o177777777) != v.
+
+# A forwarded variable is at the window's base plus its A-memory index; a
+# name the cold load stores by quote is at origin plus index.
+forbid variable_address if ucode_variable(a_memory: a, virtual_address: v), ucode_a_memory_base(value: b), v != b + a.
+forbid forwarded_address if ucode_forwarded(origin: o, index: x, virtual_address: v), v != o + x.
+# The cold load forwards a name once.
+forbid forwarded_twice if ucode_variable(name: n), ucode_forwarded(name: n).
+
+# ---- Symbols and continuation tokens ----
+
+# A named symbol has a use.
+relation ucode_used(symbol: ucode_symbol).
+ucode_used(symbol: s) if ucode_symbol_use(symbol: s).
+forbid symbol_unused if ucode_symbol(id: s), not ucode_used(symbol: s).
+
+# A continuation token's label is an I-memory symbol named for that use,
+# and the token's address is the label's value plus its offset.
+relation ucode_label(name: string, value: integer).
+ucode_label(name: n, value: v) if ucode_symbol(id: s, name: n, memory: "I-MEM", value: v),
+    ucode_symbol_use(symbol: s, use: :continuation).
+forbid continuation_unlabelled if ucode_continuation(label: n), not ucode_label(name: n).
+forbid continuation_address if ucode_continuation(label: n, offset: o, address: a), ucode_label(name: n, value: v),
+    a != v + o.
+
+# ---- Microload records ----
+
+# A record has one boundary, the dispatch table in D memory, and each
+# register it reads gives a value.
+relation ucode_bounded(microload: ucode_microload).
+ucode_bounded(microload: m) if ucode_microload_symbol(microload: m, role: :boundary).
+forbid boundary_missing if ucode_microload(id: m), not ucode_bounded(microload: m).
+forbid boundary_twice if ucode_microload_symbol(id: a, microload: m, role: :boundary),
+    ucode_microload_symbol(id: b, microload: m, role: :boundary), a != b.
+forbid boundary_memory if ucode_microload_symbol(role: :boundary, memory: k), k != "D-MEM".
+relation ucode_giving(register: ucode_microload_symbol).
+ucode_giving(register: r) if ucode_register_gives(register: r).
+forbid register_gives_nothing if ucode_microload_symbol(id: r, role: :register), not ucode_giving(register: r).
+forbid gives_not_register if ucode_register_gives(register: r), ucode_microload_symbol(id: r, role: :boundary).
+
+# ---- Microinstruction fields: the cadr table ----
+
+# Each field the extractor reads is the cadr table's field of that name,
+# bit for bit; a top bit is its field's high bit; the DISPATCH class code
+# is the cadr table's.
+relation ucode_cadr_field(name: string, low: integer, high: integer).
+ucode_cadr_field(name: n, low: l, high: h) if cadr_entry(id: e, section: :fields, name: n), cadr_field(entry: e, low: l, high: h).
+relation ucode_field_agrees(name: string).
+ucode_field_agrees(name: n) if ucode_field(name: n, low: l, high: h), ucode_cadr_field(name: n, low: l, high: h).
+forbid field_position if ucode_field(name: n), not ucode_field_agrees(name: n).
+relation ucode_top_agrees(field: string).
+ucode_top_agrees(field: n) if ucode_top_bit(field: n, bit: b), ucode_cadr_field(name: n, high: b).
+forbid top_bit_position if ucode_top_bit(field: n), not ucode_top_agrees(field: n).
+relation ucode_cadr_dispatch(code: integer).
+ucode_cadr_dispatch(code: c) if cadr_entry(id: e, section: :classes, name: "DISPATCH"), cadr_code(entry: e, code: c).
+forbid dispatch_class if ucode_dispatch_class(code: c), not ucode_cadr_dispatch(code: c).
+
+# ---- Error table ----
+
+# An entry is an annotation exactly when its name is an annotation name,
+# and a RESTART names the next address.
+forbid annotation_unnamed if ucode_error(name: n, kind: :annotation), not ucode_annotation(name: n).
+forbid annotation_as_error if ucode_error(name: n, kind: :error), ucode_annotation(name: n).
+relation ucode_restarting(error: ucode_error).
+ucode_restarting(error: e) if ucode_restart(error: e).
+forbid restart_missing if ucode_error(id: e, name: "RESTART"), not ucode_restarting(error: e).
+forbid restart_address if ucode_restart(error: e, address: r), ucode_error(id: e, address: a), r != a + 1.
+forbid restart_not_restart if ucode_restart(error: e), ucode_error(id: e, name: n), n != "RESTART".

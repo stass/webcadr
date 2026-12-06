@@ -170,7 +170,7 @@ value the rest of the instruction needs is kept in a host local across
 the trap. The continuation is data:
 
 1. **The entry**: the error-table entry the trap names (its microcode
-   address and the restart it gives, if any; `ucode.json`
+   address and the restart it gives, if any; `strata/ucode.dl`
    `error_table`). An entry with no restart has no resume point; the
    other two parts are still given for the error handler's message.
 2. **The resume point**: the row and the step that runs after a
@@ -179,7 +179,7 @@ the trap. The continuation is data:
    (its section 3: the frame's micro-stack block and
    `SG-TRAP-MICRO-PC`): the trap writes its error-table key to
    `SG-TRAP-MICRO-PC` (A 54) and the tokens the CADR holds under the
-   trap (the callers' return addresses: 17.10, `ucode.json`
+   trap (the callers' return addresses: 17.10, `strata/ucode.dl`
    `continuation_tokens`) as the trapping frame's block, and a proceed
    adds the restart address or the key's successor on top of that
    block (`SG-PROCEED-MICRO-PC`, `sys/eh/ehf.lisp` 1480-1505; without
@@ -665,7 +665,7 @@ The address is bounded by the regular PDL as section 1 says.
    A-memory window word in guest memory.
 2. If bits 25-31 of `SELF` (data type and CDR code together) are not
    `DTP-INSTANCE` with CDR code 0, the instruction traps
-   `SELF-NOT-INSTANCE` (error table, `ucode.json` `error_table`, an
+   `SELF-NOT-INSTANCE` (error table, `strata/ucode.dl` `error_table`, an
    `error` entry with no arguments and no restart). At the trap `t` is
    the word `SELF` with its pointer field zero (the microcode loads
    that into `M-T` for the test, uc-macrocode 266) and `sp` is unchanged.
@@ -682,7 +682,7 @@ The address is bounded by the regular PDL as section 1 says.
 
 1. The `SELF` check of 4.6, step 2, with the same trap.
 2. The mapping table is the Lisp-visible variable `SELF-MAPPING-TABLE`
-   (`ucode.json`, A-memory word 134, `A-SELF-MAPPING-TABLE`), a 16-bit
+   (`strata/ucode.dl`, A-memory word 134, `A-SELF-MAPPING-TABLE`), a 16-bit
    array. Raw read of the word at `pointer(SELF-MAPPING-TABLE) + 1 +
    (offset >> 1)`; the slot number `j` is that word's bits 0-15 when
    `offset` is even and bits 16-31 when it is odd (uc-macrocode
@@ -746,7 +746,7 @@ and decreases `sp` by 1 (`QIPOP`, 302). Then:
 | 0-3 (FEF) | Typed write: `lm_write_typed(vm, va, LM_KIND_TRANSPORT_WRITE, t)` at `pointer(word at ap) + index`. It follows forwards by the `TRANSPORT-WRITE` outcomes (section 1's sources), stores the typed pointer of `t` with the CDR code of the word it replaces, and runs the GC write test on the stored word (`QSTFE`, `XSET2`, uc-macrocode 312-324) | typed pointer of `t` |
 | 5 (LOCAL) | Raw write of the whole word `t`, CDR code included, at the LOCAL address of 4.3 (`QSTLOC`, 327-329) | unchanged |
 | 6 (ARG) | Raw write of the whole word `t` at the ARG address of 4.4 (`QSTARG`, 332-334) | unchanged |
-| 4, 7 | The dispatch traps (`P-BIT TRAP`, uc-macrocode 172, 175). The error table has no entry at the trapping dispatch (the table, `ucode.json` `error_table`, has no entry between I-memory 301 and 535 octal), so what the guest's error handler does with it is not known. The runtime stops `UNIMPLEMENTED` with a report naming the store; `POP` has already popped | unchanged |
+| 4, 7 | The dispatch traps (`P-BIT TRAP`, uc-macrocode 172, 175). The error table has no entry at the trapping dispatch (the table, `strata/ucode.dl` `error_table`, has no entry between I-memory 301 and 535 octal), so what the guest's error handler does with it is not known. The runtime stops `UNIMPLEMENTED` with a report naming the store; `POP` has already popped | unchanged |
 
 The GC write test of a FEF store has outcomes the funnel does not run:
 storing a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or `DTP-ARRAY-POINTER`
@@ -1250,7 +1250,7 @@ The FEF's start PC is 40 and its limit PC 2000; NIL is `SYMBOL 400000`;
 This section gives the operate phase (section 3, phase 2) of the rows in
 12.1. Fetch, store and delivery are sections 4 to 6 and are not restated
 here. A further file is cited: `uc-fctns` is `sys/ucadr/uc-fctns.lisp`.
-Error-table entries are `ucode.json` `error_table` entries, named by
+Error-table entries are `strata/ucode.dl` `error_table` entries, named by
 their name and arguments.
 
 ### 12.1 Rows
@@ -1333,7 +1333,7 @@ pointer), `pc` is past the instruction, and `sp` and memory are as the
 instruction has left them so far: a fetch pop, a MISC argument pop and
 an earlier step have taken effect. The **restart** is the error-table
 restart the entry names (`RESTART CAR` and `RESTART CDR`, at I-memory
-3027 and 3045 decimal in `ucode.json`, just before the steps' entry
+3027 and 3045 decimal in `strata/ucode.dl`, just before the steps' entry
 points): the error handler leaves a replacement object in `t` (it writes
 the saved `M-T`), the step runs again from its type dispatch on that
 `t`, and the instruction then continues with its remaining steps and
@@ -1884,7 +1884,7 @@ Citations in this section add `uc-arith` (`sys/ucadr/uc-arith.lisp`),
 `uc-logical` (`sys/ucadr/uc-logical.lisp`), `uc-fctns`
 (`sys/ucadr/uc-fctns.lisp`) and `ehf` (`sys/eh/ehf.lisp`). Error-table
 entries are named by their I-memory address in octal, their name and
-their arguments as `ucode.json` `error_table` gives them. Misc numbers
+their arguments as `strata/ucode.dl` `error_table` gives them. Misc numbers
 are the catalog's (decimal), with the octal `DEFMIC` number after them.
 
 ### 13.1 Rows
@@ -2073,7 +2073,7 @@ restart tag (`ehf` 1509-1520). The error handler reads the operand from
 that place, and a proceed stores a replacement there and restarts at the
 tag. Each `ARGTYP` entry has an `ARG-POPPED` entry at the same address,
 which the System 100 error handler records but does not read
-(`sys/eh/eh.lisp` 2311-2317); both are in `ucode.json`. The registers an
+(`sys/eh/eh.lisp` 2311-2317); both are in `strata/ucode.dl`. The registers an
 entry does not name (for example `M-1` at an `a`-wrong trap or at
 `DIVIDE-BY-ZERO`) have no defined value; the trap package writes a
 deterministic value there (`docs/state-contract.md` X4, D2).
@@ -2434,11 +2434,11 @@ The arguments are at `f + 1` on. FEF words and fields are `strata/fef.dl`
 `fef_code` of section `fef_header_words` and `fef_constant` of lists
 `fef_header_fields`, `fef_header_word_fields`, `fef_argument_descriptor`
 and `fef_adl_fields`. `M-FLAGS` is the Lisp-visible word `%MODE-FLAGS`
-(`ucode.json` `m_memory_variables`; fields
+(`strata/ucode.dl` `m_memory_variables`; fields
 `frame.json` `m_flags_fields`): bit 0 is `M-QBBFL`, the current frame's
 binding-block-open bit, and bit 20 is `M-TRAP-ON-CALLS`. A word written
 "`FIX n`" is data type `DTP-FIX`, pointer `n`, CDR code 0. `NIL` is the
-word `A-V-NIL` (section 12.2). Error-table entries are `ucode.json`
+word `A-V-NIL` (section 12.2). Error-table entries are `strata/ucode.dl`
 `error_table` entries, by address in octal.
 
 ### 14.1 Rows
@@ -3188,7 +3188,7 @@ like any other), and halts on `DTP-GC-FORWARD`. `L` is the cell bound
 **Step B, push and store.**
 
 1. Overflow check (15.2). Trap `PDL-OVERFLOW SPECIAL` at I-memory 600
-   octal (384 decimal in `ucode.json` `error_table`).
+   octal (384 decimal in `strata/ucode.dl` `error_table`).
 2. Lower word: bits 0-29 of `w`, bit 31 clear; if `qbbfl` is clear, set
    bit 30 and set `qbbfl`.
 3. Raw write the lower word at `sb + 1`, then the upper word
@@ -3241,7 +3241,7 @@ None of the three has a destination; `pc` advances by one halfword.
 1. Pop `v` into `t` (the whole word).
 2. If the data type of the word at `sp` is not `DTP-LOCATIVE`, trap
    `ARGTYP LOCATIVE PP 0 XBIND` at I-memory 557 octal (367 decimal). The
-   restart, `RESTART XBIND` (`ucode.json`, restart address 556 octal),
+   restart, `RESTART XBIND` (`strata/ucode.dl`, restart address 556 octal),
    resumes at this check with `t` still holding `v`; the error handler
    replaces the word at `sp`.
 3. Pop it; `c` := its pointer. No external-value-cell check: `%BIND`
@@ -3273,7 +3273,7 @@ at an upper word:
      30-31 of the word read and bits 0-29 of `w`. No GC write test
      (2738-2743).
    * When `a` is in the A-memory window, the 2000 octal words from
-     `ucode.json` `a_memory_virtual_address` (`LOWEST-A-MEM-VIRTUAL-ADDRESS`):
+     `strata/ucode.dl` `a_memory_virtual_address` (`LOWEST-A-MEM-VIRTUAL-ADDRESS`):
      no read; write bits 0-29 of `w` with CDR code 0 (`BBLKP-PG-FAULT`,
      2761-2770: the A-memory word's CDR code is not kept).
    Both writes go through the funnel, which stops on a window word
@@ -3554,9 +3554,9 @@ with the octal `DEFMIC` number after them; data-type codes, array-type
 codes, bit positions, field sizes and the worked examples' numbers are
 decimal unless written `0x` (hexadecimal) or said to be octal;
 error-table entries are named by their I-memory address in octal, their
-name and their arguments as `ucode.json` `error_table` gives them. A
+name and their arguments as `strata/ucode.dl` `error_table` gives them. A
 restart is given by its target, the address it resumes at (the
-`restart_address` of the `RESTART` entry, one past the entry itself),
+`ucode_restart` address of the `RESTART` entry, one past the entry itself),
 as "restart `XMINUS` (13616)".
 "`FIX n`" is the word of data type `DTP-FIX` and pointer `n`, CDR code
 0; `T` and `NIL` are as in 12.2.
@@ -4055,7 +4055,7 @@ for `ARG-POPPED`: `ARG-POPPED` 12115 (`0 PP PP`), 12120 (`0 M-A M-Q`),
 `ARG-POPPED` entries at each `ARGTYP` entry of 16.6; `CALLS-SUB` 12106
 (`ARRAY-LEADER`), 12101 (`STORE-ARRAY-LEADER`, after SET-ARRAY-LEADER's
 call of `XFLAD1`) and 4061 (`SET-%INSTANCE-REF`), which attribute a
-trap inside the called routine to the row. All are in `ucode.json`.
+trap inside the called routine to the row. All are in `strata/ucode.dl`.
 
 The AREFI-NEW forms also carry their instruction's destination bits for
 the delivery (the CADR keeps the instruction in `M-C` and the
@@ -4207,9 +4207,9 @@ Citations are as in section 16, with `uc-string`
 (`sys/ucadr/uc-string.lisp`) and `uc-call-return`
 (`sys/ucadr/uc-call-return.lisp`). Microcode addresses (continuation
 tokens, error-table entries and restarts) are I-memory addresses in
-octal, from `sys/ubin/ucadr.sym`, `ucode.json` `continuation_tokens`
+octal, from `sys/ubin/ucadr.sym`, `strata/ucode.dl` `continuation_tokens`
 (every token this section names, with its label and offset) and
-`ucode.json` `error_table`; misc
+`strata/ucode.dl` `error_table`; misc
 numbers, data types and bit positions are decimal; character codes are
 octal, as the microcode writes them.
 
@@ -4492,7 +4492,7 @@ budget is spent.
    else `NIL`. The case variable is not read: case never matters here.
 
 Deliver by 6.6. Stack effect: pops 2, then the delivery's. The entries
-12654 and 12656 also carry `ARG-POPPED 0 PP M-T` (`ucode.json`).
+12654 and 12656 also carry `ARG-POPPED 0 PP M-T` (`strata/ucode.dl`).
 
 ### 17.6 %STRING-EQUAL
 
@@ -4928,7 +4928,7 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
 * **The trap package** (design 8.3) and **S3.7** (stack-group switch):
   write a trap site's token list (17.10) as the saved block, and hand a
   proceed's block back through `lm_equal_resume`. Every token this
-  section names is an entry of `ucode.json` `continuation_tokens`, the
+  section names is an entry of `strata/ucode.dl` `continuation_tokens`, the
   registry stack-group contract 7.4 runs tokens by.
 * **Numbers contract**: the generic `=` of C2 and C5 (6.1-6.5, 9.1),
   taking the two words as 17.4 gives them and returning `T` or `NIL`,
@@ -4956,7 +4956,7 @@ the element store table.
 Conventions are those of section 16: misc numbers are the catalog's
 (decimal) with the octal `DEFMIC` number after them; error-table entries
 are named by their I-memory address in octal, their name and their
-arguments as `ucode.json` `error_table` gives them; restarts by their
+arguments as `strata/ucode.dl` `error_table` gives them; restarts by their
 target and address; citations as in sections 13 and 16, adding
 `uc-transporter` (`sys/ucadr/uc-transporter.lisp`).
 
@@ -5761,7 +5761,7 @@ Reads inside the indirect walk are 18.B4's stops.
 | any row of 16 or 18.B | `TRANS-TRAP` of a header or descriptor read (18.B5) | the read's next step, the rest, the delivery | the decode's registers so far, `VMA` the address read; `t` the value (SET rows) |
 
 The trap package also receives the annotations at these addresses
-(`ucode.json`): `CALLS-SUB AX-3` at 10624, `CALLS-SUB ARRAY-INDIRECT`
+(`strata/ucode.dl`): `CALLS-SUB AX-3` at 10624, `CALLS-SUB ARRAY-INDIRECT`
 at 11320. `BAD-ARRAY-TYPE`, 11640 and 11313 cannot be proceeded. A
 subscript trap is found by the return address of the call that checks
 the bound, as 16.15 AQ3 says: the decode's check returns into the row
@@ -7243,7 +7243,7 @@ names the step instead.
 The argument-type, `BAD-CDR-CODE` and `TRANS-TRAP` traps of the steps
 are 12.2's, with their restarts (`RESTART CAR`, `RESTART CDR`, none for
 `BAD-CDR-CODE`). The trap package also receives the `DEFAULT-ARG-LOCATIONS`
-annotations of these rows (`ucode.json`): `GET M-B M-D` (7415),
+annotations of these rows (`strata/ucode.dl`): `GET M-B M-D` (7415),
 `GET-LOCATION-OR-NIL M-B M-D`, `GETL M-B M-S` (7500), `INTERNAL-GET-3
 M-B M-D M-E`, `NTH PP M-T`, `NTHCDR PP M-T`, `NTH-SAFE PP M-T` and
 `NTHCDR-SAFE PP M-T`.
@@ -7380,7 +7380,7 @@ value) and the two TV rows
 `%DRAW-CHAR` and `%DRAW-RECTANGLE`. Conventions are section 19's: misc
 numbers are the catalog's (decimal) with the octal `DEFMIC` number after
 them, error-table entries are named by their I-memory address in octal
-(`ucode.json` `error_table`), and data-type codes are `word.dl`
+(`strata/ucode.dl` `error_table`), and data-type codes are `word.dl`
 `word_data_types` (decimal). Routine line numbers are of the file each row
 names. Addresses, offsets and word values are octal; bit numbers, bit
 counts and other counts are decimal.

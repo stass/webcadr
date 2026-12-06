@@ -30,11 +30,13 @@ require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/objects"
 require_relative "../../tools/lib/lm/profile/objects_facts"
 require_relative "../../tools/lib/lm/profile/ucode"
+require_relative "../../tools/lib/lm/profile/ucode_facts"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
 require_relative "../../tools/lib/lm/io"
 require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/layout"
+require_relative "../../tools/lib/lm/ucode"
 require_relative "../../tools/lib/lm/word"
 
 ROOT = File.expand_path("../..", __dir__)
@@ -54,7 +56,8 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
 # The tables written as facts, each with its loader, whose Strata program
 # declares the columns of strata/T.dl.
 LOADERS = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
-            "objects" => LM::ObjectsTable, "fef" => LM::Fef, "io" => LM::Io }.freeze
+            "objects" => LM::ObjectsTable, "fef" => LM::Fef, "io" => LM::Io,
+            "ucode" => LM::Ucode }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
 # rules declare and its loader's header.

@@ -183,6 +183,11 @@ STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 STRATA_IO := $(addprefix profiles/100/strata/,io.dl cadr.dl devices.dl documents.dl) \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl devices.dl io.dl)
 
+# The ucode table with the cadr table its program reads (docs/profile-datalog.md
+# section 4), which tools/gen-microload-table and tools/measure-boot read.
+STRATA_UCODE := $(addprefix profiles/100/strata/,ucode.dl cadr.dl documents.dl) \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl ucode.dl)
+
 .PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
@@ -293,9 +298,9 @@ $(BUILD)/gen/src/cadr/alu_table.h: $(STRATA_CADR) FORCE
 	$(RUBY) tools/gen-cadr-tables --alu-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/cadr/microload_table.h: FORCE
+$(BUILD)/gen/src/cadr/microload_table.h: $(STRATA_UCODE) FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-microload-table profiles/100/ucode.json > $@.tmp
+	$(RUBY) tools/gen-microload-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/tests/unit/cadr_alu_vectors.h: $(STRATA_CADR) FORCE

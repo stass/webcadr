@@ -27,7 +27,7 @@ the new frame (the word at `ipmark` when activation starts), `r` the
 number of arguments and `fn` the word at `s`, as in 14.4 step 1. CDR codes
 are named: `CDR-NORMAL` 0, `CDR-ERROR` 1, `CDR-NIL` 2, `CDR-NEXT` 3.
 "Bits 30-31" of a word are its CDR code; its typed pointer is bits 0-29.
-Error-table entries are `ucode.json` `error_table` entries, by address.
+Error-table entries are `strata/ucode.dl` `error_table` entries, by address.
 
 ## 1. Shared steps
 
@@ -120,7 +120,7 @@ binding block, which its return pops (14.8 step 4). Three forms:
   `PDL-OVERFLOW SPECIAL` at 776, 1014 and 1251 respectively); lower word
   := bits 0-29 of the variable's word with bit 31 set, and bit 30 set
   (and `qbbfl` set) if `qbbfl` was clear; raw write it at `sb + 1`; upper
-  word `DTP-LOCATIVE` with the variable's virtual address (`ucode.json`
+  word `DTP-LOCATIVE` with the variable's virtual address (`strata/ucode.dl`
   `a_memory_virtual_address` plus its A-memory index, `A-MEMORY-LOCATION-NAMES`,
   `sys/cold/qcom.lisp` 967), CDR code 0, at `sb + 2`; `sb` := `sb + 2`; then
   the variable := the typed pointer of `v`.
@@ -442,7 +442,7 @@ address (`DISPATCH-PUSH-OWN-ADDRESS`, uc-parameters 320-321): 20667
 `%LOCATE` and `%STORE` call the walk, so a trap inside it also holds
 their return token, `XLOCATE-IN-HIGHER-CONTEXT+1` (20660) or
 `XSTORE-IN-HIGHER-CONTEXT+1` (20653); `%LOAD` runs the walk as its own
-body and holds none. The five are entries of `ucode.json`
+body and holds none. The five are entries of `strata/ucode.dl`
 `continuation_tokens`. Which further tokens a saved stack group shows
 (`TRANS-TRAP`'s call of `TRANS-REALLY-TRAP`) is 3.1's provisional
 default, and so are the step tokens until CE12's experiment reads a
@@ -971,7 +971,7 @@ pointer of the word at `sp`. The routine pops neither.
    1530: `lm_ucall(vm, r, e)`, which takes the `D-RETURN` form of 12.3
    step 1. Otherwise `lm_ucall` with `r` and the tokens `e` followed by
    3116 (`CALL MMCAL4` at `UAPLY4R`, 2098, so its return address
-   `UAPLY4R+1` is the innermost token; `ucode.json`
+   `UAPLY4R+1` is the innermost token; `strata/ucode.dl`
    `continuation_tokens`).
 
 **The return** (`UAPLY4R+1`, 2099-2101): the continuation of token
@@ -1168,7 +1168,7 @@ the activation's end:
   and `(APPLY #'LIST L)` with a car of `L` holding `DTP-NULL`; export
   the trapping stack group and read its top frame's block and
   `SG-TRAP-MICRO-PC`. The tokens found become the sites' continuation
-  (instruction contract 3.1) and are added to `ucode.json`
+  (instruction contract 3.1) and are added to `strata/ucode.dl`
   `continuation_tokens`. Default: the stop.
 
 * **CE11. A long spread.** `UAPLY5` pushes with no room check

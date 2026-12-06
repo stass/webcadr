@@ -3,9 +3,8 @@
 # frozen_string_literal: true
 
 require "digest"
-require "json"
 require "minitest/autorun"
-require_relative "../../tools/lib/lm/cadr"
+require_relative "../../tools/lib/lm/ucode"
 require_relative "../../tools/lib/lm/profile/ucode"
 
 # Runs the ucode extractor on invented miniatures of its six files: the
@@ -139,8 +138,19 @@ class TestProfileUcode < Minitest::Test
 
   def test_sections_come_in_a_fixed_order
     assert_equal %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
-                    other_forwarded symbols continuation_tokens microloads error_table],
+                    other_forwarded symbols continuation_tokens microloads
+                    microinstruction_fields error_table],
                  table.keys
+  end
+
+  # The facts map every key of every section; a key no row maps fails
+  # rather than being dropped.
+  def test_the_facts_map_every_section_and_refuse_an_unmapped_key
+    facts = U.facts(table)
+    assert_equal U::ORDER, facts.map(&:comment)
+    extra = table.merge("forwarding" => table.fetch("forwarding").merge("note" => "x"))
+    error = assert_raises(P::ExtractError) { U.facts(extra) }
+    assert_match(/ucode forwarding: a key or value the facts do not map/, error.message)
   end
 
   def test_a_microload_record_has_its_contents_digest_its_boundary_and_the_registers_read
@@ -192,35 +202,25 @@ class TestProfileUcode < Minitest::Test
     refuse_store(/M-AP is not a symbol in M-MEM/, STORE, symbols: WITH_BOUNDARY.sub("M-AP M-MEM 6\n", ""))
   end
 
-  def test_the_field_positions_are_the_cadr_tables
-    cadr = LM::Cadr.profile
-    bits = cadr.fields.to_h { [_1.name, [_1.low, _1.high]] }
-    assert_equal bits.values_at("opcode", "m_source", "dispatch_address", "misc"),
-                 [U::OPCODE, U::M_SOURCE, U::DISPATCH_ADDRESS, U::MISC].map(&:minmax)
-    assert_equal [bits.fetch("rotation").last] * 2, U::ROTATION_TOP.minmax
-    assert_equal U::DISPATCH, cadr.code_tables.fetch("classes").find { _1.name == "DISPATCH" }.code
-  end
-
   def committed_record
-    entries = JSON.parse(File.read(File.join(ROOT, "profiles/100/ucode.json"))).fetch("microloads").fetch("entries")
-    assert_equal U::MICROLOADS.keys, entries.map { _1.fetch("name") }
-    entries.fetch(0)
+    records = LM::Ucode.load(File.join(ROOT, "profiles/100")).microloads
+    assert_equal U::MICROLOADS.keys, records.map(&:name)
+    records.fetch(0)
   end
 
   def test_the_mcr1_record_is_keyed_by_the_digest_of_the_committed_contents
     record = committed_record
-    contents = File.binread(File.join(ROOT, record.fetch("contents")))
-    assert_equal Digest::SHA256.hexdigest(contents), record.fetch("control_store_sha256")
-    assert_equal U.committed_contents.fetch("MCR1").sha256, record.fetch("control_store_sha256")
+    contents = File.binread(File.join(ROOT, record.contents))
+    assert_equal Digest::SHA256.hexdigest(contents), record.digest
+    assert_equal U.committed_contents.fetch("MCR1").sha256, record.digest
     # MCR1 loads 12,449 words (mcr1.sections); the rest of the store is 0.
     assert contents.unpack("Q<*").drop(12_449).all?(&:zero?)
   end
 
   def test_the_mcr1_record_names_the_dispatches_and_registers_of_the_committed_contents
     record = committed_record
-    words = File.binread(File.join(ROOT, record.fetch("contents"))).unpack("Q<*")
-    assert_equal [0o2300, 0o31, 0o21, 0o431, 0o432],
-                 [record.fetch("boundary"), *record.fetch("registers")].map { _1.fetch("value") }
+    words = File.binread(File.join(ROOT, record.contents)).unpack("Q<*")
+    assert_equal [0o2300, 0o432, 0o431, 0o21, 0o31], [record.boundary, *record.registers].map(&:value)
     through = words.each_with_index.select { |word, _| (word >> 43) & 3 == 2 && (word >> 12) & 0o3777 == 0o2300 }
     # QMLP+2, DMLP-1 and SINGLE-STEP+4 (docs/reference.md, Boundary).
     assert_equal [0o166, 0o207, 0o224], through.map(&:last)
@@ -246,12 +246,12 @@ class TestProfileUcode < Minitest::Test
   end
 
   # The registry against the profile generated from the real symbol file:
-  # every token, in order, resolved to the address it states.
+  # every token, as a set (facts have no order), resolved to the address
+  # it states.
   def test_registry_tokens_resolve_to_their_stated_addresses_in_the_profile
-    path = File.expand_path("../../profiles/100/ucode.json", __dir__)
-    entries = JSON.parse(File.read(path)).fetch("continuation_tokens").fetch("entries")
-    assert_equal U::CONTINUATION_TOKENS.map { [_1.label, _1.offset, _1.address, _1.contract] },
-                 entries.map { _1.values_at("label", "offset", "value", "contract") }
+    rows = LM::Ucode.database(File.join(ROOT, "profiles/100")).check!.rows(:ucode_continuation)
+    assert_equal U::CONTINUATION_TOKENS.map { [_1.label, _1.offset, _1.address, _1.contract] }.sort,
+                 rows.map { [_1.label, _1.offset, _1.address, _1.contract] }.sort
   end
 
   def test_versions_that_agree_have_no_status
@@ -335,9 +335,9 @@ class TestProfileUcode < Minitest::Test
     assert_equal [nil, 0o43, nil, nil], entries("error_table").map { _1["restart_address"] }
   end
 
-  def test_symbols_name_trace_labels_then_error_table_mentions_but_not_restart_names
+  def test_symbols_name_trace_labels_then_error_table_mentions_but_not_restart_names_then_token_labels
     symbols = entries("symbols")
-    assert_equal [%w[QMLP trace], %w[M-ZED error_table]], symbols.map { [_1.fetch("name"), *_1.fetch("uses")] }
+    assert_equal [%w[QMLP trace continuation], %w[M-ZED error_table], %w[XFIRST continuation]], symbols.map { [_1.fetch("name"), *_1.fetch("uses")] }
     assert_equal ["I-MEM", 7], symbols.first.values_at("memory", "value")
   end
 

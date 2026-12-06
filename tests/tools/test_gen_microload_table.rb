@@ -4,23 +4,20 @@
 
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/gen/microload_table"
+require_relative "../../tools/lib/lm/ucode"
 
-# An invented microload entry in the shape of profiles/100/ucode.json.
+# An invented microload record, as LM::Ucode loads one.
 class TestGenMicroloadTable < Minitest::Test
-  REGISTERS = [
-    {name: "M-INST-BUFFER", memory: "M-MEM", value: 25},
-    {name: "M-AP", memory: "M-MEM", value: 17},
-    {name: "A-PDL-BUFFER-VIRTUAL-ADDRESS", memory: "A-MEM", value: 281},
-    {name: "A-PDL-BUFFER-HEAD", memory: "A-MEM", value: 282}
-  ].freeze
+  REGISTERS = [["M-INST-BUFFER", "M-MEM", 25], ["M-AP", "M-MEM", 17], ["A-PDL-BUFFER-VIRTUAL-ADDRESS", "A-MEM", 281],
+               ["A-PDL-BUFFER-HEAD", "A-MEM", 282]]
+              .map { |name, memory, value| LM::Ucode::Register.new(name:, memory:, value:, gives: []) }.freeze
 
-  def ucode(registers: REGISTERS, boundary: 1216) = {
-    microloads: {entries: [{name: "MINI", control_store_sha256: "AB" * 32,
-                            boundary: {name: "OPDTB", memory: "D-MEM", value: boundary},
-                            registers:}]}
-  }
+  def microloads(registers: REGISTERS, boundary: 1216) =
+    [LM::Ucode::Microload.new(name: "MINI", contents: "mini.imem", digest: "AB" * 32,
+                              boundary: LM::Ucode::MicrocodeSymbol.new(name: "OPDTB", memory: "D-MEM", value: boundary),
+                              registers:)]
 
-  def generate(...) = LM::Gen::MicroloadTable.call(ucode(...), profile: "100")
+  def generate(...) = LM::Gen::MicroloadTable.call(microloads(...), profile: "100")
 
   def test_entry_carries_the_digest_boundary_and_register_addresses_in_octal
     out = generate
@@ -39,16 +36,16 @@ class TestGenMicroloadTable < Minitest::Test
   end
 
   def test_register_in_the_wrong_memory_is_refused
-    wrong = REGISTERS.map { _1[:name] == "M-AP" ? _1.merge(memory: "A-MEM") : _1 }
+    wrong = REGISTERS.map { _1.name == "M-AP" ? _1.with(memory: "A-MEM") : _1 }
     assert_raises(LM::Error) { generate(registers: wrong) }
   end
 
   def test_address_outside_its_memory_is_refused
     assert_raises(LM::Error) { generate(boundary: 2048) }
-    assert_raises(LM::Error) { generate(registers: REGISTERS.map { _1.merge(value: 1024) }) }
+    assert_raises(LM::Error) { generate(registers: REGISTERS.map { _1.with(value: 1024) }) }
   end
 
   def test_unknown_register_is_refused
-    assert_raises(LM::Error) { generate(registers: REGISTERS + [{name: "M-X", memory: "M-MEM", value: 1}]) }
+    assert_raises(LM::Error) { generate(registers: REGISTERS + [REGISTERS.first.with(name: "M-X")]) }
   end
 end

@@ -50,12 +50,12 @@
 # --measure from power-on to each cut, differenced into phases.
 
 require "fileutils"
-require "json"
 require "open3"
 require "optparse"
 require "pathname"
 require "time"
 require_relative "lib/lm/boot_measure"
+require_relative "lib/lm/ucode"
 
 ROOT = File.expand_path("..", __dir__)
 BOUNDARY = Integer(ENV.fetch("LM_MEASURE_BOUNDARY", "200000000"), 10)
@@ -246,8 +246,7 @@ def timed_rounds(options, env)
 end
 
 def symbol_names =
-  JSON.parse(File.read(File.join(ROOT, "profiles/100/ucode.json")))
-      .dig("symbols", "entries").select { _1["memory"] == "I-MEM" }.to_h { [_1["value"], _1["name"]] }
+  LM::Ucode.load(File.join(ROOT, "profiles/100")).symbols.select { _1.memory == "I-MEM" }.to_h { [_1.value, _1.name] }
 
 def stop_all(pids) =
   pids.each do
@@ -353,7 +352,7 @@ def main(argv)
   write_summary(out: options.out, facts:, summaries: BM.summarize(runs))
   profile(options:, env:) if options.profile
   puts "measure-boot: #{options.out}/summary.md"
-rescue LM::Error, SystemCallError => e
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "measure-boot: #{e.message}"
 end
 
