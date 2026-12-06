@@ -4,6 +4,7 @@
 
 require "digest"
 require_relative "../profile"
+require_relative "../cadr"
 require_relative "../sources"
 require_relative "symbol_file"
 require_relative "ucode_facts"
@@ -61,7 +62,7 @@ module LM
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, SYMBOLS => { base: 8 }, ERRORS => { base: 8 },
                   LOADER => {}, ASSEMBLER => {} }.freeze
       ORDER = %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
-                 other_forwarded symbols continuation_tokens microloads microinstruction_fields
+                 other_forwarded symbols continuation_tokens microloads
                  error_table].freeze
 
       NUMBER = SymbolFile::NUMBER
@@ -136,17 +137,11 @@ module LM
                              "M-AP" => ["M-MEM", %w[fp]],
                              "A-PDL-BUFFER-VIRTUAL-ADDRESS" => ["A-MEM", %w[sp fp]],
                              "A-PDL-BUFFER-HEAD" => ["A-MEM", %w[sp fp]] }.freeze
-      # Microinstruction fields (cadr.dl fields): the opcode, whose code 2
-      # is DISPATCH; the M source; a DISPATCH's dispatch address; the
-      # miscellaneous function; the rotation's top bit. The table states
-      # them (microinstruction_fields) and strata/rules/ucode.dl holds
-      # them to cadr.dl.
-      OPCODE = (43..44)
-      DISPATCH = 2
-      M_SOURCE = (26..31)
-      DISPATCH_ADDRESS = (12..22)
-      MISC = (10..11)
-      ROTATION_TOP = (4..4)
+      # The microinstruction fields check_boundary_dispatches reads, by
+      # their names in cadr.dl (LM::Cadr): the opcode, the M source, a
+      # DISPATCH's dispatch address, the miscellaneous function and the
+      # rotation, whose top bit it tests.
+      FIELDS = %w[opcode m_source dispatch_address misc rotation].freeze
       # Miscellaneous function 3 on a DISPATCH: LC chooses the halfword of
       # the M source the byte is taken from. (Function 2 would make the
       # word a dispatch-memory write and not a dispatch.)
@@ -214,7 +209,6 @@ module LM
           "symbols" => named_symbols(symbols, errors:, tokens:),
           "continuation_tokens" => continuation_tokens(symbols, tokens:, sizes:),
           "microloads" => microloads(symbols, contents:, sizes:),
-          "microinstruction_fields" => microinstruction_fields,
           "error_table" => errors
         }
         unique_names(sections.values_at("m_memory_variables", "other_forwarded"))
@@ -542,26 +536,38 @@ module LM
       # and every one takes its byte from the instruction register at
       # address source, the halfword chosen by LC, with the rotation's top
       # bit set.
+      # FIELDS of a microinstruction word as cadr.dl places them, and the
+      # DISPATCH class code its opcode field holds.
+      BoundaryFields = Data.define(:fields, :dispatch) do
+        def [](word, name) = fields.fetch(name).then { (word >> _1.low) & ((1 << _1.width) - 1) }
+        def rotation_top(word) = (word >> fields.fetch("rotation").high) & 1
+      end
+
+      # The BoundaryFields of cadr (LM::Cadr's model); a cadr table without
+      # one of them fails with a named error.
+      def boundary_fields(cadr)
+        fields = FIELDS.to_h do |name|
+          [name, cadr.fields.find { _1.name == name } || raise(ExtractError, "cadr.dl has no field #{name}")]
+        end
+        dispatch = cadr.code_tables.fetch("classes", []).find { _1.name == "DISPATCH" }&.code ||
+                   raise(ExtractError, "cadr.dl has no DISPATCH class")
+        BoundaryFields.new(fields:, dispatch:)
+      end
+
       def check_boundary_dispatches(words, path:, table:, source:)
-        field = ->(word, bits) { (word >> bits.begin) & ((1 << bits.size) - 1) }
-        through = words.each_with_index.select { |word, _| field[word, OPCODE] == DISPATCH && field[word, DISPATCH_ADDRESS] == table }
+        field = boundary_fields(LM::Cadr.profile)
+        through = words.each_with_index.select do |word, _|
+          field[word, "opcode"] == field.dispatch && field[word, "dispatch_address"] == table
+        end
         raise ExtractError, "#{path}: no DISPATCH goes through #{BOUNDARY} (#{table.to_s(8)})" if through.empty?
 
         other = through.reject do |word, _|
-          field[word, M_SOURCE] == source && field[word, MISC] == HALFWORD_BY_LC && field[word, ROTATION_TOP] == 1
+          field[word, "m_source"] == source && field[word, "misc"] == HALFWORD_BY_LC && field.rotation_top(word) == 1
         end
         return if other.empty?
 
         raise ExtractError, "#{path}: the DISPATCH through #{BOUNDARY} at #{other.map { _2.to_s(8) }.join(", ")} " \
                             "does not take a halfword of #{INSTRUCTION_REGISTER} (#{source.to_s(8)}) chosen by LC"
-      end
-
-      # The fields check_boundary_dispatches reads, for the rules to hold
-      # to cadr.dl.
-      def microinstruction_fields
-        fields = { "opcode" => OPCODE, "m_source" => M_SOURCE, "dispatch_address" => DISPATCH_ADDRESS, "misc" => MISC }
-        { "fields" => fields.map { |name, bits| { "name" => name, "low" => bits.begin, "high" => bits.end } },
-          "top_bits" => [{ "field" => "rotation", "bit" => ROTATION_TOP.begin }], "dispatch_class" => DISPATCH }
       end
 
       # The error table after its version form: the writer's citation, the
@@ -622,7 +628,7 @@ module LM
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
                            :m_memory_loop, :forwarding, :other_forwarded, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :continuation_tokens, :error_table, :error_entry,
-                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store, :microinstruction_fields,
+                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store,
                            :check_boundary_dispatches
     end
   end

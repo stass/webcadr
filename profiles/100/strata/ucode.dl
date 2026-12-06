@@ -890,14 +890,6 @@ ucode_microload_symbol(id: :ucode_microload_mcr1_a_pdl_buffer_head,
   ucode_register_gives(value: "fp").
 }
 
-# microinstruction_fields
-ucode_field(name: "opcode", low: 43, high: 44).
-ucode_field(name: "m_source", low: 26, high: 31).
-ucode_field(name: "dispatch_address", low: 12, high: 22).
-ucode_field(name: "misc", low: 10, high: 11).
-ucode_top_bit(field: "rotation", bit: 4).
-ucode_dispatch_class(code: 2).
-
 # error_table
 ucode_error_table(id: :ucode_error_table, list: "MICROCODE-ERROR-TABLE",
     base: 8,

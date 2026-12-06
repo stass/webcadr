@@ -167,19 +167,6 @@ module LM
         end
       end
 
-      def microinstruction_fields_facts(section)
-        section => { fields: Array => fields, top_bits: Array => top_bits, dispatch_class: Integer => code, **nil }
-        [*fields.map do |field|
-          field => { name: String => name, low: Integer => low, high: Integer => high, **nil }
-          Facts.fact("ucode_field", name:, low:, high:)
-        end,
-         *top_bits.map do |top|
-           top => { field: String => field, bit: Integer => bit, **nil }
-           Facts.fact("ucode_top_bit", field:, bit:)
-         end,
-         Facts.fact("ucode_dispatch_class", code:)]
-      end
-
       def error_table_facts(section)
         section => { list: String => list, citation: Hash => citation, base: Integer => base, writer: Hash => writer,
                      address: String => address, annotations: Array => annotations,

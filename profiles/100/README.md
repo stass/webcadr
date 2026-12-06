@@ -580,11 +580,8 @@ An entry read directly from the source has no `status`. Otherwise:
     holds the whole control store, and has at least one DISPATCH through
     `boundary`, every one of them taking a halfword of `M-INST-BUFFER`
     chosen by LC (that M source, miscellaneous function 3, rotation bit 4
-    set). `evidence/H9.md` section 5 gives the field set's reasons.
-  - `microinstruction_fields`: the fields the extractor reads a control
-    store by (opcode, M source, dispatch address, miscellaneous function,
-    with the rotation field's top bit and the DISPATCH class code), which
-    `strata/rules/ucode.dl` holds to the cadr table's fields and classes.
+    set), read by the cadr table's fields and DISPATCH class code
+    (`LM::Cadr`). `evidence/H9.md` section 5 gives the field set's reasons.
   - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
     base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
     entry's `address` is what the table's `address` key says (from the

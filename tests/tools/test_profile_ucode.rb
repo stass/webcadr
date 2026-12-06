@@ -139,7 +139,7 @@ class TestProfileUcode < Minitest::Test
   def test_sections_come_in_a_fixed_order
     assert_equal %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
                     other_forwarded symbols continuation_tokens microloads
-                    microinstruction_fields error_table],
+                    error_table],
                  table.keys
   end
 
@@ -195,6 +195,18 @@ class TestProfileUcode < Minitest::Test
       assert_match(/the DISPATCH through OPDTB at 224 does not take a halfword of M-INST-BUFFER \(7\) chosen by LC/,
                    error.message, what)
     end
+  end
+
+  # The boundary check reads its fields from the cadr table, and one
+  # without a field or the DISPATCH class is refused by name.
+  def test_the_boundary_fields_come_from_the_cadr_table_and_must_be_there
+    cadr = LM::Cadr.profile
+    assert_equal 1, U.boundary_fields(cadr).rotation_top(1 << cadr.fields.find { _1.name == "rotation" }.high)
+    without_misc = cadr.with(fields: cadr.fields.reject { _1.name == "misc" })
+    assert_match(/cadr.dl has no field misc/, assert_raises(P::ExtractError) { U.boundary_fields(without_misc) }.message)
+    without_classes = cadr.with(code_tables: cadr.code_tables.except("classes"))
+    assert_match(/cadr.dl has no DISPATCH class/,
+                 assert_raises(P::ExtractError) { U.boundary_fields(without_classes) }.message)
   end
 
   def test_a_boundary_symbol_must_be_in_its_memory

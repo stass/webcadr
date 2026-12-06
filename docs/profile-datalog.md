@@ -901,8 +901,11 @@ reader that re-validates its shape by hand.
 
 What a table in this form costs is section 9's list. A cross-table
 rule loads the other table's files into the table's program, as `io`'s
-loads `cadr` and `devices` and `ucode`'s loads `cadr`: hand-maintained
-tables, whose facts state no archive. Two extracted tables cannot share
+loads `cadr` and `devices`: hand-maintained tables, whose facts state no
+archive. A value an extractor takes from another table it reads through
+that table's loader rather than restating it, so the two cannot differ:
+`ucode`'s extractor reads the microinstruction fields it checks a
+control store by from `cadr` (`LM::Cadr`). Two extracted tables cannot share
 a database: each states `extracted_from` and the `cited_file` of every
 release file it cites, so a database holding both states those rows
 twice, a finding (R22). A check between two extracted tables is

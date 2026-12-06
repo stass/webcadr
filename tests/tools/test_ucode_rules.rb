@@ -9,9 +9,9 @@ require_relative "strata_findings"
 # The checks Strata makes of the ucode table: each constraint of
 # strata/rules/ucode.dl has an edit of the checked tables that draws it
 # (docs/profile-datalog.md section 7). An edit is made in memory to the
-# one database the facts files give (the ucode and cadr tables), and the
-# test names the complete list of findings the edited database has
-# (StrataFindings says what that list cannot show). The shared metadata
+# database the facts files give, and the test names the complete list
+# of findings the edited database has (StrataFindings says what that
+# list cannot show). The shared metadata
 # constraints have theirs in test_device_rules.rb and
 # test_layout_rules.rb.
 class TestUcodeRules < Minitest::Test
@@ -107,20 +107,6 @@ class TestUcodeRules < Minitest::Test
     given = TABLE.rows(:ucode_register_gives).first
     assert_finds [:gives_not_register], TABLE.with(given.with(register: boundary.id))
   end
-
-  # ---- Microinstruction fields: the cadr table ----
-
-  def test_a_field_off_the_cadr_table_is_rejected =
-    assert_finds [:field_position], changed(TABLE.fetch(:ucode_field, name: "opcode"), low: 42)
-
-  def test_a_field_the_cadr_table_lacks_is_rejected =
-    assert_finds [:field_position], changed(TABLE.fetch(:ucode_field, name: "misc"), name: "miscellaneous")
-
-  def test_a_top_bit_off_its_field_is_rejected =
-    assert_finds [:top_bit_position], changed(TABLE.fetch(:ucode_top_bit), bit: 3)
-
-  def test_another_dispatch_class_code_is_rejected =
-    assert_finds [:dispatch_class], changed(TABLE.fetch(:ucode_dispatch_class), code: 1)
 
   # ---- Error table ----
 

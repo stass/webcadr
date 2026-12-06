@@ -7,10 +7,7 @@
 # continuation tokens, the microload records and the error table, all
 # read from the System 100 release. The table is extracted, so its
 # program loads strata/rules/metadata.dl and strata/rules/extracted.dl.
-# It also loads strata/rules/cadr.dl with its facts: the constraints
-# under "Microinstruction fields" hold the fields the extractor reads a
-# control store by to the cadr table's. profiles/100/README.md says what
-# the table holds, docs/profile-datalog.md is the design, and the loader
+# profiles/100/README.md says what the table holds, docs/profile-datalog.md is the design, and the loader
 # is tools/lib/lm/ucode.rb. The microload records' contents digests are
 # checked against profiles/100/sources.lock by the loader, which reads
 # the lock.
@@ -96,13 +93,6 @@ relation ucode_microload(id: symbol, name: string, contents: string, sha256: str
 relation ucode_microload_symbol(id: symbol, microload: ucode_microload, role: ucode_role, name: string,
     memory: ucode_memory, value: 0..0o177777777) lone per id, lone per (microload, name).
 relation ucode_register_gives(register: ucode_microload_symbol, value: string).
-
-# The microinstruction fields the extractor reads a control store by,
-# each from low to high; the top bit of field; the instruction class code
-# of DISPATCH.
-relation ucode_field(name: string, low: 0..47, high: 0..47) lone per name.
-relation ucode_top_bit(field: string, bit: 0..47) lone per field.
-relation ucode_dispatch_class(code: 0..3) one.
 
 # The error table: the list, read in base, and what an entry's address
 # means; the annotation names, with what the error handler keeps of each,
@@ -194,23 +184,6 @@ relation ucode_giving(register: ucode_microload_symbol).
 ucode_giving(register: r) if ucode_register_gives(register: r).
 forbid register_gives_nothing if ucode_microload_symbol(id: r, role: :register), not ucode_giving(register: r).
 forbid gives_not_register if ucode_register_gives(register: r), ucode_microload_symbol(id: r, role: :boundary).
-
-# ---- Microinstruction fields: the cadr table ----
-
-# Each field the extractor reads is the cadr table's field of that name,
-# bit for bit; a top bit is its field's high bit; the DISPATCH class code
-# is the cadr table's.
-relation ucode_cadr_field(name: string, low: integer, high: integer).
-ucode_cadr_field(name: n, low: l, high: h) if cadr_entry(id: e, section: :fields, name: n), cadr_field(entry: e, low: l, high: h).
-relation ucode_field_agrees(name: string).
-ucode_field_agrees(name: n) if ucode_field(name: n, low: l, high: h), ucode_cadr_field(name: n, low: l, high: h).
-forbid field_position if ucode_field(name: n), not ucode_field_agrees(name: n).
-relation ucode_top_agrees(field: string).
-ucode_top_agrees(field: n) if ucode_top_bit(field: n, bit: b), ucode_cadr_field(name: n, high: b).
-forbid top_bit_position if ucode_top_bit(field: n), not ucode_top_agrees(field: n).
-relation ucode_cadr_dispatch(code: integer).
-ucode_cadr_dispatch(code: c) if cadr_entry(id: e, section: :classes, name: "DISPATCH"), cadr_code(entry: e, code: c).
-forbid dispatch_class if ucode_dispatch_class(code: c), not ucode_cadr_dispatch(code: c).
 
 # ---- Error table ----
 

@@ -183,10 +183,9 @@ STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 STRATA_IO := $(addprefix profiles/100/strata/,io.dl cadr.dl devices.dl documents.dl) \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl devices.dl io.dl)
 
-# The ucode table with the cadr table its program reads (docs/profile-datalog.md
-# section 4), which tools/gen-microload-table and tools/measure-boot read.
-STRATA_UCODE := $(addprefix profiles/100/strata/,ucode.dl cadr.dl documents.dl) \
-	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl ucode.dl)
+# The ucode table with its rules (docs/profile-datalog.md section 4), which tools/gen-microload-table and tools/measure-boot read.
+STRATA_UCODE := profiles/100/strata/ucode.dl profiles/100/strata/documents.dl \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl ucode.dl)
 
 # The misc table with its rules (docs/profile-datalog.md section 4), which
 # tools/gen-decode-tables and tools/gen-catalog read.

@@ -11,10 +11,8 @@ module LM
   # the release, and the documents it cites (docs/profile-datalog.md is
   # the design). strata/rules/ucode.dl checks them, with metadata.dl and
   # extracted.dl: the versions, the forwarded addresses, the continuation
-  # tokens against their labels, the microload records, the error table
-  # and the microinstruction fields against the cadr table, for which the
-  # program also loads the cadr table's rules and facts. A table with
-  # findings raises Strata::Rejected, which carries them.
+  # tokens against their labels, the microload records and the error
+  # table. A table with findings raises Strata::Rejected, which carries them.
   #
   # The model holds what the tools read: the named symbols and the
   # microload records. A record's key must be the SHA-256 the lock
@@ -40,9 +38,9 @@ module LM
     module_function
 
     def rules(profile_dir) =
-      %w[metadata.dl extracted.dl cadr.dl ucode.dl].map { File.join(profile_dir, "strata", "rules", _1) }
+      %w[metadata.dl extracted.dl ucode.dl].map { File.join(profile_dir, "strata", "rules", _1) }
 
-    def facts(profile_dir) = %w[documents.dl cadr.dl ucode.dl].map { File.join(profile_dir, "strata", _1) }
+    def facts(profile_dir) = %w[documents.dl ucode.dl].map { File.join(profile_dir, "strata", _1) }
 
     # The program of the rules files, built once per process by a caller
     # that checks several databases.
