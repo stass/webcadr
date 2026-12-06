@@ -433,11 +433,13 @@ single writer of physical memory ([engine](docs/microcode-engine.md) 8.1).
 
 Physical memory is an array of frames of 256 words in the core's linear
 memory, sized from configuration and never grown. Virtual addresses exist
-only in the microcode. Tools and reports read a virtual address with
-`lm_peek`, which reads through the map when the page is mapped and
-otherwise answers absent; it runs no microcode and changes nothing.
-Walking the guest's page hash table is tool code over the profile's
-layout tables.
+only in the microcode. Tools and the page's Inside view read
+guest memory through the observation module (`lm_observe`,
+[the Inside view](docs/inside-view.md) 3.4): through the map when the
+page is mapped, else through the guest's page hash table, else the word
+is not resident. The module is tool code over the profile's layout
+tables: it reads physical memory only, runs no microcode and changes
+nothing.
 
 The disk is synchronous: a transfer completes inside the step that starts
 it, as the oracle's does (E5). A base read that fails or a full overlay
@@ -540,6 +542,7 @@ between slices. Stops are a closed set:
 | Stop | Meaning |
 |---|---|
 | `BUDGET` | The slice finished; resumable |
+| `BOUNDARY` | The machine stands at the macroinstruction boundary the caller named; resumable. Returned only to a caller that named one |
 | `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
 | `UNIMPLEMENTED` | A step reached hardware the engine does not model, and the report names the micro-PC, the 48-bit word and the field or address. Or deterministic time met a control store with no microload record, and the report names the micro-PC and word; the host reads the digest from the fetch source ([engine](docs/microcode-engine.md) 10). Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
@@ -646,11 +649,12 @@ typedef struct lm_disk {               /* the read-only base image */
 | `lm_init` | Binds the configuration (configured memory, time mode, event log) and the host | |
 | `lm_power_on` | Builds the power-on state with the disk and the PROM image attached, and raises the boot signal | A PROM image whose size or SHA-256 is not the profile's; a disk whose geometry the controller's address fields cannot hold |
 | `lm_boot_signal` | Raises the boot signal on a running machine (5.2) | A machine stopped `FAULT` |
-| `lm_run` | Runs one slice and returns its stop (8.4) | |
+| `lm_run` | Runs one slice, or to the macroinstruction boundary the caller names, and returns its stop (8.4) | |
 | `lm_state_facts` | Reads an image's prefix and returns its file size, configured memory, disk blocks and partial flag, so the host can bound and configure before reading it whole (state contract 5) | A rejection by the rules the prefix covers |
 | `lm_load_state`, `lm_save_state` | Reads or writes a state image (6.2); loading also takes the PROM image and the host's size limit | Loading: any reader rejection; a PROM image that `lm_power_on` would refuse or that does not hash to IDNT's digest; a partial image whose control store or dispatch memory the caller did not supply, or supplied with other contents; another configured memory; an image for another disk or overlay generation, or with more blocks than the overlay holds or for an overlay that is not empty. Saving: a machine stopped `FAULT` |
 | `lm_post_event` | Queues host input for a device | An event for a device that is not attached |
-| `lm_peek` | Reads a virtual address through the map, for tools (7.1) | |
+| `lm_micro_pc` | Returns the micro-PC of the next step and whether the PROM is the fetch source ([the Inside view](docs/inside-view.md) 3.3) | |
+| `lm_observe` | Fills a snapshot of the machine for tools and the Inside view, reading guest memory as 7.1 says; changes nothing | A buffer too small for the snapshot's fixed head |
 
 ### 10.2 The disk and its overlay
 
@@ -786,6 +790,10 @@ it injects keys and mouse events through the page's own input. It is a
 property of the page's window, so only script on the page's origin
 reaches it, and it grants that script nothing it could not already do
 through the document.
+
+The page's Inside view shows the running machine read-only: the Lisp
+function running, the microcode's activity, registers, memory, the
+garbage collector and speed ([the Inside view](docs/inside-view.md)).
 
 ## 11. Files, network and persistence
 

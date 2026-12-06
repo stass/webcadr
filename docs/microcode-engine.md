@@ -991,10 +991,12 @@ writer of physical memory.
 
 Virtual addresses exist only in the microcode: translation, forwarding,
 transport, the write test and code fetch are its work, over the map it
-maintains. Tools and reports read a virtual address with `lm_peek`, which
-reads through the map when the page is mapped and otherwise answers
-absent; it runs no microcode and changes nothing. Walking the guest's page
-hash table is tool code over the profile's layout tables.
+maintains. Tools and the page's Inside view read guest memory through
+the observation module (`lm_observe`, [the Inside view](inside-view.md)
+3.4): through the map when the page is mapped, else through the guest's
+page hash table, else the word is not resident. The module is tool code
+over the profile's layout tables: it reads physical memory only, runs no
+microcode and changes nothing.
 
 ### 8.2 Devices
 
