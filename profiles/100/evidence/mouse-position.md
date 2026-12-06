@@ -110,17 +110,71 @@ writes (`MOUSE-INPUT`'s clamp, `MOUSE-WARP`, `MOUSE-SET-SHEET`) also set
 X and Y in separate macroinstructions.
 
 Motion the host sent but the guest has not read yet is in the counters,
-not in A memory. `A-MOUSE-LAST-H1`/`-H2` (552, 553) hold the whole
-764104 and 764106 words at the last reading, switch bits included. A
-host therefore counts a reading as current only when 552/553 equal the
-board's words and two reads at successive slice ends agree on 552, 553,
-116 and 117; it sends the next correction only then. Readings stop
-altogether when `A-MOUSE-CURSOR-STATE` is 0 (139: a cold boot leaves it
-0) or when the guest reads the counters only at disk completions
-(without `(si:setup-cpt)`, device contract 7.3). A host that sees no
-current reading within a few frames stops correcting until one arrives,
-and while 115 is 0 it does not run the loop. The counts outstanding
-between two readings add up, so the bound below applies to their sum.
+not in A memory. What `TRACK-MOUSE` stores, and so what a host compares:
+
+- It reads 764104 and then 764106 as whole bus words (140-151). A Unibus
+  register reads into bits 15-0 with bits 31-16 zero (device contract
+  1). 764104 is the Y counter in bits 11-0 and the tail, middle and head
+  switches in bits 12-14; bit 15 reads 0. 764106 is the X counter in
+  bits 11-0; bits 15-12, the raw encoder inputs, read 0 (device contract
+  7.1). usim (`iob.c` 89-98) lays out the counters and switches the same
+  way but puts the encoder inputs in 764106 bits 12-15 and clears the
+  switch bits when 764104 is read; the comparison below holds for either,
+  since 552 and 553 hold whatever the board returned.
+- It stores each word unmasked: it subtracts the old copy from the word
+  and adds the old copy back into `A-MOUSE-LAST-H1` (175-176) and
+  `A-MOUSE-LAST-H2` (179-180), so 552 and 553 equal the words read, bit
+  for bit, untagged. Only the deltas derived from them are masked
+  (177-178, 181-182). Nothing else writes 552 or 553: they appear only in
+  `uc-track-mouse` (148, 175-180) and their initial 0 (`uc-parameters`
+  1250-1251). Lisp's own reads of 764104 (`MOUSE-REG1`, `mouse.lisp` 41,
+  used by `MOUSE-BUTTONS` when the buttons buffer is empty) leave them
+  alone; such a read clears CSR bit 4, which `TRACK-MOUSE` ignores.
+
+So 552 and 553 equal the board's words exactly when no event has changed
+the board since the last bus read by `TRACK-MOUSE`. They differ in two
+legitimate cases, both of which mean "not yet read": an event arrived
+after the last reading, or a slice ended between the bus reads (140-151)
+and the stores (176, 180) and the host then offered an event. Events
+whose sum leaves both words as they were (+1 then -1, same switches)
+compare equal, which is right: nothing is outstanding. At a cold boot
+552, 553 and the board all hold 0 before any reading, also with nothing
+outstanding. The comparison has no false "not current" that persists:
+the next reading stores the board's words.
+
+The comparison does not cover the part of `TRACK-MOUSE` after the
+stores: a slice that ends between 180 and 280 shows 552/553 equal to the
+board with X or Y not yet moved. The rule therefore looks one slice
+further: a reading at slice end N is current when 552 and 553 equal the
+board's words at both N-1 and N and the host offered no event between
+them. A `TRACK-MOUSE` that stored the words by N-1 has finished by N, and
+one that runs in slice N with nothing new in the counters moves nothing.
+This holds as long as a slice outlasts the rest of `TRACK-MOUSE` (about
+a hundred microinstructions to the Y store at 280), which a slice of any
+useful length does.
+
+A rule using only 115-117 and the host's own event history does not
+replace the comparison: the host knows when it offered its last event
+but not whether the guest has read the counters since. A reading every
+tick is guest time, a slice can be shorter than a tick, and a consumed
+event can leave X and Y unchanged (low gain, hysteresis), so "X and Y
+steady since my last event" can hold with the event still in the
+counters. The comparison is exact and cheap; the host keeps it.
+
+Readings stop altogether when `A-MOUSE-CURSOR-STATE` is 0 (139: a cold
+boot leaves it 0) or when the guest reads the counters only at disk
+completions (without `(si:setup-cpt)`, device contract 7.3). A host that
+sees no current reading within a few frames stops correcting until one
+arrives, and while 115 is 0 it does not run the loop. The counts
+outstanding between two readings add up, so the bound below applies to
+their sum.
+
+The host's view, at a slice end and without side effects: A memory 115,
+116, 117, 552 and 553 as raw 32-bit words, and the words a bus read of
+764104 and 764106 would return (bits 31-16 zero) without the read's
+effect of clearing CSR bit 4. A reading at slice end N is current when
+552 and 553 equal those two words at N-1 and at N and the host offered
+no event between them; 116 and 117 at N are then the position.
 
 ## Experiment
 
@@ -167,12 +221,13 @@ every image.
   it: the run above with X at 1536 and 1537 counts from rest. Until then
   a host keeps the counts outstanding per reading within 1024, which is
   below the threshold under any factor table that tops out at 2730.
-- Provisional, derived from source: a reading is consistent when two
-  successive reads agree and 552/553 match the board. The experiment
-  that confirms it: a moving session saving a state image at every
-  slice end of one tick, checking X, Y against the internal words and
-  552/553 against the board's counters. If it cannot be run, the rule
-  stands as the safe default: it can only delay a correction.
+- Provisional, derived from source: a reading is consistent when 552
+  and 553 equal the board's words at two successive slice ends with no
+  event offered between them. The experiment that confirms it: a moving session saving a
+  state image at every slice end of one tick, checking X, Y against the
+  internal words and 552/553 against the board's counters. If it cannot
+  be run, the rule stands as the safe default: it can only delay a
+  correction.
 - A mouse sheet other than the main screen (`MOUSE-SET-SHEET`) moves the
   origin and the clamp; the host does not know its bounds. A loop that
   sees no progress toward its target for a few readings treats the

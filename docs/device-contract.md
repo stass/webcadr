@@ -627,10 +627,13 @@ count rises with speed from 1/3 to 8/3 (X) and 0.3 to 2.4 (Y), so the
 loop sends at most 3/8 of the error; the external position has one
 pixel of hysteresis, so a 1-pixel error counts as converged. A slice can
 end inside `TRACK-MOUSE`, so a reading is current only when A memory 552
-and 553 (`A-MOUSE-LAST-H1`, `-H2`) equal the board's 764104 and 764106
-words and two successive reads agree; the loop sends its next correction
-only then, keeps the counts outstanding per reading within 1024 (beyond
-about 1536 the position jumps by 2^22), and does not run while A memory
+and 553 (`A-MOUSE-LAST-H1`, `-H2`, raw words `TRACK-MOUSE` stores
+unmasked from its bus reads) equal the words a read of 764104 and 764106
+would return (bits 31-16 zero), taken without the read's clearing of CSR
+bit 4, at two successive slice ends with no event offered between them;
+the loop sends its next correction only then, keeps the counts
+outstanding per reading within 1024 (beyond about 1536 the position jumps by
+2^22), and does not run while A memory
 115 (`A-MOUSE-CURSOR-STATE`) is 0. Facts, the experiment and what is
 provisional are in `profiles/100/evidence/mouse-position.md`.
 
