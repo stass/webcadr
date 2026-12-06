@@ -219,10 +219,13 @@ memory at the price of a `FAULT` when it fills.
 
 `tools/wasm-boot.mjs` is the Node host. It takes `lm boot`'s options
 (`--steps`, `--boundaries`, `--events`, `--save-state-at`,
-`--save-state`, `--screen`) and `--overlay-blocks`, then the module, the
+`--save-state`, `--screen`), `--rows-screen`, `--overlay-blocks` and
+`--t1`, which offers T1's module to the core before the run (a module
+refused stops the run with exit 2, one that retires no step exits 1),
+then the module, the
 PROM image and the disk image; it prints `lm boot`'s stop, count and
 digest lines in `lm boot`'s order, and its speed on stderr. It refuses a
-module larger than 64 MiB, a PROM image or an event log larger than the
+module or T1 module larger than 64 MiB, a PROM image or an event log larger than the
 core accepts, or an input that is not a regular file, before reading
 it. On the development machine it runs the typed session at about 13
 million steps a second over the whole 250,000,000-boundary session, four

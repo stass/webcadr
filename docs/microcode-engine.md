@@ -1412,6 +1412,14 @@ macroinstructions/s). These are provisional: 8 of the 9 runs shared the
 host with other work, so they understate each engine's speed; a rerun on
 a quiet host replaces them.
 
+T1 against T0 on the boot workload (S6.7, `webcadr-results/2026-12-05-s6.7a-t1-boot/README.md`, results commit `a7fc095`), both in Wasm under
+Node on one core, four rounds in balanced order on a shared host,
+every run stopping at the same step count and digest: T0 11.7 M
+steps/s, T1 24.0 (0.32 and 0.65 M macroinstructions/s), so T1 is 2.05
+times T0, 2.02 in the worst round. T1 retires 94.4% of the steps in
+blocks; the boot executes none of the addresses the module declines,
+so the rest are steps taken while the machine is not quiet.
+
 ## 12. Tests
 
 Each passing case is paired with a seeded failure: a build or input in

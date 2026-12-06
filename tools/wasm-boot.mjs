@@ -9,13 +9,13 @@
 // It prints lm boot's lines in lm boot's order: the stop, with its cause
 // number and address only (not lm boot's access detail), the counts, the
 // record digest at each image saved on the way and at the stop; and the
-// run's speed on stderr. The module, the PROM, the event log and the disk
-// must be regular files, the first three of bounded size (the PROM and
-// the log no larger than the core accepts).
+// run's speed on stderr. The module, the PROM, the event log, the disk
+// and T1's module must be regular files, all but the disk of bounded
+// size (the PROM and the log no larger than the core accepts).
 //
 //   node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG]
 //       [--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT]
-//       [--rows-screen OUT] [--overlay-blocks N] MODULE PROM DISK
+//       [--rows-screen OUT] [--overlay-blocks N] [--t1 T1MODULE] MODULE PROM DISK
 //
 // --rows-screen (plan.md S5.2) writes the screen as the page builds it:
 // the run goes in chunks of the browser run loop's size, after each the
@@ -26,6 +26,16 @@
 // later, so some chunks find the credit out. At the stop the last rows are
 // posted, and the page's pixels are written as a PBM in --screen's form
 // (web/screen.ts Screen.pbm, which the page's test hook digests).
+//
+// --t1 (plan.md S6.7, docs/design-ucode-compiler.md section 7) offers
+// T1's module, as `make t1-module` builds it, to the core before the run,
+// by section 7's steps 2 to 6; a module refused at any of those steps
+// stops the run before its first step. The module is trusted as the core
+// is: its key section names the ABI and control store it was built for
+// and is no integrity check. The time of those steps (V8 compiles the
+// block functions lazily, during the run) and the steps the module
+// retired in blocks are printed on stderr with the speed; a run in which
+// it retired none exits 1, since it measured T0.
 //
 // The disk image stays on disk: the core reads its blocks through the
 // lm_host.disk_read import, which reads them from the file. The overlay
@@ -45,7 +55,7 @@ import { Screen } from "../web/screen.ts";
 // include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
 const PROM_BYTES = 20480;
 const EVENTS_MAX_BYTES = 64 * 1024 * 1024;
-// The core module, ample for T0's: a bound that keeps a wrong file from being read whole.
+// The core module and T1's, ample for both: a bound that keeps a wrong file from being read whole.
 const MODULE_MAX_BYTES = 64 * 1024 * 1024;
 const STATUS = ["OK", "UNIMPLEMENTED", "HALT", "FAULT", "BUDGET", "BOUNDARY"];
 const BUDGET = 4;
@@ -53,10 +63,13 @@ const BOUNDARY = 5;
 const UINT64_MAX = (1n << 64n) - 1n;
 // Non-blocking, so a FIFO is refused as not a regular file rather than waited on.
 const OPEN_INPUT = constants.O_RDONLY | constants.O_NONBLOCK;
+// T1's key section: the core's ABI version, then the control store's digest (compiler design 7).
+const T1_KEY_SECTION = "lm.t1.key";
+const T1_KEY_HALF = 32;
 const USAGE =
   "usage: node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG] " +
   "[--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT] [--rows-screen OUT] [--overlay-blocks N] " +
-  "MODULE PROM DISK";
+  "[--t1 T1MODULE] MODULE PROM DISK";
 
 function die(message, code = 2) {
   console.error(`wasm-boot: ${message}`);
@@ -82,6 +95,7 @@ function parseOptions(argv) {
       case "--save-state": o.save = value; break;
       case "--screen": o.screen = value; break;
       case "--rows-screen": o.rowsScreen = value; break;
+      case "--t1": o.t1 = value; break;
       case "--overlay-blocks": {
         const blocks = count(value, name);
         if (blocks > 0xffffffffn) die("--overlay-blocks takes at most 4294967295");
@@ -161,6 +175,31 @@ function readBounded(path, limit, what) {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+// Offers T1's module to the core by compiler design section 7's steps 2
+// to 6, or stops: the key section must hold the core's ABI version, the
+// core must grant the claim of the control store's digest, and the core
+// must accept the offer once the module has filled its slots of the table.
+function offerT1(core, bytes) {
+  let module;
+  try {
+    module = new WebAssembly.Module(bytes);
+  } catch (error) {
+    die(`--t1: ${error.message}`);
+  }
+  const keys = WebAssembly.Module.customSections(module, T1_KEY_SECTION);
+  if (keys.length !== 1 || keys[0].byteLength !== 2 * T1_KEY_HALF) die(`--t1: not exactly one ${T1_KEY_SECTION} section of ${2 * T1_KEY_HALF} bytes`);
+  const key = new Uint8Array(keys[0]);
+  const abi = new Uint8Array(core.memory.buffer, core.lm_t1_abi() >>> 0, T1_KEY_HALF);
+  if (!key.subarray(0, T1_KEY_HALF).every((byte, i) => byte === abi[i])) die("--t1: the module is for another ABI version");
+  if (!core.lm_t1_claim(place(core, key.subarray(T1_KEY_HALF)))) die(`--t1: ${readCString(core.memory, core.lm_error() >>> 0)}`);
+  try {
+    new WebAssembly.Instance(module, { env: { memory: core.memory, table: core.__indirect_function_table } });
+  } catch (error) {
+    die(`--t1: ${error.message}`);
+  }
+  if (!core.lm_t1_offer()) die(`--t1: ${readCString(core.memory, core.lm_error() >>> 0)}`);
 }
 
 // Copies bytes into a buffer the core allocates; returns its address.
@@ -247,6 +286,13 @@ const log = o.events !== undefined ? readBounded(o.events, EVENTS_MAX_BYTES, "th
 const overlay = o.overlay !== 0 ? o.overlay : disk.blocks;
 if (!core.lm_create(place(core, prom), prom.length, disk.blocks, place(core, log), log.length, overlay, 0n))
   die(readCString(core.memory, core.lm_error() >>> 0));
+let t1Load;
+if (o.t1 !== undefined) {
+  const t1Bytes = readBounded(o.t1, MODULE_MAX_BYTES, "the T1 module");
+  const loadStarted = process.hrtime.bigint();
+  offerT1(core, t1Bytes);
+  t1Load = Number(process.hrtime.bigint() - loadStarted) / 1e6;
+}
 
 // As lm boot: a run to each image's boundary saves it there, or misses it
 // once a run has ended (BUDGET or a stop); then the run goes on to its own
@@ -306,6 +352,8 @@ for (const line of written) console.log(line);
 console.log(digest());
 const steps = core.lm_steps();
 console.error(`wasm-boot: ${steps} steps in ${seconds.toFixed(1)} s, ${(Number(steps) / seconds / 1e6).toFixed(2)} M steps/s`);
+if (t1Load !== undefined)
+  console.error(`wasm-boot: T1 loaded in ${t1Load.toFixed(1)} ms, retired ${core.lm_t1_compiled_steps()} of ${steps} steps in blocks`);
 if (o.screen !== undefined) {
   const address = core.lm_screen() >>> 0;
   if (address === 0) die(readCString(core.memory, core.lm_error() >>> 0));
@@ -314,4 +362,6 @@ if (o.screen !== undefined) {
 if (display !== undefined) writeNew(o.rowsScreen, display.finish());
 if (o.save !== undefined) saveState(core, o.save);
 closeSync(disk.fd);
-process.exit(missed > 0 || (status !== BUDGET && status !== BOUNDARY) ? 1 : 0);
+const unused = t1Load !== undefined && core.lm_t1_compiled_steps() === 0n;
+if (unused) console.error("wasm-boot: --t1: the module retired no step");
+process.exit(missed > 0 || unused || (status !== BUDGET && status !== BOUNDARY) ? 1 : 0);
