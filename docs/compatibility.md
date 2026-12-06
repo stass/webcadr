@@ -94,6 +94,14 @@ reset: the bus reset it causes clears only mode bit 4, so a cold boot
 signalled on a running machine keeps the bits it had (device contract 5,
 8.3).
 
+A state image keeps the mode it was saved with. A host checkpoint saved
+from a machine that never ran `(si:setup-cpt)`, after a cold boot or from
+any state image taken without it, resumes white on black with the mouse
+idle, and so does a saved disk that cold boots: only the shipped Listener
+checkpoint, resumed over a disk with no saved overlay, starts black on
+white. Running `(si:setup-cpt)`, or resetting the disk's overlay, changes
+it.
+
 ## Microloads other than the release's
 
 The microload record (engine 3.6), and with it the macroinstruction
