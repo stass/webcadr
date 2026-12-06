@@ -1390,8 +1390,11 @@ macroinstructions/s on the boot workload.
 
 Workloads, each a recorded event log over the release disk: the
 deterministic boot to boundary 200,000,000 (7,376,377,010 steps in the
-oracle); a compile of a system file with the original compiler; a session
-with the collector on. Runs are interleaved and medians reported, native
+oracle); a compile with the original compiler, typed at the Listener
+checkpoint (four short functions defined and compiled 100 times over,
+400 compiles); a session with the collector on, typed there too
+(`(gc-on)`, then allocation with a forced flip after each of eight
+rounds). Runs are interleaved and medians reported, native
 and Wasm, with usim beside each tier: steps and macroinstructions per
 second, time to the Listener, memory, and for T1 and T2 the build time,
 module size and time to instantiate. Reports go to the results
@@ -1419,6 +1422,16 @@ steps/s, T1 24.0 (0.32 and 0.65 M macroinstructions/s), so T1 is 2.05
 times T0, 2.02 in the worst round. T1 retires 94.4% of the steps in
 blocks; the boot executes none of the addresses the module declines,
 so the rest are steps taken while the machine is not quiet.
+
+T0 and T1 on the compile and collector workloads (S6.1b,
+`webcadr-results/2026-12-05-s6.1b-workloads/README.md`, results commit
+`edeec8a`), each resumed from the Listener checkpoint with `tools/wasm-boot.mjs
+--load-state`, in Wasm under Node on one core, four rounds in balanced
+order on a shared host, every run of a workload stopping at the same
+step count and digest: compile T0 12.7 M steps/s, T1 24.0, so T1 is
+1.89 times T0; collector T0 13.0, T1 30.1, so 2.31 times. T1 retires
+94.1% and 96.5% of their steps in blocks. With the boot, T1 is at
+least twice T0 on two of the three workloads.
 
 ## 12. Tests
 

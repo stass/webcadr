@@ -66,6 +66,33 @@ class TestG2wImages < Minitest::Test
     FileUtils.rm_rf(dir)
   end
 
+  # wasm-boot --load-state (plan.md S6.1b): a run resumed from the image
+  # an uncut run saved after the log's first keys were delivered goes on
+  # from the log's next key and ends in the uncut run's state; it prints
+  # the uncut run's counts and a digest of the boundaries after the load,
+  # and times only the steps after the load.
+  def test_wasm_run_resumed_from_an_image_ends_in_the_uncut_runs_state
+    disk = File.join(ENV.fetch("LM_REF", ""), "disk-sys-100-0.img")
+    skip "LM_REF holds no release disk" unless File.file?(disk)
+    skip "#{node} is not installed" unless node_installed?
+
+    dir = Dir.mktmpdir("g2w-resume", ENV.fetch("LM_REF"))
+    checkpoints = [EARLY_FROM + (EARLY_KEYS / 2), SHORT.last]
+    log = early_log(dir)
+    uncut = boot(dir, "uncut", wasm_command(disk), checkpoints, log)
+    check_run(uncut, checkpoints)
+    resumed = boot(dir, "resumed", wasm_command(disk, "--load-state", uncut.images.first), checkpoints[1..], log)
+    assert_equal 0, resumed.status.exitstatus, resumed.err
+    assert_equal uncut.out.lines.grep(/\A(steps|icount|vtime|events|tv mode) /),
+                 resumed.out.lines.grep(/\A(steps|icount|vtime|events|tv mode) /)
+    assert_match(/^digest \h{16} records #{checkpoints.last - checkpoints.first}$/, resumed.out)
+    assert File.binread(uncut.images.last) == File.binread(resumed.images.last), "the resumed image differs"
+    total = Integer(uncut.out[/^steps (\d+)$/, 1], 10)
+    timed = Integer(resumed.err[/wasm-boot: (\d+) steps in/, 1], 10)
+    assert_operator timed, :<, total
+    FileUtils.rm_rf(dir)
+  end
+
   private
 
   def node = ENV.fetch("NODE", "node")
@@ -78,9 +105,9 @@ class TestG2wImages < Minitest::Test
 
   def native_command(disk) = ->(options) { [ENV.fetch("LM"), "boot", *options, PROM, disk] }
 
-  def wasm_command(disk)
+  def wasm_command(disk, *extra)
     core = ENV.fetch("LM_WASM", File.join(ROOT, "build/wasm/lm-core.wasm"))
-    ->(options) { [node, HOST, *options, core, PROM, disk] }
+    ->(options) { [node, HOST, *extra, *options, core, PROM, disk] }
   end
 
   # The session's first EARLY_KEYS keys, due one a boundary from

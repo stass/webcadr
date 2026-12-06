@@ -663,14 +663,17 @@ that falls outside or between its packages.
 
 ### T1 emitter
 
-- [High] S6.7's landing rule (docs/design-ucode-compiler.md 12) is
-  undecided: the boot workload gives T1 2.05 times T0 in Wasm under
-  Node (`webcadr-results/2026-12-05-s6.7a-t1-boot/README.md`, results commit `a7fc095`), and the compile and collector workloads the rule
-  also needs do not exist until S6.1b records them. Measure T1 on them
-  with `tools/wasm-boot.mjs --t1` as that record does. If either falls
-  short, the boot record points at the cost of the compiled steps
-  (about 39 ns each against P7's 20) rather than the 5.6% of steps
-  left to T0.
+- [High] S6.7: ship the T1 module as a page asset. T1 lands by
+  docs/design-ucode-compiler.md 12: 2.05 times T0 on the boot, 1.89 on
+  the compile and 2.31 on the collector, in Wasm under Node
+  (`webcadr-results/2026-12-05-s6.1b-workloads/README.md`, results
+  commit `edeec8a`; engine 11.5). The module, its notice and source,
+  the worker's loading and the page's `tier=0` switch remain (plan.md
+  S6.7), with section 12's side reports (usim, T0 native, the browsers,
+  P3 in the browsers). All three workloads ran on a shared host (load
+  average below 2.0 before most runs), not the quiet host section 12
+  asks for, and the boot clears the bar by 0.05: a quiet rerun of the
+  boot would firm the verdict.
 
 - [Medium] tests/wasm/t1_programs.c: the generated microprograms cover
   ALU and BYTE forms, the transfers, MD in a tail, the status, the

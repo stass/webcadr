@@ -9,13 +9,24 @@
 // It prints lm boot's lines in lm boot's order: the stop, with its cause
 // number and address only (not lm boot's access detail), the counts, the
 // record digest at each image saved on the way and at the stop; and the
-// run's speed on stderr. The module, the PROM, the event log, the disk
-// and T1's module must be regular files, all but the disk of bounded
-// size (the PROM and the log no larger than the core accepts).
+// run's speed on stderr. The module, the PROM, the event log, the disk,
+// T1's module and the state image must be regular files, all but the
+// disk of bounded size (the PROM and the log no larger than the core
+// accepts).
 //
 //   node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG]
 //       [--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT]
-//       [--rows-screen OUT] [--overlay-blocks N] [--t1 T1MODULE] MODULE PROM DISK
+//       [--rows-screen OUT] [--overlay-blocks N] [--t1 T1MODULE]
+//       [--load-state IMAGE] MODULE PROM DISK
+//
+// --load-state (plan.md S6.1b) loads a state image saved over the same
+// PROM and disk, such as the Listener checkpoint, before the run and
+// before T1's module is offered, as lm boot --load-state does: the
+// machine continues from the image's boundary, the record digest
+// restarts there, and the event log, which must begin with the events
+// the image has delivered, goes on from its next event. The speed
+// counts the steps run after the load. --boundaries and --save-state-at
+// count from power-on either way, --steps from the run's start.
 //
 // --rows-screen (plan.md S5.2) writes the screen as the page builds it:
 // the run goes in chunks of the browser run loop's size, after each the
@@ -57,6 +68,10 @@ const PROM_BYTES = 20480;
 const EVENTS_MAX_BYTES = 64 * 1024 * 1024;
 // The core module and T1's, ample for both: a bound that keeps a wrong file from being read whole.
 const MODULE_MAX_BYTES = 64 * 1024 * 1024;
+// A state image holds main memory and the disk blocks the machine wrote:
+// the Listener checkpoint is 24 MB. A practical bound, below the core's
+// own (rule F2), which admits an overlay of the whole disk.
+const STATE_MAX_BYTES = 256 * 1024 * 1024;
 const STATUS = ["OK", "UNIMPLEMENTED", "HALT", "FAULT", "BUDGET", "BOUNDARY"];
 const BUDGET = 4;
 const BOUNDARY = 5;
@@ -69,7 +84,7 @@ const T1_KEY_HALF = 32;
 const USAGE =
   "usage: node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG] " +
   "[--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT] [--rows-screen OUT] [--overlay-blocks N] " +
-  "[--t1 T1MODULE] MODULE PROM DISK";
+  "[--t1 T1MODULE] [--load-state IMAGE] MODULE PROM DISK";
 
 function die(message, code = 2) {
   console.error(`wasm-boot: ${message}`);
@@ -96,6 +111,10 @@ function parseOptions(argv) {
       case "--screen": o.screen = value; break;
       case "--rows-screen": o.rowsScreen = value; break;
       case "--t1": o.t1 = value; break;
+      case "--load-state":
+        if (o.load !== undefined) die("--load-state is given once");
+        o.load = value;
+        break;
       case "--overlay-blocks": {
         const blocks = count(value, name);
         if (blocks > 0xffffffffn) die("--overlay-blocks takes at most 4294967295");
@@ -286,6 +305,12 @@ const log = o.events !== undefined ? readBounded(o.events, EVENTS_MAX_BYTES, "th
 const overlay = o.overlay !== 0 ? o.overlay : disk.blocks;
 if (!core.lm_create(place(core, prom), prom.length, disk.blocks, place(core, log), log.length, overlay, 0n))
   die(readCString(core.memory, core.lm_error() >>> 0));
+if (o.load !== undefined) {
+  const image = readBounded(o.load, STATE_MAX_BYTES, "the state image");
+  if (!core.lm_load_state(place(core, image), image.length))
+    die(`${o.load}: ${readCString(core.memory, core.lm_error() >>> 0)}`);
+}
+const loaded = core.lm_steps();
 let t1Load;
 if (o.t1 !== undefined) {
   const t1Bytes = readBounded(o.t1, MODULE_MAX_BYTES, "the T1 module");
@@ -350,7 +375,7 @@ console.log(`steps ${core.lm_steps()}\nicount ${core.lm_icount()}\nvtime ${core.
 console.log(`events ${core.lm_events_delivered()}\ntv mode ${core.lm_tv_mode().toString(8)}`);
 for (const line of written) console.log(line);
 console.log(digest());
-const steps = core.lm_steps();
+const steps = core.lm_steps() - loaded;
 console.error(`wasm-boot: ${steps} steps in ${seconds.toFixed(1)} s, ${(Number(steps) / seconds / 1e6).toFixed(2)} M steps/s`);
 if (t1Load !== undefined)
   console.error(`wasm-boot: T1 loaded in ${t1Load.toFixed(1)} ms, retired ${core.lm_t1_compiled_steps()} of ${steps} steps in blocks`);
