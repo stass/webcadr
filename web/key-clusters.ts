@@ -3,8 +3,9 @@
 
 // The Space Cadet key palette laid out as two clusters of keycaps, in
 // keyboard rows of four (web/style.css draws the rows): on the left the
-// shift keys, the Roman numeral keys and three symbol keys; on the right
-// the command keys and the parentheses. web/input.ts makes one button a
+// shift keys, the Roman numeral keys and two braces; on the right the
+// command keys, the parentheses and the plus-minus sign. Each cluster
+// is whole rows of four, with no gaps. web/input.ts makes one button a
 // key, named by its text; arrangeKeys moves each into its cluster with a
 // short legend for its cap, keeping its full name as its accessible name.
 // The names are web/keymap.ts PALETTE_KEYS'; a key neither cluster names
@@ -17,38 +18,40 @@ import { FUNCTION_KEYS } from "./keymap.ts";
 export const SHIFT_KEYS: readonly string[] = Object.freeze([
   "Roman I", "Roman II", "Roman III", "Roman IV",
   "Caps Lock", "Mode lock", "Alt Lock", "Repeat",
-  "Left Top", "Left Greek", "Right Greek", "Right Top",
-  "Left control", "Left Meta", "Left super", "Left Hyper",
-  "plus-minus", "{", "}", "Right Hyper",
+  "Left Top", "Left Greek", "Left control", "Left Meta",
+  "Left super", "Left Hyper", "{", "}",
   "Hand Left", "Up Thumb", "Down Thumb", "Hand Right",
 ]);
 
-/* The right cluster, row by row; Rubout is two keys wide and ends the last row. */
+/* The right cluster, row by row; Rubout ends the last row. */
 export const COMMAND_KEYS: readonly string[] = Object.freeze([
   "Abort", "Break", "resume", "Call",
   "Help", "network", "system", "terminal",
   "status", "macro", "Quote", "Overstrike",
   "Clear Input", "clear screen", "hold output", "Stop Output",
   "Alt Mode", "Delete", "Line", "End",
-  "Open parenthesis", "Close parenthesis", "rubout",
+  "Open parenthesis", "Close parenthesis", "plus-minus", "rubout",
 ]);
 
 /* Each key a function key presses, with that key's name. */
 const FUNCTION_KEY_OF: ReadonlyMap<string, string> = new Map(FUNCTION_KEYS.map(([code, name]) => [name, code]));
 
-const WIDE_KEYS: ReadonlySet<string> = new Set(["rubout"]);
-
 const LEGENDS: Readonly<Record<string, string>> = Object.freeze({
   "Open parenthesis": "(",
   "Close parenthesis": ")",
   "plus-minus": "\u00b1",
+  /* A Roman numeral key's cap carries the numeral alone. */
+  "Roman I": "I",
+  "Roman II": "II",
+  "Roman III": "III",
+  "Roman IV": "IV",
   /* With a soft hyphen, for a cap too narrow for the word. */
   Overstrike: "Over\u00adstrike",
 });
 
 /*
- * A key's cap: its symbol, or its name without the side, which the cap's
- * place shows, one word to a line (web/style.css keeps the line breaks),
+ * A key's cap: its symbol or numeral, or its name without the side, which
+ * the cap's place shows, one word to a line (web/style.css keeps the line breaks),
  * so no word runs to the cap's edges.
  */
 export const legend = (name: string): string =>
@@ -77,9 +80,8 @@ export function arrangeKeys<B extends KeyButton>(buttons: Iterable<B>, shift: Ke
     button.title = name;
     const cap = legend(name);
     button.textContent = cap;
-    /* A one-character cap is a symbol, set larger. */
-    if (cap.length === 1) button.dataset.symbol = "";
-    if (WIDE_KEYS.has(name)) button.dataset.wide = "";
+    /* A one-character cap that is not a letter is a symbol, set larger. */
+    if (cap.length === 1 && !/[A-Za-z]/.test(cap)) button.dataset.symbol = "";
     const fkey = FUNCTION_KEY_OF.get(name);
     if (fkey !== undefined) button.dataset.fkey = fkey;
     cluster.append(button);

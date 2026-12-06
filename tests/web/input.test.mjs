@@ -91,10 +91,12 @@ test("each typed key's legend has the words the reference typed its character wi
   }
 });
 
-test("every Space Cadet key is on the default map or the palette, and a map to an unknown key is refused", () => {
+test("every Space Cadet key but the right-hand Top, Greek and Hyper is on the default map or the palette, and a map to an unknown key is refused", () => {
   const mapped = new Set(DEFAULT_KEY_MAP.values());
   for (const name of [...mapped, ...PALETTE_KEYS]) assert.ok(CADET_KEYS.has(name), name);
-  assert.deepEqual([...CADET_KEYS.keys()].filter((name) => !mapped.has(name) && !PALETTE_KEYS.includes(name)), []);
+  /* The right-hand Top, Greek and Hyper are on neither: the left hand's one of each is enough for a chord. */
+  assert.deepEqual([...CADET_KEYS.keys()].filter((name) => !mapped.has(name) && !PALETTE_KEYS.includes(name)).sort(),
+    ["Right Greek", "Right Hyper", "Right Top"]);
   assert.equal(new Set(PALETTE_KEYS).size, PALETTE_KEYS.length, "no palette key twice");
   const functionKeys = new Set(FUNCTION_KEYS.map(([, name]) => name));
   assert.deepEqual(PALETTE_KEYS.filter((name) => mapped.has(name) && !functionKeys.has(name)),
@@ -449,13 +451,13 @@ test("the palette holds its key while the pointer holds the button, keeps focus,
   assert.deepEqual(sent, [press("Open parenthesis"), release("Open parenthesis"), press("plus-minus"),
     release("plus-minus")]);
   sent.length = 0;
-  /* Keys no browser key reaches, modifiers of both hands among them. */
+  /* Keys no browser key reaches, modifiers among them. */
   buttons.get("Left Hyper").dispatchEvent(pointer("pointerdown", { pointerId: 3, button: 0 }));
-  buttons.get("Right Top").dispatchEvent(pointer("pointerdown", { pointerId: 5, button: 0 }));
+  buttons.get("Left Top").dispatchEvent(pointer("pointerdown", { pointerId: 5, button: 0 }));
   buttons.get("system").dispatchEvent(pointer("pointerdown", { pointerId: 6, button: 0 }));
   screen.dispatchEvent(event("blur"));
-  assert.deepEqual(sent, [press("Left Hyper"), press("Right Top"), press("system"),
-    release("Left Hyper"), release("Right Top"), release("system")]);
+  assert.deepEqual(sent, [press("Left Hyper"), press("Left Top"), press("system"),
+    release("Left Hyper"), release("Left Top"), release("system")]);
 });
 
 test("the window losing focus releases every key and button", () => {

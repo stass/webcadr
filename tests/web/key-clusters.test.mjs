@@ -3,8 +3,8 @@
 
 // The page's two key clusters (web/key-clusters.ts): between them they
 // hold every palette key once, and arrangeKeys gives each button its cap,
-// keeps its full name as its accessible name, marks Rubout wide and puts
-// a key neither cluster names among the command keys.
+// keeps its full name as its accessible name and puts a key neither
+// cluster names among the command keys.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -61,25 +61,40 @@ test("each key keeps its full name as its accessible name and title, and shows i
 test("a cap drops the key's side and stands its words one to a line", () => {
   assert.equal(legend("Left control"), "control");
   assert.equal(legend("Right Hyper"), "Hyper");
+  assert.equal(legend("Left Hyper"), "Hyper");
   assert.equal(legend("Caps Lock"), "Caps\nLock");
   assert.equal(legend("Hand Left"), "Hand\nLeft");
-  assert.equal(legend("Roman III"), "Roman\nIII");
   assert.equal(legend("Abort"), "Abort");
 });
 
 test("a symbol key shows its symbol, marked as one", () => {
   const { shift, command } = arranged(["plus-minus", "Open parenthesis", "{", "Abort"]);
-  assert.deepEqual(shift.map((b) => b.textContent), ["\u00b1", "{"]);
-  assert.deepEqual(command.map((b) => b.textContent), ["Abort", "("]);
+  assert.deepEqual(shift.map((b) => b.textContent), ["{"]);
+  assert.deepEqual(command.map((b) => b.textContent), ["Abort", "(", "\u00b1"]);
   assert.ok("symbol" in shift[0].dataset);
   assert.ok("symbol" in command[1].dataset);
+  assert.ok("symbol" in command[2].dataset);
   assert.ok(!("symbol" in command[0].dataset));
 });
 
-test("Rubout alone is two keys wide", () => {
-  const { shift, command } = arranged([...PALETTE_KEYS]);
-  const wide = [...shift, ...command].filter((b) => "wide" in b.dataset);
-  assert.deepEqual(names(wide), ["rubout"]);
+test("each cluster is whole rows of four keys, so its grid has no holes", () => {
+  assert.equal(SHIFT_KEYS.length % 4, 0);
+  assert.equal(COMMAND_KEYS.length % 4, 0);
+});
+
+test("the palette offers only the left hand's Top, Greek and Hyper, captioned without the side", () => {
+  assert.deepEqual(PALETTE_KEYS.filter((name) => /Top|Greek|Hyper/.test(name)), ["Left Hyper", "Left Top", "Left Greek"]);
+  assert.deepEqual(["Left Greek", "Left Top", "Left Hyper"].map(legend), ["Greek", "Top", "Hyper"]);
+});
+
+test("a Roman numeral key's cap is its numeral, not set as a symbol, and keeps its full name", () => {
+  const roman = ["Roman I", "Roman II", "Roman III", "Roman IV"];
+  assert.deepEqual(roman.map(legend), ["I", "II", "III", "IV"]);
+  const { shift } = arranged(roman);
+  assert.deepEqual(shift.map((b) => b.textContent), ["I", "II", "III", "IV"]);
+  assert.deepEqual(names(shift), roman);
+  assert.deepEqual(shift.map((b) => b.title), roman);
+  assert.ok(shift.every((b) => !("symbol" in b.dataset)));
 });
 
 test("a key neither cluster names joins the command keys, after the listed ones", () => {

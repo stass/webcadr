@@ -561,7 +561,6 @@ dialog button { margin-right: 6px; }
   --skirt-shadow: #3a4453;
 }
 
-.cluster button[data-wide] { grid-column: span 2; }
 .cluster button[data-symbol] { font-size: calc(var(--key-width) * 0.25); letter-spacing: 0; }
 
 /* Held, or latched by a tap (web/input.ts Latches): the key goes down, and its shadow with it. */

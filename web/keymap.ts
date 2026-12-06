@@ -47,9 +47,12 @@ export const RELEASE_BIT = 0o400;
 /*
  * The Space Cadet keys the on-screen palette offers: the modifiers whose
  * chords a browser may keep for itself (Control, Meta, Super), and every
- * key the default map does not reach, so that each Space Cadet key can be
- * pressed one way or the other. Only the left hand's Control, Meta and
- * Super are repeated here: one of each is enough for a chord. Rubout is
+ * key the default map does not reach but the right-hand Top, Greek and
+ * Hyper, so that each other Space Cadet key can be pressed one way or
+ * the other. Only the left hand's Control, Meta,
+ * Super, Hyper, Top and Greek are offered: one of each is enough for a
+ * chord, so the right-hand Top, Greek and Hyper are not on the palette
+ * (nor on the default map, so no key reaches them). Rubout is
  * here as well as on Backspace, which some keyboards label Delete. A
  * button holds its key only while it is held, so a lock key (Caps Lock,
  * Mode lock, Alt Lock) locks only for that long.
@@ -58,8 +61,7 @@ export const PALETTE_KEYS: readonly string[] = Object.freeze([
   "rubout", "Abort", "resume", "Break", "network", "Help", "Clear Input", "Call", "system", "terminal",
   "status", "Line", "End", "Alt Mode", "macro", "clear screen", "Delete", "Overstrike", "Quote",
   "hold output", "Stop Output",
-  "Left control", "Left Meta", "Left super", "Left Hyper", "Right Hyper", "Left Top", "Right Top",
-  "Left Greek", "Right Greek",
+  "Left control", "Left Meta", "Left super", "Left Hyper", "Left Top", "Left Greek",
   "Open parenthesis", "Close parenthesis", "plus-minus", "{", "}",
   "Caps Lock", "Mode lock", "Alt Lock", "Repeat",
   "Roman I", "Roman II", "Roman III", "Roman IV", "Hand Left", "Hand Right", "Up Thumb", "Down Thumb",
