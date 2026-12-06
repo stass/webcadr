@@ -1412,7 +1412,7 @@ register(id: :reg_tv_memory, device: :tv, name: :memory, address: 0o17000000,
     power_on: "power_on", bus_reset: "bus_reset") {
   register_last(last: 0o17077777).
   statement(text: "The frame buffer: 100000 words (32768 decimal) of 32 "
-        "bits. The microcode's run lights (io.json "
+        "bits. The microcode's run lights (io.dl "
         "DISK-RUN-LIGHT-VIRTUAL-ADDRESS, 17051763) are a word of it. A "
         "virtual page mapped to physical page 36000 reaches it by cadr.dl's "
         "tv_page_rule.").

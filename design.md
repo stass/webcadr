@@ -290,7 +290,7 @@ The emulator and every tier are C. The Wasm emitter is C too, and is a
 build tool linked into `lm` and into no core library or deployed module.
 Generators and tools are Ruby. Field positions, source and destination
 numbers, the ALU table, the jump conditions and the device addresses reach
-C as headers generated from `cadr.dl` and `io.json`. T0's executor is
+C as headers generated from `cadr.dl` and `io.dl`. T0's executor is
 hand-written and decodes each word as it executes it. Specialised
 executors, if measurement calls for them, come from a reproducible
 generator over the same tables and are each tested against the
@@ -448,7 +448,7 @@ oracle reports (`devices.dl`).
 ### 7.2 Devices
 
 Each device is its registers at their bus addresses (`devices.dl`,
-agreeing with `io.json`), an interrupt request and a reset entry. The
+agreeing with `io.dl`), an interrupt request and a reset entry. The
 interrupt microcode fills the
 guest's buffers, as on the CADR. The device models are
 [engine](docs/microcode-engine.md) 8.2;

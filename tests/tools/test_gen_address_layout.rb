@@ -2,10 +2,10 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/fef"
 require_relative "../../tools/lib/lm/gen/address_layout"
+require_relative "../../tools/lib/lm/io"
 require_relative "../../tools/lib/lm/layout"
 
 # The address layout generator on the profile's layout model and io and
@@ -17,7 +17,7 @@ require_relative "../../tools/lib/lm/layout"
 class TestGenAddressLayout < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   LAYOUT = LM::Layout.load(PROFILE)
-  IO_TABLE = JSON.parse(File.read(File.join(PROFILE, "io.json")), symbolize_names: true)
+  IO_TABLE = LM::Io.load(PROFILE)
   FEF = LM::Fef.load(PROFILE).symbolized_table
   G = LM::Gen::AddressLayout
 
@@ -38,7 +38,7 @@ class TestGenAddressLayout < Minitest::Test
   def with_metadata(relation, &edit) = LAYOUT.with(metadata: LAYOUT.metadata.merge(relation => edit.(LAYOUT.metadata.fetch(relation))))
 
   def with_io_window(name, **changes) =
-    IO_TABLE.merge(windows: IO_TABLE[:windows].merge(name => IO_TABLE.dig(:windows, name).merge(changes)))
+    IO_TABLE.with(windows: IO_TABLE.windows.map { _1.name == name ? _1.with(**changes) : _1 })
 
   def with_fetch(**changes) = FEF.merge(instruction_fetch: FEF[:instruction_fetch].merge(changes))
 
@@ -138,14 +138,10 @@ class TestGenAddressLayout < Minitest::Test
 
   # ---- The io and fef tables ----
 
-  def test_other_tables_are_rejected
-    assert_rejected(/io: table is "fef"/, io: FEF)
-    assert_rejected(/fef: table is "io"/, fef: IO_TABLE)
-  end
+  def test_another_table_is_rejected_as_the_fef_table = assert_rejected(/fef: table is "io"/, fef: { table: "io" })
 
-  def test_without_aliases_the_alias_list_is_empty_and_names_every_window
-    windows = IO_TABLE[:windows].transform_values { _1.is_a?(Hash) ? _1.except(:alias_bit) : _1 }
-    header = generate(io: IO_TABLE.merge(windows:))
+  def test_without_io_windows_the_alias_list_is_empty_and_names_every_window
+    header = generate(io: IO_TABLE.with(windows: []))
     assert_includes header, "#define LM_WINDOW_ALIASES(X)\n\n"
     assert_match(/its 24-bit addresses are in the gap\):[a-z_, \n*]*io_space/, header)
   end
@@ -154,8 +150,6 @@ class TestGenAddressLayout < Minitest::Test
     assert_rejected(/unibus alias_bit is 23, not 24/, io: with_io_window(:unibus, alias_bit: 23))
     assert_rejected(/is not a routed window's address/, io: with_io_window(:unibus, first: 16_646_400))
     assert_rejected(/xbus_io limit with the alias bit/, io: with_io_window(:xbus_io, limit: 16_646_000))
-    assert_rejected(/window io_space has two aliases/,
-                    io: with_io_window(:unibus, first: 16_515_072, limit: 16_646_144))
   end
 
   def test_other_halfword_rules_are_rejected

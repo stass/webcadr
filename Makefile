@@ -178,6 +178,11 @@ STRATA_OBJECTS := profiles/100/strata/objects.dl profiles/100/strata/documents.d
 STRATA_FEF := profiles/100/strata/fef.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl fef.dl)
 
+# The io table with the cadr and device tables its program reads
+# (docs/profile-datalog.md section 4), which tools/gen-address-layout reads.
+STRATA_IO := $(addprefix profiles/100/strata/,io.dl cadr.dl devices.dl documents.dl) \
+	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl cadr.dl devices.dl io.dl)
+
 .PHONY: all native wasm t1-module web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
@@ -258,7 +263,7 @@ $(BUILD)/gen/src/isa/decode_tables.h: $(STRATA_ISA) profiles/100/misc.json FORCE
 	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) $(STRATA_FEF) profiles/100/io.json FORCE
+$(BUILD)/gen/include/lm/address_layout.h: $(STRATA_LAYOUT) $(STRATA_FEF) $(STRATA_IO) FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
 	mv $@.tmp $@

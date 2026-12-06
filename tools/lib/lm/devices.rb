@@ -19,17 +19,17 @@ module LM
   # load).
   #
   # The model holds what the Ruby checks, the ones Datalog does not make,
-  # read: each device's registers with their address ranges and io.json
+  # read: each device's registers with their address ranges and io table
   # names, and the cadr.dl ranges they lie in, the cited entries by id,
   # and the citation and mark relations of StrataTable::METADATA
-  # (tests/tools/test_profile_devices.rb compares them with io.json,
-  # cadr.dl, the usim pin, TODO.md and docs/compatibility.md). The device
+  # (tests/tools/test_profile_devices.rb compares them with cadr.dl,
+  # the usim pin, TODO.md and docs/compatibility.md). The device
   # record is read by LM::StateLayout, whose program loads these files too.
   # Strata hands out every relation's rows in the order of their columns
   # (LANGUAGE.md R11), so devices come by name and a device's cadr ranges
   # and io devices sorted.
   module Devices
-    # A register's addresses, first to last, and the io.json names that place it.
+    # A register's addresses, first to last, and the io table names that place it.
     Register = Data.define(:id, :name, :first, :last, :io) do
       def range = first..last
     end

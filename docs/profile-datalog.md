@@ -12,8 +12,8 @@ from the checked rows, which the generators, the tools and the tests
 read. The generators emit C; the C runtime never sees a table.
 
 A declaration or a labelled constraint states a property once, next to
-the data, and a check reports every row that breaks it. Reference data
-that nothing checks beyond its shape stays JSON (section 10).
+the data, and a check reports every row that breaks it. Every profile
+table is written this way (section 10).
 
 ## 1. Files and roles
 
@@ -21,7 +21,7 @@ A table `T` is two files in `profiles/100/strata/`:
 
 | File | Holds | Written by |
 |---|---|---|
-| `strata/T.dl` | facts only, with their citations and marks, in the layout of section 2 | by hand for a hand-maintained table (`state-image`, `devices`, `cadr`, `keyboard`); by the extractor (`profiles/100/extract`) for an extracted one (`word`, `disk`, `layout`, `fef`, `objects`, `isa`) |
+| `strata/T.dl` | facts only, with their citations and marks, in the layout of section 2 | by hand for a hand-maintained table (`state-image`, `devices`, `cadr`, `keyboard`); by the extractor (`profiles/100/extract`) for an extracted one (`word`, `disk`, `layout`, `fef`, `objects`, `isa`, `io`, `misc`, `ucode`) |
 | `strata/rules/T.dl` | `relation` declarations, rules that derive relations, `forbid` constraints | by hand; part of the profile's contract |
 
 Three more files are shared (section 2, "Shared metadata"):
@@ -310,7 +310,7 @@ reads; `tests/tools/test_profile_devices.rb` and
 ### Extracted tables
 
 The tables `profiles/100/extract` writes (`word`, `disk`, `layout`,
-`fef`, `objects`, `isa`) share three things beyond the hand-maintained
+`fef`, `objects`, `isa`, `io`, `misc`, `ucode`) share three things beyond the hand-maintained
 tables': one writer, citations by line, and named sources. Each is
 settled here once, so a table adds only its own relations, rules, loader
 and mapping.
@@ -365,7 +365,8 @@ its marks), so each record is one block. A value the facts cannot carry
 fails at extraction and never reaches a load.
 
 A table's facts come from one of two places: the extractor's own `facts`
-(`word`, `layout`), or a mapping of the record the extractor builds
+(`word`, `layout`, and `io`, whose extractor maps its sections through
+`LM::Profile::IoFacts`), or a mapping of the record the extractor builds
 (`LM::Profile::DiskFacts`, `FefFacts`, `ObjectsFacts`, `IsaFacts`, in
 `tools/lib/lm/profile/`). The record is the nested structure
 `profiles/100/README.md` describes, with keys such as `citation`,
@@ -790,8 +791,7 @@ sources or another program, not from the facts through Strata:
 * the Ruby checks against other files, which read the model Strata
   returns but compare it with text Strata never sees: state-image's
   layouts against the [state contract](state-contract.md) tables;
-  devices' register addresses against `io.json`'s placement and the cadr
-  table's address ranges; the usim commit against `reference/usim.pin`;
+  devices' register addresses against the cadr table's address ranges; the usim commit against `reference/usim.pin`;
   deviations against `TODO.md` and oracle-only entries against
   `docs/compatibility.md`; and `tools/ucode-census`, which recomputes
   the census marks from the microload fixtures;
@@ -853,21 +853,21 @@ part is checked by the next:
    lists its facts and rules files and the shared ones.
 
 A change that alters a generated header is reviewed as section 7 says.
-Whether a table belongs in this form at all is section 10's question.
+Section 10 says why every table is in this form.
 
-## 10. What stays JSON
+## 10. One format
 
-A table is written as facts when a generator or a test checks structure
-in it (overlap, tiling, widths, coverage, cross-table references); it
-stays JSON when its checks are no more than its shape, since Datalog
-would then add a second format without removing a check. A table no kept
-code reads is deleted, not converted.
+Every profile table is written as facts. A table no kept code reads is
+deleted, not converted. An extracted table holds what its sources say
+of its subject, including sections that only an evidence record
+(`io`'s `io_e12` rows, read by `profiles/100/evidence/E12.md`) or a
+planned generator (the device headers design.md section 4.4 generates
+from `cadr.dl` and `io.dl`) reads.
 
 | Class | Tables |
 |---|---|
-| Datalog, hand-maintained | `state-image`, `devices`, `cadr`, `keyboard` |
-| Datalog, extracted | `word`, `disk`, `layout`, `fef`, `objects`, `isa` |
-| JSON: reference data | `io`, `misc`, `ucode` |
+| Hand-maintained | `state-image`, `devices`, `cadr`, `keyboard` |
+| Extracted | `word`, `disk`, `layout`, `fef`, `objects`, `isa`, `io`, `misc`, `ucode` |
 
 A move in either direction is weighed by the whole mechanism it adds
 against the whole mechanism it removes (CLAUDE.md, "Weigh mechanism
@@ -887,6 +887,36 @@ than the first failed assertion, and the metadata rules are stated once
 for every cited table. A maintainer's model is the measure: concepts,
 files and obligations before and after, stated in the commit message of
 the change that moves a table.
+
+Weighed table by table, a reference table that only its own extractor
+checks would stay JSON: its structure is fixed by the extractor, which
+refuses a source that breaks it, and `make check-profile-tables` holds
+the committed file to the extractor's output, so rules over it repeat
+the extractor. Three things outweigh that. Each of `io`, `misc` and
+`ucode` is read against another table, and those checks are Ruby
+written once per reader: `io`'s device placement against the device and
+cadr tables (`strata/rules/io.dl`'s placement constraints), `misc`'s
+numbers against `isa`'s misc opcodes and the catalog's misc encodings,
+and `ucode`'s microinstruction field positions against `cadr`'s. Each
+carries the marks of section 2 (`derived`, `unverified`, `confirm`),
+which only `strata/rules/metadata.dl` checks, and only for a table in
+this form. And while one table stays JSON the profile has two formats:
+the extractor's JSON branch, a reader per JSON table that parses and
+re-validates its shape by hand (`tools/gen-microload-table`,
+`tools/gen-decode-tables`, `tools/gen-catalog`, `tools/measure-boot`),
+and this section's question for every new table. With no JSON table
+left, `profiles/100/extract` writes facts only and every table has one
+loader convention (section 4). There is no separate citation or
+archive-digest check of a JSON table to delete: a JSON table is checked
+only by being regenerated.
+
+What a table in this form costs is section 9's list, and a cross-table
+rule loads the other table's files into the table's program, as `io`'s
+loads `cadr` and `devices` and `misc`'s loads `isa`. `ucode`'s facts
+hold the sections a kept reader uses (`tools/gen-microload-table`,
+`tools/measure-boot`), and the microload's contents digest against
+`sources.lock` stays a Ruby check, since it compares a file Strata does
+not read.
 
 `isa`'s consumers are the tool code the
 [engine design](microcode-engine.md) A.2 keeps (`lm disasm`, `lm census`

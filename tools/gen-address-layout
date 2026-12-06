@@ -13,23 +13,23 @@
 #
 # It reads PROFILE-DIR/strata/layout.dl (LM::Layout, which checks it
 # with the vendored Strata: docs/profile-datalog.md),
-# PROFILE-DIR/strata/fef.dl (LM::Fef, with the vendored Strata)
-# and PROFILE-DIR/io.json.
+# PROFILE-DIR/strata/fef.dl and PROFILE-DIR/strata/io.dl (LM::Fef and
+# LM::Io, with the vendored Strata).
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
 require_relative "lib/lm/fef"
 require_relative "lib/lm/gen/address_layout"
+require_relative "lib/lm/io"
 require_relative "lib/lm/layout"
 
 abort "usage: tools/gen-address-layout PROFILE-DIR" unless ARGV.size == 1
 profile_dir = ARGV.first
 begin
-  io = JSON.parse(File.read(File.join(profile_dir, "io.json")), symbolize_names: true)
-  print LM::Gen::AddressLayout.call(layout: LM::Layout.load(profile_dir), fef: LM::Fef.load(profile_dir).symbolized_table, io:,
+  print LM::Gen::AddressLayout.call(layout: LM::Layout.load(profile_dir), fef: LM::Fef.load(profile_dir).symbolized_table,
+                                    io: LM::Io.load(profile_dir),
                                     profile: File.basename(File.expand_path(profile_dir)))
-rescue LM::Error, Strata::Error, JSON::ParserError, SystemCallError => e
+rescue LM::Error, Strata::Error, SystemCallError => e
   abort "gen-address-layout: #{e.message}"
 end

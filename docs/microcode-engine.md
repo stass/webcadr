@@ -524,7 +524,7 @@ Zig and no other language enters the core. Generators and tools are Ruby.
 
 Field positions, source and destination numbers, the ALU table, the jump
 conditions and the device addresses reach C as headers generated from
-`cadr.dl` and `io.json`, the way `include/lm/word_table.h` is generated
+`cadr.dl` and `io.dl`, the way `include/lm/word_table.h` is generated
 from its table. `check-generated` rebuilds them and fails on a difference.
 
 T0's executor is hand-written C that decodes the fields of each word as it
@@ -547,7 +547,7 @@ is imported.
 * **The specification role** reads the memo, the tumbleweed CADR manual,
   the schematics, the release's `sys/doc` files, the System 100 sources
   and usim's source (the fork repository). It writes fact tables
-  (`profiles/100/strata/cadr.dl`, `io.json`) and prose contracts: field
+  (`profiles/100/strata/cadr.dl`, `io.dl`) and prose contracts: field
   layouts, ALU function and carry behaviour, byte and dispatch edge cases,
   map and device register semantics, the microload file format. Every
   fact cites its source: a memo section, a schematic sheet, a release
@@ -996,7 +996,7 @@ hash table is tool code over the profile's layout tables.
 ### 8.2 Devices
 
 Each device is its registers at their bus addresses (`devices.dl`,
-agreeing with `io.json`), an interrupt request and a reset.
+agreeing with `io.dl`), an interrupt request and a reset.
 
 | Device | Bus address (octal) | Model |
 |---|---|---|

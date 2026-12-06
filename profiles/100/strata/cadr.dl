@@ -3059,7 +3059,7 @@ cadr_entry(id: :cadr_xbus_io_devices_tv_memory, section: :xbus_io_devices,
   cite_file(doc: :usim, file: "bus-adaptor.c", first: 73, last: 79).
   status(status: :oracle_only).
   confirm(text: "H11 and H19: the TV schematic and the bus-address "
-        "histogram; io.json places the microcode's run lights (17051763) "
+        "histogram; io.dl places the microcode's run lights (17051763) "
         "inside it").
   default(text: "usim's range.").
   default_basis(basis: :usim).
@@ -3095,11 +3095,11 @@ cadr_entry(id: :cadr_xbus_io_devices_color_tv_control, section: :xbus_io_devices
 cadr_entry(id: :cadr_xbus_io_devices_tv_control, section: :xbus_io_devices,
     position: 3, name: "tv_control") {
   cadr_range_owner(
-      text: "the TV control registers (io.json TV-REGS-ADDRESS-BASE)").
+      text: "the TV control registers (io.dl TV-REGS-ADDRESS-BASE)").
   cadr_address_range(first: 0o17377760, last: 0o17377767).
   cite_file(doc: :usim, file: "bus-adaptor.c", first: 95, last: 100).
   status(status: :oracle_only).
-  confirm(text: "H11: the TV schematic; io.json's derived address 17377760 "
+  confirm(text: "H11: the TV schematic; io.dl's derived address 17377760 "
         "agrees on the base").
   default(text: "usim's range.").
   default_basis(basis: :usim).
@@ -3123,7 +3123,7 @@ cadr_entry(id: :cadr_xbus_io_devices_prom_parity_fix_word,
 cadr_entry(id: :cadr_xbus_io_devices_disk_controller, section: :xbus_io_devices,
     position: 5, name: "disk_controller") {
   cadr_range_owner(
-      text: "the disk controller (io.json DISK-REGS-ADDRESS-BASE)").
+      text: "the disk controller (io.dl DISK-REGS-ADDRESS-BASE)").
   cadr_address_range(first: 0o17377774, last: 0o17377777).
   cite_section(doc: :memo, section: "The Disk Controller", first: 2157,
       last: 2158).

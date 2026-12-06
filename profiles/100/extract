@@ -22,6 +22,7 @@ require_relative "../../tools/lib/lm/profile/facts"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/fef_facts"
 require_relative "../../tools/lib/lm/profile/io"
+require_relative "../../tools/lib/lm/profile/io_facts"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/isa_facts"
 require_relative "../../tools/lib/lm/profile/layout"
@@ -31,6 +32,7 @@ require_relative "../../tools/lib/lm/profile/objects_facts"
 require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
+require_relative "../../tools/lib/lm/io"
 require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/layout"
 require_relative "../../tools/lib/lm/word"
@@ -52,7 +54,7 @@ FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
 # The tables written as facts, each with its loader, whose Strata program
 # declares the columns of strata/T.dl.
 LOADERS = { "layout" => LM::Layout, "word" => LM::Word, "disk" => LM::Disk, "isa" => LM::Isa,
-            "objects" => LM::ObjectsTable, "fef" => LM::Fef }.freeze
+            "objects" => LM::ObjectsTable, "fef" => LM::Fef, "io" => LM::Io }.freeze
 
 # How a table is written in Strata's language: with the columns its Strata
 # rules declare and its loader's header.
@@ -66,26 +68,9 @@ def archive(dir)
   LM::SourceArchive.open(artifact, dir:)
 end
 
-# A table already written, which must name itself and come from archive.
-def read_table(name, archive)
-  table = JSON.parse(File.read(File.join(PROFILE, "#{name}.json")))
-  return table if table["table"] == name && table.dig("archive", "sha256") == archive.sha256
-
-  raise LM::Error, "#{name}.json is not the #{name} table of #{archive.name} #{archive.sha256}; extract it first"
-end
-
-# The profile tables an extractor reads besides its sources (its
-# PROFILE_TABLES), as keyword arguments.
-def profile_tables(extractor, archive)
-  return {} unless extractor.const_defined?(:PROFILE_TABLES, false)
-
-  extractor::PROFILE_TABLES.to_h { [_1.to_sym, read_table(_1, archive)] }
-end
-
 def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
-  tables = profile_tables(extractor, archive)
-  sections = extractor.extract(*files, **tables)
+  sections = extractor.extract(*files)
   # A table with facts, its extractor's own or a mapping of its record
   # (FACTS), is written in Strata's language as strata/T.dl, with the
   # columns its loader's rules declare (LOADERS); any other table is written

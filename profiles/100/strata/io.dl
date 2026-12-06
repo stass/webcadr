@@ -1,0 +1,723 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The io table, written by profiles/100/extract from the System 100
+# release; do not edit. strata/rules/io.dl, extracted.dl and metadata.dl
+# say what must hold of these facts; docs/profile-datalog.md is the design.
+
+extracted_from(name: "sys-100-0.tar.gz",
+    sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file(file: "sys/cold/qcom.lisp",
+    sha256: "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cited_file(file: "sys/ucadr/uc-cadr.lisp",
+    sha256: "6d5ff406ff821168eb1b1b95ff931c6aa372f1d6cb22ea82c891068bca9d3d18").
+cited_file(file: "sys/ucadr/uc-interrupt.lisp",
+    sha256: "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435").
+cited_file(file: "sys/window/cold.lisp",
+    sha256: "8ad45ed6d879aa918bd3f3e31bfa79e703abbd41cb14f8450e4f71c0a1a6157c").
+cited_file(file: "sys/window/tvdefs.lisp",
+    sha256: "0fb973f9ee9d3f9f9f6a360c5983694b21414f38bcfe3bc0e7b6040e0db98ed3").
+
+# assigns
+io_assigns(id: :io_assigns, form: "ASSIGN").
+io_assign(id: :io_assign_lowest_io_space_virtual_address,
+    name: "LOWEST-IO-SPACE-VIRTUAL-ADDRESS", value: 0o177000000) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 10).
+}
+io_assign(id: :io_assign_lowest_unibus_virtual_address,
+    name: "LOWEST-UNIBUS-VIRTUAL-ADDRESS", value: 0o177400000) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 11).
+}
+io_assign(id: :io_assign_internal_lowest_io_space_virtual_address,
+    name: "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS", value: 0o77000000) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 16).
+}
+io_assign(id: :io_assign_internal_lowest_unibus_virtual_address,
+    name: "INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS", value: 0o77400000) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 17).
+}
+io_assign(id: :io_assign_tv_regs_address_base, name: "TV-REGS-ADDRESS-BASE",
+    value: 0o77377760) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 27).
+}
+io_assign(id: :io_assign_disk_regs_address_base, name: "DISK-REGS-ADDRESS-BASE",
+    value: 0o77377774) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 20).
+}
+io_assign(id: :io_assign_disk_run_light_virtual_address,
+    name: "DISK-RUN-LIGHT-VIRTUAL-ADDRESS", value: 0o77051763) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 29).
+}
+io_assign(id: :io_assign_chaos_csr_address, name: "CHAOS-CSR-ADDRESS",
+    value: 0o77772060) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 19).
+}
+io_assign(id: :io_assign_microsecond_clock_hardware_virtual_address,
+    name: "MICROSECOND-CLOCK-HARDWARE-VIRTUAL-ADDRESS", value: 0o77772050) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 31).
+}
+io_assign(id: :io_assign_microsecond_clock_physical_address,
+    name: "MICROSECOND-CLOCK-PHYSICAL-ADDRESS", value: 0o77772050) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 32).
+}
+io_assign(id: :io_assign_mouse_hardware_virtual_address,
+    name: "MOUSE-HARDWARE-VIRTUAL-ADDRESS", value: 0o77772042) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 34).
+}
+io_assign(id: :io_assign_beep_hardware_virtual_address,
+    name: "BEEP-HARDWARE-VIRTUAL-ADDRESS", value: 0o77772044) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 36).
+}
+io_assign(id: :io_assign_interrupt_status_hardware_virtual_address,
+    name: "INTERRUPT-STATUS-HARDWARE-VIRTUAL-ADDRESS", value: 0o77773020) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 38).
+}
+io_assign(id: :io_assign_clear_interrupt_hardware_virtual_address,
+    name: "CLEAR-INTERRUPT-HARDWARE-VIRTUAL-ADDRESS", value: 0o77773021) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 40).
+}
+io_assign(id: :io_assign_interrupt_control_hardware_virtual_address,
+    name: "INTERRUPT-CONTROL-HARDWARE-VIRTUAL-ADDRESS", value: 0o77773020) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 41).
+}
+io_assign(id: :io_assign_unibus_map_virtual_base_address,
+    name: "UNIBUS-MAP-VIRTUAL-BASE-ADDRESS", value: 0o77773060) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 43).
+}
+io_assign(id: :io_assign_interval_timer_vector, name: "INTERVAL-TIMER-VECTOR",
+    value: 0o274) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 52).
+}
+io_assign(id: :io_assign_interval_timer_unibus_address,
+    name: "INTERVAL-TIMER-UNIBUS-ADDRESS", value: 0o764124) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 53).
+}
+io_assign(id: :io_assign_microsecond_clock_unibus_address,
+    name: "MICROSECOND-CLOCK-UNIBUS-ADDRESS", value: 0o764120) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 239).
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 54).
+}
+
+# windows
+io_windows(id: :io_windows) {
+  status(status: :derived).
+  rule(text: "word addresses; the map ignores bit 24, so each window is also "
+        "reached with it set (the LOWEST- bases); a Unibus byte address is "
+        "twice the word offset, as Lisp's VIRTUAL-UNIBUS-ADDRESS computes").
+  confirm(text: "E9: read IO-SPACE-VIRTUAL-ADDRESS and "
+        "UNIBUS-VIRTUAL-ADDRESS in the booted LOD2 world and compare a "
+        "Unibus register read through %UNIBUS-READ with one through its "
+        "address").
+}
+source(id: :io_windows_from0, kind: :name,
+    name: "LOWEST-IO-SPACE-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 10).
+}
+derived_from(fact: :io_windows, source: :io_windows_from0).
+source(id: :io_windows_from1, kind: :name,
+    name: "LOWEST-UNIBUS-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 11).
+}
+derived_from(fact: :io_windows, source: :io_windows_from1).
+source(id: :io_windows_from2, kind: :name,
+    name: "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 16).
+}
+derived_from(fact: :io_windows, source: :io_windows_from2).
+source(id: :io_windows_from3, kind: :name,
+    name: "INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 17).
+}
+derived_from(fact: :io_windows, source: :io_windows_from3).
+io_window(window: :xbus_io, first: 0o77000000, limit: 0o77400000,
+    alias_bit: 24).
+io_window(window: :unibus, first: 0o77400000, limit: 0o100000000,
+    alias_bit: 24).
+io_window_byte_address(window: :unibus, rule: "2 * (address - first)").
+io_lisp_window(id: :io_lisp_io_space_virtual_address,
+    name: "IO-SPACE-VIRTUAL-ADDRESS", address: 0o177000000, offset: 0o1,
+    position: 0, size: 25) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 329).
+  status(status: :unverified).
+  confirm(text: "E9: read IO-SPACE-VIRTUAL-ADDRESS and "
+        "UNIBUS-VIRTUAL-ADDRESS in the booted LOD2 world and compare a "
+        "Unibus register read through %UNIBUS-READ with one through its "
+        "address").
+}
+io_lisp_window(id: :io_lisp_unibus_virtual_address,
+    name: "UNIBUS-VIRTUAL-ADDRESS", address: 0o177400000, offset: 0o1,
+    position: 0, size: 25) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 330).
+  status(status: :unverified).
+  confirm(text: "E9: read IO-SPACE-VIRTUAL-ADDRESS and "
+        "UNIBUS-VIRTUAL-ADDRESS in the booted LOD2 world and compare a "
+        "Unibus register read through %UNIBUS-READ with one through its "
+        "address").
+}
+io_lisp_byte_window(id: :io_lisp_virtual_unibus_address,
+    name: "VIRTUAL-UNIBUS-ADDRESS", first: 0o77400000, shift: 1) {
+  cite_line(file: "sys/window/cold.lisp", line: 585).
+}
+
+# devices
+io_devices(id: :io_devices) {
+  status(status: :derived).
+  rule(text: "placed by windows").
+  confirm(text: "E9: read IO-SPACE-VIRTUAL-ADDRESS and "
+        "UNIBUS-VIRTUAL-ADDRESS in the booted LOD2 world and compare a "
+        "Unibus register read through %UNIBUS-READ with one through its "
+        "address").
+  derived_from(source: :io_assigns).
+  derived_from(source: :io_windows).
+}
+io_device(id: :io_device_tv_regs_address_base, name: "TV-REGS-ADDRESS-BASE",
+    device: "tv", address: 0o77377760, window: :xbus_io) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 27).
+  io_device_offset(offset: 0o377760).
+}
+io_device(id: :io_device_disk_regs_address_base, name: "DISK-REGS-ADDRESS-BASE",
+    device: "disk", address: 0o77377774, window: :xbus_io) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 20).
+  io_device_offset(offset: 0o377774).
+}
+io_device(id: :io_device_disk_run_light_virtual_address,
+    name: "DISK-RUN-LIGHT-VIRTUAL-ADDRESS", device: "run_lights",
+    address: 0o77051763, window: :xbus_io) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 29).
+  io_device_offset(offset: 0o51763).
+}
+io_device(id: :io_device_chaos_csr_address, name: "CHAOS-CSR-ADDRESS",
+    device: "chaosnet", address: 0o77772060, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 19).
+  io_device_unibus(unibus_address: 0o764140).
+}
+io_device(id: :io_device_microsecond_clock_hardware_virtual_address,
+    name: "MICROSECOND-CLOCK-HARDWARE-VIRTUAL-ADDRESS", device: "clock",
+    address: 0o77772050, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 31).
+  io_device_unibus(unibus_address: 0o764120).
+}
+io_device(id: :io_device_microsecond_clock_physical_address,
+    name: "MICROSECOND-CLOCK-PHYSICAL-ADDRESS", device: "clock",
+    address: 0o77772050, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 32).
+  io_device_unibus(unibus_address: 0o764120).
+}
+io_device(id: :io_device_mouse_hardware_virtual_address,
+    name: "MOUSE-HARDWARE-VIRTUAL-ADDRESS", device: "mouse",
+    address: 0o77772042, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 34).
+  io_device_unibus(unibus_address: 0o764104).
+}
+io_device(id: :io_device_beep_hardware_virtual_address,
+    name: "BEEP-HARDWARE-VIRTUAL-ADDRESS", device: "beeper",
+    address: 0o77772044, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 36).
+  io_device_unibus(unibus_address: 0o764110).
+}
+io_device(id: :io_device_interrupt_status_hardware_virtual_address,
+    name: "INTERRUPT-STATUS-HARDWARE-VIRTUAL-ADDRESS",
+    device: "unibus_interface", address: 0o77773020, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 38).
+  io_device_unibus(unibus_address: 0o766040).
+}
+io_device(id: :io_device_clear_interrupt_hardware_virtual_address,
+    name: "CLEAR-INTERRUPT-HARDWARE-VIRTUAL-ADDRESS",
+    device: "unibus_interface", address: 0o77773021, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 40).
+  io_device_unibus(unibus_address: 0o766042).
+}
+io_device(id: :io_device_interrupt_control_hardware_virtual_address,
+    name: "INTERRUPT-CONTROL-HARDWARE-VIRTUAL-ADDRESS",
+    device: "unibus_interface", address: 0o77773020, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 41).
+  io_device_unibus(unibus_address: 0o766040).
+}
+io_device(id: :io_device_unibus_map_virtual_base_address,
+    name: "UNIBUS-MAP-VIRTUAL-BASE-ADDRESS", device: "unibus_interface",
+    address: 0o77773060, window: :unibus) {
+  cite_line(file: "sys/ucadr/uc-cadr.lisp", line: 43).
+  io_device_unibus(unibus_address: 0o766140).
+}
+
+# channel_words
+source(id: :io_channel_words, kind: :list, name: "UNIBUS-CHANNEL-QS") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1213).
+}
+io_assign_values(id: :io_channel_words_assignment, list: :io_channel_words,
+    shift: 0, init: 1, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1232).
+}
+io_enumerated(id: :io_code_unibus_channel_link, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-LINK", code: 1, value: 0o1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1214).
+}
+io_enumerated(id: :io_code_unibus_channel_vector_address,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-VECTOR-ADDRESS", code: 2,
+    value: 0o2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1215).
+}
+io_enumerated(id: :io_code_unibus_channel_csr_address, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-CSR-ADDRESS", code: 3, value: 0o3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1216).
+}
+io_enumerated(id: :io_code_unibus_channel_csr_bits, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-CSR-BITS", code: 4, value: 0o4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1217).
+}
+io_enumerated(id: :io_code_unibus_channel_data_address, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-DATA-ADDRESS", code: 5, value: 0o5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1218).
+}
+io_enumerated(id: :io_code_unibus_channel_buffer_start, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-BUFFER-START", code: 6, value: 0o6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1219).
+}
+io_enumerated(id: :io_code_unibus_channel_buffer_end, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-BUFFER-END", code: 7, value: 0o7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1220).
+}
+io_enumerated(id: :io_code_unibus_channel_buffer_in_ptr,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-BUFFER-IN-PTR", code: 8,
+    value: 0o10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1221).
+}
+io_enumerated(id: :io_code_unibus_channel_buffer_out_ptr,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-BUFFER-OUT-PTR", code: 9,
+    value: 0o11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1222).
+}
+io_enumerated(id: :io_code_unibus_channel_interrupt_enable_bits,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-INTERRUPT-ENABLE-BITS",
+    code: 10, value: 0o12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1226).
+}
+io_enumerated(id: :io_code_unibus_channel_output_turnoff_address,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-OUTPUT-TURNOFF-ADDRESS",
+    code: 11, value: 0o13) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1227).
+}
+io_enumerated(id: :io_code_unibus_channel_output_turnoff_bits,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-OUTPUT-TURNOFF-BITS",
+    code: 12, value: 0o14) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1228).
+}
+io_enumerated(id: :io_code_unibus_channel_csr_clear_bits,
+    list: :io_channel_words, name: "%UNIBUS-CHANNEL-CSR-CLEAR-BITS", code: 13,
+    value: 0o15) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1229).
+}
+io_enumerated(id: :io_code_unibus_channel_csr_set_bits, list: :io_channel_words,
+    name: "%UNIBUS-CHANNEL-CSR-SET-BITS", code: 14, value: 0o16) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1230).
+}
+
+# channel_csr_bits
+source(id: :io_channel_csr_bits, kind: :list, name: "UNIBUS-CSR-BIT-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1237).
+}
+io_named_value(id: :io_value_unibus_csr_output, list: :io_channel_csr_bits,
+    name: "%%UNIBUS-CSR-OUTPUT", value: 0o2001, ordinal: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1238).
+  io_byte_field(position: 16, size: 1).
+}
+io_named_value(id: :io_value_unibus_csr_timestamped, list: :io_channel_csr_bits,
+    name: "%%UNIBUS-CSR-TIMESTAMPED", value: 0o2101, ordinal: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1239).
+  io_byte_field(position: 17, size: 1).
+}
+io_named_value(id: :io_value_unibus_csr_two_data_registers,
+    list: :io_channel_csr_bits, name: "%%UNIBUS-CSR-TWO-DATA-REGISTERS",
+    value: 0o2201, ordinal: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1241).
+  io_byte_field(position: 18, size: 1).
+}
+io_named_value(id: :io_value_unibus_csr_sb_enable, list: :io_channel_csr_bits,
+    name: "%%UNIBUS-CSR-SB-ENABLE", value: 0o2301, ordinal: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1243).
+  io_byte_field(position: 19, size: 1).
+}
+io_named_value(id: :io_value_unibus_csr_set_bits_p, list: :io_channel_csr_bits,
+    name: "%%UNIBUS-CSR-SET-BITS-P", value: 0o2401, ordinal: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1244).
+  io_byte_field(position: 20, size: 1).
+}
+io_named_value(id: :io_value_unibus_csr_clear_bits_p,
+    list: :io_channel_csr_bits, name: "%%UNIBUS-CSR-CLEAR-BITS-P",
+    value: 0o2501, ordinal: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1246).
+  io_byte_field(position: 21, size: 1).
+}
+
+# keyboard_channel
+io_keyboard_channel(function: "INITIALIZE-WIRED-KBD-BUFFER", channel: 0o500).
+io_list_head(id: :io_keyboard_channel_list_head,
+    word: "%SYS-COM-UNIBUS-INTERRUPT-LIST") {
+  cite_line(file: "sys/window/cold.lisp", line: 568).
+}
+io_channel_store(id: :io_keyboard_channel_entries_0,
+    word: "%UNIBUS-CHANNEL-VECTOR-ADDRESS", field: "%%Q-POINTER", ordinal: 0) {
+  cite_line(file: "sys/window/cold.lisp", line: 556).
+  io_channel_value(value: 0o260).
+}
+io_channel_store(id: :io_keyboard_channel_entries_1,
+    word: "%UNIBUS-CHANNEL-CSR-ADDRESS", field: "%%Q-POINTER", ordinal: 1) {
+  cite_line(file: "sys/window/cold.lisp", line: 557).
+  io_channel_address(unibus_address: 0o764112).
+}
+io_channel_store(id: :io_keyboard_channel_entries_2,
+    word: "%UNIBUS-CHANNEL-CSR-BITS", field: "%%Q-POINTER", ordinal: 2) {
+  cite_line(file: "sys/window/cold.lisp", line: 558).
+  io_channel_value(value: 0o40).
+}
+io_channel_store(id: :io_keyboard_channel_entries_3,
+    word: "%UNIBUS-CHANNEL-CSR-BITS", field: "%%UNIBUS-CSR-TWO-DATA-REGISTERS",
+    ordinal: 3) {
+  cite_line(file: "sys/window/cold.lisp", line: 559).
+  io_channel_value(value: 0o1).
+}
+io_channel_store(id: :io_keyboard_channel_entries_4,
+    word: "%UNIBUS-CHANNEL-CSR-BITS", field: "%%UNIBUS-CSR-SB-ENABLE",
+    ordinal: 4) {
+  cite_line(file: "sys/window/cold.lisp", line: 560).
+  io_channel_value(value: 0o1).
+}
+io_channel_store(id: :io_keyboard_channel_entries_5,
+    word: "%UNIBUS-CHANNEL-DATA-ADDRESS", field: "%%Q-POINTER", ordinal: 5) {
+  cite_line(file: "sys/window/cold.lisp", line: 561).
+  io_channel_address(unibus_address: 0o764100).
+}
+io_channel_store(id: :io_keyboard_channel_entries_6,
+    word: "%UNIBUS-CHANNEL-BUFFER-START", field: "%%Q-POINTER", ordinal: 6) {
+  cite_line(file: "sys/window/cold.lisp", line: 563).
+  io_channel_value(value: 0o200).
+}
+io_channel_store(id: :io_keyboard_channel_entries_7,
+    word: "%UNIBUS-CHANNEL-BUFFER-END", field: "%%Q-POINTER", ordinal: 7) {
+  cite_line(file: "sys/window/cold.lisp", line: 564).
+  io_channel_value(value: 0o400).
+}
+io_channel_store(id: :io_keyboard_channel_entries_8,
+    word: "%UNIBUS-CHANNEL-BUFFER-IN-PTR", field: "%%Q-POINTER", ordinal: 8) {
+  cite_line(file: "sys/window/cold.lisp", line: 566).
+  io_channel_value(value: 0o200).
+}
+io_channel_store(id: :io_keyboard_channel_entries_9,
+    word: "%UNIBUS-CHANNEL-BUFFER-OUT-PTR", field: "%%Q-POINTER", ordinal: 9) {
+  cite_line(file: "sys/window/cold.lisp", line: 567).
+  io_channel_value(value: 0o200).
+}
+
+# keyboard_modes
+io_keyboard_modes(function: "SET-MOUSE-MODE").
+io_mouse_mode(id: :io_mode_direct, mode: "DIRECT", unibus_address: 0o764112,
+    value: 4) {
+  cite_line(file: "sys/window/cold.lisp", line: 575).
+}
+io_mouse_mode(id: :io_mode_via_kbd, mode: "VIA-KBD", unibus_address: 0o764112,
+    value: 5) {
+  cite_line(file: "sys/window/cold.lisp", line: 576).
+}
+
+# keyboard_fields
+io_keyboard_fields(table: "word", list: "word_q_fields").
+io_keyboard_field(name: "%%KBD-CHAR", ordinal: 0).
+io_keyboard_field(name: "%%KBD-CONTROL-META", ordinal: 1).
+io_keyboard_field(name: "%%KBD-CONTROL", ordinal: 2).
+io_keyboard_field(name: "%%KBD-META", ordinal: 3).
+io_keyboard_field(name: "%%KBD-SUPER", ordinal: 4).
+io_keyboard_field(name: "%%KBD-HYPER", ordinal: 5).
+io_keyboard_field(name: "%%KBD-MOUSE", ordinal: 6).
+io_keyboard_field(name: "%%KBD-MOUSE-BUTTON", ordinal: 7).
+io_keyboard_field(name: "%%KBD-MOUSE-N-CLICKS", ordinal: 8).
+
+# interrupts
+io_status_register(id: :io_interrupts_status_register,
+    name: "INTERRUPT-STATUS-HARDWARE-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 60).
+}
+io_status_field(id: :io_status_local_unibus_mode, name: "local_unibus_mode",
+    position: 1, size: 1) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 65).
+}
+io_status_field(id: :io_status_unibus_interrupt, name: "unibus_interrupt",
+    position: 15, size: 1) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 68).
+}
+io_status_field(id: :io_status_vector, name: "vector", position: 2, size: 8) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 69).
+}
+io_unibus_vector(id: :io_vector_chaos_intr, vector: 0o270,
+    handler: "CHAOS-INTR") {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 70).
+}
+io_unibus_vector(id: :io_vector_intr_interval_timer, vector: 0o274,
+    handler: "INTR-INTERVAL-TIMER") {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 74).
+}
+io_interrupt_flag(id: :io_interrupts_tv_flag, flag: :tv_flag, position: 4,
+    size: 1, target: "INTRX1") {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 309).
+}
+io_interrupt_flag(id: :io_interrupts_disk_request, flag: :disk_request,
+    position: 3, size: 1, target: "DISK-COMPLETION") {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 331).
+}
+io_tv_call(id: :io_interrupts_tv_calls_0, routine: "CHAOS-WAKEUP", ordinal: 0) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 316).
+}
+io_tv_call(id: :io_interrupts_tv_calls_1, routine: "TRACK-MOUSE", ordinal: 1) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 320).
+}
+
+# chaos_hardware
+source(id: :io_chaos_hardware, kind: :list, name: "CHAOS-HARDWARE-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1264).
+}
+io_named_value(id: :io_value_chaos_csr_timer_interrupt_enable,
+    list: :io_chaos_hardware, name: "%%CHAOS-CSR-TIMER-INTERRUPT-ENABLE",
+    value: 0o1, ordinal: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1265).
+  io_byte_field(position: 0, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_loop_back, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-LOOP-BACK", value: 0o101, ordinal: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1266).
+  io_byte_field(position: 1, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_receive_all, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-RECEIVE-ALL", value: 0o201, ordinal: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1267).
+  io_byte_field(position: 2, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_receiver_clear, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-RECEIVER-CLEAR", value: 0o301, ordinal: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1268).
+  io_byte_field(position: 3, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_receive_enable, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-RECEIVE-ENABLE", value: 0o401, ordinal: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1269).
+  io_byte_field(position: 4, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_transmit_enable,
+    list: :io_chaos_hardware, name: "%%CHAOS-CSR-TRANSMIT-ENABLE", value: 0o501,
+    ordinal: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1270).
+  io_byte_field(position: 5, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_interrupt_enables,
+    list: :io_chaos_hardware, name: "%%CHAOS-CSR-INTERRUPT-ENABLES",
+    value: 0o402, ordinal: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1271).
+  io_byte_field(position: 4, size: 2).
+}
+io_named_value(id: :io_value_chaos_csr_transmit_abort, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-TRANSMIT-ABORT", value: 0o601, ordinal: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1272).
+  io_byte_field(position: 6, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_transmit_done, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-TRANSMIT-DONE", value: 0o701, ordinal: 8) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1273).
+  io_byte_field(position: 7, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_transmitter_clear,
+    list: :io_chaos_hardware, name: "%%CHAOS-CSR-TRANSMITTER-CLEAR",
+    value: 0o1001, ordinal: 9) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1274).
+  io_byte_field(position: 8, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_lost_count, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-LOST-COUNT", value: 0o1104, ordinal: 10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1275).
+  io_byte_field(position: 9, size: 4).
+}
+io_named_value(id: :io_value_chaos_csr_reset, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-RESET", value: 0o1501, ordinal: 11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1276).
+  io_byte_field(position: 13, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_crc_error, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-CRC-ERROR", value: 0o1601, ordinal: 12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1277).
+  io_byte_field(position: 14, size: 1).
+}
+io_named_value(id: :io_value_chaos_csr_receive_done, list: :io_chaos_hardware,
+    name: "%%CHAOS-CSR-RECEIVE-DONE", value: 0o1701, ordinal: 13) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1278).
+  io_byte_field(position: 15, size: 1).
+}
+io_named_value(id: :io_value_chaos_my_number_offset, list: :io_chaos_hardware,
+    name: "%CHAOS-MY-NUMBER-OFFSET", value: 0o1, ordinal: 14) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1281).
+}
+io_named_value(id: :io_value_chaos_write_buffer_offset,
+    list: :io_chaos_hardware, name: "%CHAOS-WRITE-BUFFER-OFFSET", value: 0o1,
+    ordinal: 15) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1282).
+}
+io_named_value(id: :io_value_chaos_read_buffer_offset, list: :io_chaos_hardware,
+    name: "%CHAOS-READ-BUFFER-OFFSET", value: 0o2, ordinal: 16) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1283).
+}
+io_named_value(id: :io_value_chaos_bit_count_offset, list: :io_chaos_hardware,
+    name: "%CHAOS-BIT-COUNT-OFFSET", value: 0o3, ordinal: 17) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1284).
+}
+io_named_value(id: :io_value_chaos_start_transmit_offset,
+    list: :io_chaos_hardware, name: "%CHAOS-START-TRANSMIT-OFFSET", value: 0o5,
+    ordinal: 18) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1285).
+}
+
+# chaos_buffer_leader
+source(id: :io_chaos_buffer_leader, kind: :list,
+    name: "CHAOS-BUFFER-LEADER-QS") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1290).
+}
+io_assign_values(id: :io_chaos_buffer_leader_assignment,
+    list: :io_chaos_buffer_leader, shift: 0, init: 0, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1299).
+}
+io_enumerated(id: :io_code_chaos_leader_word_count,
+    list: :io_chaos_buffer_leader, name: "%CHAOS-LEADER-WORD-COUNT", code: 0,
+    value: 0o0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1291).
+}
+io_enumerated(id: :io_code_chaos_leader_thread, list: :io_chaos_buffer_leader,
+    name: "%CHAOS-LEADER-THREAD", code: 1, value: 0o1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1292).
+}
+io_enumerated(id: :io_code_chaos_leader_csr_1, list: :io_chaos_buffer_leader,
+    name: "%CHAOS-LEADER-CSR-1", code: 2, value: 0o2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1294).
+}
+io_enumerated(id: :io_code_chaos_leader_csr_2, list: :io_chaos_buffer_leader,
+    name: "%CHAOS-LEADER-CSR-2", code: 3, value: 0o3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1295).
+}
+io_enumerated(id: :io_code_chaos_leader_bit_count,
+    list: :io_chaos_buffer_leader, name: "%CHAOS-LEADER-BIT-COUNT", code: 4,
+    value: 0o4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1297).
+}
+
+# display
+io_display(id: :io_display_bits_per_pixel, quantity: :bits_per_pixel) {
+  io_display_value(value: 1).
+  io_display_flavor(flavor: "SCREEN").
+  cite_line(file: "sys/window/tvdefs.lisp", line: 221).
+}
+io_display(id: :io_display_width, quantity: :width) {
+  status(status: :unverified).
+  confirm(text: "S4.2: frame dumps of the booted world; MAIN-SCREEN-WIDTH, "
+        "-HEIGHT and -LOCATIONS-PER-LINE are defined in "
+        "sys/window/shwarm.lisp, which the profile reader does not read "
+        "(TODO.md)").
+}
+io_display(id: :io_display_height, quantity: :height) {
+  status(status: :unverified).
+  confirm(text: "S4.2: frame dumps of the booted world; MAIN-SCREEN-WIDTH, "
+        "-HEIGHT and -LOCATIONS-PER-LINE are defined in "
+        "sys/window/shwarm.lisp, which the profile reader does not read "
+        "(TODO.md)").
+}
+io_display(id: :io_display_locations_per_line, quantity: :locations_per_line) {
+  status(status: :unverified).
+  confirm(text: "S4.2: frame dumps of the booted world; MAIN-SCREEN-WIDTH, "
+        "-HEIGHT and -LOCATIONS-PER-LINE are defined in "
+        "sys/window/shwarm.lisp, which the profile reader does not read "
+        "(TODO.md)").
+}
+io_display(id: :io_display_buffer_words, quantity: :buffer_words) {
+  status(status: :unverified).
+  confirm(text: "S4.2: frame dumps of the booted world; MAIN-SCREEN-WIDTH, "
+        "-HEIGHT and -LOCATIONS-PER-LINE are defined in "
+        "sys/window/shwarm.lisp, which the profile reader does not read "
+        "(TODO.md)").
+}
+io_display(id: :io_display_bit_order, quantity: :bit_order) {
+  status(status: :unverified).
+  confirm(text: "S4.2: frame dumps of the booted world").
+}
+
+# e12
+io_e12(id: :io_e12_keyboard, device: "keyboard", path: "microcode_buffer") {
+  status(status: :derived).
+  rule(text: "the keyboard vector has no handler of its own, so INTR finds "
+        "the keyboard_channel on the channel list and stores each character "
+        "in its buffer, which Lisp reads; Lisp writes the keyboard CSR "
+        "(keyboard_modes)").
+  confirm(text: "E12: trace the device interrupt paths in usim and compare "
+        "the guest-visible buffers").
+}
+io_citation(id: :io_e12_keyboard_from0) {
+  cite_line(file: "sys/window/cold.lisp", line: 556).
+}
+derived_from(fact: :io_e12_keyboard, source: :io_e12_keyboard_from0).
+io_citation(id: :io_e12_keyboard_from1) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 70).
+}
+derived_from(fact: :io_e12_keyboard, source: :io_e12_keyboard_from1).
+io_citation(id: :io_e12_keyboard_from2) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 74).
+}
+derived_from(fact: :io_e12_keyboard, source: :io_e12_keyboard_from2).
+io_e12(id: :io_e12_chaosnet, device: "chaosnet", path: "microcode_buffer") {
+  status(status: :derived).
+  rule(text: "CHAOS-INTR moves packets between the hardware and the wired "
+        "buffers (chaos_buffer_leader) on the system-communication lists; "
+        "Lisp also reaches the Chaosnet registers "
+        "(sys/network/chaos/chsncp.lisp, which the profile reader does not "
+        "read: unverified)").
+  confirm(text: "E12: trace the device interrupt paths in usim and compare "
+        "the guest-visible buffers").
+}
+io_citation(id: :io_e12_chaosnet_from0) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 70).
+}
+derived_from(fact: :io_e12_chaosnet, source: :io_e12_chaosnet_from0).
+io_e12(id: :io_e12_mouse, device: "mouse", path: "microcode_polled") {
+  status(status: :derived).
+  rule(text: "the Xbus interrupt entry, finding the TV vertical flag, calls "
+        "TRACK-MOUSE, which reads the mouse registers and updates the mouse "
+        "variables and buttons buffer in A-memory; Lisp also reads the "
+        "button bits (sys/window/mouse.lisp, which the profile reader does "
+        "not read: unverified)").
+  confirm(text: "E12: trace the device interrupt paths in usim and compare "
+        "the guest-visible buffers").
+}
+io_citation(id: :io_e12_mouse_from0) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 320).
+}
+derived_from(fact: :io_e12_mouse, source: :io_e12_mouse_from0).
+io_e12(id: :io_e12_clock, device: "clock", path: "registers") {
+  status(status: :unverified).
+  rule(text: "Lisp reads the microsecond clock registers (sys/io1/time.lisp, "
+        "which the profile reader does not read: unverified); the "
+        "sequence-break clock counts the TV vertical flag (tv_flag), and the "
+        "interval-timer vector serves timed Unibus output only").
+  confirm(text: "E12: trace the device interrupt paths in usim and compare "
+        "the guest-visible buffers").
+}
+io_citation(id: :io_e12_clock_from0) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 309).
+}
+derived_from(fact: :io_e12_clock, source: :io_e12_clock_from0).
+io_citation(id: :io_e12_clock_from1) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 74).
+}
+derived_from(fact: :io_e12_clock, source: :io_e12_clock_from1).
+io_e12(id: :io_e12_tv, device: "tv", path: "memory") {
+  status(status: :unverified).
+  rule(text: "the frame buffer is guest memory (its address is defined in "
+        "sys/window/shwarm.lisp, which the profile reader does not read); "
+        "the microcode clears the TV vertical flag (tv_flag)").
+  confirm(text: "E12: trace the device interrupt paths in usim and compare "
+        "the guest-visible buffers").
+}
+io_citation(id: :io_e12_tv_from0) {
+  cite_line(file: "sys/ucadr/uc-interrupt.lisp", line: 309).
+}
+derived_from(fact: :io_e12_tv, source: :io_e12_tv_from0).

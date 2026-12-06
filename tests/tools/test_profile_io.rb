@@ -120,6 +120,16 @@ class TestProfileIo < Minitest::Test
     assert_equal P::Io::ORDER, table.keys
   end
 
+  # The facts map every key of every section; a key no row maps fails
+  # rather than being dropped.
+  def test_the_facts_map_every_section_and_refuse_an_unmapped_key
+    facts = P::Io.facts(table)
+    assert_equal P::Io::ORDER, facts.map(&:comment)
+    extra = table.merge("keyboard_modes" => table.fetch("keyboard_modes").merge("note" => "x"))
+    error = assert_raises(P::ExtractError) { P::Io.facts(extra) }
+    assert_match(/io keyboard_modes: a key or value the facts do not map/, error.message)
+  end
+
   def test_assigns_hold_each_value_with_every_place_it_is_given
     clock = table.fetch("assigns").fetch("entries").find { _1.fetch("name") == "MICROSECOND-CLOCK-UNIBUS-ADDRESS" }
     assert_equal 0o20, clock.fetch("value")

@@ -307,8 +307,8 @@ fails rather than write output from a malformed one. The set:
   against the fields the C indexes them by, and `misc.json`.
 * `include/lm/address_layout.h`, which `tools/gen-address-layout` writes
   from `profiles/100/strata/layout.dl` (through `LM::Layout`, whose rules
-  `profiles/100/strata/rules/layout.dl` check the table), the `windows` aliases of
-  `profiles/100/io.json` and the `instruction_fetch` rule of
+  `profiles/100/strata/rules/layout.dl` check the table), the window aliases of
+  `profiles/100/strata/io.dl` (through `LM::Io`) and the `instruction_fetch` rule of
   `profiles/100/strata/fef.dl` (through `LM::Fef`): the page geometry, the paged space, the gap,
   the direct windows and their 24-bit forms, the M-memory size, the page hash table
   entry size, and the halfword a code fetch selects. The rules refuse

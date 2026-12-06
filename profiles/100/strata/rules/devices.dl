@@ -15,8 +15,9 @@
 # device's record block lists its fields in order (ordinal from 0), each
 # count consecutive u32 of which width bits are used and mask may be set;
 # the word each starts at is derived. The checks of the table against
-# io.json and cadr.dl, the usim pin, TODO.md and docs/compatibility.md
-# are Ruby, in tests/tools/test_profile_devices.rb.
+# cadr.dl, the usim pin, TODO.md and docs/compatibility.md are Ruby, in
+# tests/tools/test_profile_devices.rb; strata/rules/io.dl holds the
+# registers to the io table's placement.
 
 # ---- Closed vocabularies ----
 
@@ -33,7 +34,7 @@ relation devs_record(version: 1..1, reserved_words: 1..1, design: string, statem
 relation devs_block(device: device, tag: string, ordinal: 0..255) one per device, lone per tag, lone per ordinal.
 
 # A device, the cadr.dl address ranges its registers lie in and the
-# io.json devices that place its registers.
+# io table (strata/io.dl) devices that place its registers.
 relation device(name: symbol, bus: bus) lone per name.
 relation device_cadr(device: device, section: string, name: string).
 relation device_io(device: device, io_device: string).
@@ -51,7 +52,7 @@ relation devs_bound(device: device, field: symbol, buffer: symbol, max: 1..65536
 
 # A register: first address, width in bits and what it does on a read, a
 # write, at power-on and at bus reset; the last address of a range; the
-# io.json names that place it; the cadr.dl layout of its bits; the
+# io table names that place it; the cadr.dl layout of its bits; the
 # record fields that hold its state. Addresses are written in octal.
 relation register(id: symbol, device: device, name: symbol, address: 0..0o77777777, width: 1..32,
                   read: string, write: string, power_on: string, bus_reset: string)

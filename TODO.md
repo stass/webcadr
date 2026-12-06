@@ -280,8 +280,8 @@ that falls outside or between its packages.
   them, and the header's comment (address_layout.rb's emitted text, and
   its `map_halts` justification) still describes an access funnel that
   routes through xlate and windows. Drop them and their checks (among
-  them the unchecked `io.json` `windows` and `layout.dl`
-  `page_hash_table` status marks) from the generator, or name the engine
+  them the io window aliases, whose windows `strata/rules/io.dl`
+  checks, and the `layout.dl` `page_hash_table` status marks) from the generator, or name the engine
   code that will read them and say so in the comment.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
   tools/lib/lm/profile/isa_facts.rb, strata/rules/isa.dl (`lap_repeated`): the
@@ -347,7 +347,16 @@ that falls outside or between its packages.
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
   `shr`, or as the `sum` of its fields shifted into place.
-- [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
+- [Medium] profiles/100/misc.json, ucode.json, profiles/100/extract: the
+  last two JSON tables are to become Strata facts (docs/profile-datalog.md
+  section 10). `ucode`: drop the A-memory variables and meters (the
+  `a_memory_variables` item), then rules, a mapping, a loader read by
+  `tools/gen-microload-table` and `tools/measure-boot`, and the field
+  positions against `cadr.dl` as a rule. `misc`: rules, a mapping, a
+  loader read by `LM::DecodeTables` and `tools/gen-catalog`, its numbers
+  against `isa`'s misc opcodes as rules. The second conversion deletes
+  the extractor's JSON branch.
+- [Medium] tools/lib/lm/profile/io.rb, profiles/100/strata/io.dl: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
   Chaosnet register uses (named in `e12` rules only). Their files

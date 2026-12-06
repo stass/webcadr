@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
+require_relative "io_facts"
 
 module LM
   module Profile
@@ -86,6 +87,9 @@ module LM
       E12_CONFIRM = "E12: trace the device interrupt paths in usim and compare the guest-visible buffers"
 
       module_function
+
+      # The table's facts, for strata/io.dl (IoFacts).
+      def facts(sections) = IoFacts.call(sections)
 
       # The table's sections, in a fixed order, from the files in SOURCES.
       def extract(constants, cadr, interrupt, cold_window, tv_defs)

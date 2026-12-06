@@ -42,7 +42,7 @@ is Unibus byte address 2n and a register holds 16 bits, read into bits
 | Bus interface | Unibus | 766040-766136 | 3 |
 | Unibus map registers | Unibus | 766140-766176 | 3 |
 
-The addresses agree with `io.json`'s placement of the microcode's and
+The addresses agree with the io table's (`strata/io.dl`) placement of the microcode's and
 Lisp's device addresses and lie inside `cadr.dl`'s address ranges; the
 profile test `tests/tools/test_profile_devices.rb` checks both. An
 address no device claims answers as usim's bus does (`cadr.dl`

@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# What must hold of strata/io.dl, the io table: the microcode's ASSIGNs
+# of device addresses, the Xbus I/O and Unibus windows that place them,
+# the Unibus channel and Chaosnet lists, the keyboard channel, the
+# interrupt sources, the display depth and the E12 device paths, all read
+# from the System 100 release. The table is extracted, so its program
+# loads strata/rules/metadata.dl and strata/rules/extracted.dl. It also
+# loads strata/rules/cadr.dl and strata/rules/devices.dl with their facts:
+# the constraints under "Placement" hold the device table's register
+# addresses to the placement this table derives, and the Xbus I/O window
+# to the cadr table's bus address space. profiles/100/README.md says what
+# the table holds, docs/profile-datalog.md is the design, and the loader
+# is tools/lib/lm/io.rb.
+
+# ---- Vocabulary ----
+
+# The two windows of the virtual address space through which the map
+# reaches devices, and the bus each window reaches.
+relation io_window_name(name: symbol).
+io_window_name(name: :xbus_io).
+io_window_name(name: :unibus).
+relation io_bus_window(bus: bus, window: io_window_name) lone per bus, lone per window.
+io_bus_window(bus: :xbus, window: :xbus_io).
+io_bus_window(bus: :unibus, window: :unibus).
+
+# ---- The facts of strata/io.dl ----
+
+# The section of the microcode's ASSIGNs, a fact evidenced by its
+# entries, and each ASSIGN: name has value, cited at every place the
+# microcode gives it.
+relation io_assigns(id: symbol, form: string) one.
+relation io_assign(id: symbol, name: string, value: 0..0o37777777777) lone per id, lone per name.
+
+# The windows section: a derived fact with its rule and confirm. Each
+# window runs from first up to limit (word addresses); the map ignores
+# alias_bit, so the window is also reached with that bit set. A Unibus
+# address is a byte address, by the window's byte_address rule.
+relation io_windows(id: symbol) one.
+relation io_window(window: io_window_name, first: 0..0o77777777, limit: 0..0o100000000, alias_bit: 0..31)
+    one per window.
+relation io_window_byte_address(window: io_window, rule: string) lone per window.
+# A Lisp window base: name is (%P-LDB-OFFSET (BYTE size position)
+# address offset), unverified until E9 reads it in the booted world.
+relation io_lisp_window(id: symbol, name: string, address: 0..0o37777777777, offset: 0..0o77777777,
+    position: 0..31, size: 1..32) lone per id, lone per name.
+# A Lisp window base given as an address function: name maps a Unibus
+# byte address to first plus the byte address shifted right by shift.
+relation io_lisp_byte_window(id: symbol, name: string, first: 0..0o77777777, shift: 0..31) lone per id, lone per name.
+
+# The devices section, derived from the ASSIGNs and the windows, and each
+# device address: the ASSIGN name places device at word address in
+# window. An Xbus I/O device also has its offset in the window, a Unibus
+# device its Unibus byte address.
+relation io_devices(id: symbol) one.
+relation io_device(id: symbol, name: string, device: string, address: 0..0o77777777, window: io_window_name)
+    lone per id, lone per name.
+relation io_device_offset(device: io_device, offset: 0..0o77777777) lone per device.
+relation io_device_unibus(device: io_device, unibus_address: 0..0o777777) lone per device.
+
+# A DEFCONST list numbered by an ASSIGN-VALUES call (the Unibus channel
+# words, the Chaosnet buffer leader): entry i gets code init + i * delta
+# and value code shifted left by shift. The extractor derives the codes
+# and values, as it derives a %% value's byte field and a device address
+# from its ASSIGN, and refuses a source that breaks them; no rule restates
+# those derivations.
+relation io_assign_values(id: symbol, list: source, shift: 0..31, init: integer, delta: integer)
+    lone per id, lone per list.
+relation io_enumerated(id: symbol, list: source, name: string, code: 0..65535, value: 0..0o37777777777)
+    lone per id, lone per (list, name), lone per (list, code).
+# A DEFCONST list of values (the Unibus CSR bits, the Chaosnet hardware
+# values): name has value and is entry ordinal of list; a name that
+# starts %% is a byte specifier, value its PPSS, with its field.
+relation io_named_value(id: symbol, list: source, name: string, value: 0..0o37777777777, ordinal: 0..255)
+    lone per id, lone per (list, name), lone per (list, ordinal).
+relation io_byte_field(constant: io_named_value, position: 0..31, size: 1..32) lone per constant.
+
+# The keyboard channel function stores channel words at channel and links
+# the channel into the list headed by a system communication word.
+relation io_keyboard_channel(function: string, channel: 0..0o37777777777) one.
+relation io_list_head(id: symbol, word: string) one.
+# Each store writes field of a channel word: a value, or a Unibus byte
+# address.
+relation io_channel_store(id: symbol, word: string, field: string, ordinal: 0..255) lone per id, lone per ordinal.
+relation io_channel_value(store: io_channel_store, value: 0..0o37777777777) lone per store.
+relation io_channel_address(store: io_channel_store, unibus_address: 0..0o777777) lone per store.
+# The mouse modes function writes value to the keyboard CSR at
+# unibus_address for each mode.
+relation io_keyboard_modes(function: string) one.
+relation io_mouse_mode(id: symbol, mode: string, unibus_address: 0..0o777777, value: integer)
+    lone per id, lone per mode.
+# The keyboard fields, in order, are fields of a list of another table.
+relation io_keyboard_fields(table: string, list: string) one.
+relation io_keyboard_field(name: string, ordinal: 0..255) lone per name, lone per ordinal.
+
+# The interrupt status register, its fields, the Unibus vectors with
+# their handlers, the flags the microcode tests (flag :tv_flag or
+# :disk_request) with the label it goes to, and the routines the TV
+# interrupt calls, in order.
+relation io_status_register(id: symbol, name: string) one.
+relation io_status_field(id: symbol, name: string, position: 0..31, size: 1..32) lone per id, lone per name.
+relation io_unibus_vector(id: symbol, vector: 0..0o777, handler: string) lone per id, lone per vector.
+relation io_interrupt_flag(id: symbol, flag: symbol, position: 0..31, size: 1..32, target: string)
+    lone per id, lone per flag.
+relation io_tv_call(id: symbol, routine: string, ordinal: 0..255) lone per id, lone per ordinal.
+
+# A display quantity, with its value once a source gives one, and the
+# flavor whose default gives it.
+relation io_display(id: symbol, quantity: symbol) lone per id, lone per quantity.
+relation io_display_value(entry: io_display, value: integer) lone per entry.
+relation io_display_flavor(entry: io_display, flavor: string) lone per entry.
+
+# E12: the path by which device's input reaches Lisp, derived from the
+# cited lines, each an io_citation.
+relation io_e12(id: symbol, device: string, path: string) lone per id, lone per device.
+relation io_citation(id: symbol).
+
+relation io_fact(name: symbol, relation: symbol) lone per name.
+io_fact(name: i, relation: :io_assigns) if io_assigns(id: i).
+io_fact(name: i, relation: :io_assign) if io_assign(id: i).
+io_fact(name: i, relation: :io_windows) if io_windows(id: i).
+io_fact(name: i, relation: :io_lisp_window) if io_lisp_window(id: i).
+io_fact(name: i, relation: :io_lisp_byte_window) if io_lisp_byte_window(id: i).
+io_fact(name: i, relation: :io_devices) if io_devices(id: i).
+io_fact(name: i, relation: :io_device) if io_device(id: i).
+io_fact(name: i, relation: :io_assign_values) if io_assign_values(id: i).
+io_fact(name: i, relation: :io_enumerated) if io_enumerated(id: i).
+io_fact(name: i, relation: :io_named_value) if io_named_value(id: i).
+io_fact(name: i, relation: :io_list_head) if io_list_head(id: i).
+io_fact(name: i, relation: :io_channel_store) if io_channel_store(id: i).
+io_fact(name: i, relation: :io_mouse_mode) if io_mouse_mode(id: i).
+io_fact(name: i, relation: :io_status_register) if io_status_register(id: i).
+io_fact(name: i, relation: :io_status_field) if io_status_field(id: i).
+io_fact(name: i, relation: :io_unibus_vector) if io_unibus_vector(id: i).
+io_fact(name: i, relation: :io_interrupt_flag) if io_interrupt_flag(id: i).
+io_fact(name: i, relation: :io_tv_call) if io_tv_call(id: i).
+io_fact(name: i, relation: :io_display) if io_display(id: i).
+io_fact(name: i, relation: :io_e12) if io_e12(id: i).
+io_fact(name: i, relation: :io_citation) if io_citation(id: i).
+fact(name:, relation:) if io_fact(name:, relation:).
+
+text(owner: w, text: t) if io_window_byte_address(window: w, rule: t).
+
+# The ASSIGNs section is evidenced by its entries' citations; a display
+# quantity no source settles is unverified and cites nothing.
+evidenced(fact: i) if io_assigns(id: i), io_assign(id: a), evidenced(fact: a).
+# An E12 path is evidenced by its cited lines, derived or unverified.
+evidenced(fact: i) if io_e12(id: i), derived_from(fact: i, source: s), evidenced(fact: s).
+evidenced(fact: i) if io_display(id: i), status(fact: i, status: :unverified).
+
+# ---- Windows and devices ----
+
+# A window is not empty, and no two windows share an address.
+forbid window_empty if io_window(first: f, limit: l), f >= l.
+forbid window_overlap if io_window(window: a, first: f1, limit: l1), io_window(window: b, first: f2, limit: l2),
+    a != b, f1 < l2, f2 < l1.
+
+# A device address lies in its window, and its placement is the one its
+# window gives: an Xbus I/O device's offset from the window's first word,
+# a Unibus device's byte address, twice its offset.
+relation io_inside(device: io_device).
+io_inside(device: i) if io_device(id: i, address: a, window: w), io_window(window: w, first: f, limit: l),
+    a >= f, a < l.
+forbid device_outside if io_device(id: i), not io_inside(device: i).
+forbid offset_needed if io_device(id: i, window: :xbus_io), not io_device_offset(device: i).
+forbid byte_address_needed if io_device(id: i, window: :unibus), not io_device_unibus(device: i).
+forbid offset_wrong if io_device_offset(device: i, offset: o), io_device(id: i, address: a, window: w),
+    io_window(window: w, first: f), o != a - f.
+forbid byte_address_wrong if io_device_unibus(device: i, unibus_address: u), io_device(id: i, address: a, window: w),
+    io_window(window: w, first: f), u != 2 * (a - f).
+
+# A channel store writes a value or an address.
+forbid store_unvalued if io_channel_store(id: i), not io_channel_value(store: i), not io_channel_address(store: i).
+
+# A display quantity without a value is unverified.
+forbid display_unvalued if io_display(id: i), not io_display_value(entry: i), not status(fact: i, status: :unverified).
+
+# ---- Placement: the cadr and device tables ----
+
+# The Xbus I/O window reaches the cadr table's Xbus I/O bus range, word
+# for word, so a device's bus address is the range's first address plus
+# its offset; a Unibus device's is its byte address.
+relation io_xbus_base(first: integer, last: integer).
+io_xbus_base(first: f, last: l) if cadr_entry(id: e, section: :bus_address_space, name: "xbus_io"),
+    cadr_address_range(entry: e, first: f, last: l).
+forbid xbus_window_size if io_window(window: :xbus_io, first: f, limit: l), io_xbus_base(first: b, last: e),
+    l - f != e - b + 1.
+relation io_bus_address(device: io_device, address: integer).
+io_bus_address(device: i, address: b + o) if io_device_offset(device: i, offset: o), io_xbus_base(first: b).
+io_bus_address(device: i, address: u) if io_device_unibus(device: i, unibus_address: u).
+forbid unbased if io_device(id: i), not io_bus_address(device: i).
+
+# A register of the device table that names an ASSIGN is on the bus of
+# that ASSIGN's window, belongs to a device whose io devices include the
+# ASSIGN's device, and starts at the ASSIGN's bus address.
+forbid register_io_unplaced if register_io(io: n), not io_device(name: n).
+forbid register_io_bus if register_io(register: r, io: n), register(id: r, device: d), device(name: d, bus: b),
+    io_device(name: n, window: w), not io_bus_window(bus: b, window: w).
+forbid register_io_device if register_io(register: r, io: n), register(id: r, device: d), io_device(name: n, device: k),
+    not device_io(device: d, io_device: k).
+forbid register_io_address if register_io(register: r, io: n), io_device(id: i, name: n), io_bus_address(device: i, address: a),
+    register_range(register: r, first: f), a != f.
+
+# Every address this table places for a device the device table covers
+# lies in one of that device's registers.
+relation io_registered(device: device, address: integer).
+io_registered(device: d, address: a) if device_io(device: d, io_device: k), io_device(id: i, device: k),
+    io_bus_address(device: i, address: a), register(id: r, device: d), register_range(register: r, first: f, last: l),
+    f <= a, a <= l.
+forbid io_address_unregistered if device_io(device: d, io_device: k), io_device(id: i, device: k),
+    io_bus_address(device: i, address: a), not io_registered(device: d, address: a).
