@@ -502,8 +502,7 @@ An entry read directly from the source has no `status`. Otherwise:
     (`docs/microcode-notes/numbers-contract.md` section 2).
 
 * The ucode table gives the microcode variables Lisp reaches, the
-  microcode's meters, the microcode symbols the profile names and the
-  error table. A-memory indexes are word addresses in A memory; a
+  microcode symbols the profile names and the error table. A-memory indexes are word addresses in A memory; a
   `virtual_address` is `a_memory_virtual_address.value` plus the index.
   `microcode` lists, as a cross-reference only, the microcode symbols the
   symbol file places at that index (a symbol there is not evidence that it
@@ -529,19 +528,14 @@ An entry read directly from the source has no `status`. Otherwise:
     variable, and `m_memory_property`, the property holding each M-memory
     variable's virtual address. Every forwarding store of the cold load is
     one of these loops or an `other_forwarded` store; any other is refused.
-  - `a_memory_variables` and `m_memory_variables` (derived): the forwarded
-    variables, each with its `a_memory` index (`first` plus its position;
-    for M memory, from its property, cited) and `virtual_address`; the
-    M-memory entries list both the M- and A-memory symbols at the index.
+  - `m_memory_variables` (derived): the forwarded M-memory variables,
+    each with its `a_memory` index (from its property, cited) and
+    `virtual_address`, and the M- and A-memory symbols at the index. The
+    A-memory variables are not listed: each is at `a_memory_first` plus its
+    position in `A-MEMORY-LOCATION-NAMES` (`sys/cold/qcom.lisp`).
   - `other_forwarded`: the cold load's other forwarded names, each at
     `origin` plus the value (`index`) of a system-communication-area
     `word` (`word_citation`).
-  - `meters` (derived): the counter-block names. They are not forwarded:
-    the guest reads them at the A-memory index the A-memory variable
-    `pointer` (at `pointer_a_memory`) holds plus their position, as untyped
-    32-bit words (the microcode's comment on its counter area,
-    `sys/ucadr/uc-parameters.lisp`). `first` is the microcode's `A-COUNTER-BLOCK-BASE`
-    (`first_symbol`), which that variable is assembled to hold.
   - `symbols`: the symbols the table names: `trace` labels (the
     macroinstruction loop) and every symbol an error-table argument
     mentions that the symbol file defines (`error_table`). The match is by
@@ -789,5 +783,5 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `strata/objects.dl` | Datalog facts in Strata's language written by `extract` (docs/profile-datalog.md), checked by `strata/rules/objects.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`. Sources: `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing, the bignum, flonum and small-flonum fields and exponent constants |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `strata/state-image.dl` | `docs/state-contract.md` 2 and 3 (no release source: the image is the project's format) | Strata facts (docs/profile-datalog.md), checked by `strata/rules/state-image.dl`: the fixed layouts of state image version 3, every field's offset, type, element count and kind (`value` with its mask, `reserved`, `checked` with its rule, or `any`), nested layouts, record lists and the section order; `tools/gen-state-layout` checks the layouts against the contract's tables and writes `include/lm/state_layout.h` |
-| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |
+| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, M-memory variables with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |
 | `strata/word.dl` | `sys/cold/qcom.lisp` | Datalog facts in Strata's language (docs/profile-datalog.md), checked by `strata/rules/word.dl`, `strata/rules/extracted.dl` and `strata/rules/metadata.dl`; a list's fact id is `word_` and its section name (`word_data_types`). Data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

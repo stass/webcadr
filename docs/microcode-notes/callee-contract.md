@@ -121,7 +121,8 @@ binding block, which its return pops (14.8 step 4). Three forms:
   := bits 0-29 of the variable's word with bit 31 set, and bit 30 set
   (and `qbbfl` set) if `qbbfl` was clear; raw write it at `sb + 1`; upper
   word `DTP-LOCATIVE` with the variable's virtual address (`ucode.json`
-  `a_memory_variables`), CDR code 0, at `sb + 2`; `sb` := `sb + 2`; then
+  `a_memory_virtual_address` plus its A-memory index, `A-MEMORY-LOCATION-NAMES`,
+  `sys/cold/qcom.lisp` 967), CDR code 0, at `sb + 2`; `sb` := `sb + 2`; then
   the variable := the typed pointer of `v`.
 * **`save-variable(x)`** for `%METHOD-SUBROUTINE-POINTER` and
   `%METHOD-SEARCH-POINTER` (section 5 only, uc-call-return 367-390): as
@@ -164,7 +165,7 @@ word in word `u` of `MICRO-CODE-ENTRY-ARGS-INFO-AREA` (coldut 840-854).
 `u` := `pointer(fn)`. The leave has run.
 
 1. If `u` >= the pointer field of `%NUMBER-OF-MICRO-ENTRIES` (`A-AMCENT`,
-   A 41, `ucode.json` `a_memory_variables`): trap
+   A 41, `A-MEMORY-LOCATION-NAMES`, `sys/cold/qcom.lisp` 970): trap
    `MICRO-CODE-ENTRY-OUT-OF-RANGE` (1476), the frame not entered. The
    trap's argument (`M-D`) is `u` in the pointer field with bits 25-31
    of `A-AMCENT` above it, `FIX u` for a fixnum count. `QME1` builds it
@@ -357,8 +358,8 @@ an environment is a list or that `cv` is a vector (4.2 can leave `cv` =
 go wherever the pointers lead, within the funnel's bounds.
 
 1. `n` := bits 12-23 of the word at `sp`, read raw and not popped (673).
-   `a` := the pointer (bits 0-24) of `LEXICAL-ENVIRONMENT` (`ucode.json`
-   `a_memory_variables`; 675), whatever its data type.
+   `a` := the pointer (bits 0-24) of `LEXICAL-ENVIRONMENT` (A 131,
+   `A-MEMORY-LOCATION-NAMES`, `sys/cold/qcom.lisp` 1038; 675), whatever its data type.
 2. `n` times (676-683): `w` := the typed read by `TRANSPORT` of the word
    at `a + 1`, the second word of the cons, read without consulting the
    first word's CDR code ("we know it is a two-Q cons cell", 677); `a`

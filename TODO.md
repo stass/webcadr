@@ -242,11 +242,6 @@ that falls outside or between its packages.
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
   so the citations name an unpinned page. Pin the index and the cited
   sheets with their digests.
-- [Low] profiles/100/ucode.json: the kept build reads only
-  `microloads.entries` (gen-microload-table); symbols, error_table,
-  a_memory_variables and meters (about 14,000 lines) are read by nothing
-  kept. Decide whether tools still need them, else drop them from the
-  extractor.
 - [Low] include/lm/address_layout.h, tools/lib/lm/gen/address_layout.rb:
   the windows (`LM_WINDOW_BASE`, `LM_WINDOWS`, `LM_WINDOW_ALIASES`), the
   M-memory size and the page hash table entry fields: no C code reads
@@ -322,8 +317,7 @@ that falls outside or between its packages.
   `shr`, or as the `sum` of its fields shifted into place.
 - [Medium] profiles/100/misc.json, ucode.json, profiles/100/extract: the
   last two JSON tables are to become Strata facts (docs/profile-datalog.md
-  section 10). `ucode`: drop the A-memory variables and meters (the
-  `a_memory_variables` item), then rules, a mapping, a loader read by
+  section 10). `ucode`: rules, a mapping, a loader read by
   `tools/gen-microload-table` and `tools/measure-boot`, and the field
   positions against `cadr.dl` as a rule. `misc`: rules, a mapping, a
   loader read by `LM::DecodeTables` and `tools/gen-catalog`, its numbers
@@ -407,8 +401,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/profile/ucode.rb: only a four-item `PUTPROP` of
   FORWARDING-VIRTUAL-ADDRESS is recognised; a `DEFPROP` or `(SETF (GET
   ...))` setting it would go unnoticed (none in the release). A
-  `restart_address` is not checked against I memory, and the A-memory
-  variable and meter ranges are not checked for overlap.
+  `restart_address` is not checked against I memory.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.

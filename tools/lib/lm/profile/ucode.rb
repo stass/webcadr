@@ -10,8 +10,7 @@ require_relative "symbol_file"
 module LM
   module Profile
     # The ucode table: the microcode variables Lisp reaches through forwarded
-    # value cells, the microcode's meters, the assembled microcode-323
-    # symbols the profile names, and the microcode error table, from six
+    # value cells, the assembled microcode-323 symbols the profile names, and the microcode error table, from six
     # release files (docs/source-map.md).
     #
     # * The assembled symbol table (sys/ubin/ucadr.sym), read as the guest's
@@ -22,15 +21,14 @@ module LM
     #   every label and register.
     # * The constants file (sys/cold/qcom.lisp) lists the variables
     #   (A-MEMORY-LOCATION-NAMES, and M-MEMORY-LOCATION-NAMES, each with a
-    #   PUTPROP of its forwarding address) and the meters
-    #   (A-MEMORY-COUNTER-BLOCK-NAMES), and defines A-MEMORY-VIRTUAL-ADDRESS,
+    #   PUTPROP of its forwarding address) and defines A-MEMORY-VIRTUAL-ADDRESS,
     #   whose literal must equal the microcode's LOWEST-A-MEM-VIRTUAL-ADDRESS.
     # * The cold-load builder (sys/cold/coldut.lisp) forwards the variables'
     #   value cells: STORE-MEM-LOCATION gives the forward's data type, and
     #   every call of it must be one of the three kinds STORE-A-MEM-
     #   LOCATION-NAMES makes: a loop over the A-memory list from a first
     #   index, a loop over the M-memory list by property, or a store of one
-    #   quoted name. The meters are not forwarded.
+    #   quoted name.
     # * The error table (sys/ubin/ucadr.tbl), written in base 8 by
     #   WRITE-ERROR-TABLE (sys/sys/cadrlp.lisp): its version and entries.
     #   ANNOTATIONS, the entry names the error handler files apart from the
@@ -61,15 +59,12 @@ module LM
       # writer bind the base to 8.
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, SYMBOLS => { base: 8 }, ERRORS => { base: 8 },
                   LOADER => {}, ASSEMBLER => {} }.freeze
-      ORDER = %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables m_memory_variables
-                 other_forwarded meters symbols continuation_tokens microloads error_table].freeze
+      ORDER = %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
+                 other_forwarded symbols continuation_tokens microloads error_table].freeze
 
       NUMBER = SymbolFile::NUMBER
       VERSION_SYMBOL = "VERSION-NUMBER"
       BASE_SYMBOL = "LOWEST-A-MEM-VIRTUAL-ADDRESS"
-      METER_BASE_SYMBOL = "A-COUNTER-BLOCK-BASE"
-      # The A-memory variable holding the meters' first A-memory index.
-      METER_POINTER = "%COUNTER-BLOCK-A-MEM-ADDRESS"
       # Labels the reference trace needs: the macroinstruction loop.
       TRACE_LABELS = %w[QMLP].freeze
       # A continuation token: the return address of a microcode call that
@@ -156,7 +151,6 @@ module LM
       POINTER_BITS = 25
 
       A_VARIABLES = "A-MEMORY-LOCATION-NAMES"
-      METERS = "A-MEMORY-COUNTER-BLOCK-NAMES"
       M_VARIABLES = "M-MEMORY-LOCATION-NAMES"
       COMMUNICATION_AREA = "SYSTEM-COMMUNICATION-AREA-QS"
       BASE_CONSTANT = "A-MEMORY-VIRTUAL-ADDRESS"
@@ -184,7 +178,6 @@ module LM
 
       E9_CONFIRM = "E9: in the booted LOD2 world follow the value cells of three listed variables and check " \
                    "each holds the forward to the virtual address given"
-      METER_CONFIRM = "E9: in the booted LOD2 world read #{METER_POINTER} and check it equals first"
       E7_CONFIRM = "E7: trace one type error and check the error handler finds the trap address in this table"
       VERSION_CONFIRM = "E1: read %MICROCODE-VERSION-NUMBER in the booted world"
 
@@ -204,22 +197,19 @@ module LM
         base = a_memory_virtual_address(constants, symbols:)
         stores = cold_load_stores(file[COLD_LOAD])
         layout = { symbols:, base:, sizes: }
-        a_variables = listed(constants, A_VARIABLES, first: stores.fetch(:a_first), **layout)
         sections = {
           "version" => version(symbols, errors: file[ERRORS]),
           "symbol_file" => symbol_file(file[SYMBOLS], loader: file[LOADER], symbols:),
           "a_memory_virtual_address" => base,
           "forwarding" => forwarding(file[COLD_LOAD], stores:),
-          "a_memory_variables" => a_variables.merge("status" => "derived", "confirm" => E9_CONFIRM),
           "m_memory_variables" => m_memory_variables(constants, **layout),
           "other_forwarded" => other_forwarded(file[COLD_LOAD], stores.fetch(:quoted), constants:),
-          "meters" => meters(constants, a_variables:, **layout),
           "symbols" => named_symbols(symbols, errors:),
           "continuation_tokens" => continuation_tokens(symbols, tokens:, sizes:),
           "microloads" => microloads(symbols, contents:, sizes:),
           "error_table" => errors
         }
-        unique_names(sections.values_at("a_memory_variables", "m_memory_variables", "other_forwarded", "meters"))
+        unique_names(sections.values_at("m_memory_variables", "other_forwarded"))
         ORDER.to_h { [_1, sections.fetch(_1)] }
       end
 
@@ -383,40 +373,6 @@ module LM
         { "rule" => "virtual_address = origin + the word's value in #{COMMUNICATION_AREA}", "entries" => entries }
       end
 
-      # A list of names at consecutive A-memory locations from first: each
-      # entry with its A-memory index, virtual address and, as a
-      # cross-reference, the microcode's A-memory symbols at that index.
-      def listed(constants, list_name, first:, symbols:, base:, sizes:)
-        list = Profile.defconst_list(constants, list_name)
-        labels = labels_by_address(symbols)
-        entries = list.items.each_with_index.map do |item, index|
-          name = list_symbol(item, file: constants, list: list_name)
-          address = first + index
-          unless (0...sizes.fetch("A-MEM")).cover?(address)
-            raise ExtractError, "#{constants.path}:#{name.line}: #{name.name} lies outside A memory"
-          end
-
-          entry(name.name, address:, base:, microcode: labels.fetch(["A-MEM", address], []),
-                           citation: constants.cite(name))
-        end
-        { "list" => list_name, "citation" => constants.cite(list), "first" => first,
-          "rule" => "a_memory = first + position in the list; virtual_address = base + a_memory",
-          "entries" => entries }
-      end
-
-      # The meters: not forwarded, but read at the A-memory index the
-      # A-memory variable METER_POINTER holds, which the microcode
-      # initializes to its counter block's base.
-      def meters(constants, a_variables:, symbols:, base:, sizes:)
-        first = SymbolFile.fetch(symbols, METER_BASE_SYMBOL, memory: "A-MEM")
-        pointer = a_variables.fetch("entries").find { _1.fetch("name") == METER_POINTER }
-        raise ExtractError, "#{CONSTANTS}: #{METER_POINTER} is not in #{A_VARIABLES}" unless pointer
-
-        listed(constants, METERS, first: first.value, symbols:, base:, sizes:)
-          .merge("first_symbol" => first.to_h, "pointer" => METER_POINTER, "pointer_a_memory" => pointer.fetch("a_memory"),
-                 "status" => "derived", "confirm" => METER_CONFIRM)
-      end
-
       # The M-memory variables, each forwarded to the address its PUTPROP
       # gives, with the microcode's M- and A-memory symbols at that index.
       def m_memory_variables(constants, symbols:, base:, sizes:)
@@ -477,7 +433,7 @@ module LM
 
       def pointer?(address) = (0...(1 << POINTER_BITS)).cover?(address)
 
-      # A name may be listed once across the variable and meter sections.
+      # A name may be forwarded once across the variable sections.
       def unique_names(sections)
         names = sections.flat_map { |section| section.fetch("entries").map { _1.fetch("name") } }
         repeated = names.tally.select { _2 > 1 }.keys
@@ -646,7 +602,7 @@ module LM
 
       private_class_method :datum, :version, :symbol_file,
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
-                           :m_memory_loop, :forwarding, :other_forwarded, :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
+                           :m_memory_loop, :forwarding, :other_forwarded, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :continuation_tokens, :error_table, :error_entry,
                            :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store,
                            :check_boundary_dispatches

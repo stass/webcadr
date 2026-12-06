@@ -660,8 +660,8 @@ The address is bounded by the regular PDL as section 1 says.
 
 `QADPDLT` (uc-macrocode 263-275).
 
-1. `SELF` is the Lisp-visible variable `SELF` (`ucode.json`
-   `a_memory_variables`, A-memory word 61, `A-SELF`), read from its
+1. `SELF` is the Lisp-visible variable `SELF` (`A-MEMORY-LOCATION-NAMES`,
+   `sys/cold/qcom.lisp` 990, A-memory word 61, `A-SELF`), read from its
    A-memory window word in guest memory.
 2. If bits 25-31 of `SELF` (data type and CDR code together) are not
    `DTP-INSTANCE` with CDR code 0, the instruction traps
@@ -2533,8 +2533,8 @@ to that block (14.8 step 7).
    types; the other halting types run it too, without effect, since
    they halt); the callee contract's table follows the same rule.
 3. **Leave the caller** (`QLLV`, uc-call-return 582-602).
-   * `TAIL-RECURSION-FLAG` (`A-TAIL-RECURSION`, `ucode.json`
-     `a_memory_variables`) must be `NIL`. Otherwise the CADR may reuse
+   * `TAIL-RECURSION-FLAG` (`A-TAIL-RECURSION`, A 107,
+     `A-MEMORY-LOCATION-NAMES`, `sys/cold/qcom.lisp` 1019) must be `NIL`. Otherwise the CADR may reuse
      the caller's frame (`QLLV-TAIL-REC`, 603-673); the runtime stops
      `UNIMPLEMENTED` with a report (14.13, CU4).
    * The caller's exit state at `ap - 2`: bits 0-14 := `x`, the return
@@ -3289,7 +3289,7 @@ and once after "unbind a block" (the loop skips it between bindings,
 2745), the CADR tests `M-DEFERRED-SEQUENCE-BREAK-FLAG`, bit 18 of
 `M-FLAGS` (`frame.json` `m_flags_fields`; uc-parameters 479). If it is
 set and the typed pointer of `INHIBIT-SCHEDULING-FLAG` (A 63,
-`ucode.json` `a_memory_variables`, where `a_memory` is 51 decimal) is `NIL`, set `sb_request`
+`A-MEMORY-LOCATION-NAMES`, `sys/cold/qcom.lisp` 992) is `NIL`, set `sb_request`
 (interrupt-control bit 26) and clear bit 18 (`SB-REINSTATE`, 2753-2759).
 Otherwise nothing changes. So unbinding `INHIBIT-SCHEDULING-FLAG` back
 to `NIL` requests a sequence break that was deferred while it was set

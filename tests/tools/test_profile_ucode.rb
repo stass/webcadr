@@ -30,7 +30,6 @@ class TestProfileUcode < Minitest::Test
       %COUNTER-BLOCK-A-MEM-ADDRESS
       %VAR-R))
     (PUTPROP '%REG-Q (+ A-MEMORY-VIRTUAL-ADDRESS 3) 'FORWARDING-VIRTUAL-ADDRESS)
-    (DEFCONST A-MEMORY-COUNTER-BLOCK-NAMES '(%METER-A %METER-B))
     (DEFUN NUMBER-THEM () (SI::ASSIGN-VALUES SYSTEM-COMMUNICATION-AREA-QS 0 4))
   LISP
 
@@ -139,8 +138,8 @@ class TestProfileUcode < Minitest::Test
   end
 
   def test_sections_come_in_a_fixed_order
-    assert_equal %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables
-                    m_memory_variables other_forwarded meters symbols continuation_tokens microloads error_table],
+    assert_equal %w[version symbol_file a_memory_virtual_address forwarding m_memory_variables
+                    other_forwarded symbols continuation_tokens microloads error_table],
                  table.keys
   end
 
@@ -300,32 +299,9 @@ class TestProfileUcode < Minitest::Test
     assert_equal 4, forwarding.dig("m_memory_citation", "line")
   end
 
-  def test_listed_variables_follow_first_with_the_microcode_symbols_there
-    variables = entries("a_memory_variables")
-    assert_equal %w[%VAR-P %COUNTER-BLOCK-A-MEM-ADDRESS %VAR-R], names(variables)
-    assert_equal [0o20, 0o21, 0o22], variables.map { _1.fetch("a_memory") }
-    assert_equal [0o3020, 0o3021, 0o3022], variables.map { _1.fetch("virtual_address") }
-    assert_equal [%w[A-PEE A-PEE-TOO], %w[A-QUE], []], variables.map { names(_1.fetch("microcode")) }
-    assert_equal [10, 11, 12], variables.map { _1.dig("citation", "line") }
-  end
-
   def test_microcode_symbols_are_a_cross_reference_not_a_status
-    assert(entries("a_memory_variables").none? { _1.key?("status") })
-    assert_equal "derived", table.dig("a_memory_variables", "status")
-  end
-
-  def test_meters_start_at_the_microcode_counter_base_and_name_their_pointer
-    meters = table.fetch("meters")
-    assert_equal [0o30, "A-COUNTER-BLOCK-BASE"], [meters.fetch("first"), meters.dig("first_symbol", "name")]
-    assert_equal ["%COUNTER-BLOCK-A-MEM-ADDRESS", 0o21], meters.values_at("pointer", "pointer_a_memory")
-    assert_equal [[0o30, %w[A-COUNTER-BLOCK-BASE A-M1]], [0o31, %w[A-M2]]],
-                 meters.fetch("entries").map { [_1.fetch("a_memory"), names(_1.fetch("microcode"))] }
-    assert_match(/read %COUNTER-BLOCK-A-MEM-ADDRESS/, meters.fetch("confirm"))
-  end
-
-  def test_meters_need_their_pointer_variable
-    refuse(/%COUNTER-BLOCK-A-MEM-ADDRESS is not in A-MEMORY-LOCATION-NAMES/,
-           CONSTANTS: CONSTANTS.sub("%COUNTER-BLOCK-A-MEM-ADDRESS", "%VAR-Q"))
+    assert(entries("m_memory_variables").none? { _1.key?("status") })
+    assert_equal "derived", table.dig("m_memory_variables", "status")
   end
 
   def test_m_memory_variables_take_their_putprop_address
@@ -411,11 +387,7 @@ class TestProfileUcode < Minitest::Test
     refuse(/FORWARDING-VIRTUAL-ADDRESS given for %OTHER/, CONSTANTS: CONSTANTS + second.sub("%REG-Q", "%OTHER"))
   end
 
-  def test_a_name_may_be_listed_once
-    refuse(/listed more than once: %VAR-P/, CONSTANTS: CONSTANTS.sub("%METER-A", "%VAR-P"))
-  end
-
-  def test_a_listed_name_must_lie_in_a_memory
-    refuse(/%VAR-P lies outside A memory/, COLD_LOAD: COLD_LOAD.sub("(+ 20 SYM", "(+ -20 SYM"))
+  def test_a_name_may_be_forwarded_once
+    refuse(/listed more than once: %REG-Q/, COLD_LOAD: COLD_LOAD.sub("'SYM:%SPARE", "'SYM:%REG-Q"))
   end
 end
