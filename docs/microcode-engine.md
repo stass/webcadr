@@ -37,12 +37,15 @@ from power-on to macroinstruction 200,000,000, past the Listener
 |---|---|---|---|---|
 | usim, native `-O3` | 7,376,377,010 | 184.9 s, 187.0 s | 39.9, 39.5 | 1.08, 1.07 |
 | usim, Wasm32 under V8 | 7,376,377,010 | 205.1 s, 204.3 s | 36.0, 36.1 | 0.98, 0.98 |
-| CADR, 180 ns cycle (upper bound) | | | at most 5.56 | about 0.15 |
+| CADR, nominal 180 ns cycle, no waits | | | at most 5.56 | about 0.15 (estimate) |
 
 The window costs 36.9 microinstructions per macroinstruction, a figure that
 includes the PROM, the cold boot, paging, interrupts and waiting, and is
 specific to this boot and its time rule. Wasm costs 1.10 times native. The
 native run is at least 7 times a CADR and the Wasm run at least 6.4 times.
+The CADR row is its nominal 180 ns microcycle at Normal speed, ignoring
+the ILONG bit and memory waits
+([cycle time](../profiles/100/evidence/cycle-time.md)).
 The figures are one host and one Wasm engine; section 11.5 repeats them on
 this engine.
 
@@ -1385,8 +1388,9 @@ switch is built before a measurement asks for one.
 | T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 on two of the three workloads below; below that it stays off and the result is reported |
 | T2 | 10 M macroinstructions/s on macrocode-bound workloads | | An estimate | T2 lands at 2 times T1 on two workloads; below that it is not extended |
 
-For scale, a CADR runs at most 5.56 M steps/s, about 0.15 M
-macroinstructions/s on the boot workload.
+For scale, a CADR runs at most 5.56 M steps/s (its nominal 180 ns
+microcycle, ignoring the ILONG bit and memory waits; section 1.2), about
+0.15 M macroinstructions/s on the boot workload.
 
 Workloads, each a recorded event log over the release disk: the
 deterministic boot to boundary 200,000,000 (7,376,377,010 steps in the

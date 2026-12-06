@@ -1056,7 +1056,9 @@ input latency, and for T1 and T2 the build time, module size and time to
 instantiate. Reports go to the results repository and are cited by path
 and commit.
 
-For scale: a CADR runs at most 5.56 M steps per second, about 0.15 M
+For scale: a CADR runs at most 5.56 M steps per second (its nominal
+180 ns microcycle, ignoring the ILONG bit and memory waits:
+[cycle time](profiles/100/evidence/cycle-time.md)), about 0.15 M
 macroinstructions per second on the boot workload. usim, a plain C
 microinstruction interpreter, ran the deterministic boot to boundary
 200,000,000 at 39.9 M steps per second natively and 36.0 M in Wasm under
