@@ -239,17 +239,19 @@ word_forms(const lm_cadr_fields_t *f, uint64_t word)
 }
 
 /*
- * The first form S1 to S7 among forms, or LM_CADR_CAUSE_NONE. S3 is bit
- * 24 of an ALU or BYTE destination, whatever bit 25 selects (4.2).
+ * The first form S1 to S7 among the forms of the word f decodes, or
+ * LM_CADR_CAUSE_NONE. Form DEST_UNUSED_24 is bit 24 of any ALU or BYTE
+ * destination, as the census counts it; it stops (S3) only with
+ * dest_a_select clear, since with bit 25 set bit 24 has no effect (4.2).
  */
 static lm_cadr_cause_t
-stop_form(uint32_t forms)
+stop_form(const lm_cadr_fields_t *f, uint32_t forms)
 {
 	if (forms & FORM(STATISTICS))
 		return LM_CADR_CAUSE_S1_STATISTICS;
 	if (forms & FORM(M_SOURCE))
 		return LM_CADR_CAUSE_S2_M_SOURCE;
-	if (forms & FORM(DEST_UNUSED_24))
+	if ((forms & FORM(DEST_UNUSED_24)) && !f->dest_a_select)
 		return LM_CADR_CAUSE_S3_DEST_UNUSED_24;
 	if (forms & FORM(DEST_FUNCTIONAL))
 		return LM_CADR_CAUSE_S4_DEST_FUNCTIONAL;
@@ -304,7 +306,7 @@ lm_cadr_word_class(uint64_t word)
 
 	return (lm_cadr_word_class_t){
 	    .forms = forms,
-	    .stop = stop_form(forms),
+	    .stop = stop_form(&f, forms),
 	    .reserved_source = f.m_functional &&
 	                       (f.m_address == LM_CADR_MSRC_RESERVED_13 ||
 	                        f.m_address == LM_CADR_MSRC_RESERVED_22)};
@@ -540,7 +542,11 @@ write_destination(step_t *s, const lm_cadr_fields_t *f, uint32_t o)
 	s->executed.written = true;
 	s->executed.dest = f->destination;
 	s->executed.out = o;
-	/* dest_unused_24 is clear: stop_form() refused it set (S3). */
+	/*
+	 * With dest_a_select set, A memory at bits 23-14 is the one write and
+	 * dest_unused_24 has no effect; with dest_a_select clear, stop_form()
+	 * refused dest_unused_24 set (S3).
+	 */
 	if (f->dest_a_select) {
 		*lm_cadr_a(m, f->dest_a_address) = o;
 		return true;
@@ -1026,7 +1032,7 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 
 		uint32_t forms = word_forms(&f, s.word);
 
-		lm_cadr_cause_t form = stop_form(forms);
+		lm_cadr_cause_t form = stop_form(&f, forms);
 
 		if (form != LM_CADR_CAUSE_NONE)
 			return stop_step(&s, LM_CADR_UNIMPLEMENTED, form);

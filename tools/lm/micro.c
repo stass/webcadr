@@ -83,7 +83,7 @@ cause_name(lm_cadr_cause_t cause)
 	case LM_CADR_CAUSE_NONE: return "none";
 	case LM_CADR_CAUSE_S1_STATISTICS: return "S1 statistics bit";
 	case LM_CADR_CAUSE_S2_M_SOURCE: return "S2 functional source";
-	case LM_CADR_CAUSE_S3_DEST_UNUSED_24: return "S3 destination bit 24";
+	case LM_CADR_CAUSE_S3_DEST_UNUSED_24: return "S3 destination bit 24, bit 25 clear";
 	case LM_CADR_CAUSE_S4_DEST_FUNCTIONAL: return "S4 functional destination";
 	case LM_CADR_CAUSE_S5_POP_AND_PUSH: return "S5 pop and push";
 	case LM_CADR_CAUSE_S6_JUMP_TEST: return "S6 JUMP condition";

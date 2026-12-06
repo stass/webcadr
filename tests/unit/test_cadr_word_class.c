@@ -33,6 +33,18 @@ LM_TEST(cadr_word_class_of_the_all_zero_word_is_plain)
 	LM_CHECK(c.forms == 0);
 }
 
+/*
+ * 2.3, 4.2: with bit 25 set, bit 24 of the destination has no effect; the
+ * word keeps the census form.
+ */
+LM_TEST(cadr_word_class_a_memory_destination_with_bit_24_has_no_stop)
+{
+	lm_cadr_word_class_t c = lm_cadr_word_class(F(DEST_A_SELECT, 1) | F(DEST_UNUSED_24, 1) |
+	                                            F(DEST_A_ADDRESS, 01777));
+
+	LM_CHECK(c.stop == LM_CADR_CAUSE_NONE && (c.forms & FORM_BIT(DEST_UNUSED_24)));
+}
+
 LM_TEST(cadr_word_class_names_the_stop_form_and_the_form_bit)
 {
 	struct {
@@ -45,8 +57,6 @@ LM_TEST(cadr_word_class_names_the_stop_form_and_the_form_bit)
 	    {msrc(31), LM_CADR_CAUSE_S2_M_SOURCE, FORM_BIT(M_SOURCE)},
 	    {F(DEST_FUNCTIONAL, 3), LM_CADR_CAUSE_S4_DEST_FUNCTIONAL, FORM_BIT(DEST_FUNCTIONAL)},
 	    {F(DEST_FUNCTIONAL, 31), LM_CADR_CAUSE_S4_DEST_FUNCTIONAL, FORM_BIT(DEST_FUNCTIONAL)},
-	    {F(DEST_A_SELECT, 1) | F(DEST_UNUSED_24, 1), LM_CADR_CAUSE_S3_DEST_UNUSED_24,
-	     FORM_BIT(DEST_UNUSED_24)},
 	    {F(DEST_UNUSED_24, 1), LM_CADR_CAUSE_S3_DEST_UNUSED_24, FORM_BIT(DEST_UNUSED_24)},
 	    {F(DEST_UNUSED_24, 1) | F(DEST_FUNCTIONAL, 3), LM_CADR_CAUSE_S3_DEST_UNUSED_24,
 	     FORM_BIT(DEST_UNUSED_24)},

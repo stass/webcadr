@@ -268,7 +268,6 @@ LM_TEST(cadr_step_each_stop_form_leaves_the_state_unchanged)
 	    {jump(LM_CADR_XFER_BRANCH, 0, 5) | msrc(19), LM_CADR_CAUSE_S2_M_SOURCE},
 	    {dispatch(0, msrc(23)), LM_CADR_CAUSE_S2_M_SOURCE},
 	    {alu(LM_CADR_ALU_SETM, msrc(31)), LM_CADR_CAUSE_S2_M_SOURCE},
-	    {alu(LM_CADR_ALU_SETM, dest_a(1) | F(DEST_UNUSED_24, 1)), LM_CADR_CAUSE_S3_DEST_UNUSED_24},
 	    {alu(LM_CADR_ALU_SETM, F(DEST_UNUSED_24, 1) | F(DEST_M_ADDRESS, 6)),
 	     LM_CADR_CAUSE_S3_DEST_UNUSED_24},
 	    {alu(LM_CADR_ALU_SETO, F(DEST_UNUSED_24, 1) | dest_f(LM_CADR_DEST_PDL_BUFFER_POINTER)),
@@ -516,6 +515,49 @@ LM_TEST(cadr_step_destinations_write_m_and_a_as_their_select_bits_say_usim_defau
 	LM_CHECK(m->m_memory[3] == 42 && m->a_memory[3] == 42);
 	LM_CHECK(m->a_memory[4] == ONES && m->m_memory[4] == 0);
 	LM_CHECK(m->m_memory[0] == ONES && m->a_memory[0] == ONES);
+}
+
+/*
+ * 2.3, 4.2, 7.8 (contract section 14): TV-DRAW-CHAR at 22404-22405 for a
+ * font of raster width 32. The ALU word writes M-Q (0) minus A location
+ * 576 (040) to OA-REG-LOW; the BYTE word 600111001110000, an LDB of M
+ * location 22 into M location 22, then executes as 600111377777740: a
+ * DPB of length 32 into A location 1777, with bits 25 and 24 set. Its
+ * misc field is 3, so LC sets the rotation (6.1): LC 2, in halfwords,
+ * gives rotation 0 and the mask of all 32 bits, so O is M location 22.
+ */
+LM_TEST(cadr_step_oa_built_dest_with_bits_25_and_24_writes_a_at_bits_23_to_14)
+{
+	const uint32_t x = UINT32_C(0x12345678);
+	lm_cadr_t *m = machine_at(022404);
+
+	m->interrupt_control = 0; /* bit 29 clear: halfwords */
+	m->lc = 2;
+	m->m_memory[3] = 0; /* M-Q */
+	m->a_memory[0576] = 040;
+	m->m_memory[022] = x;
+	m->a_memory[022] = x;
+	put(m, 022404, alu(LM_CADR_ALU_M_A_1, F(CARRY_IN, 1) | F(M_ADDRESS, 3) | F(A_SOURCE, 0576) |
+	                                          dest_f(LM_CADR_DEST_OA_REG_LOW)));
+	put(m, 022405, UINT64_C(0600111001110000));
+	step_ok(m);
+	LM_CHECK(m->pending.oa == UINT64_C(0377777740));
+	step_ok(m);
+	LM_CHECK(m->opc[0] == 022405 && m->upc == 022406);
+	LM_CHECK(m->a_memory[01777] == x && m->pending.oa == 0);
+	LM_CHECK(m->m_memory[022] == x && m->a_memory[022] == x);
+	/* The bits 23-14 as dest_m_address and dest_functional name are not written. */
+	LM_CHECK(m->m_memory[037] == 0 && m->a_memory[037] == 0);
+}
+
+LM_TEST(cadr_step_dest_with_bits_25_and_24_writes_only_a_at_dest_a_address)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	put(m, 10, alu(LM_CADR_ALU_SETO, dest_a(1) | F(DEST_UNUSED_24, 1)));
+	step_ok(m);
+	LM_CHECK(m->a_memory[1] == ONES && m->m_memory[1] == 0);
+	LM_CHECK(stub.count == 0);
 }
 
 LM_TEST(cadr_step_alu_word_updates_q_before_writing_its_destination)

@@ -200,6 +200,8 @@ LM_TEST(jit_compiles_every_class_but_stop_forms_memory_writes_and_halts)
 		{ ALU_WORD | FIELD(OUTPUT_BUS, 0) | 1, true }, /* output bus 0: a census form */
 		{ ALU_WORD | DECLINED, false },             /* S1 */
 		{ ALU_WORD | FIELD(DEST_UNUSED_24, 1), false }, /* S3 */
+		/* Bit 24 with bit 25: no effect, no stop. */
+		{ BYTE_WORD | A_DESTINATION | FIELD(DEST_UNUSED_24, 1) | FIELD(BYTE_MODE, 3), true },
 		{ BYTE_WORD | FIELD(DEST_FUNCTIONAL, 3), false }, /* S4 */
 		{ JUMP_WORD, true },
 		{ JUMP_WORD | JUMP_IF_LESS | FIELD(JUMP_TRANSFER, LM_CADR_XFER_RETURN) | FIELD(POPJ, 1), true },

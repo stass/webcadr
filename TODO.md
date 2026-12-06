@@ -892,13 +892,6 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
-- [High] T0 (`src/cadr/step.c` `stop_form`): stop form S3 stops an ALU or
-  BYTE word with bits 25 and 24 set, which halts `(hacks:munch)`,
-  `(hacks:abacus-demo)` and `(hacks:crock-demo)` at 22405. Apply machine
-  contract 2.3 and 4.2: S3 only with `dest_a_select` 0, and the A write
-  address is bits 23-14 (the 4.2 vector in section 14). The pinned usim
-  fork writes the same A location and never writes outside its A memory,
-  so lockstep compares through such drawing once T0 does.
 - [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
   at one count reached the Listener without its last 22, though every
   key was delivered and recorded. That the guest loses them in its own
