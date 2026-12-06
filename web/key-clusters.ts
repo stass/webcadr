@@ -57,6 +57,46 @@ const LEGENDS: Readonly<Record<string, string>> = Object.freeze({
 export const legend = (name: string): string =>
   LEGENDS[name] ?? name.replace(/^(Left|Right) /, "").replaceAll(" ", "\n");
 
+/*
+ * The keys that act on the machine rather than type or edit text: a
+ * tap on one closes the Keys pop-up (web/main.ts), which covers the
+ * screen, so the user sees the machine answer. A tap on any other key (a
+ * parenthesis, Rubout, Quote, a hand or a thumb) leaves it open, so
+ * several can be typed in a row.
+ */
+export const ACTING_KEYS: ReadonlySet<string> = new Set([
+  "Abort", "Break", "resume", "Call", "Help", "network", "system", "terminal", "status", "macro",
+  "Clear Input", "clear screen", "hold output", "Stop Output", "End", "Line",
+]);
+
+/*
+ * A latched key's short name on Keys, by its name without the side in
+ * lower case (the key names' case varies): a shift key's prefix, a
+ * numeral, a lock's first word, Rpt for Repeat. A short name ending in
+ * a hyphen is a prefix (latchedLabel runs the prefixes together).
+ */
+const LATCHED_SHORT: Readonly<Record<string, string>> = Object.freeze({
+  control: "C-", meta: "M-", super: "S-", hyper: "H-", top: "T-", greek: "G-",
+  "roman i": "I", "roman ii": "II", "roman iii": "III", "roman iv": "IV",
+  "caps lock": "Caps", "mode lock": "Mode", "alt lock": "Alt", repeat: "Rpt",
+});
+
+/*
+ * The keys latched by a tap, as Keys names them while the pop-up is
+ * closed, short enough for a phone's Keys button: the shift keys' prefixes
+ * run together, as in C-M-, then the numerals and locks, each after a
+ * space, in the order latched. A key without a short name shows its name
+ * without its side.
+ */
+export const latchedLabel = (names: readonly string[]): string => {
+  const shorts = names.map((name) => {
+    const bare = name.replace(/^(Left|Right) /, "");
+    return LATCHED_SHORT[bare.toLowerCase()] ?? bare;
+  });
+  const prefixes = shorts.filter((short) => short.endsWith("-")).join("");
+  return [prefixes, ...shorts.filter((short) => !short.endsWith("-"))].filter((part) => part !== "").join(" ");
+};
+
 /* What arrangeKeys needs of a palette button and of a cluster. */
 export interface KeyButton {
   textContent: string | null;

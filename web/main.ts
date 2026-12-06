@@ -25,7 +25,7 @@ import { attachInput } from "./input.ts";
 import { autoSuspendChoice, autoSuspendDelay, autoSuspendOn, isMobile, LEAVE_OFFER_MS, LEAVE_STAYED_MS } from "./autosuspend.ts";
 import { Page, TEST_HOOK_GLOBAL, TEST_HOOK_PARAMETER, testHookWanted, wantsT1 } from "./page.ts";
 import { type DownloadAnswer, SCREEN_HEIGHT, SCREEN_WIDTH } from "./protocol.ts";
-import { arrangeKeys } from "./key-clusters.ts";
+import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
 import { renderHelp } from "./help.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { screenScale, storedRendering } from "./screen.ts";
@@ -42,6 +42,19 @@ const startFileButton = byId<HTMLButtonElement>("start-file");
 const diskInput = byId<HTMLInputElement>("disk");
 const palette = byId<HTMLElement>("palette");
 const textSink = byId<HTMLTextAreaElement>("text-sink");
+/*
+ * The Keys command opens and closes the pop-up menu holding the palette
+ * (on a window too narrow for the clusters beside the screen), and names
+ * the keys latched by a tap, which show so while the pop-up is closed.
+ */
+const keysButton = byId<HTMLButtonElement>("keys");
+const keysMenu = byId<HTMLElement>("keys-menu");
+const keysLatched = byId<HTMLElement>("keys-latched");
+const showKeys = (open: boolean) => {
+  keysMenu.hidden = !open;
+  keysButton.setAttribute("aria-expanded", String(open));
+};
+keysButton.onclick = () => showKeys(Boolean(keysMenu.hidden));
 const exportButton = byId<HTMLButtonElement>("export");
 const resetButton = byId<HTMLButtonElement>("reset");
 const coldBootButton = byId<HTMLButtonElement>("cold-boot");
@@ -155,7 +168,10 @@ const page = new Page({
   pauseButton: byId<HTMLButtonElement>("pause"),
   suspendDelay: () => autoSuspendDelay(suspendChoice, mobile),
 }, (send) => attachInput({ screen: canvas, sink: textSink, document, window, palette,
-  scale: () => shownScale }, send));
+  scale: () => shownScale,
+  latched: (names) => { keysLatched.textContent = latchedLabel(names); },
+  /* A tapped key that acts on the machine (ACTING_KEYS) closes the pop-up over the monitor, so the user sees the machine answer it. */
+  tappedKey: (name) => { if (ACTING_KEYS.has(name)) showKeys(false); } }, send));
 page.watch(window);
 /* web/input.ts filled the palette above; its keys go to their clusters as keycaps (web/key-clusters.ts). */
 arrangeKeys<HTMLButtonElement>(palette.querySelectorAll<HTMLButtonElement>(":scope > button"), byId("keys-shift"), byId("keys-command"));
@@ -288,14 +304,6 @@ watchRatio();
 const diskName = byId<HTMLElement>("disk-name");
 diskInput.onchange = () => {
   diskName.textContent = diskInput.files?.[0]?.name ?? "";
-};
-
-/* The Keys command opens and closes the pop-up menu holding the palette (on a window too narrow for the clusters beside the screen). */
-const keysButton = byId<HTMLButtonElement>("keys");
-const keysMenu = byId<HTMLElement>("keys-menu");
-keysButton.onclick = () => {
-  keysMenu.hidden = !keysMenu.hidden;
-  keysButton.setAttribute("aria-expanded", String(!keysMenu.hidden));
 };
 
 /*

@@ -337,7 +337,7 @@ const event = (type, fields = {}) => Object.assign(new Event(type, { cancelable:
 const pointer = (type, fields = {}) => event(type, { isPrimary: true, metaKey: false, ...fields });
 const key = (type, code, more = {}) => event(type, { code, repeat: false, metaKey: false, ...more });
 
-function page() {
+function page(callbacks = {}) {
   const document = new FakeDocument();
   const screen = new FakeElement();
   screen.owner = document;
@@ -346,7 +346,7 @@ function page() {
   const palette = new FakeElement("p");
   const window = new EventTarget();
   const { sent, send } = recorder();
-  const input = attachInput({ screen, sink, document, window, palette, scale: () => 2 }, send);
+  const input = attachInput({ screen, sink, document, window, palette, scale: () => 2, ...callbacks }, send);
   /* Keys reach the document's capture listeners; the fake has no tree to propagate through. */
   const type = (code) => {
     const d = key("keydown", code);
@@ -725,6 +725,123 @@ test("a touch taps a keycap, which shows latched and pressed, and keeps the focu
   assert.deepEqual(sent, [press("Left control"), ...tapped("X"), release("Left control")]);
   assert.equal(control.getAttribute("aria-pressed"), null);
   assert.equal(control.dataset.latch, undefined);
+});
+
+test("a tap's end on the screen is prevented and a mouse press there moves no focus, both prevented, so iOS makes no mouse press to take the focus", () => {
+  const { screen, sink, document, sent } = page();
+  const touch = (type) => screen.dispatchEvent(pointer(type, { pointerId: 3, pointerType: "touch", clientX: 5, clientY: 5 }));
+  for (let tap = 0; tap < 2; tap++) {
+    touch("pointerdown");
+    touch("pointerup");
+    /* What iOS WebKit sends after a tap's pointerup: the touch's end, then, unless that was prevented, a mouse press. */
+    const end = event("touchend");
+    screen.dispatchEvent(end);
+    assert.equal(end.defaultPrevented, true, "the tap makes no mouse press or click");
+    const press = event("mousedown");
+    screen.dispatchEvent(press);
+    assert.equal(press.defaultPrevented, true, "a mouse press that comes all the same moves no focus");
+    assert.equal(document.activeElement, sink);
+  }
+  /* The sink kept the focus, so only the first tap was the one that opens the soft keyboard: the second clicked MOUSE-L. */
+  assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
+});
+
+test("a touch's tap on a keycap that types its key tells the page, one that latches does not; the page is told the latched keys", () => {
+  const told = [];
+  const { screen, palette, sent } = page({ latched: (names) => told.push(["latched", [...names]]), tappedKey: (name) => told.push(["tapped", name]) });
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 0, clientY: 0 }));
+  const tap = (name) => palette.children.find((b) => b.textContent === name)
+    .dispatchEvent(pointer("pointerdown", { pointerId: 2, pointerType: "touch", button: 0 }));
+  tap("Left control");
+  tap("Left Meta");
+  tap("Caps Lock");
+  assert.deepEqual(told, [["latched", ["Left control"]], ["latched", ["Left control", "Left Meta"]],
+    ["latched", ["Left control", "Left Meta", "Caps Lock"]]], "a shifting or lock key only latches");
+  told.length = 0;
+  sent.length = 0;
+  tap("Abort");
+  assert.deepEqual(sent, [press("Left control"), press("Left Meta"), ...tapped("Abort"), release("Left Meta"), release("Left control")],
+    "ABORT reaches the guest inside the latched keys");
+  assert.deepEqual(told, [["latched", ["Left Meta", "Caps Lock"]], ["latched", ["Caps Lock"]], ["tapped", "Abort"]],
+    "the latched keys let go after ABORT, the locked one stays, and the page is told the key typed");
+  told.length = 0;
+  tap("Open parenthesis");
+  tap("rubout");
+  assert.deepEqual(told, [["tapped", "Open parenthesis"], ["tapped", "rubout"]], "a character or editing key is told by name too");
+});
+
+test("a two-finger tap clicks MOUSE-R, a three-finger tap MOUSE-M, whichever finger lifts first; a multi-finger touch never moves the cursor", () => {
+  const { screen, sent } = page();
+  const finger = (type, id, x, y) => screen.dispatchEvent(pointer(type, { pointerId: id, isPrimary: id === 1,
+    pointerType: "touch", clientX: x, clientY: y }));
+  finger("pointerdown", 1, 0, 0);
+  finger("pointerup", 1, 0, 0);
+  assert.deepEqual(sent, [], "the tap that opens the soft keyboard clicks nothing");
+  const click = (switches) => [{ type: "mouse", dx: 0, dy: 0, switches }, { type: "mouse", dx: 0, dy: 0, switches: 0 }];
+
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerdown", 2, 80, 50);
+  finger("pointermove", 1, 53, 51);
+  finger("pointerup", 1, 53, 51);
+  assert.deepEqual(sent, [], "no click while a finger is still down, and no motion");
+  finger("pointerup", 2, 80, 50);
+  assert.deepEqual(sent, click(4), "two fingers click MOUSE-R");
+  sent.length = 0;
+
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerdown", 2, 80, 50);
+  finger("pointerdown", 3, 110, 50);
+  finger("pointerup", 3, 110, 50);
+  finger("pointerup", 2, 80, 50);
+  finger("pointerup", 1, 50, 50);
+  assert.deepEqual(sent, click(2), "three fingers click MOUSE-M, however many remain at the end");
+  sent.length = 0;
+
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerdown", 2, 80, 50);
+  finger("pointermove", 2, 120, 50);
+  finger("pointerup", 2, 120, 50);
+  finger("pointerup", 1, 50, 50);
+  assert.deepEqual(sent, [], "a two-finger drag clicks nothing and moves nothing");
+
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerdown", 2, 80, 50);
+  finger("pointercancel", 2, 80, 50);
+  finger("pointerup", 1, 50, 50);
+  assert.deepEqual(sent, [], "a cancelled touch clicks nothing");
+  for (let id = 1; id <= 4; id++) finger("pointerdown", id, 10 * id, 10);
+  for (let id = 1; id <= 4; id++) finger("pointerup", id, 10 * id, 10);
+  assert.deepEqual(sent, [], "four fingers click nothing");
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerup", 1, 50, 50);
+  assert.deepEqual(sent, click(1), "one finger, after them, clicks MOUSE-L");
+});
+
+test("a touch's fingers each keep within the tap slop, a lost lift is forgotten at the next touch, and the keyboard-opening touch clicks with no finger", () => {
+  const { screen, sent } = page();
+  const finger = (type, id, x, y) => screen.dispatchEvent(pointer(type, { pointerId: id, isPrimary: id === 1,
+    pointerType: "touch", clientX: x, clientY: y }));
+  const click = (switches) => [{ type: "mouse", dx: 0, dy: 0, switches }, { type: "mouse", dx: 0, dy: 0, switches: 0 }];
+  /* The touch that opens the soft keyboard, a second finger landing in it. */
+  finger("pointerdown", 1, 0, 0);
+  finger("pointerdown", 2, 30, 0);
+  finger("pointerup", 2, 30, 0);
+  finger("pointerup", 1, 0, 0);
+  assert.deepEqual(sent, [], "a second finger does not make the opening touch click");
+
+  /* Three fingers each 3px astray: under the slop each, over it together. */
+  for (const id of [1, 2, 3]) finger("pointerdown", id, 40 * id, 50);
+  for (const id of [1, 2, 3]) finger("pointerup", id, 40 * id + 3, 50);
+  assert.deepEqual(sent, click(2), "three fingers each within the slop click MOUSE-M");
+  sent.length = 0;
+
+  /* A second finger whose lift never comes: the next primary finger begins a fresh touch. */
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerdown", 2, 80, 50);
+  finger("pointerup", 1, 50, 50);
+  finger("pointerdown", 1, 50, 50);
+  finger("pointerup", 1, 50, 50);
+  assert.deepEqual(sent, click(1), "a single tap after a lost lift clicks MOUSE-L");
 });
 
 test("each lock key is a shifting key, and focus loss releases a lock tapped down and shows it up", () => {

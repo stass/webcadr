@@ -26,8 +26,8 @@ const TYPED = "(+ 1 2)";
 /* The Space Cadet keys that type TYPED and a Return, in turn. */
 const KEYS = ["Open parenthesis", ["Equals"], "Space", "One", "Space", "Two", "Close parenthesis", "Return"];
 
-const shot = async (page, name) => {
-  if (process.env.SCREENSHOTS !== undefined) await page.screenshot({ path: join(process.env.SCREENSHOTS, `ios-${name}.png`) });
+const shot = async (page, name, prefix = "ios") => {
+  if (process.env.SCREENSHOTS !== undefined) await page.screenshot({ path: join(process.env.SCREENSHOTS, `${prefix}-${name}.png`) });
 };
 
 /* Whether the element's box lies within the viewport's width. */
@@ -89,6 +89,75 @@ test("chromium as an iPhone: a tap opens typing, the soft keyboard's text reache
       return (a === b && !before.has(a)) || undefined;
     }, { timeout: 120_000, interval: 100 });
     await shot(page, "listener");
+
+    for (const session of [phone, desk]) {
+      assert.equal((await hook(session.page, "status")).failure, null);
+      assert.deepEqual(session.errors, []);
+      assert.deepEqual(session.offsite, [], "no request left 127.0.0.1");
+    }
+  });
+
+/* An iPhone's viewport with the soft keyboard up. */
+const IPHONE_TYPING = { ...IPHONE, viewport: { width: 390, height: 664 } };
+
+test("chromium as an iPhone: taps keep the text sink focused while typing, ABORT from Keys stops (loop) and closes the pop-up, a latch shows on Keys",
+  { skip: skipReason("chromium"), timeout: 300_000 }, async (t) => {
+    const server = await serve();
+    t.after(() => server.close());
+    const [phone, desk] = await Promise.all([openPage("chromium", server.origin, IPHONE_TYPING), openPage("chromium", server.origin)]);
+    t.after(() => Promise.all([phone.close(), desk.close()]));
+    await Promise.all([whenRunning(phone.page), whenRunning(desk.page)]);
+    const { page } = phone;
+    const focused = () => page.evaluate(() => document.activeElement?.id);
+    const screen = () => hook(page, "rowsDigest", 0, WHO_LINE_TOP);
+
+    /* A tap opens typing; the characters typed one by one, and taps on the screen between them, keep the sink focused. */
+    await page.tap("#screen");
+    for (const char of "(loop)") {
+      await page.keyboard.insertText(char);
+      assert.equal(await focused(), "text-sink");
+    }
+    await page.tap("#screen", { position: { x: 100, y: 100 } });
+    assert.equal(await focused(), "text-sink", "a tap on the screen while typing keeps the soft keyboard");
+    await page.keyboard.insertText("\n");
+    /* The desktop is sent the same: the keys, the second tap's click of MOUSE-L, then Return. */
+    const deskKey = async (name) => {
+      await hook(desk.page, "key", name, true);
+      await hook(desk.page, "key", name, false);
+    };
+    for (const name of ["Open parenthesis", "L/lambda", "O", "O", "P", "Close parenthesis"]) await deskKey(name);
+    await hook(desk.page, "mouse", 0, 0, 1);
+    await hook(desk.page, "mouse", 0, 0, 0);
+    await deskKey("Return");
+    /* (loop) runs: its screen holds still, the who-line aside. */
+    await page.waitForTimeout(2000);
+    const busy = await screen();
+
+    /* ABORT from the Keys pop-up stops it, closes the pop-up and leaves the Listener where a desktop's ABORT does. */
+    await page.tap("#keys");
+    await page.locator('#keys-command button[aria-label="Abort"]').tap();
+    assert.equal(await page.locator("#keys-menu").isHidden(), true, "a command key closes the pop-up");
+    assert.equal(await page.getAttribute("#keys", "aria-expanded"), "false");
+    await deskKey("Abort");
+    await waitFor("the phone's screen to show the Abort the desktop's does", async () => {
+      const [a, b] = await Promise.all([page, desk.page].map((p) => hook(p, "rowsDigest", 0, WHO_LINE_TOP)));
+      return (a === b && a !== busy) || undefined;
+    }, { timeout: 120_000, interval: 100 });
+
+    /* A latched CONTROL is lit on its keycap and named on Keys while the pop-up is closed, and lets go after the next key. */
+    await page.tap("#keys");
+    const control = page.locator('#keys-shift button[aria-label="Left control"]');
+    await control.tap();
+    assert.equal(await control.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#keys-menu").isVisible(), true, "a shift key leaves the pop-up open");
+    await shot(page, "latched-open", "touch");
+    await page.tap("#keys");
+    assert.equal(await page.textContent("#keys-latched"), "C-");
+    await shot(page, "latched-closed", "touch");
+    await page.tap("#screen");
+    await page.keyboard.insertText("g");
+    assert.equal(await page.textContent("#keys-latched"), "");
+    assert.equal(await control.getAttribute("aria-pressed"), null);
 
     for (const session of [phone, desk]) {
       assert.equal((await hook(session.page, "status")).failure, null);

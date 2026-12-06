@@ -60,6 +60,18 @@ path with single slashes.
 The Listener reads a form as soon as its last parenthesis closes; RETURN
 is not needed after a form.
 
+On a phone or tablet the first tap on the screen opens the soft keyboard
+and clicks nothing. After that a finger dragged over the screen moves the
+arrow by its motion, and a tap clicks: one finger is the left button
+(MOUSE-L), two fingers together the right (MOUSE-R) and three the middle
+(MOUSE-M). The arrow stops moving once a second finger lands. A phone
+may keep a three-finger tap for itself (an iPhone's editing bar), and then
+MOUSE-M is not reachable by touch. A tap on a keycap in the **Keys**
+pop-up latches a modifier, named on Keys while the pop-up is closed (C-M-
+for CONTROL and META), and types the next key inside it. A command key such as ABORT closes the pop-up, so
+you see the machine answer; a parenthesis, RUBOUT or another typing key
+leaves it open for the next.
+
 ## Show-offs
 
 ### 1. Draw on the screen

@@ -861,7 +861,7 @@ let loads = 0;
 async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
   const ids = ["status", "notices", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
-    "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "pause",
+    "keys", "keys-menu", "keys-latched", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "speed", "help-body", "pause",
     "leave-offer", "leave-pause", "suspend-hidden", "suspend-kept", "menu", "menu-toggle", "menu-storage"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;

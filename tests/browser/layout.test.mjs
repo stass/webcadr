@@ -7,7 +7,8 @@
 // screen lies wholly within the window's width, the command bar's
 // commands do not overlap and each can be scrolled to (on a short
 // window the bar is one row that scrolls sideways), a touch device's commands are at least 40px tall,
-// the Help panel and the Keys pop-up fit the window, and the maker strip stays one line in its box. On a
+// the Help panel and the Keys pop-up fit the window, two keys latched by touch are named whole on Keys,
+// and the maker strip stays one line in its box. On a
 // phone's width the bar is one row, Keys, Pause, Help and Menu, and Menu opens a sheet in which every
 // other command is reachable, How it works among them. The machine need not run: the layout is the
 // page's alone. With SCREENSHOTS set to a directory, each window's page
@@ -21,6 +22,7 @@ import { openPage, serve, skipReason, waitFor } from "./harness.mjs";
 const TOUCH = { isMobile: true, hasTouch: true };
 const WINDOWS = {
   "phone-portrait": { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, ...TOUCH },
+  "small-phone-portrait": { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, ...TOUCH },
   "phone-landscape": { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, ...TOUCH },
   /* Narrower than the command bar's one row, which then scrolls sideways. */
   "small-phone-landscape": { viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, ...TOUCH },
@@ -90,7 +92,28 @@ for (const [name, options] of Object.entries(WINDOWS)) {
           box: document.getElementById("keys-menu").getBoundingClientRect().toJSON() }));
         assert.ok(keys.scrollWidth <= width && within(keys.box, width), "the Keys pop-up fits the width");
         assert.ok(keys.box.top >= 0 && keys.box.bottom <= height, "the Keys pop-up fits the height, scrolling within");
-        await page.click("#keys");
+        if (options.hasTouch) {
+          /* Two keys latched by touch are named whole on Keys, within its button. */
+          for (const name of ["Left control", "Left Meta"]) await page.locator(`#keys-shift button[aria-label="${name}"]`).tap();
+          await page.tap("#keys");
+          const label = await page.evaluate(() => {
+            const element = document.getElementById("keys-latched");
+            return { text: element.textContent, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+              box: element.getBoundingClientRect().toJSON(), button: document.getElementById("keys").getBoundingClientRect().toJSON() };
+          });
+          assert.equal(label.text, "C-M-");
+          assert.ok(label.scrollWidth <= label.clientWidth, `the label's ${label.scrollWidth}px fit its ${label.clientWidth}px`);
+          assert.ok(label.box.left >= label.button.left && label.box.right <= label.button.right, "the label lies within Keys");
+          assert.ok(within(label.button, width), "Keys, named, fits the width");
+          /* A typed key lets them go; a typing key leaves the pop-up open. */
+          await page.tap("#keys");
+          await page.locator('#keys-command button[aria-label="Open parenthesis"]').tap();
+          assert.equal(await page.locator("#keys-menu").isVisible(), true, "a typing key leaves the pop-up open");
+          await page.tap("#keys");
+          assert.equal(await page.textContent("#keys-latched"), "");
+        } else {
+          await page.click("#keys");
+        }
       }
 
       const maker = await page.evaluate(() => {

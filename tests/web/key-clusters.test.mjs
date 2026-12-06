@@ -8,8 +8,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeKeys, COMMAND_KEYS, legend, SHIFT_KEYS } from "../../web/key-clusters.ts";
-import { FUNCTION_KEYS, PALETTE_KEYS } from "../../web/keymap.ts";
+import { ACTING_KEYS, arrangeKeys, COMMAND_KEYS, latchedLabel, legend, SHIFT_KEYS } from "../../web/key-clusters.ts";
+import { CADET_SHIFTING, FUNCTION_KEYS, LOCK_KEYS, PALETTE_KEYS } from "../../web/keymap.ts";
 
 /* A palette button as web/input.ts makes it: named by its text. */
 const button = (name) => {
@@ -111,4 +111,30 @@ test("a key a function key presses names it on its cap, and only those do", () =
     .map((b) => [b.attributes.get("aria-label"), b.dataset.fkey]));
   assert.deepEqual(fkeys, new Map(FUNCTION_KEYS.map(([code, name]) => [name, code])));
   assert.equal(fkeys.get("system"), "F1");
+});
+
+test("Keys names the latched keys short: the prefixes run together, then numerals and locks, in the order latched", () => {
+  assert.equal(latchedLabel([]), "");
+  assert.equal(latchedLabel(["Left control", "Left Meta"]), "C-M-");
+  assert.equal(latchedLabel(["Left super", "Left Hyper", "Left Top", "Left Greek"]), "S-H-T-G-");
+  assert.equal(latchedLabel(["Right Super", "Right Meta"]), "S-M-", "either side, whatever the name's case");
+  assert.equal(latchedLabel(["Caps Lock", "Left control", "Roman III", "Left Meta"]), "C-M- Caps III");
+  assert.equal(latchedLabel(["Roman I", "Roman II", "Roman IV", "Mode lock", "Alt Lock"]), "I II IV Mode Alt");
+  assert.equal(latchedLabel(["Left Shift"]), "Shift", "a key without a short name shows its name without its side");
+});
+
+test("every latching palette key has a short name on Keys", () => {
+  const latching = [...PALETTE_KEYS].filter((name) => LOCK_KEYS.has(name) || CADET_SHIFTING.has(name) || name.startsWith("Roman "));
+  assert.ok(latching.length >= 13);
+  for (const name of latching) assert.ok(latchedLabel([name]).length <= 4, `${name} shows as ${latchedLabel([name])}`);
+});
+
+test("only the command keys that act on the machine close the Keys pop-up; typing and editing keys leave it open", () => {
+  assert.deepEqual([...ACTING_KEYS].filter((name) => !COMMAND_KEYS.includes(name)), [], "each is a command key");
+  for (const name of ["Abort", "Break", "resume", "Call", "Help", "network", "system", "terminal", "status", "macro",
+    "Clear Input", "clear screen", "hold output", "Stop Output", "End", "Line"]) assert.ok(ACTING_KEYS.has(name), name);
+  for (const name of ["Open parenthesis", "Close parenthesis", "plus-minus", "{", "}", "rubout", "Delete", "Quote",
+    "Overstrike", "Alt Mode", "Hand Left", "Hand Right", "Up Thumb", "Down Thumb", "Roman I", "Repeat"]) {
+    assert.ok(!ACTING_KEYS.has(name), name);
+  }
 });

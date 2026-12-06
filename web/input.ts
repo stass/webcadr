@@ -230,6 +230,9 @@ export const DOUBLE_TAP_MS = 400;
 const TAPPED = "tap";
 const latchSource = (name: string) => `latch:${name}`;
 
+/* Whether a tap on the key latches or locks it (Latches) rather than typing it. */
+export const latching = (name: string): boolean => LOCK_KEYS.has(name) || CADET_SHIFTING.has(name);
+
 /*
  * The palette by touch, and the keys typed as characters (TextInput): a
  * finger cannot hold a keycap while the soft keyboard types, so a tap
@@ -283,6 +286,11 @@ export class Latches {
 
   latch(name: string): Latch {
     return this.latches.get(name) ?? "off";
+  }
+
+  /* The keys latched or locked, in the order first tapped. */
+  held(): string[] {
+    return [...this.latches].filter(([, latch]) => latch !== "off").map(([name]) => name);
   }
 
   private tapShift(name: string): void {
@@ -411,6 +419,8 @@ export class TextInput {
 
 /* The fields of a PointerEvent TouchMouse reads. */
 export interface TouchFields {
+  pointerId: number;
+  isPrimary: boolean; /* the first finger of a touch: no other was down as it landed */
   clientX: number;
   clientY: number;
 }
@@ -418,50 +428,71 @@ export interface TouchFields {
 /* A touch that moves less than this far in all (CSS pixels) is a tap. */
 export const TAP_SLOP = 8;
 
+/* The DOM buttons a tap of one, two or three fingers clicks: MOUSE-L, MOUSE-R and MOUSE-M (switchesOf). */
+const TAP_BUTTONS: readonly number[] = [1, 2, 4];
+
 /*
- * A finger on the screen as the mouse: a drag
- * moves the cursor by the finger's motion, as relative motion through
- * Mouse (so scaled as the mouse's is), and a tap, a touch that moved less
- * than TAP_SLOP in all, clicks MOUSE-L when the finger lifts. A touch
+ * Fingers on the screen as the mouse. A touch is every finger from the
+ * first one down (the browser's primary touch pointer) to the last one
+ * up. One finger's drag moves the cursor by the finger's motion, as
+ * relative motion through Mouse (so scaled as the mouse's is); once a
+ * second finger lands the touch moves the cursor no further. A tap, a
+ * touch none of whose fingers moved TAP_SLOP or more, clicks when the
+ * last finger lifts: MOUSE-L for one finger, MOUSE-R for two, MOUSE-M for
+ * three (the most down at once); four or more click nothing. A touch
  * presses no button while it moves, so a drag never drags in the guest.
+ * A primary finger always begins a fresh touch, so a finger whose lift
+ * never arrived is forgotten then rather than counted as still down.
  */
 export class TouchMouse {
   private readonly mouse: Mouse;
-  private last: TouchFields | undefined;
-  private travel = 0;
+  /* Each finger down, by pointer id: where it was last seen and how far it has moved. */
+  private readonly fingers = new Map<number, { clientX: number; clientY: number; travel: number }>();
+  /* The most fingers down at once in this touch, which picks the button its tap clicks. */
+  private mostDown = 0;
+  /* Whether this touch may click: false for the touch that only opens the soft keyboard. */
   private click = true;
 
   constructor(mouse: Mouse) {
     this.mouse = mouse;
   }
 
-  /* A touch begins; one that only opens the soft keyboard (click false) clicks nothing when it lifts. */
+  /* A finger lands; the primary one begins a touch, which clicks nothing when it ends if click is false. */
   down(event: TouchFields, click = true): void {
-    this.last = { clientX: finite(event.clientX), clientY: finite(event.clientY) };
-    this.travel = 0;
-    this.click = click;
+    if (event.isPrimary) {
+      this.fingers.clear();
+      this.mostDown = 0;
+      this.click = click;
+    }
+    this.fingers.set(event.pointerId, { clientX: finite(event.clientX), clientY: finite(event.clientY), travel: 0 });
+    this.mostDown = Math.max(this.mostDown, this.fingers.size);
   }
 
   move(event: TouchFields): void {
-    if (this.last === undefined) return;
+    const last = this.fingers.get(event.pointerId);
+    if (last === undefined) return;
     const [x, y] = [finite(event.clientX), finite(event.clientY)];
-    const [dx, dy] = [x - this.last.clientX, y - this.last.clientY];
-    this.last = { clientX: x, clientY: y };
-    this.travel += Math.hypot(dx, dy);
-    this.mouse.pointer({ movementX: dx, movementY: dy, buttons: 0 });
+    const [dx, dy] = [x - last.clientX, y - last.clientY];
+    this.fingers.set(event.pointerId, { clientX: x, clientY: y, travel: last.travel + Math.hypot(dx, dy) });
+    if (this.mostDown === 1) this.mouse.pointer({ movementX: dx, movementY: dy, buttons: 0 });
   }
 
   up(event: TouchFields): void {
-    if (this.last === undefined) return;
+    if (!this.fingers.has(event.pointerId)) return;
     this.move(event);
-    this.last = undefined;
-    if (this.travel >= TAP_SLOP || !this.click) return;
-    this.mouse.pointer({ movementX: 0, movementY: 0, buttons: 1 });
+    const { travel } = this.fingers.get(event.pointerId)!;
+    this.fingers.delete(event.pointerId);
+    if (travel >= TAP_SLOP) this.click = false;
+    if (this.fingers.size > 0 || !this.click) return;
+    const buttons = TAP_BUTTONS[this.mostDown - 1];
+    if (buttons === undefined) return;
+    this.mouse.pointer({ movementX: 0, movementY: 0, buttons });
     this.mouse.pointer({ movementX: 0, movementY: 0, buttons: 0 });
   }
 
+  /* The touch ends without a click: every finger is forgotten. */
   cancel(): void {
-    this.last = undefined;
+    this.fingers.clear();
   }
 }
 
@@ -473,6 +504,10 @@ export interface InputTargets {
   window: Window; /* whose blur says the page lost focus to another window */
   palette: HTMLElement; /* receives a button for each palette key */
   scale(): number; /* CSS pixels a screen pixel the screen is shown at now (Mouse) */
+  /* Told the keys latched or locked (Latches.held) after each change, to name them while the keycaps are hidden. */
+  latched?(names: readonly string[]): void;
+  /* Told the key a touch's tap on a keycap typed (one not latching), so the page can show the screen's answer. */
+  tappedKey?(name: string): void;
 }
 
 export interface Input {
@@ -517,7 +552,10 @@ export function attachInput(targets: InputTargets, send: Send,
   const mouse = new Mouse(send, scale);
   const touchMouse = new TouchMouse(mouse);
   const buttons = new Map<string, HTMLButtonElement>();
-  const latches = new Latches(keyboard, (name, latch) => showLatch(buttons.get(name), latch));
+  const latches: Latches = new Latches(keyboard, (name, latch) => {
+    showLatch(buttons.get(name), latch);
+    targets.latched?.(latches.held());
+  });
   const text = new TextInput(keys, latches);
   const releaseAll = () => {
     keyboard.releaseAll();
@@ -565,8 +603,10 @@ export function attachInput(targets: InputTargets, send: Send,
   /* The pointer whose press holds the screen captured, if any. */
   let holder: number | undefined;
   const touch = (event: PointerEvent) => event.pointerType === "touch";
+  /* A mouse's or pen's primary pointer, or any finger: a touch counts its fingers (TouchMouse). */
+  const followed = (event: PointerEvent) => event.isPrimary || touch(event);
   screen.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary) return;
+    if (!followed(event)) return;
     if (touch(event)) {
       /*
        * Focused inside the touch's own handlers (here and again at its
@@ -579,7 +619,7 @@ export function attachInput(targets: InputTargets, send: Send,
       const opening = document.activeElement !== sink;
       sink.focus({ preventScroll: true });
       screen.setPointerCapture(event.pointerId);
-      holder = event.pointerId;
+      holder ??= event.pointerId;
       touchMouse.down(event, !opening);
       return;
     }
@@ -595,7 +635,7 @@ export function attachInput(targets: InputTargets, send: Send,
    * presses nothing, unless another pointer's press holds the screen.
    */
   screen.addEventListener("pointermove", (event) => {
-    if (!event.isPrimary) return;
+    if (!followed(event)) return;
     const held = captured(event);
     if (!held && (touch(event) || holder !== undefined)) return;
     const parts = event.getCoalescedEvents?.() ?? [];
@@ -605,7 +645,7 @@ export function attachInput(targets: InputTargets, send: Send,
     }
   });
   screen.addEventListener("pointerup", (event) => {
-    if (!event.isPrimary || !captured(event)) return;
+    if (!followed(event) || !captured(event)) return;
     if (touch(event)) {
       if (document.activeElement !== sink) sink.focus({ preventScroll: true });
       touchMouse.up(event);
@@ -613,21 +653,33 @@ export function attachInput(targets: InputTargets, send: Send,
     else mouse.pointer(event);
   });
   screen.addEventListener("pointercancel", (event) => {
-    if (!event.isPrimary) return;
-    touchMouse.cancel();
-    mouse.releaseAll();
+    if (touch(event)) touchMouse.cancel();
+    if (event.isPrimary) mouse.releaseAll();
   });
   screen.addEventListener("lostpointercapture", (event) => {
     if (event.pointerId === holder) holder = undefined;
     if (event.isPrimary) mouse.releaseAll();
   });
   screen.addEventListener("contextmenu", (event) => event.preventDefault());
+  /*
+   * A touch's end is prevented, and so is a mouse press's default: iOS
+   * WebKit is taken to make a tap's mouse press and click when the finger
+   * lifts, the prevented pointerdown notwithstanding (a tap closes the
+   * soft keyboard there and a drag does not; not verified on a device),
+   * and that press would move the focus from the text sink to the screen,
+   * closing the soft keyboard the touch opened. A prevented touchend makes no mouse events; a prevented
+   * mousedown moves no focus. A mouse's own press is unchanged: its
+   * pointerdown focuses the screen and, prevented, makes no mousedown.
+   */
+  screen.addEventListener("touchend", (event) => event.cancelable && event.preventDefault(), { passive: false });
+  screen.addEventListener("mousedown", (event) => event.preventDefault());
 
   for (const name of PALETTE_KEYS) {
     /* A tap types after any text an IME still holds, so the keys reach the guest in the order typed. */
     const button = paletteButton(document, keyboard, () => {
       flush();
       latches.tap(name);
+      if (!latching(name)) targets.tappedKey?.(name);
     }, name);
     buttons.set(name, button);
     palette.append(button);
