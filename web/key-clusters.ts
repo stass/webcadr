@@ -8,7 +8,10 @@
 // key, named by its text; arrangeKeys moves each into its cluster with a
 // short legend for its cap, keeping its full name as its accessible name.
 // The names are web/keymap.ts PALETTE_KEYS'; a key neither cluster names
-// joins the command keys, so none is lost.
+// joins the command keys, so none is lost. A key a PC function key
+// presses (web/keymap.ts FUNCTION_KEYS) names it in a corner of its cap.
+
+import { FUNCTION_KEYS } from "./keymap.ts";
 
 /* The left cluster, row by row. */
 export const SHIFT_KEYS: readonly string[] = Object.freeze([
@@ -29,6 +32,9 @@ export const COMMAND_KEYS: readonly string[] = Object.freeze([
   "Alt Mode", "Delete", "Line", "End",
   "Open parenthesis", "Close parenthesis", "rubout",
 ]);
+
+/* Each key a function key presses, with that key's name. */
+const FUNCTION_KEY_OF: ReadonlyMap<string, string> = new Map(FUNCTION_KEYS.map(([code, name]) => [name, code]));
 
 const WIDE_KEYS: ReadonlySet<string> = new Set(["rubout"]);
 
@@ -74,6 +80,8 @@ export function arrangeKeys<B extends KeyButton>(buttons: Iterable<B>, shift: Ke
     /* A one-character cap is a symbol, set larger. */
     if (cap.length === 1) button.dataset.symbol = "";
     if (WIDE_KEYS.has(name)) button.dataset.wide = "";
+    const fkey = FUNCTION_KEY_OF.get(name);
+    if (fkey !== undefined) button.dataset.fkey = fkey;
     cluster.append(button);
   };
   for (const name of SHIFT_KEYS) place(shift, name);

@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Keyboard, Latches, TextInput } from "../../web/input.ts";
 import { KEYS, TOUR, typedText } from "../../web/tour.ts";
+import { FUNCTION_KEYS } from "../../web/keymap.ts";
 import { PacedTyping, PIECE, SPACING } from "../../web/typing.ts";
 
 const DOC = readFileSync(new URL("../../docs/things-to-try.md", import.meta.url), "utf8");
@@ -29,13 +30,13 @@ const docCode = new Set([...docText.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
 const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
   .filter((part) => typeof part === "object" && "type" in part);
 
-test("the tour has the doc's 27 items, its sections and titles in order", () => {
-  assert.equal(TOUR.flatMap((section) => section.items).length, 27);
+test("the tour has the doc's 28 items, its sections and titles in order", () => {
+  assert.equal(TOUR.flatMap((section) => section.items).length, 28);
   assert.deepEqual(TOUR.map((section) => section.title), docSections.map((section) => section.title));
   assert.deepEqual(TOUR.map((section) => section.items.map((item) => item.title)),
     docSections.map((section) => section.items.map((item) => item.title)));
   assert.deepEqual(docSections.flatMap((section) => section.items.map((item) => item.number)),
-    Array.from({ length: 27 }, (_, i) => i + 1), "the doc numbers its items 1 to 27");
+    Array.from({ length: 28 }, (_, i) => i + 1), "the doc numbers its items 1 to 28");
 });
 
 test("every form Type it types is written in the doc", () => {
@@ -57,9 +58,11 @@ test("Type it adds a RETURN only where the doc's item types one, and never after
 test("the Keys table is the doc's, row for row", () => {
   const rows = docLines.filter((line) => /^\| [A-Z]/.test(line) && !line.startsWith("| Key |"))
     .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()))
-    .map(([key, keycap, does]) => ({ key, keycap: keycap.replace(/`/g, ""), does }));
+    .map(([key, keycap, pc, does]) => ({ key, keycap: keycap.replace(/`/g, ""), pc, does }));
   assert.equal(rows.length, 10);
   assert.deepEqual(KEYS, rows);
+  const pcKey = new Map(FUNCTION_KEYS.map(([code, name]) => [name, code]));
+  for (const row of KEYS) assert.equal(row.pc, pcKey.get(row.keycap) ?? "", `${row.key}'s PC key is the key map's`);
 });
 
 /* The key words the soft keyboard's text path sends for each piece typed. */

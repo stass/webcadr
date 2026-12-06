@@ -39,7 +39,7 @@ export function renderHelp(document: Document, body: HTMLElement, onType: (text:
   };
 
   body.replaceChildren();
-  body.append(element("p", "Things to try, from first steps to show-offs. Type it types a form into the machine " +
+  body.append(element("p", "Things to try, the show-offs first. Type it types a form into the machine " +
     "for you (it works while the machine runs); or type it yourself."));
   let number = 1;
   for (const section of TOUR) {
@@ -60,7 +60,9 @@ export function renderHelp(document: Document, body: HTMLElement, onType: (text:
     const line = element("tr");
     const keycap = element("td");
     keycap.append(element("kbd", row.keycap));
-    line.append(element("th", row.key), keycap, element("td", row.does));
+    const pc = element("td");
+    if (row.pc !== "") pc.append(element("kbd", row.pc));
+    line.append(element("th", row.key), keycap, pc, element("td", row.does));
     table.append(line);
   }
   body.append(table, ...KEYS_NOTES.map((note) => element("p", note)));

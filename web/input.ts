@@ -419,7 +419,7 @@ export interface TouchFields {
 export const TAP_SLOP = 8;
 
 /*
- * A finger on the screen as the mouse (touch has no pointer lock): a drag
+ * A finger on the screen as the mouse: a drag
  * moves the cursor by the finger's motion, as relative motion through
  * Mouse (so scaled as the mouse's is), and a tap, a touch that moved less
  * than TAP_SLOP in all, clicks MOUSE-L when the finger lifts. A touch
@@ -495,11 +495,14 @@ export interface Input {
  * the screen has focus every mapped key goes to the guest,
  * and the page and the browser act on it no further, Command and Control shortcuts on
  * those keys included; keys the browser keeps for itself (Command-W,
- * Command-Tab) are what the palette is for. A click on the screen
- * focuses it and asks for pointer lock, so motion is relative and
- * unbounded. The primary pointer (the mouse, or a pen) reaches
- * the guest only while it is locked to the screen or captured by a press
- * that began there, so a drag from elsewhere presses nothing. A touch on
+ * Command-Tab) are what the palette is for. The pointer is never locked,
+ * so it can leave the screen for the keycaps beside it. The primary
+ * pointer (the mouse, or a pen) moves the guest's mouse by its motion
+ * while it is over the screen, and leaving the screen leaves the guest's
+ * mouse where it was. A press on the screen focuses it and captures the
+ * pointer until the last button lets go, so a drag that leaves the screen
+ * still moves and releases in the guest; only a captured pointer presses
+ * buttons, so a drag from elsewhere presses nothing. A touch on
  * the screen instead focuses the text sink, so the soft keyboard opens,
  * and drives the mouse through TouchMouse; the sink's typing goes
  * through TextInput, and a touch on a keycap through Latches. The screen,
@@ -558,8 +561,9 @@ export function attachInput(targets: InputTargets, send: Send,
   for (const target of [screen, sink, window]) target.addEventListener("blur", releaseAll);
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && releaseAll());
 
-  const locked = () => document.pointerLockElement === screen;
-  const active = (event: PointerEvent) => locked() || screen.hasPointerCapture(event.pointerId);
+  const captured = (event: PointerEvent) => screen.hasPointerCapture(event.pointerId);
+  /* The pointer whose press holds the screen captured, if any. */
+  let holder: number | undefined;
   const touch = (event: PointerEvent) => event.pointerType === "touch";
   screen.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
@@ -574,28 +578,34 @@ export function attachInput(targets: InputTargets, send: Send,
       event.preventDefault();
       const opening = document.activeElement !== sink;
       sink.focus({ preventScroll: true });
-      if (!locked()) screen.setPointerCapture(event.pointerId);
+      screen.setPointerCapture(event.pointerId);
+      holder = event.pointerId;
       touchMouse.down(event, !opening);
       return;
     }
+    /* Prevented, so a drag selects no page text and a middle press starts no autoscroll. */
+    event.preventDefault();
     screen.focus({ preventScroll: true });
-    /* Capture throws while a pointer is locked; locked, every event reaches the screen anyway. */
-    if (!locked()) {
-      screen.setPointerCapture(event.pointerId);
-      requestLock(screen);
-    }
+    screen.setPointerCapture(event.pointerId);
+    holder = event.pointerId;
     mouse.pointer(event);
   });
+  /*
+   * Uncaptured, a pointer only hovers: it moves the guest's mouse and
+   * presses nothing, unless another pointer's press holds the screen.
+   */
   screen.addEventListener("pointermove", (event) => {
-    if (!event.isPrimary || !active(event)) return;
+    if (!event.isPrimary) return;
+    const held = captured(event);
+    if (!held && (touch(event) || holder !== undefined)) return;
     const parts = event.getCoalescedEvents?.() ?? [];
     for (const part of parts.length > 0 ? parts : [event]) {
       if (touch(event)) touchMouse.move(part);
-      else mouse.pointer(part);
+      else mouse.pointer(held ? part : { movementX: part.movementX, movementY: part.movementY, buttons: 0 });
     }
   });
   screen.addEventListener("pointerup", (event) => {
-    if (!event.isPrimary || !active(event)) return;
+    if (!event.isPrimary || !captured(event)) return;
     if (touch(event)) {
       if (document.activeElement !== sink) sink.focus({ preventScroll: true });
       touchMouse.up(event);
@@ -607,8 +617,10 @@ export function attachInput(targets: InputTargets, send: Send,
     touchMouse.cancel();
     mouse.releaseAll();
   });
-  screen.addEventListener("lostpointercapture", (event) => event.isPrimary && !locked() && mouse.releaseAll());
-  document.addEventListener("pointerlockchange", () => locked() || mouse.releaseAll());
+  screen.addEventListener("lostpointercapture", (event) => {
+    if (event.pointerId === holder) holder = undefined;
+    if (event.isPrimary) mouse.releaseAll();
+  });
   screen.addEventListener("contextmenu", (event) => event.preventDefault());
 
   for (const name of PALETTE_KEYS) {
@@ -633,15 +645,6 @@ function showLatch(button: HTMLButtonElement | undefined, latch: Latch): void {
   } else {
     button.setAttribute("aria-pressed", "true");
     button.dataset.latch = latch;
-  }
-}
-
-/* Asks for pointer lock; a refusal (no support, too soon after a release) leaves capture to carry the pointer. */
-function requestLock(screen: HTMLElement): void {
-  try {
-    void Promise.resolve(screen.requestPointerLock?.()).catch(() => undefined);
-  } catch {
-    /* An older browser throws rather than rejects; capture still carries the pointer. */
   }
 }
 

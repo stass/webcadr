@@ -25,8 +25,8 @@ export interface TourItem {
 
 export interface TourSection { title: string; items: TourItem[] }
 
-/* One row of the doc's Keys table: the key, its keycap on the page, and what it does. */
-export interface KeyRow { key: string; keycap: string; does: string }
+/* One row of the doc's Keys table: the key, its keycap on the page, the PC key that presses it (if any), and what it does. */
+export interface KeyRow { key: string; keycap: string; pc: string; does: string }
 
 /* The characters the page types for typed: its text, then a RETURN when its item has one. */
 export const typedText = (typed: Typed) => typed.type + (typed.enter === true ? "\n" : "");
@@ -37,7 +37,8 @@ const k = (key: string): Pressed => ({ key });
 
 export const KEYS_INTRO = "The page maps your keyboard by position: Enter is RETURN, Backspace is RUBOUT, Tab is TAB, " +
   "Control is CONTROL, Alt (Option) is META and Command (the Windows key) is SUPER. Every other Space Cadet key " +
-  "is a keycap beside the screen, or in the Keys pop-up on a narrow window. A chord such as CONTROL-META-ABORT " +
+  "is a keycap beside the screen, or in the Keys pop-up on a narrow window. The function keys F1 to F11 press " +
+  "the keys the table gives a PC key, and F10 BREAK and F11 CALL (on a Mac with Fn). A chord such as CONTROL-META-ABORT " +
   "holds the modifiers while pressing the last key.";
 
 export const KEYS_NOTES = [
@@ -48,19 +49,35 @@ export const KEYS_NOTES = [
 
 /* The doc's Keys table, row for row. */
 export const KEYS: readonly KeyRow[] = [
-  { key: "SYSTEM", keycap: "system", does: "followed by a letter, selects a program" },
-  { key: "TERMINAL", keycap: "terminal", does: "followed by a letter, a console operation" },
-  { key: "HELP", keycap: "Help", does: "help for whatever you are talking to" },
-  { key: "ABORT", keycap: "Abort", does: "stop what you are doing, back to command level" },
-  { key: "RESUME", keycap: "resume", does: "continue from a break or an error" },
-  { key: "END", keycap: "End", does: "finish input (in Zmacs prompts and mail-like editors)" },
-  { key: "LINE", keycap: "Line", does: "new line and indent (Zmacs)" },
-  { key: "CLEAR INPUT", keycap: "Clear Input", does: "erase what you have typed" },
-  { key: "NETWORK", keycap: "network", does: "Supdup and Telnet commands (no network beyond OZ here)" },
-  { key: "HYPER", keycap: "Left Hyper", does: "a fourth modifier, on the keycaps only" },
+  { key: "SYSTEM", keycap: "system", pc: "F1", does: "followed by a letter, selects a program" },
+  { key: "TERMINAL", keycap: "terminal", pc: "F3", does: "followed by a letter, a console operation" },
+  { key: "HELP", keycap: "Help", pc: "F4", does: "help for whatever you are talking to" },
+  { key: "ABORT", keycap: "Abort", pc: "F5", does: "stop what you are doing, back to command level" },
+  { key: "RESUME", keycap: "resume", pc: "F6", does: "continue from a break or an error" },
+  { key: "END", keycap: "End", pc: "F7", does: "finish input (in Zmacs prompts and mail-like editors)" },
+  { key: "LINE", keycap: "Line", pc: "F8", does: "new line and indent (Zmacs)" },
+  { key: "CLEAR INPUT", keycap: "Clear Input", pc: "F9", does: "erase what you have typed" },
+  { key: "NETWORK", keycap: "network", pc: "F2", does: "Supdup and Telnet commands (no network beyond OZ here)" },
+  { key: "HYPER", keycap: "Left Hyper", pc: "", does: "a fourth modifier, on the keycaps only" },
 ];
 
 export const TOUR: readonly TourSection[] = [
+  {
+    title: "Show-offs",
+    items: [
+      { title: "Draw on the screen", steps: ["Type ", t("(send terminal-io ':draw-circle 500 600 150)"), "."],
+        see: ["A circle on the Listener, drawn by the window system's graphics."] },
+      { title: "Qix", steps: ["Type ", t("(hacks:qix)"), "."],
+        see: ["A bundle of lines sweeps and bounces across the Listener, drawn with XOR. Any key stops it."] },
+      { title: "Munching squares", steps: ["Type ", t("(hacks:munch)"), "."],
+        see: ["The Munching Squares window draws the classic XOR pattern, with a large numeral and switch glyphs."] },
+      { title: "The worm", steps: ["Type ", t("(hacks:worm)"), ", then press ", k("P"), "."],
+        see: ["Gosper and Holloway's fractal, and worms crawling over it. Any key stops them; ", k("Abort"), " leaves."] },
+      { title: "The demo menu", steps: ["Type ", t("(hacks:demo)"), " (after a cold boot, ", t("(si:setup-cpt)"), " first)."],
+        see: ["A menu of every demo (Qix, Worm, Life, Escher, Rotate and more): point at one and click the left " +
+          "button. Not every demo runs: some stop the machine at an operation the emulator does not implement."] },
+    ],
+  },
   {
     title: "First steps",
     items: [
@@ -147,20 +164,6 @@ export const TOUR: readonly TourSection[] = [
           t("OZ: /tree/demo/*"), "."],
         see: ["The files of the demo directory, or Dired, a directory editor. Zmacs's file-name prompts also " +
           "complete a partly typed name on OZ."] },
-    ],
-  },
-  {
-    title: "Show-offs",
-    items: [
-      { title: "Draw on the screen", steps: ["Type ", t("(send terminal-io ':draw-circle 500 600 150)"), "."],
-        see: ["A circle on the Listener, drawn by the window system's graphics."] },
-      { title: "Qix", steps: ["Type ", t("(hacks:qix)"), "."],
-        see: ["A bundle of lines sweeps and bounces across the Listener, drawn with XOR. Any key stops it."] },
-      { title: "The worm", steps: ["Type ", t("(hacks:worm)"), ", then press ", k("P"), "."],
-        see: ["Gosper and Holloway's fractal, and worms crawling over it. Any key stops them; ", k("Abort"), " leaves."] },
-      { title: "The demo menu", steps: ["Type ", t("(hacks:demo)"), " (after a cold boot, ", t("(si:setup-cpt)"), " first)."],
-        see: ["A menu of every demo (Qix, Worm, Life, Escher, Rotate and more): point at one and click the left " +
-          "button. Not every demo runs: some stop the machine at an operation the emulator does not implement."] },
     ],
   },
 ];

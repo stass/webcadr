@@ -55,8 +55,6 @@ const questionText = byId<HTMLElement>("download-text");
 function ask(text: string): Promise<DownloadAnswer> {
   questionText.textContent = text;
   question.returnValue = "";
-  /* The canvas may hold pointer lock, which hides the pointer and keeps it from the question's buttons. */
-  if (document.pointerLockElement !== null) document.exitPointerLock();
   question.showModal();
   return new Promise((resolve) => question.addEventListener("close", () => {
     const answer = question.returnValue;
@@ -105,7 +103,6 @@ const typeButtons = renderHelp(document, byId<HTMLElement>("help-body"), (text) 
 
 const page = new Page({
   status: statusLine,
-  tier: byId<HTMLElement>("tier"),
   notices: byId<HTMLUListElement>("notices"),
   startButtons: [startButton, startFileButton],
   document,

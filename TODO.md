@@ -1117,10 +1117,6 @@ that falls outside or between its packages.
   failure, since no step has a deadline. The page is not blank, but it
   never says the load is stuck; give each load a deadline that fails the
   page.
-- [Low] web/page.ts `T0_NOTICE`: the page says only T0 runs whenever the
-  machine starts, since no faster tier exists. Once the worker can load a
-  T1 module, its started message reports the tier it runs, and the page
-  shows the T0 notice only when that is T0 (design.md 10.3).
 - [Medium] web/machine.ts `RunLoop.input`: at twice `queueLimit` a key
   or switch change is dropped, a release included, which leaves that key
   or button down in the guest while the page thinks it up. Motion is
@@ -1130,7 +1126,8 @@ that falls outside or between its packages.
   state).
 - [Medium] web/input.ts `attachInput`: pointer input has two loose ends
   a browser test should settle. `isPrimary` admits a mouse and a first
-  touch or pen at once, so both drive one `Mouse`; keep the accepted
+  touch or pen at once, so both drive one `Mouse` (a hover is ignored
+  while another pointer's press holds the screen); keep the accepted
   pointer's id and apply it to move, up, cancel and capture loss. A
   palette button releases when a chord's `pointermove` shows the primary
   button up but does not press again when it shows it down (`buttons` 1,

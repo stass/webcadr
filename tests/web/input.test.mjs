@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { attachInput, BrowserKeys, DOUBLE_TAP_MS, Keyboard, Latches, Mouse, switchesOf, TEXT_MAX, TextInput } from "../../web/input.ts";
-import { CADET_SHIFTING, LOCK_KEYS } from "../../web/keymap.ts";
+import { CADET_SHIFTING, FUNCTION_KEYS, LOCK_KEYS } from "../../web/keymap.ts";
 import { CADET_KEYS, DEFAULT_KEY_MAP, PALETTE_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 
 /* The words of a usim event log in tests/fixtures/100, in order. */
@@ -96,8 +96,11 @@ test("every Space Cadet key is on the default map or the palette, and a map to a
   for (const name of [...mapped, ...PALETTE_KEYS]) assert.ok(CADET_KEYS.has(name), name);
   assert.deepEqual([...CADET_KEYS.keys()].filter((name) => !mapped.has(name) && !PALETTE_KEYS.includes(name)), []);
   assert.equal(new Set(PALETTE_KEYS).size, PALETTE_KEYS.length, "no palette key twice");
-  assert.deepEqual(PALETTE_KEYS.filter((name) => mapped.has(name)), ["rubout", "Left control", "Left Meta", "Left super"],
-    "the palette repeats only Rubout and the modifiers whose chords a browser may keep");
+  const functionKeys = new Set(FUNCTION_KEYS.map(([, name]) => name));
+  assert.deepEqual(PALETTE_KEYS.filter((name) => mapped.has(name) && !functionKeys.has(name)),
+    ["rubout", "Left control", "Left Meta", "Left super"],
+    "the palette repeats only Rubout, the modifiers whose chords a browser may keep, and the function keys' keys");
+  assert.deepEqual([...functionKeys].filter((name) => !PALETTE_KEYS.includes(name)), [], "every function key's key is a keycap");
   const { send } = recorder();
   assert.throws(() => new BrowserKeys(new Keyboard(send), new Map([["KeyA", "Escape"]])), /no Space Cadet key/);
   assert.throws(() => new Keyboard(send).press("palette", "__proto__"), /no Space Cadet key/);
@@ -125,12 +128,23 @@ test("each modifier's left and right browser keys press the Space Cadet key of t
   assert.deepEqual(sent, [...hands.map(([, name]) => press(name)), ...hands.map(([, name]) => release(name))]);
 });
 
+test("F1 to F11 press SYSTEM, NETWORK, TERMINAL, HELP, ABORT, RESUME, END, LINE, CLEAR INPUT, BREAK and CALL", () => {
+  const { sent, send } = recorder();
+  const keys = new BrowserKeys(new Keyboard(send));
+  const names = ["system", "network", "terminal", "Help", "Abort", "resume", "End", "Line", "Clear Input", "Break", "Call"];
+  names.forEach((name, i) => {
+    assert.equal(keys.keyDown(down(`F${i + 1}`)), true);
+    assert.equal(keys.keyUp(down(`F${i + 1}`)), true);
+  });
+  assert.deepEqual(sent, names.flatMap((name) => [press(name), release(name)]));
+});
+
 test("auto-repeat sends nothing and an unmapped key is left to the browser", () => {
   const { sent, send } = recorder();
   const keys = new BrowserKeys(new Keyboard(send));
   keys.keyDown(down("KeyQ"));
   assert.equal(keys.keyDown(down("KeyQ", { repeat: true })), true);
-  for (const code of ["F5", "BracketLeft", "BracketRight"]) {
+  for (const code of ["F12", "BracketLeft", "BracketRight"]) {
     assert.equal(keys.keyDown(down(code)), false, code);
     assert.equal(keys.keyUp(down(code)), false, code);
   }
@@ -278,6 +292,7 @@ class FakeElement extends EventTarget {
   }
   setPointerCapture(id) { this.captured.add(id); }
   hasPointerCapture(id) { return this.captured.has(id); }
+  /* Pointer lock would hide the pointer from the keycaps beside the screen; input.ts never asks for it. */
   requestPointerLock() { this.lockRequests++; return Promise.reject(new Error("no lock in Node")); }
   append(child) { this.children.push(child); }
   /* As in a browser, with no tree between: the document's capture phase, the target, the document's bubble phase. */
@@ -286,6 +301,9 @@ class FakeElement extends EventTarget {
     this.owner.capturing.dispatchEvent(event);
     if (!event.cancelBubble) super.dispatchEvent(event);
     if (!event.cancelBubble) this.owner.bubbling(event);
+    /* As a browser does, a pointerup ends the pointer's capture. */
+    if ((event.type === "pointerup" || event.type === "pointercancel") && this.captured.delete(event.pointerId))
+      this.dispatchEvent(Object.assign(new Event("lostpointercapture"), { pointerId: event.pointerId, isPrimary: event.isPrimary }));
     return !event.defaultPrevented;
   }
 }
@@ -299,7 +317,6 @@ class FakeElement extends EventTarget {
 class FakeDocument extends EventTarget {
   activeElement = null;
   visibilityState = "visible";
-  pointerLockElement = null;
   capturing = new EventTarget();
   createElement(tag) { return Object.assign(new FakeElement(tag), { owner: this }); }
   addEventListener(type, listener, capture = false) {
@@ -344,6 +361,8 @@ test("through the page, typed keys and clicks reach the worker in order, and foc
   type("KeyI");
   type("Enter");
   assert.equal(type("F12"), false, "an unmapped key keeps the browser's action");
+  assert.equal(type("F5"), true, "F5 is ABORT's, so the browser does not reload");
+  sent.splice(-2);
   assert.equal(type("Backspace"), true, "Backspace is Rubout's, so the browser's action is prevented");
   screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, buttons: 1, movementX: 0, movementY: 0 }));
   /* The coalesced moves are sent one by one, never merged, each divided by the screen's scale, 2. */
@@ -352,7 +371,7 @@ test("through the page, typed keys and clicks reach the worker in order, and foc
     getCoalescedEvents: () => parts }));
   screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, movementX: 0, movementY: 0 }));
   assert.equal(screen.focused, 1);
-  assert.equal(screen.lockRequests, 1);
+  assert.equal(screen.lockRequests, 0, "the pointer is never locked");
   assert.deepEqual(sent, [press("H"), release("H"), press("I"), release("I"), press("Return"), release("Return"),
     press("rubout"), release("rubout"), { type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 2, dy: 0, switches: 1 },
     { type: "mouse", dx: 3, dy: 1, switches: 1 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
@@ -368,7 +387,7 @@ test("through the page, typed keys and clicks reach the worker in order, and foc
   assert.equal(input.mouse.heldSwitches(), 0);
 });
 
-test("hiding the page releases every key, and a drag from elsewhere with neither lock nor capture sends nothing", () => {
+test("hiding the page releases every key, and a drag from elsewhere moves the mouse but presses nothing", () => {
   const { screen, document, sent, input } = page();
   document.activeElement = null;
   const elsewhere = key("keydown", "KeyE");
@@ -380,8 +399,32 @@ test("hiding the page releases every key, and a drag from elsewhere with neither
   document.dispatchEvent(key("keydown", "KeyW"));
   document.visibilityState = "hidden";
   document.dispatchEvent(event("visibilitychange"));
-  assert.deepEqual(sent, [press("W"), release("W")]);
+  const f1 = key("keydown", "F1");
+  document.activeElement = null;
+  document.dispatchEvent(f1);
+  assert.equal(f1.defaultPrevented, false, "a function key with the focus elsewhere keeps the browser's action");
+  assert.deepEqual(sent, [{ type: "mouse", dx: 4, dy: 4, switches: 0 }, press("W"), release("W")]);
   assert.deepEqual(input.keyboard.heldWords(), []);
+});
+
+test("a hover moves the guest's mouse; a press captures the pointer and its release frees it; nothing locks", () => {
+  const { screen, sent, input } = page();
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 0, movementX: 6, movementY: -4 }));
+  assert.deepEqual(sent, [{ type: "mouse", dx: 3, dy: -2, switches: 0 }], "a hover moves by the screen's scale, 2");
+  assert.equal(screen.hasPointerCapture(1), false, "a hover captures nothing");
+  sent.length = 0;
+  const down = pointer("pointerdown", { pointerId: 1, buttons: 1, movementX: 0, movementY: 0 });
+  screen.dispatchEvent(down);
+  assert.equal(down.defaultPrevented, true, "a press selects no page text");
+  assert.equal(screen.hasPointerCapture(1), true, "a press captures the pointer");
+  /* Captured, a drag past the screen's edge still reaches it, with the button held. */
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, movementX: 40, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, movementX: 0, movementY: 0 }));
+  assert.equal(screen.hasPointerCapture(1), false, "the release frees the capture");
+  assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 20, dy: 0, switches: 1 },
+    { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
+  assert.equal(screen.lockRequests, 0, "the pointer is never locked");
+  assert.equal(input.mouse.heldSwitches(), 0);
 });
 
 test("the palette holds its key while the pointer holds the button, keeps focus, and lets go on focus loss", () => {
@@ -692,4 +735,14 @@ test("each lock key is a shifting key, and focus loss releases a lock tapped dow
   sink.dispatchEvent(event("blur"));
   assert.deepEqual(sent, [press("Caps Lock"), release("Caps Lock")]);
   assert.equal(caps.getAttribute("aria-pressed"), null);
+});
+
+test("while a pen's press holds the screen, a mouse's hover neither moves nor lets go of the button", () => {
+  const { screen, sent } = page();
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 5, pointerType: "pen", buttons: 1, movementX: 0, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, movementX: 8, movementY: 0 }));
+  assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }]);
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 5, pointerType: "pen", buttons: 0, movementX: 0, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, movementX: 8, movementY: 0 }));
+  assert.deepEqual(sent.slice(1), [{ type: "mouse", dx: 0, dy: 0, switches: 0 }, { type: "mouse", dx: 4, dy: 0, switches: 0 }]);
 });

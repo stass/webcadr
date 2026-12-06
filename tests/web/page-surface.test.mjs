@@ -5,7 +5,7 @@
 // web/main.ts) under Node, through fake elements and a fake worker: every
 // failure the page has ends in Page.fail and shows its message, the first
 // failure stays on the status line, a frame is acknowledged only once it
-// is painted, the tier line says only T0 runs, and the hook reports the
+// is painted, and the hook reports the
 // screen's digest and held input and injects input through the page's own
 // keyboard and mouse. web/main.ts itself is loaded over fake globals to
 // show its wiring: the hook only with ?test-hook, and a page with no 2D
@@ -20,8 +20,9 @@ import { after, test } from "node:test";
 import { Keyboard, Latches, Mouse, TextInput } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
+import { TOUR, typedText } from "../../web/tour.ts";
 import { AssetError } from "../../web/assets.ts";
-import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, T0_NOTICE, TEST_HOOK_GLOBAL, testHookWanted }
+import { EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, TEST_HOOK_GLOBAL, testHookWanted }
   from "../../web/page.ts";
 import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
 import { Screen } from "../../web/screen.ts";
@@ -63,7 +64,7 @@ const RESTART = RESTART_HINT;
  */
 function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined,
   login = { userName: "LISPM", autoLogin: true } } = {}) {
-  const els = { status: new FakeElement(), tier: new FakeElement(), notices: new FakeElement(),
+  const els = { status: new FakeElement(), notices: new FakeElement(),
     startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement(),
     light: new FakeElement(), typeButtons: [new FakeElement(), new FakeElement()] };
   els.startButtons.forEach((button) => (button.disabled = true));
@@ -298,15 +299,6 @@ test("a key the user types drops what the page has not yet typed, the login and 
   at(FIRST_AFTER + 10n * SPACING);
   assert.equal(p.typed.length, 2, "the user's key dropped what was not yet typed");
   assert.ok(p.notices().includes("the page stopped typing: a key was typed first"));
-});
-
-test("the tier line says that only T0 runs once the machine starts", () => {
-  const p = fakePage();
-  assert.equal(p.els.tier.textContent, "");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
-  assert.equal(p.els.tier.textContent, T0_NOTICE);
-  assert.match(T0_NOTICE, /T0/);
-  assert.equal(p.page.testHook().status().tier, T0_NOTICE);
 });
 
 test("the worker's status and its storage notices are shown and do not fail the page", () => {
@@ -556,11 +548,11 @@ function earlyHandler() {
 
 test("before any module runs the early handler shows a failure, and it stands down once the page owns the status", () => {
   const { status, window } = earlyHandler();
-  window.dispatchEvent(Object.assign(new Event("error"), { message: "Uncaught Error: the page has no #tier" }));
-  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #tier" + RESTART);
+  window.dispatchEvent(Object.assign(new Event("error"), { message: "Uncaught Error: the page has no #palette" }));
+  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #palette" + RESTART);
   assert.equal(status.className, "failed");
   window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "later" }));
-  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #tier" + RESTART, "the first failure stays");
+  assert.equal(status.textContent, "page error: Uncaught Error: the page has no #palette" + RESTART, "the first failure stays");
   const unloaded = earlyHandler();
   unloaded.window.dispatchEvent(new Event("error"));
   assert.equal(unloaded.status.textContent, "page error: a script or resource did not load" + RESTART,
@@ -720,7 +712,7 @@ test("a malformed storage or disk-image message fails the page and saves nothing
  */
 let loads = 0;
 async function loadMain({ search = "", context = {}, stored = [] } = {}) {
-  const ids = ["status", "tier", "notices", "start", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
+  const ids = ["status", "notices", "start", "start-file", "disk", "cold-boot", "palette", "screen", "text-sink", "storage", "export",
     "reset", "screen-area", "upload", "download-question", "download-text", "monitor", "keys-shift", "keys-command",
     "keys", "keys-menu", "disk-name", "user-name", "auto-login", "login-kept", "run-light", "help-body"];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
@@ -731,7 +723,7 @@ async function loadMain({ search = "", context = {}, stored = [] } = {}) {
     createElement: () => Object.assign(new FakeElement(), { getContext: () => context }),
     querySelectorAll: () => [],
     documentElement: { clientWidth: 1024 },
-    activeElement: null, visibilityState: "visible", pointerLockElement: null,
+    activeElement: null, visibilityState: "visible",
   });
   const window = new EventTarget();
   const workers = [];
@@ -764,12 +756,15 @@ const descendants = (element) => (element.children ?? []).flatMap((child) => [ch
 test("Help's Type it types its form into the running machine as the soft keyboard's text path does", async () => {
   const { elements, workers } = await loadMain();
   const buttons = descendants(elements["help-body"]).filter((element) => element.textContent === "Type it");
-  assert.ok(buttons.length > 27, "a Type it button for every form of the tour");
+  assert.ok(buttons.length > 28, "a Type it button for every form of the tour");
   assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
   assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
-  /* The tour's first form is (+ 1 2). */
-  buttons[0].onclick();
+  /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each item's steps, then what you see. */
+  const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
+    .filter((part) => typeof part === "object" && "type" in part).map(typedText);
+  assert.equal(forms.length, buttons.length);
+  buttons[forms.indexOf("(+ 1 2)")].onclick();
   workers[0].onmessage({ data: { type: "status", status } });
   const words = [];
   new TextInput(null, new Latches(new Keyboard((event) => words.push(event.word)))).text("(+ 1 2)");

@@ -8,8 +8,7 @@
 // The page is never blank: the status line says what it is doing from
 // the first script on (web/index.html), and every failure, in the page
 // or the worker, ends in Page.fail, which keeps the first failure on the
-// status line and adds any later one as a notice. Once the machine starts,
-// the tier line says that only T0 runs. The storage line says whether the
+// status line and adds any later one as a notice. The storage line says whether the
 // disk's changes are saved in the browser (design.md 10.2), and the page
 // exports the disk, discards its saved changes and tells the worker when
 // it is hidden, all through the worker. It takes the user's uploads and
@@ -32,10 +31,6 @@ import { PacedTyping } from "./typing.ts";
 /* The notices the page keeps; older ones are dropped, and the list's title says how many. */
 export const NOTICES_KEPT = 50;
 
-/* The tier line once the machine runs: no faster tier exists, so T0 runs everything (design.md 10.3). */
-export const T0_NOTICE = "The machine runs on T0, the microinstruction emulator, alone: " +
-  "no faster tier is built, so it runs at the emulator's speed.";
-
 /* The suffix of a failure on the status line; web/index.html's early handler writes the same. */
 export const RESTART_HINT = " (reload the page to start again)";
 
@@ -55,7 +50,6 @@ export const TEST_HOOK_GLOBAL = "webcadrTestHook";
 /* The elements and services the page drives; web/main.ts passes the document's, tests pass fakes. */
 export interface PageView {
   status: Pick<HTMLElement, "textContent" | "className" | "title">;
-  tier: Pick<HTMLElement, "textContent">;
   notices: Pick<HTMLElement, "append" | "children" | "firstElementChild" | "title">;
   /* The buttons that start the machine: enabled while the page waits for a choice, disabled once one is made or it fails. */
   startButtons: Pick<HTMLButtonElement, "disabled">[];
@@ -107,7 +101,6 @@ export interface HookStatus {
   phase: Phase;
   statusLine: string;
   failure: string | null;
-  tier: string;
   storage: string;
   frames: number;
   run: { steps: string; icount: string; vtime: string; idle: boolean } | null;
@@ -292,11 +285,9 @@ export class Page {
           return this.fail("the worker sent a malformed started message");
         /*
          * A key or button held before the machine ran was never pressed in
-         * it. The tier line describes the worker, which runs even when the
-         * page has failed, so it is shown either way.
+         * it.
          */
         this.input.releaseAll();
-        this.view.tier.textContent = T0_NOTICE;
         this.advance("running");
         this.setStatus("running");
         this.view.exportButton.disabled = false;
@@ -572,7 +563,6 @@ export class Page {
       phase: this.phase,
       statusLine: this.view.status.textContent ?? "",
       failure: this.failure,
-      tier: this.view.tier.textContent ?? "",
       storage: this.view.storage.textContent ?? "",
       frames: this.frames,
       run: run === null ? null :

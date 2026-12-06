@@ -221,9 +221,7 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #rendering input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
 .panel .body a,
 .licenses .body a { color: var(--ink); }
-.panel summary { cursor: pointer; color: var(--label); }
 .panel .fine { margin-top: 1.6em; font-size: 11px; }
-#tier:empty { display: none; }
 
 /* Help: the tour, each item's title, what to type or press, and what you see. */
 #help ol { padding-left: 2em; }
@@ -425,7 +423,7 @@ dialog button { margin-right: 6px; }
  * does; its cap is a top face (::before) on a darker skirt, raised by
  * its shadow, and it goes down while held. As on a real keyboard, the
  * command keys are light putty, the shift keys a darker warm grey with
- * light legends, and Abort the one coloured key. Each cap's colours are
+ * light legends, Abort brick and the prefix keys slate blue. Each cap's colours are
  * custom properties, so a kind of key sets only those; every legend
  * keeps at least 4.5:1 contrast against its face.
  */
@@ -505,7 +503,7 @@ dialog button { margin-right: 6px; }
   --skirt-shadow: #45413a;
 }
 
-/* Abort: the one coloured key, a muted brick. */
+/* Abort: a muted brick. */
 #keys-command button[aria-label="Abort"] {
   --legend: #f6f3ea;
   --face-top: #9a5a48;
@@ -514,6 +512,28 @@ dialog button { margin-right: 6px; }
   --skirt-bottom: #6f3f33;
   --skirt-edge: #573128;
   --skirt-shadow: #633a2f;
+}
+
+/* The PC function key that presses this key (web/keymap.ts FUNCTION_KEYS), small in the cap's top left corner. */
+.cluster button[data-fkey]::after {
+  content: attr(data-fkey);
+  position: absolute;
+  top: 4px;
+  left: 7px;
+  font-size: calc(var(--key-width) * 0.1);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* The prefix keys, pressed and then followed by a letter: a muted slate blue, light legends. */
+#keys-command button:is([aria-label="system"], [aria-label="network"], [aria-label="terminal"]) {
+  --legend: #f6f3ea;
+  --face-top: #5d6b80;
+  --face-bottom: #556377;
+  --skirt-top: #4d5a6d;
+  --skirt-bottom: #414c5d;
+  --skirt-edge: #333c4a;
+  --skirt-shadow: #3a4453;
 }
 
 .cluster button[data-wide] { grid-column: span 2; }

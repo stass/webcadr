@@ -26,7 +26,7 @@ test("chromium: Help's Type it types (+ 1 2) into the running Listener", { skip:
 
     await page.click("#help-link");
     assert.equal(await page.locator("#help").isVisible(), true);
-    assert.equal(await page.locator("#help li").count(), 27);
+    assert.equal(await page.locator("#help li").count(), 28);
     assert.equal(await typeIt.isDisabled(), true, "disabled before the machine runs");
     await page.click("#help .close");
     await startRelease(page);

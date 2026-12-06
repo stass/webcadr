@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrangeKeys, COMMAND_KEYS, legend, SHIFT_KEYS } from "../../web/key-clusters.ts";
-import { PALETTE_KEYS } from "../../web/keymap.ts";
+import { FUNCTION_KEYS, PALETTE_KEYS } from "../../web/keymap.ts";
 
 /* A palette button as web/input.ts makes it: named by its text. */
 const button = (name) => {
@@ -88,4 +88,12 @@ test("a key neither cluster names joins the command keys, after the listed ones"
   assert.deepEqual(names(command), ["Abort", "Mystery Key"]);
   assert.equal(command[1].textContent, "Mystery\nKey");
   assert.equal(command[1].title, "Mystery Key");
+});
+
+test("a key a function key presses names it on its cap, and only those do", () => {
+  const { shift, command } = arranged([...PALETTE_KEYS]);
+  const fkeys = new Map([...shift, ...command].filter((b) => "fkey" in b.dataset)
+    .map((b) => [b.attributes.get("aria-label"), b.dataset.fkey]));
+  assert.deepEqual(fkeys, new Map(FUNCTION_KEYS.map(([code, name]) => [name, code])));
+  assert.equal(fkeys.get("system"), "F1");
 });

@@ -26,6 +26,8 @@ for (const name of BROWSERS) {
       t.after(() => session.close());
       const { page } = session;
       await startRelease(page);
+      /* Wide enough for the keycap clusters beside the screen. */
+      await page.setViewportSize({ width: 1800, height: 1100 });
       /* The page holds the primary button pressed on the screen until it is released; the click focuses the screen. */
       const box = await page.locator("#screen").boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -34,6 +36,23 @@ for (const name of BROWSERS) {
       await page.mouse.up();
       assert.equal(await hook(page, "heldSwitches"), 0);
       assert.equal(await page.evaluate(() => document.activeElement?.id), "screen");
+      assert.equal(await page.evaluate(() => document.pointerLockElement), null, "the pointer is never locked");
+
+      /* The pointer leaves the screen for a keycap beside it, which holds its key while pressed. */
+      const system = await page.locator('#keys-command button[aria-label="system"]').boundingBox();
+      await page.mouse.move(system.x + system.width / 2, system.y + system.height / 2);
+      await page.mouse.down();
+      assert.equal((await hook(page, "heldWords")).length, 1, "the SYSTEM keycap is held");
+      await page.mouse.up();
+      assert.deepEqual(await hook(page, "heldWords"), []);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "screen", "the keycap keeps the focus");
+
+      /* F5 is ABORT's while the screen has focus: held, and the browser does not reload. */
+      await page.keyboard.down("F5");
+      assert.equal((await hook(page, "heldWords")).length, 1, "F5 holds ABORT");
+      await page.keyboard.up("F5");
+      assert.deepEqual(await hook(page, "heldWords"), []);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
       /* Shift and a letter held, and a button held, then the screen loses focus: nothing stays down. */
       await page.keyboard.down("Shift");
