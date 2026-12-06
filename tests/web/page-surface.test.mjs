@@ -117,7 +117,7 @@ const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
 const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false };
 const running = () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   return p;
 };
 const word = (name) => CADET_KEYS.get(name);
@@ -227,7 +227,7 @@ test("the first failure stays on the status line and later ones become notices",
   p.fromWorker({ type: "stop", report: { kind: "budget", steps: 5n } });
   p.worker.onerror(errorEvent("late"));
   p.fromWorker({ type: "status", status });
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assertFailed(p, "stopped after 5 steps: the step limit is reached");
   assert.deepEqual(p.notices(), ["also failed: the worker failed: late"]);
 });
@@ -237,7 +237,7 @@ test("input reaches the worker only while the machine runs and the page has not 
   const hook = p.page.testHook();
   hook.key("A", true);
   assert.equal(p.posted.length, 0, "nothing posts before the machine starts");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.deepEqual(hook.heldWords(), [], "a key held before the start is released by it");
   hook.key("A", true);
   assert.deepEqual(p.posted, [{ type: "key", word: word("A") }]);
@@ -251,7 +251,7 @@ test("the Help panel's Type it buttons work only while the machine runs", () => 
   const disabled = () => p.els.typeButtons.map((button) => button.disabled);
   assert.deepEqual(disabled(), [true, true], "disabled from the start");
   p.page.typeText("(+ 1 2)");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.deepEqual(disabled(), [false, false]);
   p.fromWorker({ type: "status", status });
   assert.deepEqual(p.typed, [], "text given before the machine ran is not typed");
@@ -267,7 +267,7 @@ test("the Help panel's Type it buttons work only while the machine runs", () => 
 
 test("Type it clicked while the login waits types after the login, and neither drops the other", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
   at(0n);
   p.page.typeText("(+ 1 2)");
@@ -287,7 +287,7 @@ test("Type it clicked while the login waits types after the login, and neither d
 
 test("a key the user types drops what the page has not yet typed, the login and Type it alike", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
   const long = "(with-open-file (s \"OZ: //download//hello.text\" ':direction ':output) (print 'hello s))";
   at(0n);
@@ -299,6 +299,17 @@ test("a key the user types drops what the page has not yet typed, the login and 
   at(FIRST_AFTER + 10n * SPACING);
   assert.equal(p.typed.length, 2, "the user's key dropped what was not yet typed");
   assert.ok(p.notices().includes("the page stopped typing: a key was typed first"));
+});
+
+test("a resumed session's note stays on the status line after each run state", () => {
+  const p = fakePage();
+  const note = "your saved session of 5 Dec 2026, made by an older page";
+  p.fromWorker({ type: "started", from: "checkpoint", peer: true, note });
+  assert.equal(p.els.status.textContent, `running; resumed ${note}`);
+  assert.equal(p.els.status.title, "Reset discards it, and the next reload starts a fresh machine.\n");
+  p.fromWorker({ type: "status", status: { ...status, idle: true } });
+  assert.equal(p.els.status.textContent, `running, idle; resumed ${note}`);
+  assert.match(p.els.status.title, /^Reset discards it, and the next reload starts a fresh machine\.\nsteps 12, /);
 });
 
 test("the worker's status and its storage notices are shown and do not fail the page", () => {
@@ -351,7 +362,7 @@ test("the run light is dark until the machine runs, lit while it runs and red on
   await p.page.startRelease(true);
   assert.equal(p.page.testHook().status().phase, "starting");
   assert.equal(p.els.light.className, "off", "starting is not yet running");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.deepEqual(light(), ["on", "Run light on: the machine is running", "Run light on: the machine is running"]);
   p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
   assert.equal(p.page.testHook().status().phase, "failed");
@@ -373,7 +384,7 @@ test("the host pointer is hidden over the screen only while the machine runs", a
   assert.equal(phase(), "waiting", "before Start");
   await p.page.startRelease(true);
   assert.equal(phase(), "starting");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.equal(phase(), "running");
   p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
   assert.equal(phase(), "failed", "a stopped machine shows the pointer again");
@@ -650,7 +661,7 @@ test("export is enabled once the machine runs, one at a time, and its image is h
   const p = fakePage();
   await p.page.startRelease();
   assert.equal(p.els.exportButton.disabled, true, "nothing to export before the machine runs");
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   assert.equal(p.els.exportButton.disabled, false);
   p.posted.length = 0;
   p.page.exportDisk();
@@ -701,7 +712,7 @@ test("the hidden message reaches the worker only once its machine runs", () => {
   const p = fakePage();
   p.page.hidden();
   assert.deepEqual(p.posted, []);
-  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "" });
   p.page.hidden();
   assert.deepEqual(p.posted, [{ type: "hidden" }]);
 });
@@ -778,7 +789,7 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   const buttons = descendants(elements["help-body"]).filter((element) => element.textContent === "Type it");
   assert.ok(buttons.length > 28, "a Type it button for every form of the tour");
   assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "" } });
   assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
   /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each item's steps, then what you see. */
   const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
@@ -802,7 +813,7 @@ test("the page wires its worker and waits for a disk choice, with no hook unless
   assert.equal(elements.start.disabled, false);
   assert.equal(elements["start-file"].disabled, false);
   assert.equal(elements["run-light"].className, "off");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "" } });
   assert.equal(elements["run-light"].className, "on", "the document's run light is the page's");
   assert.equal(elements.screen.dataset.phase, "running", "the document's screen carries the page's phase");
   assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
@@ -847,7 +858,7 @@ test("the licences page lists each asset's notice and corresponding source, and 
 test("the page's export and reset buttons, a hidden page and pagehide reach the worker", async () => {
   const { elements, window, workers } = await loadMain();
   const [worker] = workers;
-  worker.onmessage({ data: { type: "started", from: "power-on", peer: true } });
+  worker.onmessage({ data: { type: "started", from: "power-on", peer: true, note: "" } });
   elements.export.onclick();
   elements.reset.onclick();
   document.visibilityState = "hidden";
@@ -890,37 +901,38 @@ test("Settings shows the stored login settings and keeps a valid change for the 
 
 test("the page types the login once, from the Listener checkpoint with the peer, through its input", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   p.fromWorker({ type: "status", status: { ...status, icount: 10n } });
   p.fromWorker({ type: "status", status: { ...status, icount: 1_000_010n } });
-  p.fromWorker({ type: "started", from: "listener", peer: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   p.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(p.typed, ["(login 'lispm)"]);
   assert.ok(p.notices().some((text) => text.startsWith("logged in as LISPM")));
   const typedFirst = fakePage();
-  typedFirst.fromWorker({ type: "started", from: "listener", peer: true });
+  typedFirst.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   typedFirst.page.testHook().key([...CADET_KEYS.keys()][0], true);
   typedFirst.fromWorker({ type: "status", status: { ...status, icount: 0n } });
   typedFirst.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(typedFirst.typed, [], "a key the user typed first cancels the login");
   assert.ok(typedFirst.notices().some((text) => text.startsWith("the page did not log in")));
   const failed = fakePage();
-  failed.fromWorker({ type: "started", from: "listener", peer: true });
+  failed.fromWorker({ type: "started", from: "listener", peer: true, note: "" });
   failed.page.fail("an unrelated failure");
   failed.fromWorker({ type: "status", status: { ...status, icount: 0n } });
   failed.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(failed.typed, [], "a failed page types no login");
   for (const [from, peer] of [["power-on", true], ["checkpoint", true], ["listener", false]]) {
     const q = fakePage();
-    q.fromWorker({ type: "started", from, peer });
+    q.fromWorker({ type: "started", from, peer, note: "" });
     q.fromWorker({ type: "status", status: { ...status, icount: 0n } });
     q.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
     assert.deepEqual(q.typed, [], `${from}, peer ${peer}`);
   }
 });
 
-test("a started message without its start point or peer fails the page", () => {
-  for (const message of [{ type: "started" }, { type: "started", from: "listener" }, { type: "started", from: "rom", peer: true }]) {
+test("a started message without its start point, peer or note fails the page", () => {
+  for (const message of [{ type: "started" }, { type: "started", from: "listener" },
+    { type: "started", from: "listener", peer: true }, { type: "started", from: "rom", peer: true, note: "" }]) {
     const p = fakePage();
     p.fromWorker(message);
     assertFailed(p, "the worker sent a malformed started message");

@@ -10,6 +10,9 @@ import type { StartPoint } from "./checkpoint.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 
 /* The bounds of what the page may hand the worker. */
+/* What Reset does to a resumed session: the start notice says it, and the status line's tooltip (web/checkpoint.ts startedText, web/page.ts). */
+export const RESET_TEXT = "Reset discards it, and the next reload starts a fresh machine";
+
 export const DISK_MAX_BYTES = 2 * 1024 * 1024 * 1024 - 1024; /* the largest whole-block disk an ArrayBuffer holds everywhere */
 export const KEY_WORD_MAX = 0xffffff; /* a keyboard word is 24 bits (device contract 7.2) */
 export const MOUSE_COUNT_MIN = -2048; /* LM_CADR_IOB_MOUSE_COUNT_MIN and _MAX (device contract 7.3) */
@@ -81,8 +84,12 @@ export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage
 
 /* Worker to page. */
 export type WorkerMessage =
-  /* The machine runs: from where it started (web/checkpoint.ts StartPoint), and whether the Chaosnet peer is attached. */
-  | { type: "started"; from: StartPoint; peer: boolean }
+  /*
+   * The machine runs: from where it started (web/checkpoint.ts StartPoint),
+   * whether the Chaosnet peer is attached, and for a resumed session the
+   * words the status line keeps (web/checkpoint.ts resumedNote), else "".
+   */
+  | { type: "started"; from: StartPoint; peer: boolean; note: string }
   | { type: "status"; status: RunStatus }
   | FrameMessage
   | { type: "notice"; text: string }

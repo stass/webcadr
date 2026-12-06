@@ -1016,18 +1016,6 @@ that falls outside or between its packages.
 
 ### Web page
 
-- [Medium] Makefile web rules, web/index.html, web/main.ts, web/worker.ts:
-  the page loads `main.js`, `worker.js`, `style.css` and `lm-core.wasm`
-  under fixed names, and GitHub Pages serves them with `max-age=600`, so
-  for some minutes after a deploy a browser can run a cached `main.js`
-  with a fresh `worker.js` (or the reverse). The two then disagree on
-  what they were built with: the worker's asset manifest picks one
-  build's checkpoint and the page paints it under the other build's
-  polarity rule, or a manifest digest no longer matches the served
-  asset. Give the build's code files content-hashed names (or a build
-  stamp) that `index.html`, `main.js` and `worker.js` reference, so one
-  `index.html` pulls one matching set; or have the worker refuse a start
-  message whose build identifier is not its own, with a reload notice.
 - [Low] web/main.ts, web/style.css: the Keys pop-up takes focus off the
   screen and does not close on Escape; on short wide windows (about
   1200x420) the key clusters clip their rows.

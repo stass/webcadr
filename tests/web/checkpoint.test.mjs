@@ -16,8 +16,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BlockStore, crc32, EXTENT_BLOCKS, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-store.ts";
-import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, resume,
-  SLOT_HEADER_BYTES } from "../../web/checkpoint.ts";
+import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, RECORD_FILE, resume,
+  resumedNote, sessionOrigin, startedText, SLOT_HEADER_BYTES } from "../../web/checkpoint.ts";
 import { BLOCK_BYTES } from "../../web/core.ts";
 import { CRASH_MODES, MemoryStorage } from "./memory-storage.mjs";
 
@@ -165,7 +165,7 @@ async function session(storage, { reports = [] } = {}) {
   const slots = new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY));
   const writer = new WriteBehind(store, disk, (text) => reports.push(text));
   const checkpointer = new Checkpointer({ writer, slots, save: () => machine.save(), report: (text) => reports.push(text),
-    now: 0 });
+    origin: "power-on", now: 0 });
   return { store, disk, machine, slots, writer, checkpointer, reports };
 }
 
@@ -202,7 +202,7 @@ test("a checkpoint whose pass fails is reported once, writes no slot and leaves 
 test("a refused save is reported and the disk is still saved", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);
-  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, now: 0,
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", now: 0,
     save: () => { throw new Error("the state is not saved: stopped"); }, report: (text) => s.reports.push(text) });
   s.disk.write(3, 0x33);
   await checkpointer.take();
@@ -214,7 +214,7 @@ test("checkpoints are taken every CHECKPOINT_MS of slices, one at a time, those 
   const storage = new MemoryStorage();
   const s = await session(storage);
   let saves = 0;
-  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, now: 1000, report: (text) => s.reports.push(text),
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", now: 1000, report: (text) => s.reports.push(text),
     save: () => { saves++; return s.machine.save(); } });
   checkpointer.sliceEnded(1000 + CHECKPOINT_MS - 1);
   assert.equal(saves, 0);
@@ -390,4 +390,54 @@ test("a checkpoint asked for while one runs is taken after it, so a hide after a
   assert.equal(image.generation, String(s.store.generation));
   assert.equal(image.generation, "2");
   assert.equal(image.state, 7);
+});
+
+const SHIPPED = "a".repeat(64);
+const OLDER = "b".repeat(64);
+const day = (ms) => `day ${ms}`;
+const RESET = "Reset discards it, and the next reload starts a fresh machine";
+
+test("the start notice names the shipped checkpoint, power-on, or the saved session, its date and an older page", () => {
+  assert.match(startedText("listener", null, SHIPPED, day), /^the machine starts from the shipped Listener checkpoint/);
+  assert.equal(startedText("power-on", null, SHIPPED, day), "the machine cold boots from power-on");
+  assert.equal(startedText("checkpoint", { origin: SHIPPED, savedAt: 5 }, SHIPPED, day),
+    `the machine resumes your saved session of day 5; ${RESET}`);
+  assert.equal(resumedNote({ origin: SHIPPED, savedAt: 5 }, SHIPPED, day), "your saved session of day 5");
+  assert.equal(resumedNote({ origin: "power-on", savedAt: 6 }, SHIPPED, day), "your saved session of day 6");
+  for (const origin of [OLDER, "unknown"])
+    assert.equal(resumedNote({ origin, savedAt: 7 }, SHIPPED, day), "your saved session of day 7, made by an older page", origin);
+  assert.equal(resumedNote(null, SHIPPED, day), "your saved session, made by an older page");
+});
+
+test("a session's origin is its shipped checkpoint, power-on, or the resumed checkpoint's", () => {
+  assert.equal(sessionOrigin("listener", null, SHIPPED), SHIPPED);
+  assert.equal(sessionOrigin("power-on", { origin: OLDER, savedAt: 1 }, SHIPPED), "power-on");
+  assert.equal(sessionOrigin("checkpoint", { origin: OLDER, savedAt: 1 }, SHIPPED), OLDER);
+  assert.equal(sessionOrigin("checkpoint", null, SHIPPED), "unknown");
+});
+
+test("a checkpoint writes its session record, and a missing or malformed record reads as absent", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  assert.equal(await s.slots.record(), null, "no record before the first checkpoint");
+  const checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, save: () => s.machine.save(),
+    report: (text) => s.reports.push(text), origin: SHIPPED, now: 0 });
+  const before = Date.now();
+  s.machine.setOverlay(s.store.id);
+  s.machine.state = 3;
+  await checkpointer.take();
+  assert.deepEqual(s.reports, []);
+  const dir = await storage.directory(OVERLAY_DIRECTORY);
+  const record = await new CheckpointSlots(dir).record();
+  assert.equal(record.origin, SHIPPED);
+  assert.ok(record.savedAt >= before && record.savedAt <= Date.now(), `savedAt ${record.savedAt}`);
+  for (const text of ["not json", '{"origin":"x","savedAt":5}', '{"origin":"power-on","savedAt":-1}',
+    '{"origin":"power-on"}', "[]", '{"origin":"power-on","savedAt":8640000000000001}',
+    `{"origin":"power-on","savedAt":5,"pad":"${"x".repeat(256)}"}`]) {
+    const file = await dir.open(RECORD_FILE, true);
+    file.truncate(0);
+    file.write(new TextEncoder().encode(text), { at: 0 });
+    file.close();
+    assert.equal(await new CheckpointSlots(dir).record(), null, text.slice(0, 40));
+  }
 });

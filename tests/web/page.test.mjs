@@ -10,10 +10,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { codeFile } from "./code-names.mjs";
 
 const dir = process.env.WEB_BUILD ?? "build/web";
-const inputs = (name) => Object.keys(JSON.parse(readFileSync(join(dir, `${name}.meta.json`), "utf8")).inputs);
-const bundle = (name) => readFileSync(join(dir, `${name}.js`), "utf8");
+const inputs = (name) => Object.keys(JSON.parse(readFileSync(join(process.env.WEB_STAGE ?? "build/web-stage", `${name}.meta.json`), "utf8")).inputs);
+const bundle = (name) => readFileSync(codeFile(dir, `${name}.js`), "utf8");
 
 test("the page's bundle draws on neither the core binding nor the run loop", () => {
   const sources = inputs("main");

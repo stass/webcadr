@@ -14,12 +14,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { BlockStore } from "../../web/block-store.ts";
 import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, KeyOffer, NO_DOWNLOADS, place, readCString, Status } from "../../web/core.ts";
+import { codeFile } from "./code-names.mjs";
 import { MemoryStorage } from "./memory-storage.mjs";
 import { DEFAULT_OPTIONS, RunLoop } from "../../web/machine.ts";
 
 const disk = join(process.env.LM_REF ?? "", "disk-sys-100-0.img");
 const skip = process.env.LM_REF === undefined || !existsSync(disk) ? "LM_REF holds no release disk" : false;
-const module = () => readFileSync(join(process.env.WEB_BUILD ?? "build/web", "lm-core.wasm"));
+const module = () => readFileSync(codeFile(process.env.WEB_BUILD ?? "build/web", "lm-core.wasm"));
 const prom = () => readFileSync("tests/fixtures/100/microload/promh.mcr");
 
 test("an interactive machine takes the host's time and input, and is not set again once it has run", { skip }, async () => {

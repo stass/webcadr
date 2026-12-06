@@ -39,7 +39,7 @@ import { ASSETS } from "./asset-manifest.ts";
 import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
 import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
   WriteBehind } from "./block-store.ts";
-import { CheckpointSlots, Checkpointer, resume, type StartPoint } from "./checkpoint.ts";
+import { CheckpointSlots, Checkpointer, resume, resumedNote, sessionOrigin, startedText, type StartPoint } from "./checkpoint.ts";
 import { attachPeer, type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState,
   setOverlay, upload } from "./core.ts";
 import { DownloadSink } from "./downloads.ts";
@@ -190,7 +190,12 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     const slots = store !== undefined && claim.root !== null
       ? new CheckpointSlots(await claim.root.directory(images.overlay)) : undefined;
     const started = await startPoint(core, images, store, slots, message.coldBoot, assets);
-    notice(STARTED[started ?? "power-on"]);
+    /* A resumed session is named on the page's status line, with when and how it was saved. */
+    const resumed = started === "checkpoint" && slots !== undefined ? await slots.record() : null;
+    const shipped = ASSETS.checkpoint.sha256;
+    const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    notice(startedText(started ?? "power-on", resumed, shipped, date));
+    const note = started === "checkpoint" ? resumedNote(resumed, shipped, date) : "";
     const source = coreDisk(core, images.disk);
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) });
     machineDisk = source;
@@ -198,11 +203,11 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
       writer = new WriteBehind(store, source, (text) => storageState(false, text));
       if (started !== null && slots !== undefined)
         checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: notice,
-          now: performance.now() });
+          origin: sessionOrigin(started, resumed, shipped), now: performance.now() });
       storageState(true, "changes are saved in this browser");
     }
     await servePack(core, index);
-    post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined });
+    post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note });
     loop.start();
   } catch (error) {
     /* A machine that was built stays the worker's one machine, even stopped. */
@@ -263,12 +268,6 @@ async function servePack(core: CoreExports, opened: ReturnType<typeof openPackIn
       "the machine cannot load LOCAL-FILE, and a cold boot asks for the date");
   }
 }
-
-const STARTED: Record<StartPoint, string> = {
-  "checkpoint": "the machine resumes from the checkpoint saved with the disk",
-  "listener": "the machine starts from the shipped Listener checkpoint; a cold boot is offered beside Start",
-  "power-on": "the machine cold boots from power-on",
-};
 
 /*
  * Declares the disk to the core and starts the machine from a checkpoint

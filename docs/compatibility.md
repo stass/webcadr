@@ -100,7 +100,11 @@ any state image taken without it, resumes white on black with the mouse
 idle, and so does a saved disk that cold boots: only the shipped Listener
 checkpoint, resumed over a disk with no saved overlay, starts black on
 white. Running `(si:setup-cpt)`, or resetting the disk's overlay, changes
-it.
+it. The page's status line says when it resumed a saved session rather
+than the shipped checkpoint, with the date the session was saved, and
+says that an older version of the page made it when the session descends
+from another shipped checkpoint or was saved without a record of its
+origin (web/checkpoint.ts startedText); Reset discards the session.
 
 ## Microloads other than the release's
 

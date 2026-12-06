@@ -20,6 +20,7 @@ import { gunzipSync } from "node:zlib";
 import { ASSETS } from "../../web/asset-manifest.ts";
 import { attachPeer, BLOCK_BYTES, CoreError, KeyOffer, loadState, NO_DOWNLOADS, place, readCString, Status, upload } from "../../web/core.ts";
 import { openPackIndex, PackFetcher } from "../../web/pack.ts";
+import { codeFile } from "./code-names.mjs";
 import { LOADED, pieces } from "./peer-session.mjs";
 
 const dir = process.env.WEB_BUILD ?? "build/web";
@@ -39,7 +40,7 @@ async function instance(disk) {
     clock.calls++;
     return TIME_OF_DAY;
   };
-  ({ exports: core } = (await WebAssembly.instantiate(readFileSync(join(dir, "lm-core.wasm")),
+  ({ exports: core } = (await WebAssembly.instantiate(readFileSync(codeFile(dir, "lm-core.wasm")),
     { lm_host: { disk_read: read, time_of_day: time, ...NO_DOWNLOADS } })).instance);
   const prom = readFileSync(join(dir, ASSETS.prom.path));
   const blocks = disk.length / BLOCK_BYTES;

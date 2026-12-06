@@ -28,6 +28,13 @@
 // The bytes are untrusted: the slot is checked here for tearing, and the
 // image by the core's reader before anything is loaded.
 //
+// Beside the slots, RECORD_FILE says what the saved session descends from
+// and when the page last saved it (SessionRecord), so the page can tell
+// the user that it resumed their session and whether an older version of
+// the page made it. The record is advisory: it is written after the slot,
+// a missing or malformed one reads as absent (a session an older page
+// saved), and it never decides whether the image loads.
+//
 // At startup resume chooses where the machine starts: the host checkpoint
 // when the disk has a saved overlay, else the shipped Listener checkpoint
 // (decision O8), which records its own blocks and so loads only over a
@@ -36,10 +43,15 @@
 // notice.
 
 import { crc32, StoreError, type WriteBehind } from "./block-store.ts";
+import { RESET_TEXT } from "./protocol.ts";
 import type { StorageDir, StorageFile } from "./storage.ts";
 
 /* The two slot files, in the overlay's directory. */
 export const CHECKPOINT_FILES = ["checkpoint.0", "checkpoint.1"] as const;
+/* The session record's file, in the overlay's directory. */
+export const RECORD_FILE = "session.json";
+/* The largest session record read; a larger file reads as absent. */
+const RECORD_MAX_BYTES = 256;
 /* "LMCKPT" and the slot format's version, 1. */
 const MAGIC = [0x4c, 0x4d, 0x43, 0x4b, 0x50, 0x54, 0x00, 0x01];
 export const SLOT_HEADER_BYTES = 32;
@@ -130,6 +142,42 @@ export class CheckpointSlots {
     this.seq = seq;
   }
 
+  /* The session record; null when it is missing, unreadable or malformed. */
+  async record(): Promise<SessionRecord | null> {
+    let file: StorageFile | null;
+    try {
+      file = await this.openExisting(RECORD_FILE);
+    } catch {
+      /* Advisory (see the top of this file): an unreadable record is an absent one. */
+      return null;
+    }
+    if (file === null) return null;
+    try {
+      const size = file.getSize();
+      if (size > RECORD_MAX_BYTES) return null;
+      const bytes = new Uint8Array(size);
+      if (file.read(bytes, { at: 0 }) !== size) return null;
+      return sessionRecord(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    } catch {
+      return null;
+    } finally {
+      file.close();
+    }
+  }
+
+  /* Replaces the session record with record. */
+  async writeRecord(record: SessionRecord): Promise<void> {
+    const bytes = new TextEncoder().encode(JSON.stringify(record));
+    const file = await this.dir.open(RECORD_FILE, true);
+    try {
+      file.truncate(0);
+      writeAll(file, bytes, 0);
+      file.flush();
+    } finally {
+      file.close();
+    }
+  }
+
   /* File name, or null when it is missing. */
   private async openExisting(name: string): Promise<StorageFile | null> {
     try {
@@ -138,6 +186,65 @@ export class CheckpointSlots {
       if (error instanceof Error && error.name === "NotFoundError") return null;
       throw error;
     }
+  }
+}
+
+/*
+ * What a saved session descends from, and when (ms since 1970) the page
+ * last saved it. origin is the SHA-256 of the shipped Listener checkpoint
+ * the session started from, "power-on" for a session that cold booted,
+ * or "unknown" for one resumed from a checkpoint saved without a record.
+ */
+export type SessionRecord = { origin: string; savedAt: number };
+
+const ORIGIN = /^(?:[0-9a-f]{64}|power-on|unknown)$/;
+/* The latest time a Date holds; a later savedAt would read as Invalid Date. */
+const MAX_DATE_MS = 8.64e15;
+
+/* record when it is a well-formed SessionRecord, else null. */
+function sessionRecord(record: unknown): SessionRecord | null {
+  if (typeof record !== "object" || record === null) return null;
+  const { origin, savedAt } = record as Record<string, unknown>;
+  return typeof origin === "string" && ORIGIN.test(origin) && typeof savedAt === "number" &&
+    Number.isSafeInteger(savedAt) && savedAt > 0 && savedAt <= MAX_DATE_MS ? { origin, savedAt } : null;
+}
+
+/*
+ * The origin a session's later checkpoints record: the shipped checkpoint
+ * it started from, power-on, or for a resumed session the origin of the
+ * checkpoint it resumed ("unknown" when that one had no record).
+ */
+export function sessionOrigin(start: StartPoint, resumed: SessionRecord | null, shipped: string): string {
+  switch (start) {
+    case "listener": return shipped;
+    case "power-on": return "power-on";
+    case "checkpoint": return resumed?.origin ?? "unknown";
+  }
+}
+
+/*
+ * Whether an older version of the page made a resumed session. The
+ * shipped checkpoint stands for the page's version: a session that
+ * started from another one, or whose record is absent or unknown, was
+ * made by an older page. A session that cold booted never is.
+ */
+function olderPage(resumed: SessionRecord | null, shipped: string): boolean {
+  return resumed === null || (resumed.origin !== "power-on" && resumed.origin !== shipped);
+}
+
+/* The status line's short words for a resumed session: when it was saved, if recorded, and whether an older page made it. */
+export function resumedNote(resumed: SessionRecord | null, shipped: string, date: (ms: number) => string): string {
+  const when = resumed === null ? "" : ` of ${date(resumed.savedAt)}`;
+  return `your saved session${when}${olderPage(resumed, shipped) ? ", made by an older page" : ""}`;
+}
+
+/* The notice for where the machine started; a resumed session's says what Reset does. */
+export function startedText(start: StartPoint, resumed: SessionRecord | null, shipped: string,
+  date: (ms: number) => string): string {
+  switch (start) {
+    case "listener": return "the machine starts from the shipped Listener checkpoint; a cold boot is offered beside Start";
+    case "power-on": return "the machine cold boots from power-on";
+    case "checkpoint": return `the machine resumes ${resumedNote(resumed, shipped, date)}; ${RESET_TEXT}`;
   }
 }
 
@@ -150,7 +257,8 @@ function writeAll(file: StorageFile, bytes: Uint8Array, at: number): void {
  * Takes host checkpoints of the running machine: when the page is hidden
  * (mobile browsers discard hidden tabs) and every CHECKPOINT_MS while it
  * runs. save is the core's state image (web/core.ts saveState), which
- * throws on a refusal. One checkpoint runs at a time. A failure is
+ * throws on a refusal; each checkpoint's session record names origin
+ * (sessionOrigin) and the time. One checkpoint runs at a time. A failure is
  * reported through report and the machine runs on; a failed write-behind
  * pass has already stopped the saved disk, as the writer reports.
  */
@@ -159,6 +267,7 @@ export class Checkpointer {
   private readonly slots: CheckpointSlots;
   private readonly save: () => Uint8Array;
   private readonly report: (text: string) => void;
+  private readonly origin: string;
   private lastTaken: number;
   private running: Promise<void> | undefined;
   /* The one checkpoint asked for while another runs, taken once that one ends. */
@@ -166,8 +275,8 @@ export class Checkpointer {
   private closed = false;
 
   constructor(options: { writer: WriteBehind; slots: CheckpointSlots; save: () => Uint8Array;
-    report: (text: string) => void; now: number }) {
-    ({ writer: this.writer, slots: this.slots, save: this.save, report: this.report } = options);
+    report: (text: string) => void; origin: string; now: number }) {
+    ({ writer: this.writer, slots: this.slots, save: this.save, report: this.report, origin: this.origin } = options);
     this.lastTaken = options.now;
   }
 
@@ -197,6 +306,8 @@ export class Checkpointer {
       try {
         const image = await this.writer.saveWith(this.save);
         await this.slots.write(image);
+        /* Advisory (see the top of this file): the slot is written, so a failed record is not reported. */
+        await this.slots.writeRecord({ origin: this.origin, savedAt: Date.now() }).catch(() => undefined);
       } catch (error) {
         this.report(`the machine is not checkpointed, so a reload cold boots: ${
           error instanceof Error ? error.message : String(error)}`);

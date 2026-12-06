@@ -22,7 +22,7 @@ make check-repro
 | `native` | `lm` and the unit-test runner for the current `VARIANT` |
 | `wasm` | the freestanding Wasm32 core, `build/wasm/lm-core.wasm` |
 | `check` | `check-dev` and `check-asan` |
-| `web` | the page and the machine's worker in `build/web`: `index.html`, `licenses.html` (the licences page, its asset list drawn by `licenses.js` from the manifest), `style.css` (the page's look), `main.js`, `worker.js`, `licenses.js` (each entry type-checked by `tsc` under its own `web/tsconfig*.json`, then bundled by esbuild; the page's and the worker's with a metafile), a copy of the core, and under `assets/` the boot PROM and the AGPL's text (`tests/fixtures`) |
+| `web` | the page and the machine's worker in `build/web`: `index.html`, `licenses.html` (the licences page, its asset list drawn by `licenses.js` from the manifest), `style.css` (the page's look), `main.js`, `worker.js`, `licenses.js` (each entry type-checked by `tsc` under its own `web/tsconfig*.json`, then bundled by esbuild into `build/web-stage`; the page's and the worker's with a metafile beside them), and a copy of the core `lm-core.wasm`, every code file but the two pages written by `tools/name-web-code` under a content-hashed name (`main.0123456789abcdef.js`; see Publishing the page), and under `assets/` the boot PROM and the AGPL's text (`tests/fixtures`) |
 | `web-release` | `web-checkpoint`, then `web-release-files`: `web` and the release files beside it, the release disk `assets/disk-sys-100-0.img.gz` and the release source archive `assets/sys-100-0.tar.gz` (every asset's corresponding source; design.md 15), copied unchanged from `LM_SOURCES` (default `var/sources`), then checked, with the checkpoint if built, against the manifest by the release-build test of `tests/web/assets.test.mjs`; refused when `LM_SOURCES` lacks either or a copy differs. This is the tree that is published; `web`'s lacks the source archive and is for development only |
 | `web-checkpoint` | the Listener checkpoint, `assets/listener-sys-100-0.state` (design.md 11.2, decision O8): `tools/build-listener-checkpoint` decompresses the release disk from `LM_SOURCES` and has `lm boot` run it twice in parallel, deterministic and with no peer, replaying `tests/fixtures/100/listener-checkpoint.events` (the date, `(si:setup-cpt)` and Return as the reference recorded them, then CLEAR SCREEN) to the pinned boundary 225,000,000; the two images and screens must be byte-identical and match `web/listener-checkpoint.json` (the image's size and SHA-256, and the SHA-256 of the screen, which shows Lisp Listener 1 at top level, black on white and cleared). About 9 minutes. `lm` is a prerequisite, so any change to `lm` rebuilds the checkpoint and checks it against the pin |
 | `pin-web-checkpoint` | as `web-checkpoint`, then writes the built image's size and digests into `web/listener-checkpoint.json` (`make generate` then carries them into the manifest). For an engine change that changes the checkpoint, after a person has looked at the screen the build leaves in `BUILD/listener-checkpoint` (`tools/pbm2png`) |
@@ -581,6 +581,23 @@ GitHub release, never by a commit (CLAUDE.md, Licensing):
 Build from a clean, pushed commit: the checkpoint's source notice links
 it. The repository's Pages source is GitHub Actions. The page uses
 relative paths, so it is served from the repository's subpath.
+
+GitHub Pages lets a browser keep any file for ten minutes, so after a
+deploy a browser can hold one build's files beside the next build's. The
+code files therefore carry content-hashed names: `tools/name-web-code`
+writes `lm-core.HASH.wasm`, then `worker.HASH.js` naming it, then
+`main.HASH.js` naming that worker, `licenses.HASH.js` and
+`style.HASH.css`, and last `index.html` and `licenses.html` naming the
+scripts and the style sheet, HASH being the first 16 hex digits of the
+SHA-256 of the file as written. One `index.html` thus loads one matching
+set, and a stale `index.html` asks for names the new tree does not hold
+rather than for newer code under an old name; a reload after the cache
+expires picks up the new build. The names depend on content alone, so
+builds of one commit agree. The fonts and the digest-pinned assets keep
+their names: the fonts do not change, and the worker checks every asset
+against the manifest it was built with. `tests/web/code-names.test.mjs`
+checks that every code reference in the built pages, page script and
+worker is a file in the tree whose name carries its content's hash.
 
 ## Which tests a change needs
 

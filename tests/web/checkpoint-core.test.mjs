@@ -23,12 +23,13 @@ import { BlockStore, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-stor
 import { Checkpointer, CheckpointSlots, resume } from "../../web/checkpoint.ts";
 import { BLOCK_BYTES, coreDisk, CoreError, createInteractive, declareBase, loadState, NO_DOWNLOADS, place, readCString, saveState,
   setOverlay } from "../../web/core.ts";
+import { codeFile } from "./code-names.mjs";
 import { MemoryStorage } from "./memory-storage.mjs";
 
 const diskPath = join(process.env.LM_REF ?? "", "disk-sys-100-0.img");
 const skip = process.env.LM_REF === undefined || !existsSync(diskPath) ? "LM_REF holds no release disk" : false;
 const web = process.env.WEB_BUILD ?? "build/web";
-const module = () => readFileSync(join(web, "lm-core.wasm"));
+const module = () => readFileSync(codeFile(web, "lm-core.wasm"));
 const PROM = "tests/fixtures/100/microload/promh.mcr";
 const pin = JSON.parse(readFileSync("web/listener-checkpoint.json", "utf8"));
 const listenerPath = join(web, "assets", pin.file);
@@ -134,7 +135,8 @@ test("the release disk starts at the Listener, and a checkpoint over its saved d
         notice: (text) => notices.push(text),
       });
       const writer = new WriteBehind(store, coreDisk(core, base), (text) => notices.push(text));
-      const checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: (t) => notices.push(t), now: 0 });
+      const checkpointer = new Checkpointer({ writer, slots, save: () => saveState(core), report: (t) => notices.push(t),
+        origin: "power-on", now: 0 });
       return { core, point, checkpointer, store };
     };
 

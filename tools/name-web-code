@@ -1,0 +1,110 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the page's code files into the published tree under content-hashed
+# names (docs/build.md, Publishing), so one index.html always loads one
+# matching set: a browser holding an old index.html or main.js asks for
+# the old names, never for a newer build's files under the same name.
+#
+# Each file is named STEM.HASH.EXT, HASH the first 16 hex digits of the
+# SHA-256 of the bytes written, after its references to the other code
+# files are rewritten to their hashed names. The files are taken in
+# reference order (the core before the worker that fetches it, the worker
+# before the page that starts it, the pages last), so a change anywhere
+# renames every file that leads to it. Each reference is a quoted literal
+# that must occur exactly once; anything else stops the build. The names
+# depend on content alone, so two builds of one tree agree. Hashed and
+# unhashed code files the build no longer writes are removed from OUT.
+#
+#   tools/name-web-code --out DIR index.html licenses.html style.css \
+#     main.js licenses.js worker.js lm-core.wasm
+
+require "digest"
+require "fileutils"
+require "optparse"
+
+module NameWebCode
+  class Error < StandardError; end
+
+  # A code file and the quoted references it holds: each pair is the text
+  # before and after the referenced file's name.
+  Code = Data.define(:name, :references, :hashed)
+
+  CODE = [
+    Code.new(name: "lm-core.wasm", references: {}, hashed: true),
+    Code.new(name: "worker.js", references: { "lm-core.wasm" => ['"', '"'] }, hashed: true),
+    Code.new(name: "main.js", references: { "worker.js" => ['"', '"'] }, hashed: true),
+    Code.new(name: "licenses.js", references: {}, hashed: true),
+    Code.new(name: "style.css", references: {}, hashed: true),
+    Code.new(name: "index.html", references: { "style.css" => ['href="', '"'], "main.js" => ['src="', '"'] },
+      hashed: false),
+    Code.new(name: "licenses.html", references: { "style.css" => ['href="', '"'], "licenses.js" => ['src="', '"'] },
+      hashed: false)
+  ].freeze
+
+  HASH_DIGITS = 16
+  # The names of the files published under hashed names, as they are built.
+  PLAIN_NAMES = CODE.select(&:hashed).map(&:name).freeze
+  # STEM.HASH.EXT for any of PLAIN_NAMES: a name this tool writes or has written.
+  HASHED_NAME = Regexp.union(PLAIN_NAMES.map { _1.split(".", 2) }.map { |stem, ext|
+    /\A#{Regexp.escape(stem)}\.\h{#{HASH_DIGITS}}\.#{Regexp.escape(ext)}\z/
+  })
+
+  module_function
+
+  # Writes every file of CODE from inputs (name => path) into out; returns name => published name.
+  def call(inputs:, out:)
+    missing = CODE.map(&:name) - inputs.keys
+    raise Error, "no input for #{missing.join(", ")}" unless missing.empty?
+    unknown = inputs.keys - CODE.map(&:name)
+    raise Error, "not a code file of the page: #{unknown.join(", ")}" unless unknown.empty?
+
+    named = CODE.each_with_object({}) do |code, names|
+      bytes = rewrite(File.binread(inputs.fetch(code.name)), code, names)
+      names[code.name] = code.hashed ? hashed_name(code.name, bytes) : code.name
+      File.binwrite(File.join(out, names[code.name]), bytes)
+    end
+    remove_stale(out, named.values)
+    named
+  end
+
+  # bytes with each of code's references replaced by its hashed name.
+  def rewrite(bytes, code, names) =
+    code.references.reduce(bytes) do |text, (target, (open, close))|
+      literal = "#{open}#{target}#{close}".b
+      count = text.scan(literal).size
+      raise Error, "#{code.name}: #{literal} occurs #{count} times, not once" unless count == 1
+
+      text.sub(literal, "#{open}#{names.fetch(target)}#{close}".b)
+    end
+
+  def hashed_name(name, bytes)
+    stem, ext = name.split(".", 2)
+    "#{stem}.#{Digest::SHA256.hexdigest(bytes)[0, HASH_DIGITS]}.#{ext}"
+  end
+
+  # Removes the code files a previous build left in out: hashed names not
+  # written now, and the unhashed names the build no longer publishes.
+  def remove_stale(out, keep)
+    Dir.children(out)
+      .select { HASHED_NAME.match?(_1) || PLAIN_NAMES.include?(_1) }
+      .reject { keep.include?(_1) }
+      .each { File.delete(File.join(out, _1)) }
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  out = nil
+  OptionParser.new { _1.on("--out DIR") { |dir| out = dir } }.parse!
+  abort "usage: name-web-code --out DIR FILE..." if out.nil? || ARGV.empty?
+  begin
+    FileUtils.mkdir_p(out)
+    names = ARGV.map { File.basename(_1) }
+    abort "name-web-code: an input name is given twice" unless names.uniq.size == names.size
+    NameWebCode.call(inputs: names.zip(ARGV).to_h, out:)
+  rescue NameWebCode::Error => e
+    abort "name-web-code: #{e.message}"
+  end
+end

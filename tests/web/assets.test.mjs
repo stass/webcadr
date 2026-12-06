@@ -24,6 +24,7 @@ import { ASSETS, SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
 import { AssetError, gunzipDisk, loadAsset, loadImages, pruneCache } from "../../web/assets.ts";
 import { BlockStore, OVERLAY_DIRECTORY, USER_OVERLAY_DIRECTORY } from "../../web/block-store.ts";
 import { BLOCK_BYTES, createInteractive, Status } from "../../web/core.ts";
+import { codeFile } from "./code-names.mjs";
 import { MemoryStorage } from "./memory-storage.mjs";
 
 const BASE = "https://page.test/webcadr/";
@@ -364,7 +365,7 @@ test("a clean origin powers on from the real release disk and PROM, and again wi
     const boot = async (h) => {
       const images = await loadImages({ kind: "release" }, h);
       assert.equal(images.disk.length % BLOCK_BYTES, 0);
-      const core = await createInteractive(new Uint8Array(readFileSync(join(dir, "lm-core.wasm"))), images.prom, images.disk);
+      const core = await createInteractive(new Uint8Array(readFileSync(codeFile(dir, "lm-core.wasm"))), images.prom, images.disk);
       assert.equal(core.lm_run(100_000n, 0n), Status.BUDGET);
     };
     await boot(host(ASSETS, files, cache));

@@ -411,54 +411,53 @@ check-wasm: $(WASM_CORE) $(LM_BIN)
 
 # The browser page and the machine's worker (web/; design.md 10.3): each
 # entry type-checked under its own library (DOM for the page, WebWorker
-# for the worker) and bundled with its metafile, which check-web reads.
+# for the worker) and bundled with its metafile, which check-web reads
+# (WEB_STAGE).
 # The assets the repository holds go beside them under assets/: the boot
 # PROM and the AGPL's text (web/asset-manifest.ts names them). The page's
 # typeface goes under fonts/ with its licence (web/fonts/README.md).
 WEB_DIR    := $(BUILD)/web
 WEB_TS     := $(wildcard web/*.ts)
 WEB_FONTS  := $(wildcard web/fonts/*.woff2) web/fonts/OFL-IBM-Plex-Mono.txt
-WEB_FILES  := $(WEB_DIR)/index.html $(WEB_DIR)/licenses.html $(WEB_DIR)/style.css $(WEB_DIR)/main.js $(WEB_DIR)/licenses.js $(WEB_DIR)/worker.js $(WEB_DIR)/lm-core.wasm \
+# The bundles are built under WEB_STAGE; tools/name-web-code then writes
+# them, the pages, the style sheet and the core into WEB_DIR under
+# content-hashed names, each file naming the others' hashed names, so a
+# browser holding one build's index.html never loads another build's code
+# (docs/build.md, Publishing). index.html stands for them all in make's
+# view: the recipe touches it after the tool has written every file.
+WEB_STAGE  := $(BUILD)/web-stage
+WEB_CODE   := web/index.html web/licenses.html web/style.css $(WEB_STAGE)/main.js $(WEB_STAGE)/licenses.js \
+	$(WEB_STAGE)/worker.js $(WASM_CORE)
+WEB_FILES  := $(WEB_DIR)/index.html \
 	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt \
 	$(patsubst web/fonts/%,$(WEB_DIR)/fonts/%,$(WEB_FONTS))
 
 web: $(WEB_FILES)
 
-$(WEB_DIR)/main.js: $(WEB_TS) web/tsconfig.json
-	@mkdir -p $(WEB_DIR)
+$(WEB_STAGE)/main.js: $(WEB_TS) web/tsconfig.json
+	@mkdir -p $(WEB_STAGE)
 	$(TSC) -p web/tsconfig.json
 	$(ESBUILD) web/main.ts --bundle --format=esm --target=es2022 --log-level=warning \
-		--metafile=$(WEB_DIR)/main.meta.json --outfile=$@
+		--metafile=$(WEB_STAGE)/main.meta.json --outfile=$@
 
 # main.js's rule type-checks licenses.ts with the page (web/tsconfig.json).
-$(WEB_DIR)/licenses.js: $(WEB_DIR)/main.js
+$(WEB_STAGE)/licenses.js: $(WEB_STAGE)/main.js
 	$(ESBUILD) web/licenses.ts --bundle --format=esm --target=es2022 --log-level=warning --outfile=$@
 
-$(WEB_DIR)/worker.js: $(WEB_TS) web/tsconfig.worker.json
-	@mkdir -p $(WEB_DIR)
+$(WEB_STAGE)/worker.js: $(WEB_TS) web/tsconfig.worker.json
+	@mkdir -p $(WEB_STAGE)
 	$(TSC) -p web/tsconfig.worker.json
 	$(ESBUILD) web/worker.ts --bundle --format=esm --target=es2022 --log-level=warning \
-		--metafile=$(WEB_DIR)/worker.meta.json --outfile=$@
+		--metafile=$(WEB_STAGE)/worker.meta.json --outfile=$@
 
-$(WEB_DIR)/index.html: web/index.html
+$(WEB_DIR)/index.html: $(WEB_CODE) tools/name-web-code
 	@mkdir -p $(WEB_DIR)
-	cp web/index.html $@
-
-$(WEB_DIR)/licenses.html: web/licenses.html
-	@mkdir -p $(WEB_DIR)
-	cp web/licenses.html $@
-
-$(WEB_DIR)/style.css: web/style.css
-	@mkdir -p $(WEB_DIR)
-	cp web/style.css $@
+	$(RUBY) tools/name-web-code --out $(WEB_DIR) $(WEB_CODE)
+	touch $@
 
 $(WEB_DIR)/fonts/%: web/fonts/%
 	@mkdir -p $(@D)
 	cp $< $@
-
-$(WEB_DIR)/lm-core.wasm: $(WASM_CORE)
-	@mkdir -p $(WEB_DIR)
-	cp $(WASM_CORE) $@
 
 $(WEB_DIR)/assets/promh.mcr: tests/fixtures/100/microload/promh.mcr
 	@mkdir -p $(@D)
@@ -567,7 +566,7 @@ t1-module: $(LM_BIN)
 check-web: web
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
 	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
-	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
+	WEB_BUILD=$(WEB_DIR) WEB_STAGE=$(WEB_STAGE) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
 
 # The browser tests (plan.md S5.7b): the page from web-release's tree,
 # served on 127.0.0.1 and driven in Playwright's headless Chromium,

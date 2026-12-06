@@ -21,7 +21,7 @@ import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
-import { checkFrame, checkPageMessage, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
+import { checkFrame, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
   type FileMessage, type PageMessage, type WorkerMessage } from "./protocol.ts";
 import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
@@ -192,6 +192,8 @@ export class Page {
   private readonly kept: string[] = [];
   private noticesDropped = 0;
   private lastRun: RunStatus | null = null;
+  /* The started message's note (a resumed session), kept on the status line after the run state; "" when none. */
+  private startNote = "";
   /* The rows applied and not yet painted, and the frame to acknowledge once they are; null when none waits. */
   private unpainted: { span: RowSpan | null; serial: number } | null = null;
   private frames = 0;
@@ -283,7 +285,7 @@ export class Page {
     const message = data as WorkerMessage;
     switch (message.type) {
       case "started":
-        if (!STARTS.has(message.from) || typeof message.peer !== "boolean")
+        if (!STARTS.has(message.from) || typeof message.peer !== "boolean" || typeof message.note !== "string")
           return this.fail("the worker sent a malformed started message");
         /*
          * A key or button held before the machine ran was never pressed in
@@ -291,7 +293,8 @@ export class Page {
          */
         this.input.releaseAll();
         this.advance("running");
-        this.setStatus("running");
+        this.startNote = message.note;
+        this.setStatus(this.withNote("running"), this.noteDetail());
         this.view.exportButton.disabled = false;
         return this.login.started(message.from, message.peer);
       case "status": {
@@ -300,7 +303,7 @@ export class Page {
         /* A failed page posts no keys, so it types nothing. */
         if (this.failure === null) this.typing.status(s.icount);
         /* The run state on the line; the counters behind it, for the curious, on hover. */
-        this.setStatus(s.idle ? "running, idle" : "running", `steps ${s.steps}, macroinstructions ${s.icount}, ` +
+        this.setStatus(this.withNote(s.idle ? "running, idle" : "running"), this.noteDetail() + `steps ${s.steps}, macroinstructions ${s.icount}, ` +
           `vtime ${s.vtime} us, ${Math.round(s.stepsPerSecond).toLocaleString()} steps/s, frames ${this.frames}`);
         return;
       }
@@ -529,6 +532,16 @@ export class Page {
 
   private enableStart(enabled: boolean): void {
     for (const button of this.view.startButtons) button.disabled = !enabled;
+  }
+
+  /* A run state followed by the started message's note, when there is one. */
+  private withNote(state: string): string {
+    return this.startNote === "" ? state : `${state}; resumed ${this.startNote}`;
+  }
+
+  /* The tooltip's first line for a resumed session: what Reset does to it. */
+  private noteDetail(): string {
+    return this.startNote === "" ? "" : `${RESET_TEXT}.\n`;
   }
 
   /* Shows text on the status line and detail as its tooltip, unless a failure holds the line. */

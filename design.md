@@ -821,7 +821,12 @@ generation and becomes current by one atomic record update; the machine
 keeps running if the save fails. Timeouts around a save count time the
 worker was awake, because a frozen background tab otherwise expires them.
 On mobile browsers, which discard hidden tabs, the page
-checkpoints when it is hidden.
+checkpoints when it is hidden. Beside it an advisory session record
+names what the session descends from (the shipped checkpoint's digest,
+or power-on) and when it was saved, so a page that resumes the session
+says so on its status line, with the date, and says when an older
+version of the page made it; the record never decides whether the image
+loads.
 
 The page ships a checkpoint of the release disk taken at an idle Listener
 (decision O8), produced by the headless engine at build time and tied to
