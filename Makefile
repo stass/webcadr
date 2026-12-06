@@ -13,8 +13,16 @@
 ifeq ($(origin CC),default)
 CC := clang
 endif
-WASM_CC    ?= /usr/local/opt/llvm/bin/clang
-WASM_LD    ?= /usr/local/opt/lld/bin/wasm-ld
+# Homebrew's prefix (/opt/homebrew on Apple silicon, /usr/local on Intel
+# Macs), asked of brew once per make; empty where brew is not installed.
+# A tool installed by Homebrew's llvm or lld is the default for the Wasm
+# tools and, on macOS, the archiver; without it, the one on the PATH.
+ifeq ($(origin HOMEBREW_PREFIX),undefined)
+HOMEBREW_PREFIX := $(shell brew --prefix 2>/dev/null)
+endif
+brew_tool = $(or $(wildcard $(HOMEBREW_PREFIX)/opt/$(1)/bin/$(2)),$(2))
+WASM_CC    ?= $(call brew_tool,llvm,clang)
+WASM_LD    ?= $(call brew_tool,lld,wasm-ld)
 WASM_TOOLS ?= wasm-tools
 NODE       ?= node
 TSC        ?= tsc
@@ -38,7 +46,7 @@ AWK        ?= awk
 # and fixes modes.
 ifeq ($(origin AR),default)
 ifeq ($(shell uname -s),Darwin)
-AR := /usr/local/opt/llvm/bin/llvm-ar
+AR := $(call brew_tool,llvm,llvm-ar)
 endif
 endif
 
@@ -54,7 +62,13 @@ VARIANT ?= native
 O := $(BUILD)/$(VARIANT)
 W := $(BUILD)/wasm
 
-WARNINGS := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
+# ISO C17. Under -std=c17 glibc and musl hide every POSIX declaration;
+# _DEFAULT_SOURCE restores them (POSIX.1-2008 and the common BSD
+# additions such as getentropy) for the hosted native build, and changes
+# nothing on macOS. The Wasm core includes only the compiler's
+# freestanding headers (-nostdlibinc), so the define cannot let it reach
+# POSIX.
+WARNINGS := -std=c17 -D_DEFAULT_SOURCE -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
 	-Wmissing-prototypes -Wconversion -Wsign-conversion -Wdate-time -Werror
 
 ifeq ($(VARIANT),native)

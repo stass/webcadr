@@ -2164,6 +2164,7 @@ LM_TEST(peer_complete_refuses_lines_past_the_limits_and_malformed_commands)
 	LM_CHECK(reply_starts(&s, "T0002  COMPLETE NIL\215"));
 	/* And in its second line, longer than the limit: still UKC, not IPS. */
 	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/%.*s\215x\215", 480, line);
+	LM_CHECK(n > LM_PEER_MAX_BYTES);
 	command(&s, cmd);
 	LM_CHECK(reply_starts(&s, "T0002  ERROR UKC F "));
 	n = (size_t)snprintf(cmd, sizeof(cmd), "T0002  COMPLETE\215/tree/%.*s\215x\215", 250, line);

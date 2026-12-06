@@ -75,6 +75,7 @@ write_window(const lm_micro_line_t *lines, int count, uint64_t start, uint64_t s
 	FILE *f = open_memstream(&text, &size);
 	lm_micro_writer_t w;
 
+	*done = false;
 	if (f == NULL)
 		return NULL;
 	lm_micro_writer_start(&w, f, start, steps, every);

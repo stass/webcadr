@@ -83,8 +83,9 @@ lm_aot_alu_form(uint32_t function)
 	return &alu_forms[function & LM_CADR_FIELD_MASK(LM_CADR_F_ALU_FUNCTION_SIZE)];
 }
 
-static const field_t a_memory = MACHINE_MEMORY(A_MEMORY, LM_CADR_A_MEMORY_WORDS);
-static const field_t m_memory = MACHINE_MEMORY(M_MEMORY, LM_CADR_M_MEMORY_WORDS);
+/* ISO C admits no compound literal as a static initializer. */
+static const field_t a_memory = MACHINE_MEMORY_INIT(A_MEMORY, LM_CADR_A_MEMORY_WORDS);
+static const field_t m_memory = MACHINE_MEMORY_INIT(M_MEMORY, LM_CADR_M_MEMORY_WORDS);
 
 /* Sources (read_sources) */
 

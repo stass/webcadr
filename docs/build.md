@@ -2,9 +2,25 @@
 
 One Makefile builds and checks everything (design.md section 12). It needs
 GNU make 3.81 or later (the version macOS ships), Clang, Ruby 3.2 or later,
-Node 24 or later, Homebrew's LLVM and LLD for the Wasm32 core, `wasm-tools`,
+Node 24 or later, LLVM and LLD for the Wasm32 core (Homebrew's on macOS,
+the distribution's on Linux), `wasm-tools`,
 and TypeScript and esbuild for the page (`web/`). There is no configure
 step and no third-party library.
+
+The native `lm` alone needs only make, a C compiler (Clang or GCC) and
+an `ar`, on macOS or Linux (glibc or musl); `check-unit` adds Ruby and
+`wasm-tools`. On Linux the system `ar` archives the core and nothing
+comes from Homebrew. `lm` uses no library beyond libc, so it also links
+statically:
+
+```sh
+apt-get install clang make ruby          # Debian or Ubuntu; gcc works too
+make build/native/lm                     # CC=gcc for GCC
+make check-unit                          # with wasm-tools on the PATH
+
+apk add build-base clang                 # Alpine
+make build/native/lm LDFLAGS=-static     # a static musl lm
+```
 
 ```sh
 brew install llvm lld wasm-tools node ruby typescript esbuild   # macOS development tools
@@ -89,11 +105,12 @@ can be missed; a script that edits and rebuilds in quick succession runs
 |---|---|---|
 | `VARIANT` | `native` | `native` (`-O2`) or `asan` (`-O1 -g`, AddressSanitizer and UndefinedBehaviorSanitizer, no recovery) |
 | `BUILD` | `build` | output root; must not be empty |
-| `CC` | `clang` | native compiler |
+| `CC` | `clang` | native compiler; Clang or GCC |
 | `CFLAGS`, `LDFLAGS` | empty | appended to the native compile and link flags |
-| `AR` | `ar`; on macOS `/usr/local/opt/llvm/bin/llvm-ar` | archiver for the core library; must accept `D` (deterministic mode) |
-| `WASM_CC` | `/usr/local/opt/llvm/bin/clang` | Clang with the wasm32 target |
-| `WASM_LD` | `/usr/local/opt/lld/bin/wasm-ld` | Wasm linker |
+| `HOMEBREW_PREFIX` | `brew --prefix`, or empty without Homebrew | where the Homebrew defaults below are found |
+| `AR` | `ar`; on macOS `$(HOMEBREW_PREFIX)/opt/llvm/bin/llvm-ar`, or `llvm-ar` on the PATH without Homebrew's LLVM | archiver for the core library; must accept `D` (deterministic mode). Apple's `ar` builds `lm` but fails `check-repro` |
+| `WASM_CC` | `$(HOMEBREW_PREFIX)/opt/llvm/bin/clang`, or `clang` on the PATH without Homebrew's LLVM | Clang with the wasm32 target |
+| `WASM_LD` | `$(HOMEBREW_PREFIX)/opt/lld/bin/wasm-ld`, or `wasm-ld` on the PATH without Homebrew's LLD | Wasm linker |
 | `WASM_TOOLS` | `wasm-tools` | module validator and printer |
 | `WASM_FEATURES` | see below | the Wasm instruction set the core is compiled for |
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
@@ -109,7 +126,11 @@ can be missed; a script that edits and rebuilds in quick succession runs
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wsign-conversion
--Wdate-time -Werror`.
+-Wdate-time -Werror`, and with `-D_DEFAULT_SOURCE`: under `-std=c17`
+glibc and musl hide the POSIX declarations the host side uses (`mkstemp`,
+`pwrite`, `PATH_MAX`, `getentropy`), and the define restores them; macOS
+ignores it. The Wasm core sees only the compiler's freestanding headers,
+so the define gives it no POSIX.
 
 ## Outputs
 
@@ -585,7 +606,9 @@ install --global` at the versions pinned in the workflow, and `wasm-tools`
 with `cargo install --locked` at the version pinned in the workflow, then
 runs
 `make check` and `make check-repro` with `CC=clang WASM_CC=clang
-WASM_LD=wasm-ld`.
+WASM_LD=wasm-ld`. A second job runs `make check-unit` once with GCC and
+once with Clang, with only Ruby 3.2 and `wasm-tools` added, which shows
+that the native `lm` builds from the distribution's compiler alone.
 
 ## Publishing the page
 

@@ -202,8 +202,10 @@ typedef struct field {
 	((field_t){ IN_WORKING, LM_T1_WORKING_##name##_OFFSET, LM_T1_WORKING_##name##_WIDTH, 1 })
 #define MACHINE_FIELD(name) \
 	((field_t){ IN_MACHINE, LM_T1_MACHINE_##name##_OFFSET, LM_T1_MACHINE_##name##_WIDTH, 1 })
-#define MACHINE_MEMORY(name, count) \
-	((field_t){ IN_MACHINE, LM_T1_MACHINE_##name##_OFFSET, LM_T1_MACHINE_##name##_WIDTH, (count) })
+/* The same as a plain initializer, for a static field_t. */
+#define MACHINE_MEMORY_INIT(name, count) \
+	{ IN_MACHINE, LM_T1_MACHINE_##name##_OFFSET, LM_T1_MACHINE_##name##_WIDTH, (count) }
+#define MACHINE_MEMORY(name, count) ((field_t)MACHINE_MEMORY_INIT(name, count))
 
 /* An i32 load's alignment hint, log2 of its 4 bytes. */
 #define ALIGN_I32 2u
