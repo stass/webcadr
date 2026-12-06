@@ -69,6 +69,20 @@ test("mouse counts and switches outside the board's range are refused", () => {
   refused({ type: "mouse", dx: 0, dy: 0, switches: 8 }, /switches/);
 });
 
+test("a pointer's place is a pixel of the mouse sheet: its corners are accepted with only x and y", () => {
+  for (const [x, y] of [[0, 0], [767, 938]])
+    assert.deepEqual(checkPageMessage({ type: "pointer", x, y, extra: 1 }), { ok: true, message: { type: "pointer", x, y } });
+});
+
+test("a pointer's place off the sheet, not an integer, or missing a coordinate is refused", () => {
+  for (const [x, y] of [[-1, 0], [0, -1], [768, 0], [0, 939], [1.5, 0], [0, 0.5], [NaN, 0], [0, Infinity], ["1", 0], [0, 1n],
+    [undefined, 0], [0, undefined], [null, 0]])
+    refused({ type: "pointer", x, y }, /mouse sheet/);
+  refused({ type: "pointer" }, /mouse sheet/);
+  refused({ type: "pointer", x: 1 }, /mouse sheet/);
+  refused({ type: "pointer", y: 1 }, /mouse sheet/);
+});
+
 test("a start message names the release disk or a user's disk of an ArrayBuffer within bounds, and its step limit a count", () => {
   const user = (bytes) => start({ disk: { kind: "user", bytes } });
   refused(user(new Uint8Array(8)), /disk image/);

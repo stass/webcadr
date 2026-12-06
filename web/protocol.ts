@@ -8,6 +8,7 @@
 
 import type { StartPoint } from "./checkpoint.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
+import { SHEET_HEIGHT, SHEET_WIDTH } from "./pointer.ts";
 
 /* The bounds of what the page may hand the worker. */
 /* What Reset does to a resumed session: the start notice says it, and the status line's tooltip (web/checkpoint.ts startedText, web/page.ts). */
@@ -168,6 +169,10 @@ export function checkPageMessage(data: unknown): Checked {
         return refuse(`a mouse event's counts are not integers from ${MOUSE_COUNT_MIN} to ${MOUSE_COUNT_MAX}`);
       if (!intIn(data.switches, 0, MOUSE_SWITCHES_MAX)) return refuse("a mouse event's switches are not 0 to 7");
       return { ok: true, message: { type: "mouse", dx: data.dx, dy: data.dy, switches: data.switches } };
+    case "pointer":
+      if (!intIn(data.x, 0, SHEET_WIDTH - 1) || !intIn(data.y, 0, SHEET_HEIGHT - 1))
+        return refuse(`a pointer's place is not a pixel of the ${SHEET_WIDTH} by ${SHEET_HEIGHT} mouse sheet`);
+      return { ok: true, message: { type: "pointer", x: data.x, y: data.y } };
     case "shown":
       if (!intIn(data.serial, 1, Number.MAX_SAFE_INTEGER)) return refuse("a shown message's serial is not a frame number");
       return { ok: true, message: { type: "shown", serial: data.serial } };

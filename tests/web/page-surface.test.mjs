@@ -149,7 +149,7 @@ function assertFailed(p, text) {
 const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
   type: "frame", serial, blackOnWhite, rows: Uint16Array.from(rows), words: new Uint32Array(rows.length * LINE_WORDS).fill(fill),
 });
-const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false, tier: 1, compiledSteps: 9n };
+const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false, tier: 1, compiledSteps: 9n, arrow: null };
 const running = () => {
   const p = fakePage();
   p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
@@ -358,7 +358,7 @@ test("the worker's status and its storage notices are shown and do not fail the 
   assert.deepEqual(p.notices(), [storage]);
   const s = p.page.testHook().status();
   assert.equal(s.phase, "running");
-  assert.deepEqual(s.run, { steps: "12", icount: "3", vtime: "40", idle: false, compiledSteps: "9" });
+  assert.deepEqual(s.run, { steps: "12", icount: "3", vtime: "40", idle: false, compiledSteps: "9", arrow: null });
   assert.equal(s.tier, 1);
   assert.deepEqual(s.notices, [storage]);
   assert.doesNotThrow(() => JSON.stringify(s), "the hook's status is plain JSON");
@@ -1093,6 +1093,31 @@ test("while held the run light and status line say paused, motion is not posted,
   assert.deepEqual(p.posted.slice(saving).map((m) => m.type === "mouse" ? m.switches : m.type), ["suspend", 0],
     "the held button's motion is dropped while the session saves, and its release is posted");
   assert.deepEqual(p.page.session.state, { kind: "saving", then: null }, "the release continues it");
+});
+
+test("a pointer place neither makes the machine worth keeping nor continues a paused one, and a click after a pause posts its place", async () => {
+  const p = await savingPage();
+  const mouse = p.page.input.mouse;
+  mouse.place(10.5, 20.5, 0);
+  assert.deepEqual(p.posted.at(-1), { type: "pointer", x: 10, y: 20 }, "posted while the machine runs");
+  p.tab.visibilityState = "hidden";
+  p.page.session.hidden();
+  assert.notDeepEqual(p.posted.at(-1), { type: "suspend" }, "untouched: hiding saves nothing");
+  p.tab.visibilityState = "visible";
+  p.page.session.shown();
+  p.page.session.pause();
+  p.fromWorker({ type: "suspended", saved: true });
+  await settle();
+  const before = p.posted.length;
+  mouse.place(30, 40, 0);
+  assert.deepEqual(p.posted.slice(before), [{ type: "pointer", x: 30, y: 40 }], "a place is posted while paused: the worker keeps the latest");
+  assert.equal(p.page.session.paused, true, "still paused");
+  assert.equal(p.els.light.className, "paused");
+  /* A press where the pointer rests posts its place again, then the press, which continues the machine. */
+  mouse.place(30, 40, 1);
+  assert.deepEqual(p.posted.slice(before + 1).filter((m) => m.type === "pointer" || m.type === "mouse"),
+    [{ type: "pointer", x: 30, y: 40 }, { type: "mouse", dx: 0, dy: 0, switches: 1 }]);
+  assert.equal(p.page.session.paused, false, "the press continues it");
 });
 
 test("hiding the tab saves a machine the user typed into, and the page's own typing does not count", async () => {

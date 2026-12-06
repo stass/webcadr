@@ -9,6 +9,7 @@
 // Node runs it unchanged by stripping its types.
 
 import type { DiskSource } from "./block-store.ts";
+import { MOUSE_WORDS } from "./pointer.ts";
 import { NAME_MAX } from "./protocol.ts";
 
 /* The disk's block size in bytes (LM_DISK_BLOCK_BYTES). */
@@ -49,7 +50,7 @@ export interface CoreExports {
    * Address of seven u32 words, refreshed at each call and read between
    * slices (0 with no machine): A memory 115, 116, 117, 552, 553 (cursor
    * state, X, Y, the 764104 and 764106 words at the guest's last reading;
-   * include/lm/guest_mouse.h), then the 764104 and 764106 words the board
+   * LM_A_MEM_MOUSE_* in include/lm/address_layout.h), then the 764104 and 764106 words the board
    * holds now. Changes nothing in the machine.
    */
   lm_mouse_observe(): number;
@@ -261,6 +262,19 @@ export function setOverlay(core: CoreExports, id: Uint8Array): void {
 
 export function loadState(core: CoreExports, image: Uint8Array): void {
   if (!core.lm_load_state(place(core, image), image.length)) throw refusal(core);
+}
+
+/*
+ * The seven words lm_mouse_observe reads (web/pointer.ts MouseWords), a
+ * view into the core's memory valid until the next call into the core;
+ * null with no machine, or for an address that is not an aligned run of
+ * seven words inside the memory.
+ */
+export function mouseWords(core: Pick<CoreExports, "memory" | "lm_mouse_observe">): Uint32Array | null {
+  const address = core.lm_mouse_observe() >>> 0;
+  const bytes = MOUSE_WORDS * 4;
+  if (address === 0 || address % 4 !== 0 || address > core.memory.buffer.byteLength - bytes) return null;
+  return new Uint32Array(core.memory.buffer, address, MOUSE_WORDS);
 }
 
 export function saveState(core: CoreExports): Uint8Array<ArrayBuffer> {

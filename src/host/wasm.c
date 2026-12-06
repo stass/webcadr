@@ -35,6 +35,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "lm/address_layout.h"
 #include "lm/cadr.h"
 #include "lm/cadr_chaos.h"
 #include "lm/cadr_disk.h"
@@ -45,7 +46,6 @@
 #include "lm/disk_overlay.h"
 #include "lm/disk.h"
 #include "lm/events.h"
-#include "lm/guest_mouse.h"
 #include "lm/pack.h"
 #include "lm/peer.h"
 #include "lm/sink.h"
@@ -849,7 +849,7 @@ lm_wasm_mouse(int32_t dx, int32_t dy, uint32_t switches)
 }
 
 /*
- * What the host reads to track an absolute pointer (lm/guest_mouse.h):
+ * What the host reads to track an absolute pointer (LM_A_MEM_MOUSE_* in lm/address_layout.h):
  * seven words, refreshed at each call, of which [0] to [4] are the A-memory
  * words A-MOUSE-CURSOR-STATE, A-MOUSE-X, A-MOUSE-Y, A-MOUSE-LAST-H1 and
  * A-MOUSE-LAST-H2, raw, and [5] and [6] the words a bus read of 764104 and
@@ -861,11 +861,11 @@ const uint32_t *
 lm_wasm_mouse_observe(void)
 {
 	enum { A_WORDS = 5 };
-	static const uint32_t a_words[A_WORDS] = {LM_GUEST_A_MOUSE_CURSOR_STATE, LM_GUEST_A_MOUSE_X, LM_GUEST_A_MOUSE_Y,
-	                                          LM_GUEST_A_MOUSE_LAST_H1, LM_GUEST_A_MOUSE_LAST_H2};
+	static const uint32_t a_words[A_WORDS] = {LM_A_MEM_MOUSE_CURSOR_STATE, LM_A_MEM_MOUSE_X, LM_A_MEM_MOUSE_Y,
+	                                          LM_A_MEM_MOUSE_LAST_H1, LM_A_MEM_MOUSE_LAST_H2};
 	static uint32_t observed[A_WORDS + 2];
 	/* The highest of the five; lm_cadr_a masks the index besides. */
-	_Static_assert(LM_GUEST_A_MOUSE_LAST_H2 < LM_CADR_A_MEMORY_WORDS, "the mouse words lie in A memory");
+	_Static_assert(LM_A_MEM_MOUSE_LAST_H2 < LM_CADR_A_MEMORY_WORDS, "the mouse words lie in A memory");
 
 	if (vm == NULL)
 		return NULL;

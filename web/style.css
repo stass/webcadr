@@ -342,8 +342,9 @@ dialog button { margin-right: 6px; }
 
 /*
  * While the machine runs, the Lisp Machine's arrow is the only pointer over
- * the screen: the guest's mouse moves by the host pointer's motion, not to
- * its place, so a host pointer shown there would drift from the arrow.
+ * the screen: the arrow follows the host pointer to its place a few frames
+ * behind (web/pointer.ts), so a host pointer shown there would trail a
+ * second arrow ahead of it.
  * web/page.ts sets data-phase from the page's phase.
  */
 #screen[data-phase="running"] { cursor: none; }

@@ -1040,6 +1040,15 @@ that falls outside or between its packages.
 
 ### Web page
 
+- [Low] web/machine.ts RunLoop.deliver: the leading relative motion (a
+  finger on the screen, web/input.ts) is all offered at one chunk
+  boundary, so the counts the guest reads at once are bounded only by
+  the queue. A sum past about 1536 counts at the top speed factor jumps
+  the position by 2^22, and one past 2047 wraps the 12-bit counter
+  (profiles/100/evidence/mouse-position.md, Results). Hold motion past
+  the bound for a later boundary, as the pointer tracker keeps each
+  event within 1024 counts.
+
 - [Low] web/page.ts COLD_BOOT_QUESTION, design.md 11.2: no measurement
   backs how long a cold boot takes in the page. The Cold boot question
   says "about a minute"; design 11.2 says "about 205 s at T0's target",
@@ -1162,7 +1171,9 @@ that falls outside or between its packages.
   page.
 - [Medium] web/machine.ts `RunLoop.input`: at twice `queueLimit` a key
   or switch change is dropped, a release included, which leaves that key
-  or button down in the guest while the page thinks it up. Motion is
+  or button down in the guest while the page thinks it up; a place
+  dropped there leaves the arrow at an earlier place until the pointer
+  moves or a button changes. Relative motion is
   dropped at `queueLimit`, so this takes thousands of presses and releases
   while the keyboard is busy. Reserve room for releases, or reconcile
   after an overflow (the worker tells the page, which re-sends its held

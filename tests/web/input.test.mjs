@@ -294,6 +294,8 @@ class FakeElement extends EventTarget {
   }
   setPointerCapture(id) { this.captured.add(id); }
   hasPointerCapture(id) { return this.captured.has(id); }
+  /* The screen's box: at (10, 20), shown at the scale page() gives, 2 CSS pixels a screen pixel. */
+  getBoundingClientRect() { return { left: 10, top: 20, width: 768 * 2, height: 963 * 2 }; }
   /* Pointer lock would hide the pointer from the keycaps beside the screen; input.ts never asks for it. */
   requestPointerLock() { this.lockRequests++; return Promise.reject(new Error("no lock in Node")); }
   append(child) { this.children.push(child); }
@@ -366,17 +368,18 @@ test("through the page, typed keys and clicks reach the worker in order, and foc
   assert.equal(type("F5"), true, "F5 is ABORT's, so the browser does not reload");
   sent.splice(-2);
   assert.equal(type("Backspace"), true, "Backspace is Rubout's, so the browser's action is prevented");
-  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, buttons: 1, movementX: 0, movementY: 0 }));
-  /* The coalesced moves are sent one by one, never merged, each divided by the screen's scale, 2. */
-  const parts = [{ movementX: 4, movementY: 0, buttons: 1 }, { movementX: 6, movementY: 2, buttons: 1 }];
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, movementX: 10, movementY: 2,
+  /* A mouse's place is absolute, its offset from the screen's box over the scale, 2; the place goes before the press. */
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, buttons: 1, clientX: 210, clientY: 120 }));
+  /* Of a move's coalesced parts only the event's own place counts. */
+  const parts = [{ clientX: 214, clientY: 120, buttons: 1 }, { clientX: 230, clientY: 124, buttons: 1 }];
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, clientX: 231, clientY: 125,
     getCoalescedEvents: () => parts }));
-  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, movementX: 0, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, clientX: 231, clientY: 125 }));
   assert.equal(screen.focused, 1);
   assert.equal(screen.lockRequests, 0, "the pointer is never locked");
   assert.deepEqual(sent, [press("H"), release("H"), press("I"), release("I"), press("Return"), release("Return"),
-    press("rubout"), release("rubout"), { type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 2, dy: 0, switches: 1 },
-    { type: "mouse", dx: 3, dy: 1, switches: 1 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
+    press("rubout"), release("rubout"), { type: "pointer", x: 100, y: 50 }, { type: "mouse", dx: 0, dy: 0, switches: 1 },
+    { type: "pointer", x: 110, y: 52 }, { type: "pointer", x: 110, y: 52 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
 
   sent.length = 0;
   document.dispatchEvent(key("keydown", "ShiftLeft"));
@@ -396,8 +399,8 @@ test("hiding the page releases every key, and a drag from elsewhere moves the mo
   document.dispatchEvent(elsewhere);
   assert.equal(elsewhere.defaultPrevented, false, "a key typed with the focus elsewhere is the page's");
   document.activeElement = screen;
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 2, buttons: 1, movementX: 9, movementY: 9 }));
-  screen.dispatchEvent(pointer("pointerup", { pointerId: 2, buttons: 0, movementX: 0, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 2, buttons: 1, clientX: 28, clientY: 38 }));
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 2, buttons: 0, clientX: 28, clientY: 38 }));
   document.dispatchEvent(key("keydown", "KeyW"));
   document.visibilityState = "hidden";
   document.dispatchEvent(event("visibilitychange"));
@@ -405,26 +408,26 @@ test("hiding the page releases every key, and a drag from elsewhere moves the mo
   document.activeElement = null;
   document.dispatchEvent(f1);
   assert.equal(f1.defaultPrevented, false, "a function key with the focus elsewhere keeps the browser's action");
-  assert.deepEqual(sent, [{ type: "mouse", dx: 4, dy: 4, switches: 0 }, press("W"), release("W")]);
+  assert.deepEqual(sent, [{ type: "pointer", x: 9, y: 9 }, press("W"), release("W")]);
   assert.deepEqual(input.keyboard.heldWords(), []);
 });
 
 test("a hover moves the guest's mouse; a press captures the pointer and its release frees it; nothing locks", () => {
   const { screen, sent, input } = page();
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 0, movementX: 6, movementY: -4 }));
-  assert.deepEqual(sent, [{ type: "mouse", dx: 3, dy: -2, switches: 0 }], "a hover moves by the screen's scale, 2");
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 0, clientX: 16.5, clientY: 28 }));
+  assert.deepEqual(sent, [{ type: "pointer", x: 3, y: 4 }], "a hover places the arrow at its screen pixel, the scale 2");
   assert.equal(screen.hasPointerCapture(1), false, "a hover captures nothing");
   sent.length = 0;
   const down = pointer("pointerdown", { pointerId: 1, buttons: 1, movementX: 0, movementY: 0 });
   screen.dispatchEvent(down);
   assert.equal(down.defaultPrevented, true, "a press selects no page text");
   assert.equal(screen.hasPointerCapture(1), true, "a press captures the pointer");
-  /* Captured, a drag past the screen's edge still reaches it, with the button held. */
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, movementX: 40, movementY: 0 }));
-  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, movementX: 0, movementY: 0 }));
+  /* Captured, a drag past the screen's edge still reaches it, clamped to the mouse sheet, with the button held. */
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 1, clientX: 1610, clientY: 4000 }));
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, clientX: 1610, clientY: 4000 }));
   assert.equal(screen.hasPointerCapture(1), false, "the release frees the capture");
-  assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "mouse", dx: 20, dy: 0, switches: 1 },
-    { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
+  assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }, { type: "pointer", x: 767, y: 938 },
+    { type: "pointer", x: 767, y: 938 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }], "a button change carries its place before it");
   assert.equal(screen.lockRequests, 0, "the pointer is never locked");
   assert.equal(input.mouse.heldSwitches(), 0);
 });
@@ -510,6 +513,30 @@ test("a key typed with Command seen up first releases Command's key, whose keyup
   document.dispatchEvent(key("keydown", "KeyA"));
   assert.deepEqual(sent, [press("Left super"), release("Left super"), press("A")]);
   assert.deepEqual(input.keyboard.heldWords(), [word("A")]);
+});
+
+test("a hover leaving the screen brings the arrow to the edge it left by, clamped to the mouse sheet", () => {
+  const { screen, sent } = page();
+  /* A fast motion's last event over the screen can be far from its edge; the leave carries where the pointer went. */
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, buttons: 0, clientX: 1162, clientY: 1462 }));
+  screen.dispatchEvent(pointer("pointerleave", { pointerId: 1, buttons: 0, clientX: 1557, clientY: 1945 }));
+  assert.deepEqual(sent, [{ type: "pointer", x: 576, y: 721 }, { type: "pointer", x: 767, y: 938 }]);
+  sent.length = 0;
+  /* A finger's leave places nothing: its motion is relative. */
+  screen.dispatchEvent(pointer("pointerleave", { pointerId: 2, pointerType: "touch", buttons: 0, clientX: 10, clientY: 20 }));
+  assert.deepEqual(sent, []);
+  /* Nor does the captured pointer's own leave. */
+  screen.dispatchEvent(pointer("pointerdown", { pointerId: 1, buttons: 1, clientX: 1162, clientY: 1462 }));
+  sent.length = 0;
+  screen.dispatchEvent(pointer("pointerleave", { pointerId: 1, buttons: 1, clientX: 10, clientY: 20 }));
+  assert.deepEqual(sent, []);
+  /* Nor another pointer's leave while that press holds the screen. */
+  screen.dispatchEvent(pointer("pointerleave", { pointerId: 3, pointerType: "pen", buttons: 0, clientX: 10, clientY: 20 }));
+  assert.deepEqual(sent, []);
+  /* A drag let go past the edge: the release places it, and the leave after the capture's loss sends nothing more. */
+  screen.dispatchEvent(pointer("pointerup", { pointerId: 1, buttons: 0, clientX: 1557, clientY: 1945 }));
+  screen.dispatchEvent(pointer("pointerleave", { pointerId: 1, buttons: 0, clientX: 1557, clientY: 1945 }));
+  assert.deepEqual(sent, [{ type: "pointer", x: 767, y: 938 }, { type: "mouse", dx: 0, dy: 0, switches: 0 }]);
 });
 
 test("only the primary pointer drives the mouse", () => {
@@ -859,9 +886,9 @@ test("each lock key is a shifting key, and focus loss releases a lock tapped dow
 test("while a pen's press holds the screen, a mouse's hover neither moves nor lets go of the button", () => {
   const { screen, sent } = page();
   screen.dispatchEvent(pointer("pointerdown", { pointerId: 5, pointerType: "pen", buttons: 1, movementX: 0, movementY: 0 }));
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, movementX: 8, movementY: 0 }));
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, clientX: 18, clientY: 20 }));
   assert.deepEqual(sent, [{ type: "mouse", dx: 0, dy: 0, switches: 1 }]);
   screen.dispatchEvent(pointer("pointerup", { pointerId: 5, pointerType: "pen", buttons: 0, movementX: 0, movementY: 0 }));
-  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, movementX: 8, movementY: 0 }));
-  assert.deepEqual(sent.slice(1), [{ type: "mouse", dx: 0, dy: 0, switches: 0 }, { type: "mouse", dx: 4, dy: 0, switches: 0 }]);
+  screen.dispatchEvent(pointer("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 0, clientX: 18, clientY: 20 }));
+  assert.deepEqual(sent.slice(1), [{ type: "mouse", dx: 0, dy: 0, switches: 0 }, { type: "pointer", x: 4, y: 0 }]);
 });

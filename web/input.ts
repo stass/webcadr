@@ -22,7 +22,8 @@
 import type { InputEvent } from "./machine.ts";
 import { CADET_KEYS, CADET_SHIFTING, CADET_TYPING, DEFAULT_KEY_MAP, LOCK_KEYS, PALETTE_KEYS, RELEASE_BIT,
   REPORTED_UNDER_COMMAND, TYPOGRAPHIC } from "./keymap.ts";
-import { MOUSE_COUNT_MAX, MOUSE_COUNT_MIN } from "./protocol.ts";
+import { onSheet, type SheetPoint } from "./pointer.ts";
+import { MOUSE_COUNT_MAX, MOUSE_COUNT_MIN, SCREEN_WIDTH } from "./protocol.ts";
 
 export type Send = (event: InputEvent) => void;
 
@@ -180,6 +181,8 @@ export class Mouse {
   private switches = 0;
   private carryX = 0;
   private carryY = 0;
+  /* The last place sent, null before one. */
+  private placed: SheetPoint | null = null;
 
   constructor(send: Send, scale: () => number = () => 1) {
     this.send = send;
@@ -197,6 +200,31 @@ export class Mouse {
     if (dx === 0 && dy === 0 && switches === this.switches) return;
     this.switches = switches;
     this.send({ type: "mouse", dx, dy, switches });
+  }
+
+  /*
+   * A mouse's or a pen's pointer at (x, y) in screen pixels, which the
+   * worker moves the guest's arrow to (web/pointer.ts): the place, its
+   * whole pixel clamped to the mouse sheet, sent when it changes and
+   * before every change of the buttons, then the buttons, sent when they
+   * change. The worker holds a button change back until the arrow reaches
+   * the place sent before it, so a click lands where the pointer clicked,
+   * even when an earlier place never reached the worker (the page sends
+   * input only while the machine runs). A place that is not finite moves
+   * nothing.
+   */
+  place(x: number, y: number, buttons: number): void {
+    const switches = Number.isInteger(buttons) ? switchesOf(buttons) : this.switches;
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const at = onSheet(Math.floor(x), Math.floor(y));
+      if (at.x !== this.placed?.x || at.y !== this.placed?.y || switches !== this.switches) {
+        this.placed = at;
+        this.send({ type: "pointer", x: at.x, y: at.y });
+      }
+    }
+    if (switches === this.switches) return;
+    this.switches = switches;
+    this.send({ type: "mouse", dx: 0, dy: 0, switches });
   }
 
   /* Every button lets go. */
@@ -532,9 +560,12 @@ export interface Input {
  * those keys included; keys the browser keeps for itself (Command-W,
  * Command-Tab) are what the palette is for. The pointer is never locked,
  * so it can leave the screen for the keycaps beside it. The primary
- * pointer (the mouse, or a pen) moves the guest's mouse by its motion
- * while it is over the screen, and leaving the screen leaves the guest's
- * mouse where it was. A press on the screen focuses it and captures the
+ * pointer (the mouse, or a pen) brings the guest's arrow to its place
+ * while it is over the screen (Mouse.place), and leaving the screen
+ * brings the arrow to the edge it left by (clamped per axis), as the
+ * last move over the screen can stop short of the edge: a fast motion's
+ * last move lands anywhere, and Chromium was seen to hit-test a
+ * fractional canvas box's last column as its parent. A press on the screen focuses it and captures the
  * pointer until the last button lets go, so a drag that leaves the screen
  * still moves and releases in the guest; only a captured pointer presses
  * buttons, so a drag from elsewhere presses nothing. A touch on
@@ -599,6 +630,16 @@ export function attachInput(targets: InputTargets, send: Send,
   for (const target of [screen, sink, window]) target.addEventListener("blur", releaseAll);
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && releaseAll());
 
+  /*
+   * A mouse's or pen's event as a place on the screen in screen pixels:
+   * its offset from the canvas, whose box is the screen alone, over the
+   * CSS pixels a screen pixel is shown at now.
+   */
+  const place = (event: PointerEvent, buttons: number) => {
+    const box = screen.getBoundingClientRect();
+    const per = box.width / SCREEN_WIDTH;
+    mouse.place((event.clientX - box.left) / per, (event.clientY - box.top) / per, buttons);
+  };
   const captured = (event: PointerEvent) => screen.hasPointerCapture(event.pointerId);
   /* The pointer whose press holds the screen captured, if any. */
   let holder: number | undefined;
@@ -628,21 +669,31 @@ export function attachInput(targets: InputTargets, send: Send,
     screen.focus({ preventScroll: true });
     screen.setPointerCapture(event.pointerId);
     holder = event.pointerId;
-    mouse.pointer(event);
+    place(event, event.buttons);
   });
   /*
    * Uncaptured, a pointer only hovers: it moves the guest's mouse and
-   * presses nothing, unless another pointer's press holds the screen.
+   * presses nothing, unless another pointer's press holds the screen. A
+   * mouse's or pen's place is absolute, so its latest event is the whole
+   * of its motion; a finger's motion is relative, every part of it.
    */
   screen.addEventListener("pointermove", (event) => {
     if (!followed(event)) return;
     const held = captured(event);
     if (!held && (touch(event) || holder !== undefined)) return;
+    if (!touch(event)) return place(event, held ? event.buttons : 0);
     const parts = event.getCoalescedEvents?.() ?? [];
-    for (const part of parts.length > 0 ? parts : [event]) {
-      if (touch(event)) touchMouse.move(part);
-      else mouse.pointer(held ? part : { movementX: part.movementX, movementY: part.movementY, buttons: 0 });
-    }
+    for (const part of parts.length > 0 ? parts : [event]) touchMouse.move(part);
+  });
+  /*
+   * A hovering mouse's or pen's leave carries its place, inside or past
+   * the edge; the sheet's clamp brings a place past the edge back to it.
+   * Skipped where pointermove skips: a captured pointer still moves the
+   * arrow by its own moves, another pointer's press holds the screen,
+   * and a finger's motion is relative.
+   */
+  screen.addEventListener("pointerleave", (event) => {
+    if (followed(event) && !touch(event) && !captured(event) && holder === undefined) place(event, 0);
   });
   screen.addEventListener("pointerup", (event) => {
     if (!followed(event) || !captured(event)) return;
@@ -650,7 +701,7 @@ export function attachInput(targets: InputTargets, send: Send,
       if (document.activeElement !== sink) sink.focus({ preventScroll: true });
       touchMouse.up(event);
     }
-    else mouse.pointer(event);
+    else place(event, event.buttons);
   });
   screen.addEventListener("pointercancel", (event) => {
     if (touch(event)) touchMouse.cancel();

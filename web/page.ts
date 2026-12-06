@@ -28,6 +28,7 @@
 
 import type { Input, Send } from "./input.ts";
 import type { InputEvent, RunStatus, StopReport, Tier } from "./machine.ts";
+import { SHEET_HEIGHT, SHEET_WIDTH, type SheetPoint } from "./pointer.ts";
 import { SPEED_TITLE, SpeedMeter, speedText } from "./speed.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
@@ -133,7 +134,8 @@ export interface HookStatus {
   frames: number;
   /* The tier the machine runs (web/machine.ts Tier): 0 until the worker reports T1's module offered. */
   tier: Tier;
-  run: { steps: string; icount: string; vtime: string; idle: boolean; compiledSteps: string } | null;
+  run: { steps: string; icount: string; vtime: string; idle: boolean; compiledSteps: string;
+    arrow: SheetPoint | null } | null;
   /* The who-line's speed against a CADR (web/speed.ts), null while it shows none. */
   speed: number | null;
   notices: string[];
@@ -195,8 +197,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 function isRunStatus(value: unknown): value is RunStatus {
   return isRecord(value) && typeof value.steps === "bigint" && typeof value.icount === "bigint" &&
     typeof value.vtime === "bigint" && Number.isFinite(value.stepsPerSecond) && typeof value.idle === "boolean" &&
-    (value.tier === 0 || value.tier === 1) && typeof value.compiledSteps === "bigint";
+    (value.tier === 0 || value.tier === 1) && typeof value.compiledSteps === "bigint" &&
+    (value.arrow === null || isSheetPoint(value.arrow));
 }
+
+const isSheetPoint = (value: unknown): value is SheetPoint => isRecord(value) &&
+  Number.isInteger(value.x) && Number.isInteger(value.y) && (value.x as number) >= 0 &&
+  (value.x as number) < SHEET_WIDTH && (value.y as number) >= 0 && (value.y as number) < SHEET_HEIGHT;
 
 function isStopReport(value: unknown): value is StopReport {
   if (!isRecord(value) || typeof value.steps !== "bigint") return false;
@@ -729,14 +736,19 @@ export class Page {
    * Input reaches the worker only while its machine runs and the page has
    * not failed. The user's key or mouse button makes the machine worth
    * keeping and continues a held one (web/autosuspend.ts); the page's own
-   * typing does neither. Motion alone (the switches as last posted) does
-   * not continue it, and is not posted while the session saves or holds,
-   * where the worker would only queue it; a press or release always is.
+   * typing does neither. Relative motion alone (the switches as last
+   * posted) does not continue it, and is not posted while the session
+   * saves or holds, where the worker would only queue it; a press or
+   * release always is. A pointer's place continues nothing but is always
+   * posted: the worker keeps only the latest queued place, and a click
+   * after a pause must find the place it was made at.
    */
   private send(event: InputEvent): void {
     if (event.type === "key") this.typing.cancel();
     if (this.phase !== "running") return;
-    if (event.type === "mouse" && event.switches === this.switches) {
+    if (event.type === "pointer") {
+      /* Posted below without continuing the session. */
+    } else if (event.type === "mouse" && event.switches === this.switches) {
       if (this.session.state.kind !== "idle") return;
     } else if (!this.typing.own) {
       this.session.touched();
@@ -809,7 +821,7 @@ export class Page {
       frames: this.frames,
       tier: run?.tier ?? 0,
       run: run === null ? null : { steps: String(run.steps), icount: String(run.icount), vtime: String(run.vtime),
-        idle: run.idle, compiledSteps: String(run.compiledSteps) },
+        idle: run.idle, compiledSteps: String(run.compiledSteps), arrow: run.arrow },
       speed: this.speed.ratio,
       notices: [...this.kept],
     };

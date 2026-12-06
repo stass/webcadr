@@ -5,18 +5,26 @@
 // slices bounded by steps and by elapsed time, delivers the host's time
 // and the queued input between calls of lm_run, posts the screen's
 // changed rows (web/display.ts), applies the idle policy and reports
-// stops. It owns no platform API: the clock, the scheduler and the
+// stops, and moves the guest's mouse to the host pointer's place
+// (web/pointer.ts). It owns no platform API: the clock, the scheduler and the
 // outgoing messages come from a RunHost, so the browser worker and the
 // Node tests run the same loop.
 
-import { KeyOffer, Status, type CoreExports } from "./core.ts";
+import { KeyOffer, Status, mouseWords, type CoreExports } from "./core.ts";
 import { ScreenRows } from "./display.ts";
+import { PointerTracker, type SheetPoint } from "./pointer.ts";
 import { SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
 
-/* One input event from the page, already checked (web/protocol.ts). */
+/*
+ * One input event from the page, already checked (web/protocol.ts): a
+ * key, relative motion and the switches, or the host pointer's place on
+ * the mouse sheet in whole pixels, which the loop moves the guest's arrow
+ * to (web/pointer.ts).
+ */
 export type InputEvent =
   | { type: "key"; word: number }
-  | { type: "mouse"; dx: number; dy: number; switches: number };
+  | { type: "mouse"; dx: number; dy: number; switches: number }
+  | { type: "pointer"; x: number; y: number };
 
 /*
  * Why the machine stopped running: it halted itself, a step or the host
@@ -38,6 +46,8 @@ export interface RunStatus {
   /* 1 once T1's module is offered (web/t1.ts), else 0; and the steps retired in its compiled code. */
   tier: Tier;
   compiledSteps: bigint;
+  /* The guest's arrow at the last current reading (web/pointer.ts), null before one. */
+  arrow: SheetPoint | null;
 }
 
 /* The tier the machine runs: 0, T0 alone; 1, T1's compiled code with T0 for the words it declines. */
@@ -105,7 +115,12 @@ export interface RunOptions {
 export const DEFAULT_OPTIONS: RunOptions = Object.freeze({
   chunkSteps: 50_000,
   sliceMs: 10,
-  frameMs: 50,
+  /*
+   * Just under a 60 Hz display's 16.7 ms, so a timer that fires a little
+   * late still posts once each display frame; a moving arrow is drawn at
+   * most at the rate the page acknowledges frames.
+   */
+  frameMs: 16,
   statusMs: 500,
   stepLimit: 0n,
   queueLimit: 4096,
@@ -150,6 +165,7 @@ export class RunLoop {
   private readonly host: RunHost;
   private readonly options: RunOptions;
   private readonly queue: InputEvent[] = [];
+  private readonly tracker = new PointerTracker();
   private readonly startTime: number;
   private readonly startVtime: bigint;
   private generation = 0;
@@ -211,20 +227,25 @@ export class RunLoop {
       this.host.notice(`the machine has stopped: ${event.type} event dropped`);
       return;
     }
-    /*
-     * Motion is dropped at the bound; a key or a switch change, which may
-     * be a release, has as many places again, so a release is lost only
-     * after more presses and releases than anyone makes while the
-     * keyboard is busy.
-     */
-    const motion = event.type === "mouse" && event.switches === this.queuedSwitches;
-    const bound = motion ? this.options.queueLimit : 2 * this.options.queueLimit;
-    if (this.queue.length >= bound) {
-      this.host.notice(`the input queue holds ${this.queue.length} events: ${event.type} event dropped`);
-      return;
+    /* A place replaces the place queued last: only where the pointer is now matters. */
+    const tail = this.queue.length - 1;
+    if (event.type === "pointer" && this.queue[tail]?.type === "pointer") this.queue[tail] = event;
+    else {
+      /*
+       * Relative motion is dropped at the bound. Keys, switch changes
+       * (which may be releases) and places get twice the bound, so one is
+       * lost only after more presses and releases than anyone makes while
+       * the keyboard is busy; consecutive places share one slot.
+       */
+      const motion = event.type === "mouse" && event.switches === this.queuedSwitches;
+      const bound = motion ? this.options.queueLimit : 2 * this.options.queueLimit;
+      if (this.queue.length >= bound) {
+        this.host.notice(`the input queue holds ${this.queue.length} events: ${event.type} event dropped`);
+        return;
+      }
+      if (event.type === "mouse") this.queuedSwitches = event.switches;
+      this.queue.push(event);
     }
-    if (event.type === "mouse") this.queuedSwitches = event.switches;
-    this.queue.push(event);
     if (this.sleeping) this.scheduleSlice(0);
   }
 
@@ -293,6 +314,7 @@ export class RunLoop {
         const delivered = this.deliver();
         if (delivered === "no machine") return { stopped: true, report: this.error("the core took no key: no interactive machine") };
         tookInput ||= delivered === "taken";
+        tookInput = this.track() || tookInput;
         this.chunkStartedAt = this.core.lm_vtime();
         const status = this.core.lm_run(chunk, 0n);
         ran += this.core.lm_steps() - steps;
@@ -321,20 +343,22 @@ export class RunLoop {
 
   /*
    * Offers the queue's leading motion (mouse events that keep the
-   * switches as they are), which the board always takes, and then at
-   * most one other event: a key or a switch change. Keys are so a chunk
-   * apart at least. A switch change waits until changeDue(), and the
-   * events behind it wait with it, in order. A fast pointer's motion
-   * never backs up behind the chunks. Answers "taken" when any event
-   * was taken, else the last offer's answer ("none" while a change
-   * waits).
+   * switches as they are, which the board always takes, and pointer
+   * places, which become the tracker's target), and then at most one
+   * other event: a key or a switch change. Keys are so a chunk apart at
+   * least. A switch change waits until changeDue() and until the tracker
+   * has brought the arrow to the place queued before it, and the events
+   * behind it wait with it, in order: a click lands where the pointer
+   * clicked. A fast pointer's motion never backs up behind the chunks.
+   * Answers "taken" when any event was taken, else the last offer's
+   * answer ("none" while a change waits).
    */
   private deliver(): Offered {
     let took = false;
-    for (let head = this.queue[0]; head?.type === "mouse" && head.switches === this.switches; head = this.queue[0])
+    for (let head = this.queue[0]; this.isMotion(head); head = this.queue[0])
       took = this.deliverOne() === "taken" || took;
     /* After the leading motion, a mouse event at the head changes the switches. */
-    const waits = this.queue[0]?.type === "mouse" && !this.changeDue();
+    const waits = this.queue[0]?.type === "mouse" && (!this.changeDue() || this.tracker.busy(this.host.now()));
     const answer = waits ? "none" : this.deliverOne();
     return answer === "no machine" ? answer : took ? "taken" : answer;
   }
@@ -349,6 +373,25 @@ export class RunLoop {
   private switchedAt: bigint | null = null;
   /* The guest time the last chunk run started at. */
   private chunkStartedAt = 0n;
+  private isMotion(event: InputEvent | undefined): boolean {
+    return event?.type === "pointer" || (event?.type === "mouse" && event.switches === this.switches);
+  }
+
+  /*
+   * One step of the pointer loop at a chunk boundary, after the queue's
+   * events: the tracker reads the mouse words and the correction it
+   * answers is offered with the switches the board holds. Whether the
+   * board took one.
+   */
+  private track(): boolean {
+    const correction = this.tracker.observe(mouseWords(this.core), this.host.now());
+    if (correction === null) return false;
+    if (!this.core.lm_mouse(correction.dx, correction.dy, this.switches)) {
+      this.host.notice(`the mouse refused the correction ${correction.dx} ${correction.dy}`);
+      return false;
+    }
+    return true;
+  }
 
   /* A switch change is due once the last chunk run started SWITCH_SPACING_US after the last change, or before any. */
   private changeDue(): boolean {
@@ -357,13 +400,18 @@ export class RunLoop {
 
   /*
    * Offers the queue's first event to the core, in arrival order and
-   * never coalesced: a key the keyboard is busy with stays first and
+   * never coalesced here (input() merges consecutive places): a key the keyboard is busy with stays first and
    * holds back the events behind it. A refused event is dropped with a
    * notice.
    */
   private deliverOne(): Offered {
     const event = this.queue[0];
     if (event === undefined) return "none";
+    if (event.type === "pointer") {
+      this.queue.shift();
+      this.tracker.target(event.x, event.y, this.host.now());
+      return "none";
+    }
     if (event.type === "mouse") {
       this.queue.shift();
       if (this.core.lm_mouse(event.dx, event.dy, event.switches)) {
@@ -469,6 +517,7 @@ export class RunLoop {
       idle: this.idle,
       tier: this.tier,
       compiledSteps: this.core.lm_t1_compiled_steps(),
+      arrow: this.tracker.arrow,
     });
     this.lastStatus = now;
     this.stepsAtStatus = steps;

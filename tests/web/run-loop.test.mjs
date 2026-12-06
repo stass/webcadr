@@ -11,6 +11,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { STALL_READINGS } from "../../web/pointer.ts";
 import { DEFAULT_OPTIONS, NO_THROTTLING, RunLoop, SWITCH_SPACING_US } from "../../web/machine.ts";
 import { KeyOffer, Status } from "../../web/core.ts";
 import { LINE_WORDS, SCREEN_WORDS } from "../../web/protocol.ts";
@@ -50,6 +51,8 @@ function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys 
     lm_advance_time(to) { calls.push(["time", to]); vtime = to > vtime ? to : vtime; return 1; },
     lm_offer_key(word) { calls.push(["key", word]); return keys(word); },
     lm_mouse(dx, dy, switches) { calls.push(["mouse", dx, dy, switches]); return switches <= 7 ? 1 : 0; },
+    /* No guest mouse words unless a test supplies them. */
+    lm_mouse_observe: () => core.observe?.() ?? 0,
     lm_framebuffer: () => 1024,
     lm_framebuffer_words: () => FB,
     mode: 0,
@@ -445,4 +448,66 @@ test("a change too soon after the last frame is posted from a callback when the 
   host.pending.shift()();
   assert.equal(host.frames.length, 2);
   assert.equal(runs(core), 2, "no slice ran for it");
+});
+
+// A scripted guest whose mouse words stand still: cursor state 1, the
+// arrow at (100, 100), and nothing outstanding, so every reading after the
+// first is current and the arrow never moves, whatever is sent.
+function withStillMouse(core) {
+  const at = 512;
+  new Uint32Array(core.memory.buffer, at, 7).set([1, 100, 100, 0o70, 0o71, 0o70, 0o71]);
+  core.observe = () => at;
+  return core;
+}
+
+test("a pointer place drives the tracker's corrections; a later place replaces one still queued", () => {
+  const host = manualHost();
+  const core = withStillMouse(scriptedCore(host.clock));
+  const loop = new RunLoop(core, host, options({ sliceMs: 1 }));
+  loop.input({ type: "pointer", x: 300, y: 50 });
+  loop.input({ type: "pointer", x: 400, y: 100 });
+  loop.start();
+  host.run(3);
+  const mice = core.calls.filter((c) => c[0] === "mouse");
+  assert.deepEqual(mice[0], ["mouse", 112, 0, 0], "3/8 of the 300-pixel error to the later place");
+  assert.ok(mice.every((c) => c[1] === 112 && c[2] === 0));
+  host.clock.t += DEFAULT_OPTIONS.statusMs;
+  host.run(1);
+  assert.ok(host.statuses.length > 0, "a status was posted");
+  assert.deepEqual(host.statuses.at(-1).arrow, { x: 100, y: 100 }, "the status carries the arrow read");
+});
+
+test("at the queue's bound a place has as many slots as a key: past the motion bound it is queued, past twice the bound dropped", () => {
+  const host = manualHost();
+  const core = withStillMouse(scriptedCore(host.clock));
+  const loop = new RunLoop(core, host, options({ sliceMs: 1, queueLimit: 2 }));
+  loop.input({ type: "key", word: 1 });
+  loop.input({ type: "mouse", dx: 1, dy: 0, switches: 0 });
+  loop.input({ type: "pointer", x: 300, y: 100 });
+  loop.input({ type: "key", word: 2 });
+  assert.deepEqual(host.notices, [], "the place and the key past the motion bound are queued");
+  loop.input({ type: "pointer", x: 120, y: 100 });
+  assert.deepEqual(host.notices, ["the input queue holds 4 events: pointer event dropped"]);
+  loop.start();
+  host.run(3);
+  const mice = core.calls.filter((c) => c[0] === "mouse");
+  assert.deepEqual(mice[0], ["mouse", 1, 0, 0]);
+  assert.deepEqual(mice[1], ["mouse", 75, 0, 0], "3/8 of the 200-pixel error to the queued place, not the dropped one");
+});
+
+test("a switch change behind a place waits until the drive ends, and the place behind it waits too", () => {
+  const host = manualHost();
+  const core = withStillMouse(scriptedCore(host.clock));
+  const loop = new RunLoop(core, host, options({ sliceMs: 1 }));
+  loop.input({ type: "pointer", x: 400, y: 100 });
+  loop.input({ type: "mouse", dx: 0, dy: 0, switches: 1 });
+  loop.input({ type: "pointer", x: 101, y: 100 });
+  loop.start();
+  host.run(40);
+  const mice = core.calls.filter((c) => c[0] === "mouse");
+  const press = mice.findIndex((c) => c[3] === 1);
+  /* The arrow never moves, so the drive ends once STALL_READINGS readings make no progress. */
+  assert.equal(press, STALL_READINGS, "the press follows the corrections toward 400");
+  assert.ok(mice.slice(0, press).every((c) => c[1] === 112 && c[3] === 0));
+  assert.deepEqual(mice.slice(press), [["mouse", 0, 0, 1]], "the place behind the press is within a pixel: nothing more");
 });

@@ -637,6 +637,30 @@ outstanding per reading within 1024 (beyond about 1536 the position jumps by
 115 (`A-MOUSE-CURSOR-STATE`) is 0. Facts, the experiment and what is
 provisional are in `profiles/100/evidence/mouse-position.md`.
 
+The page's loop (`web/pointer.ts`, run by `web/machine.ts` at every
+chunk boundary) follows these rules. Per axis it sends 3/8 of the
+error, rounded toward zero, at least one count once the error exceeds a
+pixel and at most 1024, as one event per current reading, so nothing
+is outstanding but that event. Its chunk boundary is the slice end
+above. It tells "no event offered between them" from the board's words
+themselves: the two boundaries' 764104 and 764106 words must be equal.
+After its own correction no reading is current until the next
+boundary; a queued event, offered just before a boundary with no guest
+run between, either changes a word or leaves both as they were and
+carries nothing outstanding.
+It drives only after the host pointer
+has moved to a new place, so a guest warp stands while the pointer
+rests, and a drive ends when both errors are within a pixel, when the
+cursor state is 0, or after 12 current readings in a row with no
+smaller error than the drive's best (the arrow held short of the
+target, as on a smaller mouse sheet). A button change waits until the
+drive toward the place queued before it has ended, or until no current
+reading has arrived for 100 ms of host time; the drive itself goes on,
+and the next current reading resumes it, undoing a warp the guest made
+meanwhile. The words `lm_mouse_observe` returns are
+the guest's: the loop decodes them with integer operations and clamps
+them to the sheet before use.
+
 ### 7.4 Clocks, interval timer and beeper
 
 The microsecond clock reads the virtual time (`clock_time`,

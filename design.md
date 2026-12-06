@@ -736,8 +736,29 @@ host. The worker contains no DOM or canvas code, which keeps the Node host
 and the browser host the same program. After a slice it posts the changed
 framebuffer rows, one bit per pixel, with at most one frame
 unacknowledged; the page expands them and paints. Input arrives as
-messages and is never coalesced. The page keeps no event log, so a page
-session runs under interactive time and does not replay (8.2).
+messages; keys, buttons and relative motion are never coalesced. The
+page keeps no event log, so a page session runs under interactive time
+and does not replay (8.2).
+
+A mouse or a pen points absolutely: the page sends the pointer's place
+over the screen in mouse-sheet pixels (its offset from the canvas over
+the scale the screen is shown at, clamped to 768 by 939), and the worker
+brings the guest's arrow there by closed loop (`web/pointer.ts`, the
+host paragraph of device contract 7.3). The guest's mouse is relative
+with its own acceleration, so the run loop reads the arrow and the
+mouse words between chunks (`lm_mouse_observe`) and, at each reading
+that is current, offers one relative event of 3/8 of the error per
+axis, which no speed tier overshoots. A place supersedes a place still
+queued; a button change waits until the arrow has reached the place
+queued before it, so a click lands where the pointer clicked. The loop
+drives only after the pointer moves, so a program that warps the mouse
+keeps it there while the pointer rests, and it stops when the arrow is
+within a pixel or when readings stop making progress (a mouse sheet
+smaller than the screen). When no current reading comes for a few
+frames a waiting click no longer waits for the arrow, and the drive
+resumes with the next current reading, undoing a warp made meanwhile.
+A finger stays relative, a trackpad-like drag that does not hide the
+arrow under it.
 
 The page starts the machine by itself as it loads, on the release disk,
 from the best state that applies (11.2): the saved session when one
