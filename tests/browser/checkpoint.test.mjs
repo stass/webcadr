@@ -73,4 +73,33 @@ for (const name of BROWSERS) {
       assert.deepEqual(session.errors, []);
       assert.deepEqual(session.offsite, [], "no request left 127.0.0.1");
     });
+
+  /*
+   * The browser reports a fast double click's transitions at once; the
+   * run loop holds them a switch spacing apart (web/machine.ts
+   * SWITCH_SPACING_US), so the guest reads the presses and the menu
+   * comes up (tests/web/click-core.test.mjs fails without the spacing).
+   */
+  test(`${name}: a double right click with no pause between its transitions brings up the System menu`,
+    { skip: skipReason(name), timeout: 300_000 }, async (t) => {
+      const server = await serve();
+      t.after(() => server.close());
+      const session = await openPage(name, server.origin);
+      t.after(() => session.close());
+      const { page } = session;
+      await whenRunning(page);
+      const box = await page.locator("#screen").boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+      await page.waitForTimeout(500);
+      const before = await bands(page);
+      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 3, { button: "right" });
+      const changed = await waitFor("the System menu", async () => {
+        const now = await bands(page);
+        const count = now.filter((digest, i) => digest !== before[i]).length;
+        return count >= 6 ? count : undefined;
+      }, { timeout: 120_000, interval: 200 });
+      t.diagnostic(`${changed} of ${before.length} bands changed`);
+      assert.equal((await hook(page, "status")).failure, null);
+      assert.deepEqual(session.errors, []);
+    });
 }

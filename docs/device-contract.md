@@ -577,7 +577,15 @@ shows none sets bit 0. 764106 bits 15-12, the
 raw encoder inputs, read 0 (`mouse_x`).
 
 Under interactive time the host offers mouse events between slices
-(`lm_cadr_iob_mouse`). Under deterministic time they come only from the
+(`lm_cadr_iob_mouse`). As host policy, not device behaviour, the page's
+run loop (`web/machine.ts`) offers a change of the switches only once a
+chunk that started two 60 Hz frames of guest time (33,334 microseconds)
+after the last change the board took has run, so, while `TRACK-MOUSE`
+runs at every frame (after `(si:setup-cpt)`, above), a reading falls
+between a press and its release even when the browser reports both at
+once, as a tap or a short trackpad click does. The events behind a
+waiting change wait with it, in order; motion ahead of it is offered at
+once, and no event is dropped. Under deterministic time they come only from the
 event log, as `mouse` lines, delivered at a boundary in log order with keyboard words and packets
 (7.2); the counters take every event, so a mouse event waits only
 behind an earlier event its device cannot take. The host interface

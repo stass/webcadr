@@ -112,6 +112,24 @@ export const DEFAULT_OPTIONS: RunOptions = Object.freeze({
   idle: NO_THROTTLING,
 });
 
+/* The guest time, in microseconds, of one 60 Hz frame (include/lm/cadr.h LM_CADR_TICK_US). */
+const TICK_US = 16_667n;
+
+/*
+ * The least guest time between a change of the mouse switches the board
+ * took and the start of the chunk before the next change is offered: two
+ * frames. The microcode samples the switches only when TRACK-MOUSE reads
+ * 764104, at most once a frame, and a press and its release between two
+ * readings are not seen (docs/device-contract.md 7.3). A tick fires at a
+ * chunk boundary, and the chunk that follows runs the reading; measuring
+ * to the start of the chunk already run, not to the boundary offering
+ * the change, keeps a tick and a whole chunk between the two even when
+ * the host stalls. A click whose press and release reach the loop
+ * together, as a tap or a short trackpad click gives them, is so held
+ * apart.
+ */
+export const SWITCH_SPACING_US = 2n * TICK_US;
+
 /* The answer to offering input: nothing queued, an event taken, the keyboard busy, an event refused, no machine. */
 type Offered = "none" | "taken" | "busy" | "refused" | "no machine";
 
@@ -275,6 +293,7 @@ export class RunLoop {
         const delivered = this.deliver();
         if (delivered === "no machine") return { stopped: true, report: this.error("the core took no key: no interactive machine") };
         tookInput ||= delivered === "taken";
+        this.chunkStartedAt = this.core.lm_vtime();
         const status = this.core.lm_run(chunk, 0n);
         ran += this.core.lm_steps() - steps;
         if (status !== Status.BUDGET) return { stopped: true, report: this.stopOf(status) };
@@ -303,23 +322,38 @@ export class RunLoop {
   /*
    * Offers the queue's leading motion (mouse events that keep the
    * switches as they are), which the board always takes, and then at
-   * most one other event: a key or a switch change. Keys and button
-   * changes are so a chunk apart at least, and a press and its release
-   * never arrive together, while a fast pointer's motion never backs up
-   * behind the chunks. Answers "taken" when any event was taken, else
-   * the last offer's answer.
+   * most one other event: a key or a switch change. Keys are so a chunk
+   * apart at least. A switch change waits until changeDue(), and the
+   * events behind it wait with it, in order. A fast pointer's motion
+   * never backs up behind the chunks. Answers "taken" when any event
+   * was taken, else the last offer's answer ("none" while a change
+   * waits).
    */
   private deliver(): Offered {
     let took = false;
     for (let head = this.queue[0]; head?.type === "mouse" && head.switches === this.switches; head = this.queue[0])
       took = this.deliverOne() === "taken" || took;
-    const answer = this.deliverOne();
+    /* After the leading motion, a mouse event at the head changes the switches. */
+    const waits = this.queue[0]?.type === "mouse" && !this.changeDue();
+    const answer = waits ? "none" : this.deliverOne();
     return answer === "no machine" ? answer : took ? "taken" : answer;
   }
 
-  /* The switches of the last mouse event the board took, and of the last one queued. */
+  /*
+   * The switches of the last mouse event the board took, and of the last
+   * one queued; the guest time the board took the last switch change at,
+   * null before the first.
+   */
   private switches = 0;
   private queuedSwitches = 0;
+  private switchedAt: bigint | null = null;
+  /* The guest time the last chunk run started at. */
+  private chunkStartedAt = 0n;
+
+  /* A switch change is due once the last chunk run started SWITCH_SPACING_US after the last change, or before any. */
+  private changeDue(): boolean {
+    return this.switchedAt === null || this.chunkStartedAt - this.switchedAt >= SWITCH_SPACING_US;
+  }
 
   /*
    * Offers the queue's first event to the core, in arrival order and
@@ -333,6 +367,7 @@ export class RunLoop {
     if (event.type === "mouse") {
       this.queue.shift();
       if (this.core.lm_mouse(event.dx, event.dy, event.switches)) {
+        if (event.switches !== this.switches) this.switchedAt = this.core.lm_vtime();
         this.switches = event.switches;
         return "taken";
       }

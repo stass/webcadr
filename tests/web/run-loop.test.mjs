@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_OPTIONS, NO_THROTTLING, RunLoop } from "../../web/machine.ts";
+import { DEFAULT_OPTIONS, NO_THROTTLING, RunLoop, SWITCH_SPACING_US } from "../../web/machine.ts";
 import { KeyOffer, Status } from "../../web/core.ts";
 import { LINE_WORDS, SCREEN_WORDS } from "../../web/protocol.ts";
 
@@ -34,11 +34,12 @@ function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys 
   const calls = [];
   let steps = 0n;
   let runs = 0;
+  let vtime = 7n;
   const core = {
     memory, calls,
     lm_steps: () => steps,
     lm_icount: () => steps / 2n,
-    lm_vtime: () => 7n,
+    lm_vtime: () => vtime,
     lm_t1_compiled_steps: () => 0n,
     lm_run(chunk) {
       calls.push(["run", chunk]);
@@ -46,7 +47,7 @@ function scriptedCore(clock, { msPerRun = 3, script = () => Status.BUDGET, keys 
       clock.t += msPerRun;
       return script(runs++, core);
     },
-    lm_advance_time(vtime) { calls.push(["time", vtime]); return 1; },
+    lm_advance_time(to) { calls.push(["time", to]); vtime = to > vtime ? to : vtime; return 1; },
     lm_offer_key(word) { calls.push(["key", word]); return keys(word); },
     lm_mouse(dx, dy, switches) { calls.push(["mouse", dx, dy, switches]); return switches <= 7 ? 1 : 0; },
     lm_framebuffer: () => 1024,
@@ -117,13 +118,38 @@ test("before a chunk the leading motion is offered, then at most one key or swit
   loop.input({ type: "mouse", dx: 0, dy: 2, switches: 1 });
   loop.input({ type: "mouse", dx: 3, dy: 0, switches: 1 });
   loop.input({ type: "mouse", dx: 0, dy: 0, switches: 0 });
-  host.run();
+  host.run(5);
   const kinds = core.calls.map((c) => c[0]);
-  /* A press and its release a chunk apart at least, as two keys are. */
-  assert.deepEqual(kinds.slice(0, 15), ["time", "mouse", "mouse", "key", "run", "time", "key", "run",
-    "time", "mouse", "run", "time", "mouse", "mouse", "run"]);
+  /* Keys a chunk apart at least; the release waits for the switch spacing. */
+  assert.deepEqual(kinds.slice(0, 14), ["time", "mouse", "mouse", "key", "run", "time", "key", "run",
+    "time", "mouse", "run", "time", "mouse", "run"]);
   assert.deepEqual(core.calls.filter((c) => c[0] === "mouse").map((c) => c.slice(1)),
     [[1, 0, 0], [1, 0, 0], [0, 2, 1], [3, 0, 1], [0, 0, 0]]);
+});
+
+test("switch changes reach the board a switch spacing of guest time apart; motion is not held, and nothing is lost or reordered", () => {
+  const host = manualHost();
+  const core = scriptedCore(host.clock);
+  const loop = new RunLoop(core, host, options());
+  loop.start();
+  /* A click as a tap gives it: press and release together, with motion either side. */
+  const events = [[1, 0, 0], [0, 0, 1], [2, 0, 1], [0, 0, 0], [5, 0, 0], [0, 0, 4], [0, 0, 0]];
+  for (const [dx, dy, switches] of events) loop.input({ type: "mouse", dx, dy, switches });
+  host.run(20);
+  /* Each mouse event with the guest time it was delivered at. */
+  const delivered = core.calls.reduce(({ vtime, out }, c) =>
+    c[0] === "time" ? { vtime: c[1], out } : { vtime, out: c[0] === "mouse" ? [...out, [...c.slice(1), vtime]] : out },
+  { vtime: 0n, out: [] }).out;
+  assert.deepEqual(delivered.map((d) => d.slice(0, 3)), events, "every event, in order");
+  const first = delivered[0][3];
+  assert.equal(delivered[1][3], first, "the leading motion and the press go in the first chunk");
+  const changes = delivered.filter((d, i) => i === 0 || d[2] !== delivered[i - 1][2]).slice(1).map((d) => d[3]);
+  assert.equal(changes.length, 4);
+  for (let i = 1; i < changes.length; i++)
+    assert.ok(changes[i] - changes[i - 1] >= SWITCH_SPACING_US, `change ${i} ${changes[i] - changes[i - 1]} us after the one before`);
+  /* Motion behind a change waits only for that change: the release's motion goes with it, a chunk (3 ms) at most after. */
+  const release = delivered.findIndex((d, i) => i > 0 && d[2] === 0 && delivered[i - 1][2] === 1);
+  assert.ok(delivered[release + 1][3] - delivered[release][3] <= 3_000n);
 });
 
 test("a key the keyboard is busy with stays first and holds back the events behind it", () => {
