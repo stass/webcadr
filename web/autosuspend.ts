@@ -36,9 +36,10 @@
 //   after the save at hiding and is saved again and held after
 //   AUTO_SUSPEND_DELAY_S hidden. Shown again with the page alive, a
 //   machine held because the tab was hidden goes on. The saved checkpoint
-//   stays: the next one (every CHECKPOINT_MS while the machine runs, or at
-//   the next hide or Pause) supersedes it, and a disk write the guest makes
-//   after it keeps it from loading, by the overlay's generation. A page the
+//   stays: the next one (every CHECKPOINT_MS while the machine runs, once
+//   a written disk has stayed still for QUIET_MS, or at the next hide or
+//   Pause) supersedes it, and a disk write the guest makes after it keeps
+//   it from loading, by the overlay's generation. A page the
 //   browser kills or discards while held loses nothing: the next load
 //   resumes the checkpoint. The hold lasts as long as the tab stays hidden:
 //   freeing the machine's memory would mean ending the worker and

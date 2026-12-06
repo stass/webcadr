@@ -835,9 +835,15 @@ refuses on any mismatch and cold boots instead. It is written as a new
 generation and becomes current by one atomic record update; the machine
 keeps running if the save fails. Timeouts around a save count time the
 worker was awake, because a frozen background tab otherwise expires them.
-The worker checkpoints a running machine every two minutes. The page
-also saves the session itself (`web/autosuspend.ts`): the worker holds the
-machine, running no slices, while it takes the checkpoint, so the state
+The worker checkpoints a running machine two minutes after the last
+checkpoint, and sooner once the guest has written to the disk and the
+disk has then stayed unchanged for five seconds, so a file saved in the
+local file system survives a reload; a disk that keeps changing, as
+under the collector, waits for the two minutes. Both are taken alike:
+paired with the overlay's write-behind pass, reported to the page when
+not stored, and not taken once the saved disk has stopped. The page
+also saves the session itself (`web/autosuspend.ts`): the worker holds
+the machine, running no slices, while it takes the checkpoint, so the state
 stored is the state held. Whether the machine stays held afterwards has
 one owner on the page, the session, in one of three states: idle, saving
 (then held, or then running on) or held, by Pause or by the hidden tab.

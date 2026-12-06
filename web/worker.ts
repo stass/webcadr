@@ -26,7 +26,8 @@
 // resume): the one saved with the disk's overlay, or for the release disk
 // with no saved changes the shipped Listener checkpoint; else, or when the
 // page asks for a cold boot, from power-on. While a saved disk runs, the
-// worker checkpoints the machine periodically, and when the page saves
+// worker checkpoints the machine periodically, once a written disk has
+// stayed still for a few seconds, and when the page saves
 // the session, holding the machine meanwhile (suspend below).
 //
 // Beside the disk, the worker fetches the release pack's index; after the

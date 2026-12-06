@@ -16,7 +16,11 @@
 // landed, so a checkpoint on storage always names a generation the saved
 // overlay held. Writes the guest makes after it move the overlay on; the
 // checkpoint then no longer loads and the next session cold boots the
-// saved disk, which is the durable state.
+// saved disk, which is the durable state. So the running machine takes
+// one, besides every CHECKPOINT_MS, once the disk has been written since
+// the last and then kept still for QUIET_MS (Checkpointer.sliceEnded): a
+// file saved in the local file system survives a reload, while a disk the
+// collector keeps writing is left to the periodic checkpoint.
 //
 // The checkpoint lives in the overlay's directory, so a reset removes it
 // with the overlay. It is two slot files, CHECKPOINT_FILES, written
@@ -62,8 +66,10 @@ export const SLOT_HEADER_BYTES = 32;
  * is read.
  */
 export const CHECKPOINT_MAX_BYTES = 16 << 20;
-/* The least time, in ms, between two checkpoints the running machine takes by itself. */
+/* How long, in ms, after the last checkpoint the running machine takes one whatever the disk does. */
 export const CHECKPOINT_MS = 120_000;
+/* How long, in ms, the disk stays at a written generation before the running machine checkpoints it. */
+export const QUIET_MS = 5000;
 
 /* One slot's header: [0, 8) magic, [8, 16) sequence, [16, 20) size, [20, 24) image CRC, [24, 28) 0, [28, 32) header CRC. */
 function encodeHeader(seq: number, image: Uint8Array): Uint8Array {
@@ -261,16 +267,19 @@ function writeAll(file: StorageFile, bytes: Uint8Array, at: number): void {
 export type CheckpointResult = { saved: true } | { saved: false; refused: boolean; reason: string };
 
 /*
- * Takes host checkpoints of the running machine: every CHECKPOINT_MS of
- * slices, and when the page saves the session (holdAndTake). save is the
- * core's state image (web/core.ts saveState), which throws on a refusal.
- * One checkpoint runs at a time, and each restarts the CHECKPOINT_MS
- * interval (clock). take() answers whether the checkpoint is stored and
- * leaves telling the user to its caller: a periodic checkpoint that is not
- * stored is reported through report, and a session save's answer goes to
- * the page. Either way the machine runs on; a failed write-behind pass has
- * already stopped the saved disk, as the writer reports. Each checkpoint's
- * session record names origin (sessionOrigin) and the time.
+ * Takes host checkpoints of the running machine: by itself, at slice ends
+ * (sliceEnded), and when the page saves the session (holdAndTake). save
+ * is the core's state image (web/core.ts saveState), which throws on a
+ * refusal. One checkpoint runs at a time, and each restarts the
+ * CHECKPOINT_MS interval (clock) and records the disk's generation, so a
+ * disk that does not change takes no second one for being quiet, whether
+ * or not the first was stored. take() answers whether the checkpoint is
+ * stored and leaves telling the user to its caller: one the machine takes
+ * by itself that is not stored is reported through report, and a session
+ * save's answer goes to the page. Either way the machine runs on; a
+ * failed write-behind pass has already stopped the saved disk, as the
+ * writer reports, and the machine takes none by itself after it. Each
+ * checkpoint's session record names origin (sessionOrigin) and the time.
  */
 export class Checkpointer {
   private readonly writer: WriteBehind;
@@ -280,6 +289,11 @@ export class Checkpointer {
   private readonly origin: string;
   private readonly clock: () => number;
   private lastTaken: number;
+  /* The disk's write generation when the last checkpoint was asked for. */
+  private asked: bigint;
+  /* The generation the last slice saw, and when a slice first saw it. */
+  private seen: bigint;
+  private seenAt: number;
   private running: Promise<CheckpointResult> | undefined;
   /* The one checkpoint asked for while another runs, taken once that one ends. */
   private next: Promise<CheckpointResult> | undefined;
@@ -289,12 +303,29 @@ export class Checkpointer {
     report: (text: string) => void; origin: string; clock: () => number }) {
     ({ writer: this.writer, slots: this.slots, save: this.save, report: this.report, origin: this.origin,
       clock: this.clock } = options);
-    this.lastTaken = this.clock();
+    this.lastTaken = this.seenAt = this.clock();
+    this.asked = this.seen = this.writer.generation();
   }
 
-  /* A slice ended: a checkpoint is due CHECKPOINT_MS after the last one began. */
+  /*
+   * A slice ended: a checkpoint is due CHECKPOINT_MS after the last one was
+   * asked for, or once the disk is at a generation other than that one's
+   * and has stayed there for QUIET_MS, counted from the first slice that
+   * saw it. A disk that changes in every slice restarts the quiet time
+   * each slice, so it waits for the periodic one. None is due once the
+   * saved disk has stopped: it would not be stored.
+   */
   sliceEnded(): void {
-    if (this.closed || this.clock() - this.lastTaken < CHECKPOINT_MS) return;
+    if (this.closed || this.writer.stopped) return;
+    const now = this.clock();
+    const generation = this.writer.generation();
+    if (generation !== this.seen) {
+      this.seen = generation;
+      this.seenAt = now;
+    }
+    const periodic = now - this.lastTaken >= CHECKPOINT_MS;
+    const quiet = generation !== this.asked && now - this.seenAt >= QUIET_MS;
+    if (!periodic && !quiet) return;
     void this.take().then((result) => {
       if (!result.saved) this.report(`the machine is not checkpointed, so a reload cold boots: ${result.reason}`);
     });
@@ -311,6 +342,7 @@ export class Checkpointer {
   take(): Promise<CheckpointResult> {
     if (this.closed) return Promise.resolve({ saved: false, refused: false, reason: "checkpoints are closed" });
     this.lastTaken = this.clock();
+    this.asked = this.writer.generation();
     if (this.running !== undefined) {
       this.next ??= this.running.then(() => {
         this.next = undefined;

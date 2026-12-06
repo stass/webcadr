@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BlockStore, crc32, EXTENT_BLOCKS, OVERLAY_DIRECTORY, WriteBehind } from "../../web/block-store.ts";
-import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, holdAndTake, RECORD_FILE, resume,
+import { CHECKPOINT_FILES, CHECKPOINT_MAX_BYTES, CHECKPOINT_MS, Checkpointer, CheckpointSlots, holdAndTake, QUIET_MS, RECORD_FILE, resume,
   resumedNote, sessionOrigin, startedText, SLOT_HEADER_BYTES } from "../../web/checkpoint.ts";
 import { BLOCK_BYTES } from "../../web/core.ts";
 import { CRASH_MODES, MemoryStorage } from "./memory-storage.mjs";
@@ -251,6 +251,118 @@ test("checkpoints are taken every CHECKPOINT_MS of slices after the last, one at
   checkpointer.sliceEnded();
   assert.equal(saves, 4);
   assert.deepEqual(s.reports, []);
+});
+
+/* A checkpointer over session s on the clock c.now, counting in c.saves the images it takes (save in place of the machine's). */
+function counted(s, { save = () => s.machine.save() } = {}) {
+  const c = { now: 1000, saves: 0 };
+  c.checkpointer = new Checkpointer({ writer: s.writer, slots: s.slots, origin: "power-on", clock: () => c.now,
+    report: (text) => s.reports.push(text), save: () => { c.saves++; return save(); } });
+  /* Advances the clock by ms and ends a slice. */
+  c.slice = (ms) => {
+    c.now += ms;
+    c.checkpointer.sliceEnded();
+  };
+  return c;
+}
+
+test("a disk written and then quiet for QUIET_MS of slices takes one checkpoint, at the generation written", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  s.machine.setOverlay(s.store.id);
+  const c = counted(s);
+  c.slice(100);
+  s.disk.write(1, 0x11);
+  s.disk.write(2, 0x22);
+  c.slice(100);
+  c.slice(QUIET_MS - 1);
+  assert.equal(c.saves, 0, "not quiet for QUIET_MS yet");
+  c.slice(1);
+  assert.equal(c.saves, 1);
+  await c.checkpointer.close();
+  const image = JSON.parse(new TextDecoder().decode(await s.slots.read()));
+  assert.equal(image.generation, "2");
+  assert.equal(s.store.generation, 2n);
+  assert.deepEqual(s.reports, []);
+});
+
+test("a quiet disk takes no second checkpoint for the generation it took one at", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  const c = counted(s);
+  s.disk.write(1, 0x11);
+  c.slice(100);
+  c.slice(QUIET_MS);
+  assert.equal(c.saves, 1);
+  for (let t = 0; t < 20; t++) c.slice(QUIET_MS);
+  assert.equal(c.saves, 1);
+  await c.checkpointer.close();
+});
+
+test("a disk that keeps changing takes no checkpoint until it is quiet for QUIET_MS", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  const c = counted(s);
+  for (let t = 0; t < 20; t++) {
+    s.disk.write(t % BLOCKS, t);
+    c.slice(QUIET_MS - 1);
+  }
+  assert.equal(c.saves, 0, "the collector's writes are left to the periodic checkpoint");
+  c.slice(QUIET_MS - 1);
+  assert.equal(c.saves, 0, "quiet from the slice that saw the last write");
+  c.slice(1);
+  assert.equal(c.saves, 1);
+  await c.checkpointer.close();
+});
+
+test("a disk not written takes no checkpoint before the periodic one", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  const c = counted(s);
+  for (let t = QUIET_MS; t < CHECKPOINT_MS; t += QUIET_MS) c.slice(QUIET_MS);
+  assert.equal(c.saves, 0);
+  c.slice(QUIET_MS);
+  assert.equal(c.saves, 1, "the periodic checkpoint");
+  await c.checkpointer.close();
+});
+
+test("a quiet checkpoint that is not stored is reported as a periodic one is, and not retried until the disk changes again", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  const c = counted(s, { save: () => { throw new Error("the state is not saved: stopped"); } });
+  s.disk.write(1, 0x11);
+  c.slice(100);
+  c.slice(QUIET_MS);
+  await new Promise(setImmediate);
+  assert.equal(c.saves, 1);
+  assert.equal(s.reports.length, 1);
+  assert.match(s.reports[0], /not checkpointed.*stopped/);
+  for (let t = 0; t < 4; t++) c.slice(QUIET_MS);
+  assert.equal(c.saves, 1);
+  s.disk.write(2, 0x22);
+  c.slice(100);
+  c.slice(QUIET_MS);
+  await c.checkpointer.close();
+  assert.equal(c.saves, 2);
+  assert.equal(s.reports.length, 2);
+  assert.equal(await s.slots.read(), null);
+});
+
+test("the machine takes no checkpoint by itself once a failed pass has stopped the saved disk", async () => {
+  const storage = new MemoryStorage();
+  const s = await session(storage);
+  storage.failWrite = (name) => name.startsWith("e");
+  s.disk.write(1, 0x11);
+  assert.equal((await s.checkpointer.take()).saved, false);
+  assert.equal(s.reports.length, 1, "the writer's one report");
+  const c = counted(s);
+  s.disk.write(2, 0x22);
+  c.slice(100);
+  c.slice(QUIET_MS);
+  c.slice(CHECKPOINT_MS);
+  await c.checkpointer.close();
+  assert.equal(c.saves, 0);
+  assert.equal(s.reports.length, 1);
 });
 
 /* A run loop that records its hold and release (web/machine.ts RunLoop). */

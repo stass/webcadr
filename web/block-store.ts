@@ -557,6 +557,16 @@ export class WriteBehind {
     return value;
   }
 
+  /* Whether the saved disk saves nothing more this session (a failed pass, or closed). */
+  get stopped(): boolean {
+    return this.store.stopped;
+  }
+
+  /* The disk's write generation now. */
+  generation(): bigint {
+    return this.source.generation();
+  }
+
   close(): Promise<void> {
     return this.store.close();
   }
