@@ -60,7 +60,7 @@ module LM
       # The sections this maps, each by the function of its name.
       SECTIONS = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
                     page_hash_fields page_hash_table physical_page_data map_loads address_windows state_registers
-                    a_memory_arrays].freeze
+                    mouse_registers a_memory_arrays].freeze
       SOURCE_KINDS = %w[name list block dispatch label variable form].freeze
       SETS = %w[wired read_only pdl_buffer list_structured static].freeze
       WIRED_VALUES = %w[map_bits access_code status_code meta_bits representation_type extra_pdl_meta_bit
@@ -427,6 +427,13 @@ module LM
         [*memory_symbol(id, lowest),
          fact("source", id: initial, kind: :name, name: lowest.take("initial_form")), cite(initial, lowest, "initial_citation"),
          fact("layout_lowest_direct", symbol: id, initial: lowest.take("initial"), initial_form: initial)].tap { lowest.done }
+      end
+
+      def mouse_registers(value)
+        section = Record.new(value, :layout_mouse_registers)
+        entries(section, :layout_mouse_registers).flat_map do |e|
+          [*memory_symbol(e.where, e), fact("layout_mouse_register", symbol: e.where)].tap { e.done }
+        end.tap { section.done }
       end
 
       def state_registers(value)

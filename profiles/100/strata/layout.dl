@@ -1548,6 +1548,33 @@ layout_memory_symbol(id: :layout_state_registers_a_localp, name: "A-LOCALP",
 }
 layout_state_register(ordinal: 7, symbol: :layout_state_registers_a_localp).
 
+# mouse_registers
+layout_memory_symbol(id: :layout_mouse_registers_a_mouse_cursor_state,
+    name: "A-MOUSE-CURSOR-STATE", memory: "A-MEM", value: 0o115) {
+  cite_line(file: "sys/ubin/ucadr.sym", line: 1809).
+  layout_mouse_register().
+}
+layout_memory_symbol(id: :layout_mouse_registers_a_mouse_x, name: "A-MOUSE-X",
+    memory: "A-MEM", value: 0o116) {
+  cite_line(file: "sys/ubin/ucadr.sym", line: 1539).
+  layout_mouse_register().
+}
+layout_memory_symbol(id: :layout_mouse_registers_a_mouse_y, name: "A-MOUSE-Y",
+    memory: "A-MEM", value: 0o117) {
+  cite_line(file: "sys/ubin/ucadr.sym", line: 1496).
+  layout_mouse_register().
+}
+layout_memory_symbol(id: :layout_mouse_registers_a_mouse_last_h1,
+    name: "A-MOUSE-LAST-H1", memory: "A-MEM", value: 0o552) {
+  cite_line(file: "sys/ubin/ucadr.sym", line: 1945).
+  layout_mouse_register().
+}
+layout_memory_symbol(id: :layout_mouse_registers_a_mouse_last_h2,
+    name: "A-MOUSE-LAST-H2", memory: "A-MEM", value: 0o553) {
+  cite_line(file: "sys/ubin/ucadr.sym", line: 2090).
+  layout_mouse_register().
+}
+
 # a_memory_arrays
 source(id: :layout_a_memory_arrays, kind: :list,
     name: "A-MEMORY-ARRAY-LOCATIONS") {

@@ -177,6 +177,11 @@ class TestProfileLayout < Minitest::Test
     A-V-NIL A-MEM 14
     A-V-TRUE A-MEM 15
     A-LOCALP A-MEM 16
+    A-MOUSE-CURSOR-STATE A-MEM 17
+    A-MOUSE-X A-MEM 20
+    A-MOUSE-Y A-MEM 21
+    A-MOUSE-LAST-H1 A-MEM 22
+    A-MOUSE-LAST-H2 A-MEM 23
     -1
   SYM
 

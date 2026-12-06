@@ -294,9 +294,13 @@ up to its free pointer, and the GC pointer is how far it has got. The
 total left is the sum over regions whose scavenge-enable bit is set
 of free pointer less GC pointer. The work done is A 167
 (`%COUNT-SCAVENGER-WORK`) and the consing that drives it A 166
-(`%COUNT-CONS-WORK`). Provisional: the meaning of A 263 and 264
-(named only) and that the GC pointer is an offset from the region's
-origin rather than an address; confirmed by the run below.
+(`%COUNT-CONS-WORK`). The GC pointer is an offset from the region's origin, stored as a
+fixnum: when the scavenger finishes an object it
+writes there `A-SCAV-PTR` plus `A-SCAV-SKIP` less
+`A-SCAV-REGION-ORIGIN`, the offset past the object
+(`uc-storage-allocation` 425-432). A 166 and A 167 are
+`A-CONS-WORK-DONE` and `A-SCAV-WORK-DONE` in `ucadr.sym`.
+Provisional: the meaning of A 263 and 264 (named only).
 
 **Regions.** Five parallel tables, one word per region, indexed by
 region number; their virtual addresses are A-memory words:
@@ -312,7 +316,9 @@ region number; their virtual addresses are A-memory words:
 Space types (octal): 0 free slot, 1 old, 2 new, 3-10 temporary new
 levels, 11 static, 12 fixed, 13 extra PDL, 14 copy. A region's fill is
 free pointer over length; an area's regions are chained through
-`REGION-LIST-THREAD` (A 402) from `AREA-REGION-LIST` (A 404), and the
+`REGION-LIST-THREAD` (A 402) from `AREA-REGION-LIST` (A 404), the
+chain ending at a fixnum 2^23 + the area number (`qcom` 241; a
+positive fixnum, below the sign bit 24), and the
 area's name is `AREA-NAME` (A 403), a symbol. In the image the tables
 are at 3400, 4000, 4400, 5000 and 126000, each 400 words (256 decimal
 regions), all resident; region 0 has origin 0, length 400, free

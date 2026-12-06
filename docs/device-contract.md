@@ -617,8 +617,8 @@ interface's channel uses vector 264 (`sys/io1/serial.lisp` 348-358).
 Reading the cursor position is an observation the host may make, not
 device behaviour. A host that tracks an absolute pointer by closed loop
 reads A memory 116 and 117 (`A-MOUSE-X`, `A-MOUSE-Y`, which are Lisp's
-`TV:MOUSE-X` and `TV:MOUSE-Y`) at slice ends: fixnums whose 24-bit
-pointer field, bit 23 the sign, is the arrow's reference point in pixels
+`TV:MOUSE-X` and `TV:MOUSE-Y`) at slice ends: fixnums whose 25-bit
+pointer field, bit 24 the sign, is the arrow's reference point in pixels
 of the mouse sheet, by default the main screen at the frame buffer's top
 left, 768 by 939. Lisp, not the microcode, clamps the cursor to [0, 767]
 by [0, 938] when its mouse process runs, so the host clamps both its

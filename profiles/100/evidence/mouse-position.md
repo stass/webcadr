@@ -18,7 +18,7 @@ From `ucadr.sym` (`A-MEM` entries):
 
 | Symbol | A memory | Meaning |
 |---|---|---|
-| `A-MOUSE-CURSOR-STATE` | 115 | 0 when tracking is off; 1 to 3 the cursor's drawing state (`qcom` 1026) |
+| `A-MOUSE-CURSOR-STATE` | 115 | 0 when tracking is off; 1 to 3 the cursor's drawing state (`qcom` 1026); a tagged fixnum, read by its pointer field (the checkpoint holds 01200000003: `DTP-FIX`, 3) |
 | `A-MOUSE-X` | 116 | cursor column, relative to the mouse sheet (`qcom` 1027) |
 | `A-MOUSE-Y` | 117 | cursor row, relative to the mouse sheet |
 | `A-MOUSE-CURSOR-X-OFFSET`, `-Y-OFFSET` | 120, 121 | pattern's top left to its reference point |
@@ -41,8 +41,10 @@ keeps `MOUSE-LAST-X`/`MOUSE-LAST-Y` as its own previous reading
 
 `A-MOUSE-X` and `A-MOUSE-Y` are fixnums: the microcode writes them as
 `Q-POINTER` of the new value with data type `DTP-FIX`
-(`uc-track-mouse` 268, 280), so the value is the 24-bit pointer field,
-bit 23 its sign. They are pixels of the mouse sheet, origin its top
+(`uc-track-mouse` 268, 280), so the value is the 25-bit pointer field,
+bit 24 its sign (`%%Q-POINTER` 0031 and `%%Q-BOXED-SIGN-BIT` 3001,
+`qcom` 52-54; the microcode's `Q-POINTER` and `BOXED-SIGN-BIT`,
+`uc-parameters` 97, 125). They are pixels of the mouse sheet, origin its top
 left. The default mouse sheet is the main screen, at the top left of the
 768-wide frame buffer, whose height is the screen's less the who-line's
 (`shwarm` 1934-1939). The arrow's reference point is (`A-MOUSE-X`,
@@ -199,12 +201,11 @@ the same run.
 | 2 | `mouse 1700 0` | 767, 0 | 0, -3600 | expected +4533: off by +2^22 |
 | 2 | `mouse 0 1500` | 767, 938 | 0, 0 | clamped to 938: the main screen is 939 rows |
 
-The scale arrays read 80, 341, 120, 682, 180, 1024, 320, 1706, -1, 2730
-(X) and 80, 307, 120, 614, 180, 921, 320, 1536, -1, 2457 (Y): the
-defaults. The last break, `MOST-POSITIVE-FIXNUM`, reads as -1 in the
-pointer field and is greater than any speed because the comparison
-(215, 236) is between words with the same tag, so their 24-bit pointer
-fields compare unsigned. Cursor X/Y at 550/551 equal X/Y (offsets 0) in
+The scale arrays read 80, 341, 120, 682, 180, 1024, 320, 1706, 16777215, 2730
+(X) and 80, 307, 120, 614, 180, 921, 320, 1536, 16777215, 2457 (Y): the
+defaults. The last break is `MOST-POSITIVE-FIXNUM`, 2^24-1, so it is greater
+than any speed; the comparison (215, 236) is between whole words with
+the same tag, so their 25-bit pointer fields compare unsigned. Cursor X/Y at 550/551 equal X/Y (offsets 0) in
 every image.
 
 ## Results
@@ -215,12 +216,20 @@ every image.
   3.7 million; Lisp's clamp to [0, 767] by [0, 938].
 - Verified (experiment): at |`d`*`f`| of 4.6 million and above the
   internal position moves by an extra 2^22 in the direction of `d`.
-- Provisional: the threshold is 2^22 (|`d`| up to 1536 at the top X
-  factor). Only 3.7 million (exact) and 4.6 million (wrong) were run, and
-  the cause in the microcode was not traced. The experiment that closes
-  it: the run above with X at 1536 and 1537 counts from rest. Until then
-  a host keeps the counts outstanding per reading within 1024, which is
-  below the threshold under any factor table that tops out at 2730.
+- Derived from source, and agreeing with both rows in sign and size:
+  the jump is the guest's own arithmetic, not a fixnum-width artifact
+  of the analysis (the internal words are untagged). The microcode
+  divides `M-TEM` = `d`*`f` + fraction by 1024 with a byte load of bits
+  31-10 into bits 21-0 that takes bits 31-22 from `A-TEM`
+  (`uc-track-mouse` 227, 248), and `A-TEM` is `M-TEM`, location 33
+  (`ucadr.sym`), so those bits are the dividend's own bits 31-22. They
+  are all sign copies, making the load an arithmetic shift, exactly
+  when -2^22 <= `M-TEM` < 2^22; outside it the result is off by a
+  multiple of 2^22 toward the sign of `d` (exactly 2^22 while
+  |`M-TEM`| < 2^23). The fraction is 0 to 1023, so at the top X factor
+  2730 |`d`| up to 1536 is exact and 1537 is not. A host keeps the counts
+  outstanding per reading within 1024, which is below the threshold
+  under any factor table that tops out at 2730.
 - Provisional, derived from source: a reading is consistent when 552
   and 553 equal the board's words at two successive slice ends with no
   event offered between them. The experiment that confirms it: a moving session saving a
@@ -235,5 +244,5 @@ every image.
 - Limitations: the loop undoes a guest warp (`MOUSE-WARP`, a menu moving
   the cursor) unless it corrects only when the host pointer moves. The
   addresses belong to microcode 323; a host uses them only with that
-  microload and treats the values as untrusted (sign-extend the 24-bit
+  microload and treats the values as untrusted (sign-extend the 25-bit
   field, bound the counts it sends).

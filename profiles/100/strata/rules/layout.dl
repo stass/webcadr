@@ -115,6 +115,9 @@ relation layout_memory_symbol(id: symbol, name: string, memory: string, value: 0
 relation layout_pht_register(table: layout_page_hash_table, ordinal: 0..255, symbol: layout_memory_symbol)
     lone per (table, ordinal), lone per symbol.
 relation layout_state_register(ordinal: 0..255, symbol: layout_memory_symbol) lone per ordinal, lone per symbol.
+# The A-memory words a host reads to track the guest mouse
+# (profiles/100/evidence/mouse-position.md).
+relation layout_mouse_register(symbol: layout_memory_symbol).
 
 # The physical page data: its cold-load size; a cited byte field of its
 # word (pht_index, gc_data).
@@ -301,6 +304,7 @@ layout_held(fact: p) if layout_part(part: p).
 layout_held(fact: f) if layout_microcode_only(field: f).
 layout_held(fact: s) if layout_pht_register(symbol: s).
 layout_held(fact: s) if layout_state_register(symbol: s).
+layout_held(fact: s) if layout_mouse_register(symbol: s).
 layout_held(fact: s) if layout_lowest_direct(symbol: s).
 
 # The relations whose facts exist only as something's part.

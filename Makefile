@@ -207,7 +207,7 @@ STRATA_MISC := profiles/100/strata/misc.dl profiles/100/strata/documents.dl \
 .PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
-.PHONY: check-generated check-tools check-repro check-release-disk check-t1
+.PHONY: check-ucode-labels check-generated check-tools check-repro check-release-disk check-t1
 .PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
 
 all: native wasm
@@ -1084,3 +1084,15 @@ clean:
 FORCE:
 
 -include $(patsubst %.o,%.d,$(CORE_OBJS) $(LM_OBJS) $(TEST_OBJS) $(WASM_OBJS))
+
+# tools/extract-ucode-labels --check: rebuilds profiles/100/ucode-labels.txt
+# (control-store label names of microcode 323) from ucadr.sym in the
+# pinned sys-100-0.tar.gz in LM_SOURCES and requires it to match the
+# committed table. Not part of check-generated: its input is not in the
+# repository. Skipped, with a message, when the archive is absent.
+check-ucode-labels:
+	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		$(RUBY) tools/extract-ucode-labels --sources "$(LM_SOURCES)" --check; \
+	else \
+		echo "check-ucode-labels: skipped: no sys-100-0.tar.gz in $(LM_SOURCES) (set LM_SOURCES)"; \
+	fi

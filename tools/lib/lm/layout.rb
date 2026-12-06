@@ -91,7 +91,8 @@ module LM
     AMemoryArrays = Data.define(:source, :entries)
     Model = Data.define(:archive, :constants, :address_space, :areas, :area_layout, :system_communication,
                         :scratch_pad, :region_bits, :page_hash_fields, :page_hash_table, :physical_page_data,
-                        :map_reload, :wired_map, :address_windows, :state_registers, :a_memory_arrays, :metadata) do
+                        :map_reload, :wired_map, :address_windows, :state_registers, :mouse_registers, :a_memory_arrays,
+                        :metadata) do
       # "file:line" of the one citation of fact id.
       def citation(id)
         rows = metadata.fetch("cite_line").select { _1[:fact] == id }
@@ -148,7 +149,7 @@ module LM
       def model
         Model.new(archive: rows("archive").first, constants:, address_space:, areas:, area_layout:,
                   system_communication:, scratch_pad:, region_bits:, page_hash_fields:, page_hash_table:,
-                  physical_page_data:, map_reload:, wired_map:, address_windows:, state_registers:,
+                  physical_page_data:, map_reload:, wired_map:, address_windows:, state_registers:, mouse_registers:,
                   a_memory_arrays:, metadata: EXPORTED.to_h { [_1, rows(_1)] })
       end
 
@@ -325,6 +326,8 @@ module LM
       end
 
       def state_registers = rows("layout_state_register").sort_by { _1[:ordinal] }.map { symbols.fetch(_1[:symbol]) }
+
+      def mouse_registers = rows("layout_mouse_register").map { symbols.fetch(_1[:symbol]) }
 
       def a_memory_arrays
         AMemoryArrays.new(source: section_of("layout_a_memory_array"),

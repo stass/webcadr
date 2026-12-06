@@ -106,7 +106,7 @@ module LM
                confirm: mark(layout, "confirm", section.id), aliases: aliases(io, windows: routed, space:),
                m_memory: m_memory(layout, routed), lowest_direct_initial: cite(layout, section.lowest_direct.initial_form.id),
                a_registers: a_registers(layout, [section.lowest_direct.symbol, *layout.page_hash_table.registers,
-                                                 *layout.state_registers]),
+                                                 *layout.state_registers, *layout.mouse_registers]),
                pht_entry_words: layout.page_hash_table.entry_words, pht_virtual_page: pht_field(layout, VIRTUAL_PAGE_FIELD),
                pht_valid: pht_field(layout, VALID_FIELD, size: 1), pht_frame: pht_field(layout, FRAME_FIELD),
                pht_status: status, map_halts: map_halts(layout, status:),

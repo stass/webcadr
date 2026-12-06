@@ -57,7 +57,7 @@ module LM
                   SYMBOLS => { base: 8 } }.freeze
       ORDER = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
                  page_hash_fields page_hash_table physical_page_data map_loads address_windows state_registers
-                 a_memory_arrays].freeze
+                 mouse_registers a_memory_arrays].freeze
 
       # The integer constants of each file, in this order.
       CONSTANT_NAMES = {
@@ -107,6 +107,9 @@ module LM
       # resumes from (uc-parameters.lisp): the regular PDL's low and high
       # limits, the special (binding) PDL's, the constants page, the words
       # NIL and T, and the PDL-buffer index of the current frame's locals.
+      # The A-memory words a host reads to track the guest mouse
+      # (profiles/100/evidence/mouse-position.md).
+      MOUSE_REGISTERS = %w[A-MOUSE-CURSOR-STATE A-MOUSE-X A-MOUSE-Y A-MOUSE-LAST-H1 A-MOUSE-LAST-H2].freeze
       STATE_REGISTERS = %w[A-QLPDLO A-QLPDLH A-QLBNDO A-QLBNDH A-V-CONSTANTS-AREA A-V-NIL A-V-TRUE A-LOCALP].freeze
       # The map reload: the dispatch on a found entry's swap status, the
       # block it reaches for a page the table maps, and the map field the
@@ -188,6 +191,7 @@ module LM
           "map_loads" => map_loads(fault, fault_items, cold_disk:),
           "address_windows" => address_windows(qcom, file: machine, items: machine_items, space:, lowest_direct:),
           "state_registers" => { "entries" => STATE_REGISTERS.map { a_memory.(_1).to_h } },
+          "mouse_registers" => { "entries" => MOUSE_REGISTERS.map { a_memory.(_1).to_h } },
           "a_memory_arrays" => Profile.alternating(qcom, "A-MEMORY-ARRAY-LOCATIONS")
         }
         ORDER.to_h { [_1, sections.fetch(_1)] }

@@ -1,0 +1,44 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes profiles/100/ucode-labels.txt (LM::UcodeLabels) from ucadr.sym in
+# the pinned sys-100-0.tar.gz; the table records the member's sha256. With
+# --check, requires the committed table to match instead.
+#
+#   tools/extract-ucode-labels [--sources DIR] [--check]
+
+require "optparse"
+require_relative "lib/lm/source_archive"
+require_relative "lib/lm/sources"
+require_relative "lib/lm/ucode_labels"
+
+ROOT = File.expand_path("..", __dir__)
+LOCK = File.join(ROOT, "profiles/100/sources.lock")
+Labels = LM::UcodeLabels
+
+def artifact(lock) =
+  lock.artifacts.find { _1.name == Labels::ARCHIVE } || raise(LM::Sources::LockError, "sources.lock does not pin #{Labels::ARCHIVE}")
+
+begin
+  options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")), check: false }
+  OptionParser.new do |o|
+    o.banner = "usage: tools/extract-ucode-labels [--sources DIR] [--check]"
+    o.on("--sources DIR", "directory holding the pinned release artifacts") { options[:sources] = _1 }
+    o.on("--check", "compare with the committed table instead of writing") { options[:check] = true }
+  end.parse!
+  lock = LM::Sources.parse_lock(File.read(LOCK))
+  sym = LM::SourceArchive.open(artifact(lock), dir: options[:sources]).fetch(Labels::MEMBER).bytes
+  text = Labels.text(sym)
+  path = File.join(ROOT, Labels::PATH)
+  if options[:check]
+    abort "out of date: #{Labels::PATH}; run tools/extract-ucode-labels" unless File.file?(path) && File.binread(path) == text
+    puts "ucode labels match the release"
+  else
+    LM::Sources.staged(path) { _1.write(text) }
+    puts "wrote #{Labels::PATH} (#{text.lines.count { !_1.start_with?("#") }} labels)"
+  end
+rescue LM::Error, OptionParser::ParseError, SystemCallError => e
+  abort "extract-ucode-labels: #{e.message}"
+end

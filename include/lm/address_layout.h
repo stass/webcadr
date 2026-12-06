@@ -114,6 +114,16 @@
 #define LM_A_MEM_V_TRUE 99u
 /* A-LOCALP (sys/ubin/ucadr.sym:374) */
 #define LM_A_MEM_LOCALP 283u
+/* A-MOUSE-CURSOR-STATE (sys/ubin/ucadr.sym:1809) */
+#define LM_A_MEM_MOUSE_CURSOR_STATE 77u
+/* A-MOUSE-LAST-H1 (sys/ubin/ucadr.sym:1945) */
+#define LM_A_MEM_MOUSE_LAST_H1 362u
+/* A-MOUSE-LAST-H2 (sys/ubin/ucadr.sym:2090) */
+#define LM_A_MEM_MOUSE_LAST_H2 363u
+/* A-MOUSE-X (sys/ubin/ucadr.sym:1539) */
+#define LM_A_MEM_MOUSE_X 78u
+/* A-MOUSE-Y (sys/ubin/ucadr.sym:1496) */
+#define LM_A_MEM_MOUSE_Y 79u
 
 /*
  * page_hash_table entry_words: the words of one page hash table entry.

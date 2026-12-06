@@ -1356,3 +1356,8 @@ that falls outside or between its packages.
   time peer attached and record whether System 100 asks the time server
   again, which settles whether a resumed image's time of day stays
   behind by the time it spent saved.
+
+* [Low] tools/lib/lm/ucode_labels.rb: reads ucadr.sym with its own token
+  split rather than LM::Profile::SymbolFile (the Lisp-reader parser the
+  profile extractor uses); move it onto SymbolFile so the file has one
+  reader (docs/source-map.md).
