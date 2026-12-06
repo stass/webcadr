@@ -91,7 +91,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `BUILD` | `build` | output root; must not be empty |
 | `CC` | `clang` | native compiler |
 | `CFLAGS`, `LDFLAGS` | empty | appended to the native compile and link flags |
-| `AR` | `ar` | archiver for the core library |
+| `AR` | `ar`; on macOS `/usr/local/opt/llvm/bin/llvm-ar` | archiver for the core library; must accept `D` (deterministic mode) |
 | `WASM_CC` | `/usr/local/opt/llvm/bin/clang` | Clang with the wasm32 target |
 | `WASM_LD` | `/usr/local/opt/lld/bin/wasm-ld` | Wasm linker |
 | `WASM_TOOLS` | `wasm-tools` | module validator and printer |
@@ -567,8 +567,13 @@ the host or the user is identical in both builds and is not caught;
 sources are compiled by relative path, so `__FILE__` carries no absolute
 path.
 The native build carries no debug information, `-Wdate-time` rejects
-`__DATE__` and `__TIME__`, and `ZERO_AR_DATE=1` keeps Apple's `ar` and `ld`
-from recording file times. The `asan` variant is not compared.
+`__DATE__` and `__TIME__`, and `ZERO_AR_DATE=1` keeps Apple's `ld` from
+recording file times. `liblm-core.a` is written with `ar rcsD`, which
+zeroes member times and owners and fixes modes. On macOS `AR` defaults
+to Homebrew's `llvm-ar`, because Apple's `ar` and `libtool` pad the
+archive's symbol table with bytes that vary from run to run and do not
+accept `D`; an `AR` override must accept `D`.
+The `asan` variant is not compared.
 
 ## Continuous integration
 

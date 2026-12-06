@@ -30,7 +30,19 @@ NM         ?= nm
 # symbols.
 AWK        ?= awk
 
-# Apple's ar and ld record file modification times unless this is set;
+# The archiver. Apple's ar and libtool pad the archive's symbol table
+# with bytes that vary from run to run, so two builds of liblm-core.a
+# differ; on macOS the default is llvm-ar from the Homebrew LLVM that
+# WASM_CC already needs. Elsewhere the system ar (GNU or LLVM) is used.
+# Every archive is written with `D`, which zeroes member times and owners
+# and fixes modes.
+ifeq ($(origin AR),default)
+ifeq ($(shell uname -s),Darwin)
+AR := /usr/local/opt/llvm/bin/llvm-ar
+endif
+endif
+
+# Apple's ld records object-file modification times unless this is set;
 # other toolchains ignore it.
 export ZERO_AR_DATE := 1
 
@@ -220,7 +232,7 @@ $(O)/sources.list $(W)/sources.list: FORCE
 
 $(CORE_LIB): $(CORE_OBJS) $(O)/sources.list
 	rm -f $@
-	$(AR) rcs $@ $(CORE_OBJS)
+	$(AR) rcsD $@ $(CORE_OBJS)
 
 $(LM_BIN): $(LM_OBJS) $(CORE_LIB) $(O)/sources.list
 	$(CC) $(NATIVE_LDFLAGS) -o $@ $(LM_OBJS) $(CORE_LIB)
