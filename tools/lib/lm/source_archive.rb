@@ -57,30 +57,20 @@ module LM
 
     # The regular file at path inside the archive (e.g. "sys/cold/qcom.lisp").
     def fetch(path)
-      found = Zlib::GzipReader.wrap(StringIO.new(@bytes)) do |gzip|
+      found = reading do |gzip|
         entry = Gem::Package::TarReader.new(gzip).find { _1.full_name == path }
-        result = entry && member(entry, path)
-        drain(gzip)
-        result
+        entry && member(entry, path)
       end
       raise ArchiveError, "#{@name}: no member #{path}" unless found
 
       found
-    rescue Zlib::Error, Gem::Package::TarInvalidError, EOFError => e
-      raise ArchiveError, "#{@name}: #{e.class}: #{e.message}"
     end
 
     # Every member of the archive, in archive order. A regular file carries
     # its bytes; any other member (a directory, link or device) has type
     # :other and no bytes.
     def items
-      Zlib::GzipReader.wrap(StringIO.new(@bytes)) do |gzip|
-        listed = Gem::Package::TarReader.new(gzip).map { item(_1) }
-        drain(gzip)
-        listed
-      end
-    rescue Zlib::Error, Gem::Package::TarInvalidError, EOFError => e
-      raise ArchiveError, "#{@name}: #{e.class}: #{e.message}"
+      reading { |gzip| Gem::Package::TarReader.new(gzip).map { item(_1) } }
     end
 
     private
@@ -88,6 +78,26 @@ module LM
     # Tar extension headers (GNU long names, PAX) that TarReader does not
     # apply: a member behind one would be listed under a wrong name.
     EXTENSION_TYPES = %w[L K x g].freeze
+
+    # Runs the block on the decompressed stream, drains the stream so its
+    # trailer and CRC are checked, and turns a damaged archive into an
+    # ArchiveError. A member cut short makes RubyGems raise EOFError or,
+    # in the RubyGems of Ruby 3.2 (the project floor), a NameError for its
+    # own undefined TarReader::Entry::UnexpectedEOF; only that NameError is
+    # taken.
+    def reading
+      Zlib::GzipReader.wrap(StringIO.new(@bytes)) do |gzip|
+        result = yield gzip
+        drain(gzip)
+        result
+      end
+    rescue Zlib::Error, Gem::Package::TarInvalidError, EOFError => e
+      raise ArchiveError, "#{@name}: #{e.class}: #{e.message}"
+    rescue NameError => e
+      raise unless e.name == :UnexpectedEOF
+
+      raise ArchiveError, "#{@name}: a member is truncated"
+    end
 
     def item(entry)
       path = entry.full_name.b
