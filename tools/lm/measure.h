@@ -12,7 +12,7 @@
 #include "lm/cadr_memory.h"
 
 /*
- * What lm boot --measure collects over a run (engine 4.5 H18 and H19,
+ * What lm dev boot --measure collects over a run (engine 4.5 H18 and H19,
  * H13 and H14): the run's first and last step counts, counted from power-on,
  * the H18 count, the same count by executing address, the steps by
  * executing address, the H14 counts, and the bus histogram over the

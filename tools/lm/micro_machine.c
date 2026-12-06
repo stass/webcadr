@@ -174,6 +174,12 @@ read_prom(const char *path, uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u],
 		snprintf(error, size, "%s: cannot read the PROM image", path);
 		return false;
 	}
+	if (n > LM_CADR_PROM_IMAGE_BYTES) {
+		snprintf(error, size,
+		         "%s: not the profile's PROM image: it is larger than a PROM; is it the disk? The PROM comes first, then the disk",
+		         path);
+		return false;
+	}
 	if (!lm_cadr_prom_read(image, n, prom, count)) {
 		snprintf(error, size, "%s: not the profile's PROM image (size or SHA-256)", path);
 		return false;
@@ -826,7 +832,8 @@ lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t
 	rule = lm_load_state(core, image, image_size, lm_micro_machine_state_limit(vm), vm->prom,
 	                     LM_CADR_PROM_IMAGE_BYTES, NULL, 0, NULL, 0);
 	if (rule != LM_STATE_OK) {
-		snprintf(error, size, "%s: the state image is refused: %s", name, lm_state_rule_name(rule));
+		snprintf(error, size, "%s: the state image is refused: %s (rule %s)", name, lm_state_rule_words(rule),
+		         lm_state_rule_name(rule));
 		return false;
 	}
 	/* The load set the log's position to the image's count, which a replayed log must fit. */
@@ -839,3 +846,39 @@ lm_micro_machine_discard_overlay(lm_micro_machine_t *vm)
 	(void)vm;
 	(void)lm_disk_reset_overlay(0, false);
 }
+
+const char *
+lm_state_rule_words(lm_state_rule_t rule)
+{
+	switch (rule) {
+	case LM_STATE_F1: return "not a state image: too short, or not the size its header gives";
+	case LM_STATE_F2: return "not a state image: larger than any state image";
+	case LM_STATE_F3: return "not a state image: it does not start with LMSTATE";
+	case LM_STATE_F4: return "a state image of another version";
+	case LM_STATE_PROM_OTHER: return "a state image saved with another PROM";
+	case LM_STATE_IMEM_MISSING:
+	case LM_STATE_DMEM_MISSING: return "a state image without the microload, which this machine does not supply";
+	case LM_STATE_IMEM_OTHER:
+	case LM_STATE_DMEM_OTHER: return "a state image saved with another microload";
+	case LM_STATE_FRAMES_OTHER: return "a state image of a machine with another memory size";
+	case LM_STATE_DISK_OTHER: return "a state image saved against another disk";
+	case LM_STATE_OVERLAY_GENERATION:
+	case LM_STATE_OVERLAY_CAPACITY:
+	case LM_STATE_OVERLAY_NOT_EMPTY: return "a state image whose disk changes this machine cannot take";
+	default: break;
+	}
+	switch (lm_state_rule_name(rule)[0]) {
+	case 'F': return "a damaged state image: its sections are malformed";
+	case 'D': return "a damaged state image: its digest does not match";
+	case 'L':
+	case 'R':
+	case 'W': return "a damaged state image: a section has a wrong length or field";
+	case 'I': return "a state image of another machine: its profile, disk or PROM differs";
+	case 'C': return "a damaged state image: its processor state is inconsistent";
+	case 'M': return "a damaged state image: its microload is missing or does not match";
+	case 'P': return "a damaged state image: its memory section is invalid";
+	case 'K': return "a damaged state image: its disk section is invalid";
+	case 'V': return "a damaged state image: a device record is invalid";
+	default: return "a state image this machine cannot load";
+	}
+	}

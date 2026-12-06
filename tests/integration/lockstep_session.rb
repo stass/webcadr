@@ -12,7 +12,7 @@ require "tmpdir"
 # reference replays a script once per checkpoint, in parallel, each run
 # exporting a version 3 state image at its checkpoint and stopping
 # there, the run to the last checkpoint recording the keys and mouse
-# events it delivers; lm boot replays that log on T0 in one run to the
+# events it delivers; lm dev boot replays that log on T0 in one run to the
 # last checkpoint, saving an image at each earlier one (--save-state-at)
 # and at its stop (--save-state). Shared by test_g2_images.rb,
 # test_s4_errors.rb, test_s4_gc.rb, test_s4_windows.rb,
@@ -33,14 +33,14 @@ module LockstepSession
   # Skips without a reference build in LM_REF. Otherwise runs script (the
   # event script's text) on the reference to each checkpoint, asserts that
   # the last run's recorded events equal the committed log recorded (a
-  # path), replays that log on T0 with lm boot under the step limit steps,
+  # path), replays that log on T0 with lm dev boot under the step limit steps,
   # and asserts that at each checkpoint the two state images are
   # byte-identical and, with screen, that the last screens are too. A
   # block, when given, is then called with the reference's images, one
   # for each checkpoint, to check facts about the session itself. The
   # runs are made in a directory under LM_REF named after name, kept when
-  # a check fails and removed otherwise. The lm boot run also writes its
-  # measurement file (lm boot --measure), which must be complete; with
+  # a check fails and removed otherwise. The lm dev boot run also writes its
+  # measurement file (lm dev boot --measure), which must be complete; with
   # LM_MEASURE_DIR set, a session that passes copies it there as
   # name.measure (a failing session keeps it in its runs directory).
   def assert_lockstep_session(name:, script:, recorded:, checkpoints:, steps:, seconds:, screen: false)
@@ -142,14 +142,14 @@ module LockstepSession
     run
   end
 
-  # Runs lm boot replaying log to the last checkpoint, saving t0-B.lmstate
+  # Runs lm dev boot replaying log to the last checkpoint, saving t0-B.lmstate
   # at each, the last screen to screen when given and the H18/H19
   # measurement to measurement; every logged event must have been
   # delivered. Returns the images.
   def boot(dir, log, checkpoints, steps:, measurement:, screen: nil)
     images = checkpoints.map { File.join(dir, "t0-#{_1}.lmstate") }
     saves = checkpoints.zip(images)[0...-1].flat_map { ["--save-state-at", "#{_1}:#{_2}"] }
-    out, err, status = Open3.capture3(ENV.fetch("LM"), "boot", "--boundaries", checkpoints.last.to_s,
+    out, err, status = Open3.capture3(ENV.fetch("LM"), "dev", "boot", "--boundaries", checkpoints.last.to_s,
                                       "--steps", steps.to_s, "--events", log, *saves,
                                       "--save-state", images.last, "--measure", measurement, *(screen ? ["--screen", screen] : []),
                                       PROM, File.join(ENV.fetch("LM_REF"), "disk-sys-100-0.img"))

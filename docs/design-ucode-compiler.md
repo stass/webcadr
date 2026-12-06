@@ -755,7 +755,7 @@ This table is the one place where the emitter says again what T0's C
 says. Four rules keep it honest:
 
 1. It is closed. A part of a step with no row is an operation call, so a
-   missing row costs speed and never correctness. `lm compile` has an
+   missing row costs speed and never correctness. `lm dev compile` has an
    option only tests pass, `--no-inline-forms`, that uses no row at
    all, so that compiled code calls every operation (section 11).
 2. Whatever depends on the word alone is computed at build time by T0's
@@ -920,7 +920,7 @@ or the mode register.
 `LM_T1_MODULE_BYTES` (8 MiB, P2) bounds the module. The emitter is given
 a buffer and its capacity and writes through a writer that only appends
 and checks every append. A module that does not fit is refused: the
-emitter returns `TOO_LARGE`, `lm compile` fails and writes no file, and
+emitter returns `TOO_LARGE`, `lm dev compile` fails and writes no file, and
 the build fails. The build passes `LM_T1_MODULE_BYTES`; a test passes a
 smaller capacity to reach the refusal with any control store. The bound
 is never raised by the emitter or the build on its own.
@@ -940,15 +940,15 @@ appends it with its length, so no byte is patched and every byte below
 the write position has been written. The build emits the module twice,
 from two boots, and fails if the bytes differ.
 
-### 6.5 `lm compile` and the build
+### 6.5 `lm dev compile` and the build
 
 The emitter is C in `src/aot`, linked into `lm` and into no core library
 or deployed module (engine 3.8). It calls T0's decoder, classification
 and pure functions and has no other dependency.
 
 ```
-lm compile --prom PROM --disk DISK -o MODULE
-lm compile --control-store FILE -o MODULE
+lm dev compile --prom PROM --disk DISK -o MODULE
+lm dev compile --control-store FILE -o MODULE
 ```
 
 The first form is the only one the page's build uses, so the asset's
@@ -1065,7 +1065,7 @@ is entered and left inside one iteration of the run loop.
 | Where | Condition | Result |
 |---|---|---|
 | The emitter | The module does not fit the capacity it was given | `TOO_LARGE`; no bytes are returned |
-| `lm compile` | The emitter refused; the control-store file is not the fixture format's size; the boot stopped or passed its step limit before PROM-disable was in force; no microload record (first form) | Exit status nonzero with the reason; no output file |
+| `lm dev compile` | The emitter refused; the control-store file is not the fixture format's size; the boot stopped or passed its step limit before PROM-disable was in force; no microload record (first form) | Exit status nonzero with the reason; no output file |
 | The build | Two emissions differ; the two forms differ; `wasm-tools validate` rejects the module | The build fails |
 | The worker | Any failure of section 7 | Notice; the tier stays as it was: the module in force where there is one, otherwise T0 |
 | `lm_t1_claim` | A claim was already granted in this core instance | Refused; the first module stays in the table and in force |
@@ -1293,8 +1293,8 @@ plan.md's.
 | P5 | The harness requires 90% of the boot's steps retired in blocks | An estimate from H14 and the steps per macroinstruction | S6.6: the first measured share; the floor becomes that share less two points | 90% |
 | P6 | The core's link reserves 16,384 consecutive table slots at a base the ABI records | The core is linked with wasm-ld's `--table-base` at `LM_T1_SLOT_BASE + 16,384` and `--export-table`, so its own functions follow the region and slots 1 to 16,384 are empty; `check-wasm` reads the exported table under Node and fails unless every slot of the region is empty and the core's first function follows it, then instantiates the module of a control store whose every word is declined against the core and requires the declining function in every slot of the region and no other slot changed. E13 shows that wasm-ld places a block of reserved stub functions contiguously and last | S6.7: the module's instantiation in the three browsers | The host sets the 16,384 slots from the module's exports with `table.set`, E13's settled method, at the cost of an export per block |
 | P7 | A step with one operation call costs about 20 ns and one with none a few | H16's synthetic modules. The boot workload (`webcadr-results/2026-12-05-s6.7a-t1-boot/README.md`, results commit `a7fc095`) implies about 39 ns for the average step retired in a block, if T0's steps cost T0's 85 ns inside a T1 run: T1 averages 41.7 ns a step with 94.4% of steps in blocks. The same arithmetic gives about 39 ns on the compile workload and 32 ns on the collector (`webcadr-results/2026-12-05-s6.1b-workloads/README.md`, results commit `edeec8a`) | S6.7 | None needed: the landing rule decides |
-| P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
-| P9 | `lm compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
+| P8 | Microcode 323 does not write the control store or dispatch memory after the load in the compile and collector workloads | H14 is closed for the boot and two Listener sessions only | The `h14` records of those workloads' `lm dev boot --measure` runs (S6.1b) | Correctness does not depend on it: a write changes the digest, the module is no longer in force and T0 runs. The gain is lost for that run, and engine 4.5's default applies |
+| P9 | `lm dev compile` gives its boot 13,523,650 steps to reach the PROM's exit | The first form emits the release's control store at step 1,352,365 (`make t1-module`), and the limit is ten times it. H13 puts the PROM and the cold boot before the first macroinstruction at about 2.2 M steps | Closed | 13,523,650 |
 | P10 | With every emitted module passed to `wasm-tools validate` in a child process, the fuzz target completes the coordinator's iteration budget | S6.4c: the target runs about 8 inputs a second with the validation on, over its seeds under ASan and UBSan on the development host (300 inputs, a third of them emitting twice for the refusal one byte below the module), so a 600 s run is about 5,000 inputs | The coordinator's run of the budget | Every module is still validated; the run's iteration budget is reduced to what its time allows, and the gate's report gives the count. A run with the validation off does not meet S6.4c |
 | P11 | An operation's entry's decode of the working values' word costs a 64-bit load and a shift and a mask for each field it reads | `lm_cadr_decode` is an inline function and an operation reads at most nine of its fields; that the compiler removes the others is expected of it and not measured | S6.7: the cost of a step with one operation call (P7) | An entry extracts each field it reads with the profile table's `LM_CADR_F_*_POS` and `LM_CADR_F_*_SIZE` constants, the values `lm_cadr_decode` is generated from. The interface table does not change |
 
@@ -1308,8 +1308,8 @@ emitted module is that it validates.
 
 | Stage | What it delivers of this design |
 |---|---|
-| S6.4a | The interface table, its generator and `include/lm/t1_abi.h` (6.2); the writer and the module's framing (6.1, 6.3, 6.4); the routine that emits an operation call and its status test; `compiled` false for every word; `lm compile` in both forms (6.5); the module build with its two-emission check and `wasm-tools validate`, documented in `docs/build.md`; the table's reserved region in the Wasm link (P6); P4's measurement |
-| S6.4b | The interface table's operations, with their arguments and yields, and its working-values rows (5.2, 6.2); the call routine reading an operation's row; `lm compile --no-inline-forms`; ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
+| S6.4a | The interface table, its generator and `include/lm/t1_abi.h` (6.2); the writer and the module's framing (6.1, 6.3, 6.4); the routine that emits an operation call and its status test; `compiled` false for every word; `lm dev compile` in both forms (6.5); the module build with its two-emission check and `wasm-tools validate`, documented in `docs/build.md`; the table's reserved region in the Wasm link (P6); P4's measurement |
+| S6.4b | The interface table's operations, with their arguments and yields, and its working-values rows (5.2, 6.2); the call routine reading an operation's row; `lm dev compile --no-inline-forms`; ALU and BYTE words compiled: the step of 5.1, the inline rows for them, the generator of section 10 for the two classes, the emitter's report of operation calls by word |
 | S6.4c | JUMP and DISPATCH words compiled: the transfer and the tail, rule 2 of the cut; the generator for the two classes; the fuzz target, which validates every module it emits (section 10), and P10's measurement; P1's histogram and P2's size |
 | S6.5 | In `step.c`: `step_t` in `src/cadr/step.h` with the members compiled code reaches leading it, its size in the interface table and the Wasm build's assertions of the working values; the helpers as the operations of 5.2, bodies that take the word's fields and the step's values and entries that decode the working values' word, with total results and the three-valued status through the funnel, `lm_t1_ops`, `quiet()` and `retire`, `run->one`. In `fetch.c`: the claim, the offer and `lm_cadr_fetch_code()`. In `src/host/wasm.c`: `lm_t1_abi`, `lm_t1_claim`, `lm_t1_offer`, `lm_t1_retire`, `lm_t1_state_digest` and the function that calls a slot. T0's behaviour is the same before and after, which the lockstep suite and the fixtures show |
 | S6.6 | The equivalence harness under Node and its native part, the forms test, and every seed of section 11 in `make check-seeded` but the page switch's and Hostile input's (section 11) |

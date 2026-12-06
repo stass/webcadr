@@ -17,7 +17,7 @@
 # reference is found in $LM_REF (reference/build-usim.sh), the release disk
 # image beside it; lm is $LM (default build/native/lm).
 #
-# The exit status is lm micro-compare's: 0 the records are the same, 1 they
+# The exit status is lm dev micro-compare's: 0 the records are the same, 1 they
 # differ or one is incomplete, 2 a record or the arguments are refused.
 #
 # Two passes narrow a divergence: a run with a digest interval names the
@@ -80,13 +80,13 @@ EOF
 "$root/reference/run-usim.sh" "$run/usim" 300 "$run/adapter.ini" || exit 2
 
 # T0 stopping early still leaves a record to compare: the comparison
-# reports it incomplete, after the stop lm micro-record has printed.
+# reports it incomplete, after the stop lm dev micro-record has printed.
 status=0
-"$lm" micro-record --start "$start" --steps "$steps" --digest "$digest" \
+"$lm" dev micro-record --start "$start" --steps "$steps" --digest "$digest" \
   "$root/tests/fixtures/100/microload/promh.mcr" "$LM_REF/disk-sys-100-0.img" \
   "$run/t0.txt" || status=$?
 [ "$status" -le 1 ] || exit 2
 
 # The records stay for a second pass; the reference's disk copy does not.
 rm -f -- "$run/usim/disk-sys-100-0.img"
-exec "$lm" micro-compare --start "$start" "$run/usim/micro.txt" "$run/t0.txt"
+exec "$lm" dev micro-compare --start "$start" "$run/usim/micro.txt" "$run/t0.txt"

@@ -912,7 +912,7 @@ lm_cadr_take_t lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r);
 /*
  * The record digest (docs/reference.md, State and digest): FNV-1a 64 from
  * LM_CADR_RECORD_DIGEST_BASIS over pc, sp, tos and fp of each record in
- * order, each 32-bit little-endian. The reference's trace and `lm trace`
+ * order, each 32-bit little-endian. The reference's trace and `lm dev trace`
  * write it in their D lines; lm_cadr_run_to keeps it for a run.
  */
 #define LM_CADR_RECORD_DIGEST_BASIS UINT64_C(0xcbf29ce484222325)

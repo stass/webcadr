@@ -76,10 +76,10 @@ class TestLmState < Minitest::Test
       File.binwrite(damaged, IMAGE.byteslice(0, IMAGE.bytesize - 1))
       out, err, status = Open3.capture3(LM, "state", damaged)
       assert_equal [1, ""], [status.exitstatus, out]
-      assert_match(/\Alm state: .*damaged\.lmstate: rejected by rule F\d+\n\z/, err)
+      assert_match(/\Alm state: .*damaged\.lmstate: .+ \(rule F\d+\)\n\z/, err)
       _, err, status = Open3.capture3(LM, "state")
       assert_equal 2, status.exitstatus
-      assert_match(/\Ausage: lm state IMAGE/, err)
+      assert_match(/^usage: lm state IMAGE/, err)
     end
   end
 
@@ -96,7 +96,7 @@ class TestLmState < Minitest::Test
   def test_rewrite_writes_the_image_it_read
     Dir.mktmpdir do |dir|
       input, output = write_input(dir), File.join(dir, "out.lmstate")
-      assert system(LM, "state", "--rewrite", input, output, err: File::NULL)
+      assert system(LM, "dev", "state", "--rewrite", input, output, err: File::NULL)
       assert_equal IMAGE, File.binread(output)
       assert_equal 0o600, File.stat(output).mode & 0o777
     end
@@ -106,7 +106,7 @@ class TestLmState < Minitest::Test
     Dir.mktmpdir do |dir|
       input, output = write_input(dir), File.join(dir, "out.lmstate")
       File.binwrite(output, "kept")
-      refute system(LM, "state", "--rewrite", input, output, err: File::NULL)
+      refute system(LM, "dev", "state", "--rewrite", input, output, err: File::NULL)
       assert_equal "kept", File.binread(output)
       assert_equal %w[in.lmstate out.lmstate], Dir.children(dir).sort
     end
@@ -117,7 +117,7 @@ class TestLmState < Minitest::Test
     Dir.mktmpdir do |dir|
       input, output = write_input(dir), File.join(dir, "out.lmstate")
       limited = 'trap "" XFSZ; ulimit -f 4; exec "$0" "$@"'
-      refute system("/bin/sh", "-c", limited, LM, "state", "--rewrite", input, output, err: File::NULL)
+      refute system("/bin/sh", "-c", limited, LM, "dev", "state", "--rewrite", input, output, err: File::NULL)
       assert_equal %w[in.lmstate], Dir.children(dir)
     end
   end

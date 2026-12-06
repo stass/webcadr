@@ -6,7 +6,7 @@ require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
-# lm ucensus on the committed microload fixtures: the PROM and MCR1 pass,
+# lm dev ucensus on the committed microload fixtures: the PROM and MCR1 pass,
 # and a word changed to a form T0 stops at is reported at its address. The
 # fixtures are the AGPL data of tests/fixtures/100/microload; the mutated
 # copies stay in a temporary directory. `make check-unit` runs it with LM
@@ -28,7 +28,7 @@ class TestLmUcensus < Minitest::Test
   # The control-store words MCR1 loads: its first imem section's count.
   MCR1_COUNT = Integer(File.read(File.join(FIXTURES, "mcr1.sections"))[/^imem address 0 count (\d+)/, 1])
 
-  def ucensus(*args) = Open3.capture3(LM, "ucensus", *args)
+  def ucensus(*args) = Open3.capture3(LM, "dev", "ucensus", *args)
 
   def lines(out, kind) = out.lines.select { _1.start_with?("#{kind} ") }.map(&:split)
 

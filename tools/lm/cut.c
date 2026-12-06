@@ -4,6 +4,7 @@
 /* The cut-at-every-step harness; cut.h describes it. */
 
 #include "cut.h"
+#include "cli.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -238,10 +239,8 @@ lm_cut_main(int argc, char **argv)
 		}
 		break;
 	}
-	if (argc - i != 2 || !have_steps) {
-		fputs("usage: lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK\n", stderr);
-		return 2;
-	}
+	if (argc - i != 2 || !have_steps)
+		return LM_EXIT_USAGE;
 	vm = lm_micro_machine_power_on(argv[i], argv[i + 1], error, sizeof error);
 	if (vm == NULL || (events != NULL && !lm_micro_machine_replay(vm, events, error, sizeof error)) ||
 	    (load != NULL && !load_and_check(vm, load, error, sizeof error))) {

@@ -3,7 +3,7 @@
 
 /*
  * lm state IMAGE: a version 3 state image's facts and a summary.
- * lm state --rewrite IN OUT: the image read and written again by the
+ * lm dev state --rewrite IN OUT: the image read and written again by the
  * codec (lm/state_image.h), which must give the same bytes.
  * lm state-diff [--max N] A B: every field two images differ in
  * (state_diff.c).
@@ -15,6 +15,7 @@
  */
 
 #include "state.h"
+#include "cli.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -26,6 +27,7 @@
 #include "file.h"
 #include "lm/cadr.h"
 #include "lm/state_image.h"
+#include "micro_machine.h"
 
 /* An accepted image, the machine its CPU sections make, and its physical memory. */
 typedef struct state {
@@ -70,7 +72,8 @@ lm_state_read_view(const char *who, const char *path, lm_file_bytes_t *file, lm_
 		                           view);
 	}
 	if (rule != LM_STATE_OK) {
-		fprintf(stderr, "%s: %s: rejected by rule %s\n", who, path, lm_state_rule_name(rule));
+		fprintf(stderr, "%s: %s: %s (rule %s)\n", who, path, lm_state_rule_words(rule),
+		        lm_state_rule_name(rule));
 		free(file->bytes);
 		*file = (lm_file_bytes_t){0};
 		return false;
@@ -216,6 +219,5 @@ lm_state_main(int argc, char **argv)
 		return show(argv[0]);
 	if (argc == 3 && strcmp(argv[0], "--rewrite") == 0)
 		return rewrite(argv[1], argv[2]);
-	fputs("usage: lm state IMAGE\n       lm state --rewrite IN OUT\n", stderr);
-	return 2;
+	return LM_EXIT_USAGE;
 }

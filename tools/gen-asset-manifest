@@ -67,7 +67,7 @@ module GenAssetManifest
     "licensed under the GNU Affero General Public License, version 3 or later, and is distributed " \
     "beside this MIT-licensed emulator as a separate work; its corresponding source is the " \
     "release's source archive, served beside it, with this emulator's source (its compiler, src/aot, " \
-    "the lm compile command, tools/lm, and the Makefile's t1-module recipe) at the commit that built it."
+    "the lm dev compile command, tools/lm, and the Makefile's t1-module recipe) at the commit that built it."
 
   module_function
 

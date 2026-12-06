@@ -583,7 +583,7 @@ below the 1.3 times a cache must gain to be kept (engine 11.2).
 ### 9.3 T1: the microload compiled to Wasm
 
 T1 is the release microload's control store compiled to one Wasm module
-by `lm compile`, whose boot form (the only one the page's build uses)
+by `lm dev compile`, whose boot form (the only one the page's build uses)
 boots T0 and emits the control store as it stands at the PROM's exit (or
 at the Listener, if the microcode writes it after the load, H14). Two
 builds give the same bytes; a module over its size bound fails the
@@ -961,7 +961,7 @@ which tests to run for a change in each area, including which need the
 microload.
 
 CLI: `lm label`, `lm band`, `lm disasm`, `lm census`, `lm boot`, `lm run`,
-`lm trace`, `lm compare`, `lm state`, `lm fixture`, `lm compile`.
+`lm dev trace`, `lm compare`, `lm state`, `lm fixture`, `lm dev compile`.
 
 Per-feature design documents in `docs/`:
 [`microcode-engine.md`](docs/microcode-engine.md) (the engine design these
@@ -997,7 +997,7 @@ step in a window of boundaries ([engine](docs/microcode-engine.md) 7).
 `lm run --replay` consumes the event log and computes the same digest.
 `lm compare` runs T0 from a state image against the reference's trace,
 checks the records and digests at intervals and reports the bracket a divergence lies in;
-`lm trace --micro` and the adapter's micro record locate it to the first
+`lm dev trace --micro` and the adapter's micro record locate it to the first
 differing step. At a checkpoint the whole image is compared bit for bit,
 device record, OPC registers and `steps` included: the oracle counts
 steps as T0 does (H1). A field is excluded only by name, with evidence that the oracle

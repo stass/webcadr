@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "compile.h"
+#include "cli.h"
 #include "file.h"
 #include "micro_machine.h"
 #include "../../src/aot/aot.h"
@@ -35,16 +36,6 @@ typedef struct options {
 	bool no_inline_forms;
 	uint64_t capacity;
 } options_t;
-
-static int
-usage(void)
-{
-	fputs("usage: lm compile [OPTIONS] --prom PROM --disk DISK -o MODULE\n"
-	    "       lm compile [OPTIONS] --control-store FILE -o MODULE\n"
-	    "options: --capacity BYTES, --report FILE, --no-inline-forms (tests only)\n",
-	    stderr);
-	return 2;
-}
 
 static bool
 parse(int argc, char **argv, options_t *o)
@@ -258,7 +249,7 @@ lm_compile_main(int argc, char **argv)
 	int rc = 1;
 
 	if (!parse(argc, argv, &o))
-		return usage();
+		return LM_EXIT_USAGE;
 	if (o.control_store != NULL)
 		fetch = load_control_store(o.control_store, &storage);
 	else {

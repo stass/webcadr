@@ -4,7 +4,7 @@
 // lm boot on the Wasm core under Node (plan.md S3.7, gate G2w): powers on
 // the machine of src/host/wasm.c from a PROM image and a disk image,
 // replays an event log in deterministic time, saves state images at
-// boundaries and at the stop, and dumps the screen, as `lm boot` does with
+// boundaries and at the stop, and dumps the screen, as `lm boot` and `lm dev boot` do with
 // the same options, so the two runs' files can be compared byte for byte.
 // It prints lm boot's lines in lm boot's order: the stop, with its cause
 // number and address only (not lm boot's access detail), the counts, the

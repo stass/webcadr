@@ -6,8 +6,8 @@ macroinstruction boundary ([engine](microcode-engine.md) 7.3): compared
 over their `S`, `D` and `E` lines (headers and comments differ by
 producer), the first line on which two records differ is the first step,
 or the first K steps, where the two machines part. The reference's adapter writes it (`docs/reference.md`, Micro
-record); `lm micro-record` writes T0's in the same format,
-`lm micro-compare` compares two, and `tools/lib/lm/micro_record.rb`
+record); `lm dev micro-record` writes T0's in the same format,
+`lm dev micro-compare` compares two, and `tools/lib/lm/micro_record.rb`
 reads it.
 
 ## 1. Steps
@@ -22,7 +22,7 @@ same number is the `step` field of version 3 trace lines
 ## 2. Format, version 1
 
 Text, one line per record, LF line ends, ASCII. The first line is
-`# usim micro record 1` (`# lm micro record 1` from `lm micro-record`); further
+`# usim micro record 1` (`# lm micro record 1` from `lm dev micro-record`); further
 lines starting with `#` are comments and carry nothing compared. Then one
 of the following per line, fields separated by single spaces:
 

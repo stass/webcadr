@@ -6,7 +6,7 @@ require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
-# lm compile's control-store form (docs/design-ucode-compiler.md 6.5): a
+# lm dev compile's control-store form (docs/design-ucode-compiler.md 6.5): a
 # store of zeros and MCR1's committed contents give modules that
 # `wasm-tools validate` accepts as WebAssembly 1.0, the same bytes twice;
 # a capacity below the module's size fails and writes no file; malformed
@@ -21,7 +21,7 @@ class TestLmCompile < Minitest::Test
   WORDS = 16_384
   BOUND = 8 * 1024 * 1024
 
-  def compile(*args) = Open3.capture3(LM, "compile", *args)
+  def compile(*args) = Open3.capture3(LM, "dev", "compile", *args)
 
   def with_store(bytes)
     Dir.mktmpdir do |dir|

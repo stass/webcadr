@@ -23,7 +23,9 @@
  */
 
 #include "trace.h"
+#include "cli.h"
 
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -60,7 +62,7 @@ parse_count(const char *text, uint64_t *value)
 static bool
 parse_options(int argc, char **argv, options_t *o)
 {
-	int i = 2;
+	int i = 0;
 
 	*o = (options_t){.full = UINT64_MAX, .interval = LM_TRACE_INTERVAL};
 	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
@@ -160,8 +162,7 @@ lm_trace_main(int argc, char **argv)
 	bool reached;
 
 	if (!parse_options(argc, argv, &o)) {
-		fputs("usage: lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT\n", stderr);
-		return 2;
+		return LM_EXIT_USAGE;
 	}
 	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof(error))) == NULL ||
 	    (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
@@ -170,7 +171,7 @@ lm_trace_main(int argc, char **argv)
 		return 2;
 	}
 	if ((w.out = lm_create_private(o.out)) == NULL) {
-		fprintf(stderr, "lm trace: cannot create %s\n", o.out);
+		fprintf(stderr, "lm trace: cannot create %s: %s\n", o.out, lm_create_strerror(errno));
 		lm_micro_machine_free(vm);
 		return 2;
 	}
@@ -214,15 +215,13 @@ report_line(const char *who, const lm_trace_line_t *l)
 int
 lm_trace_compare_main(int argc, char **argv)
 {
-	lm_trace_reader_t ref = {.path = argc == 4 ? argv[2] : NULL};
-	lm_trace_reader_t t0 = {.path = argc == 4 ? argv[3] : NULL};
+	lm_trace_reader_t ref = {.path = argc == 2 ? argv[0] : NULL};
+	lm_trace_reader_t t0 = {.path = argc == 2 ? argv[1] : NULL};
 	lm_trace_diff_t d;
 	int status = 2;
 
-	if (argc != 4) {
-		fputs("usage: lm trace-compare REFERENCE T0\n", stderr);
-		return 2;
-	}
+	if (argc != 2)
+		return LM_EXIT_USAGE;
 	ref.f = fopen(ref.path, "r");
 	t0.f = fopen(t0.path, "r");
 	if (ref.f == NULL || t0.f == NULL) {

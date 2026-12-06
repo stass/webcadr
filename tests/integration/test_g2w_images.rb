@@ -103,7 +103,7 @@ class TestG2wImages < Minitest::Test
     false
   end
 
-  def native_command(disk) = ->(options) { [ENV.fetch("LM"), "boot", *options, PROM, disk] }
+  def native_command(disk) = ->(options) { [ENV.fetch("LM"), "dev", "boot", *options, PROM, disk] }
 
   def wasm_command(disk, *extra)
     core = ENV.fetch("LM_WASM", File.join(ROOT, "build/wasm/lm-core.wasm"))

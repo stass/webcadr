@@ -7,10 +7,10 @@ require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
-# lm trace-compare as a command (docs/lockstep.md sections 3 and 5), on
+# lm dev trace-compare as a command (docs/lockstep.md sections 3 and 5), on
 # traces with invented field values (the command checks widths and compares
 # fields, it does not recompute digests), and the narrowing step that
-# compares lm trace with the reference's trace. A real trace holds guest
+# compares lm dev trace with the reference's trace. A real trace holds guest
 # addresses and words: it stays in a temporary directory.
 class TestLmTraceCompare < Minitest::Test
   LM = ENV.fetch("LM")
@@ -72,22 +72,22 @@ class TestLmTraceCompare < Minitest::Test
 
   def test_a_missing_file_and_bad_usage_are_refused
     Dir.mktmpdir do |dir|
-      _, err, status = Open3.capture3(LM, "trace-compare", File.join(dir, "none0"), File.join(dir, "none1"))
+      _, err, status = Open3.capture3(LM, "dev", "trace-compare", File.join(dir, "none0"), File.join(dir, "none1"))
       assert_equal 2, status.exitstatus
       assert_match(/\Alm trace-compare: cannot open /, err)
-      _, err, status = Open3.capture3(LM, "trace-compare", "one")
+      _, err, status = Open3.capture3(LM, "dev", "trace-compare", "one")
       assert_equal 2, status.exitstatus
-      assert_equal "usage: lm trace-compare REFERENCE T0\n", err
+      assert_match(/^usage: lm dev trace-compare REFERENCE T0\n/, err)
     end
   end
 
   # With LM_REF holding a build of the pinned fork and its release disk, the
   # reference runs deterministic time to boundary 3 with a version 3 trace
   # (an I line for each boundary and a D line at each, trace_full and
-  # trace_interval equal to lm trace's options), lm trace runs T0 to the
-  # same boundary, and lm trace-compare finds the traces the same. The
+  # trace_interval equal to lm dev trace's options), lm dev trace runs T0 to the
+  # same boundary, and lm dev trace-compare finds the traces the same. The
   # interval is 1 because the reference writes its last D line one step
-  # after lm trace writes its own (TODO.md, tools/lm/trace.c); the test
+  # after lm dev trace writes its own (TODO.md, tools/lm/trace.c); the test
   # below compares that line.
   def test_lm_trace_equals_the_reference_trace_to_the_third_boundary
     ref = ENV.fetch("LM_REF", "")
@@ -98,17 +98,17 @@ class TestLmTraceCompare < Minitest::Test
     Dir.mktmpdir("trace-lockstep", ref) do |dir|
       reference = run_reference(dir, full: BOUNDARIES, interval: 1)
       t0 = File.join(dir, "t0.txt")
-      _, err, status = Open3.capture3(LM, "trace", "--full", BOUNDARIES.to_s, "--interval", "1",
+      _, err, status = Open3.capture3(LM, "dev", "trace", "--full", BOUNDARIES.to_s, "--interval", "1",
                                       "--count", BOUNDARIES.to_s, PROM, disk, t0)
       assert_equal 0, status.exitstatus, err
-      out, err, status = Open3.capture3(LM, "trace-compare", reference, t0)
+      out, err, status = Open3.capture3(LM, "dev", "trace-compare", reference, t0)
       assert_equal [0, "same: #{2 * BOUNDARIES} I and D lines\n", ""], [status.exitstatus, out, err]
     end
   end
 
   # The reference stopped at boundary 3 with an interval of 2 writes I lines
   # for boundaries 1 and 2, the D line of boundary 2, and a D line for
-  # boundary 3 at exit, after boundary 3's DISPATCH completed. lm trace with
+  # boundary 3 at exit, after boundary 3's DISPATCH completed. lm dev trace with
   # the same options writes the same four lines (docs/lockstep.md section 3).
   def test_lm_trace_end_d_line_equals_the_reference_line_written_at_exit
     ref = ENV.fetch("LM_REF", "")
@@ -119,10 +119,10 @@ class TestLmTraceCompare < Minitest::Test
     Dir.mktmpdir("trace-lockstep", ref) do |dir|
       reference = run_reference(dir, full: 2, interval: 2)
       t0 = File.join(dir, "t0.txt")
-      _, err, status = Open3.capture3(LM, "trace", "--full", "2", "--interval", "2",
+      _, err, status = Open3.capture3(LM, "dev", "trace", "--full", "2", "--interval", "2",
                                       "--count", BOUNDARIES.to_s, PROM, disk, t0)
       assert_equal 0, status.exitstatus, err
-      out, err, status = Open3.capture3(LM, "trace-compare", reference, t0)
+      out, err, status = Open3.capture3(LM, "dev", "trace-compare", reference, t0)
       assert_equal [0, "same: 4 I and D lines\n", ""], [status.exitstatus, out, err]
     end
   end
@@ -134,7 +134,7 @@ class TestLmTraceCompare < Minitest::Test
     paths = [reference, t0].each_with_index.map do |text, i|
       File.join(dir, "trace#{i}.txt").tap { File.write(_1, text) }
     end
-    Open3.capture3(LM, "trace-compare", *paths)
+    Open3.capture3(LM, "dev", "trace-compare", *paths)
   end
 
   # Runs the reference to the boundary under DIR with trace_full FULL and

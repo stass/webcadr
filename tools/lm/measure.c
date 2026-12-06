@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-/* The measurement file of lm boot --measure (docs/lockstep.md 2). */
+/* The measurement file of lm dev boot --measure (docs/lockstep.md 2). */
 
 #include <inttypes.h>
 

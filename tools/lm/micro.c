@@ -4,6 +4,7 @@
 /* lm micro-record, lm micro-compare and lm boot; micro.h describes them. */
 
 #include "micro.h"
+#include "cli.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -11,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "file.h"
 #include "micro_machine.h"
@@ -162,10 +164,7 @@ lm_micro_record_main(int argc, char **argv)
 
 	if (!parse_options(argc, argv, true, &o) || argc - o.first != 3 || !o.has_steps ||
 	    o.steps == 0 || o.start > UINT64_MAX - o.steps) {
-		fputs("usage: lm micro-record [--start N] --steps N [--digest K] [--events LOG] "
-		      "PROM DISK OUT\n",
-		      stderr);
-		return 2;
+		return LM_EXIT_USAGE;
 	}
 	vm = lm_micro_machine_power_on(argv[o.first], argv[o.first + 1], error, sizeof error);
 	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
@@ -175,7 +174,7 @@ lm_micro_record_main(int argc, char **argv)
 	}
 	out = lm_create_private(argv[o.first + 2]);
 	if (out == NULL) {
-		fprintf(stderr, "lm micro-record: cannot create %s\n", argv[o.first + 2]);
+		fprintf(stderr, "lm micro-record: cannot create %s: %s\n", argv[o.first + 2], lm_create_strerror(errno));
 		lm_micro_machine_free(vm);
 		return 2;
 	}
@@ -197,8 +196,7 @@ lm_micro_compare_main(int argc, char **argv)
 	lm_micro_diff_t d;
 
 	if (!parse_options(argc, argv, false, &o) || argc - o.first != 2) {
-		fputs("usage: lm micro-compare [--start N] REFERENCE T0\n", stderr);
-		return 2;
+		return LM_EXIT_USAGE;
 	}
 	ref = fopen(argv[o.first], "rb");
 	t0 = fopen(argv[o.first + 1], "rb");
@@ -231,6 +229,14 @@ lm_micro_compare_main(int argc, char **argv)
  * 9.2).
  */
 #define INTERACTIVE_SLICE UINT64_C(50000)
+
+/*
+ * The most steps between two looks at the progress line under
+ * deterministic time (boot_run), and the host time between two progress
+ * lines: a slice takes a few milliseconds at T0's speed.
+ */
+#define PROGRESS_SLICE UINT64_C(1000000)
+#define PROGRESS_US UINT64_C(1000000)
 
 /* The most --save-state-at options one run takes: a fixed table, ample for a session's checkpoints. */
 #define MAX_SAVES 16u
@@ -417,11 +423,19 @@ monotonic_us(void)
 	return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)ts.tv_nsec / UINT64_C(1000);
 }
 
-/* The boot's clock under interactive time: its machine, and the host time and virtual time at its start. */
+/*
+ * The boot's clock: its machine, and the host time and virtual time at
+ * its start, which interactive time follows; and the progress line's
+ * state, when stderr is a terminal.
+ */
 typedef struct boot_clock {
 	lm_micro_machine_t *vm;
 	uint64_t start;
 	uint64_t vtime;
+	bool progress;        /* stderr is a terminal: print the progress line */
+	bool shown;           /* a progress line is on the terminal */
+	uint64_t shown_at;    /* the host time of the last line, or the start */
+	uint64_t shown_steps; /* the machine's steps then */
 } boot_clock_t;
 
 /*
@@ -435,32 +449,72 @@ deliver_host_time(const boot_clock_t *clock)
 }
 
 /*
+ * Rewrites the progress line on stderr once PROGRESS_US of host time have
+ * passed since the last: the boundary the machine has reached (of the one
+ * the run goes to, when there is one), its steps and the rate since the
+ * last line. The run does not see it.
+ */
+static void
+show_progress(boot_clock_t *clock, uint64_t boundary)
+{
+	const lm_cadr_t *m = lm_micro_machine_cadr(clock->vm);
+	uint64_t now = monotonic_us();
+	double rate;
+
+	if (now - clock->shown_at < PROGRESS_US)
+		return;
+	rate = (double)(m->counts.steps - clock->shown_steps) / (double)(now - clock->shown_at);
+	fprintf(stderr, "\rlm boot: boundary %" PRIu64, m->counts.icount + 1u);
+	if (boundary != 0)
+		fprintf(stderr, " of %" PRIu64, boundary);
+	fprintf(stderr, ", %" PRIu64 " steps, %.1f M steps/s ", m->counts.steps, rate);
+	clock->shown = true;
+	clock->shown_at = now;
+	clock->shown_steps = m->counts.steps;
+}
+
+/* Ends the progress line, when one is shown, so that other output starts on a line of its own. */
+static void
+end_progress(boot_clock_t *clock)
+{
+	if (clock->shown)
+		fputc('\n', stderr);
+	clock->shown = false;
+}
+
+/*
  * Runs vm until it has taken the *left steps (BUDGET), it stands at
  * boundary `boundary` (BOUNDARY), or it stops; *left is what remains. A
  * boundary is numbered by its record count, icount + 1; `boundary` 0
  * runs to no boundary. The run folds the record of every boundary it
  * passes into *digest (lm_cadr_run_to).
  *
- * Deterministic time is one run. Under interactive time the host owns its
- * delivery: before each slice of at most INTERACTIVE_SLICE steps it
- * delivers its time, until the run as a whole ends. Every boot_run call
+ * The run goes in slices, which leave the state and the digest one run
+ * would, since a slice ends at a boundary before its budget (lm_cadr_run_to).
+ * Under interactive time the host owns the time's delivery: before each
+ * slice of at most INTERACTIVE_SLICE steps it delivers its time. Under
+ * deterministic time a slice is PROGRESS_SLICE steps. After each slice the
+ * progress line is shown, when it is wanted. Every boot_run call
  * of one boot shares one clock, so the time spent between calls (saving
  * an image) arrives before the run resumes.
  */
 static lm_cadr_status_t
-boot_run(lm_micro_machine_t *vm, const boot_options_t *o, const boot_clock_t *clock, uint64_t boundary,
+boot_run(lm_micro_machine_t *vm, const boot_options_t *o, boot_clock_t *clock, uint64_t boundary,
          uint64_t *left, lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
-	if (!o->interactive)
-		return lm_micro_machine_run_to(vm, boundary, left, digest, stop);
+	uint64_t most = o->interactive ? INTERACTIVE_SLICE : PROGRESS_SLICE;
+
 	for (;;) {
-		uint64_t slice = *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
+		uint64_t slice = *left > most ? most : *left;
 		uint64_t rest = slice;
 		lm_cadr_status_t status;
 
-		deliver_host_time(clock);
+		if (o->interactive)
+			deliver_host_time(clock);
 		status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop);
 		*left -= slice - rest;
+		if (clock->progress)
+			show_progress(clock, boundary);
 		if (status != LM_CADR_BUDGET || *left == 0)
 			return status;
 	}
@@ -496,14 +550,7 @@ lm_boot_main(int argc, char **argv)
 	size_t nwritten = 0;
 
 	if (!parse_boot_options(argc, argv, &o)) {
-		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
-		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT]\n"
-		      "               [--save-state-at B:OUT ...] [--measure OUT]\n"
-		      "               [--peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS'] [--peer-trace]\n"
-		      "                [--upload FILE ...] [--download-dir DIR [--download-limit BYTES]]]\n"
-		      "               [--record LOG] [--save-disk OUT] PROM DISK\n",
-		      stderr);
-		return 2;
+		return LM_EXIT_USAGE;
 	}
 	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
 	/*
@@ -565,19 +612,19 @@ lm_boot_main(int argc, char **argv)
 			continue;
 		errno = ENOENT; /* lstat leaves errno alone when it succeeds */
 		if (lstat(path, &st) == 0 || errno != ENOENT) {
-			fprintf(stderr, "lm boot: %s: %s\n", path, errno == ENOENT ? "exists" : strerror(errno));
+			fprintf(stderr, "lm boot: %s: %s\n", path, lm_create_strerror(errno == ENOENT ? EEXIST : errno));
 			lm_micro_machine_free(vm);
 			return 2;
 		}
 	}
 	/* Created before the run, so a long run never ends at a refused file. */
 	if (o.screen != NULL && (screen = lm_create_private(o.screen)) == NULL) {
-		fprintf(stderr, "lm boot: cannot create %s\n", o.screen);
+		fprintf(stderr, "lm boot: cannot create %s: %s\n", o.screen, lm_create_strerror(errno));
 		lm_micro_machine_free(vm);
 		return 2;
 	}
 	if (o.measure != NULL && (measure_file = lm_create_private(o.measure)) == NULL) {
-		fprintf(stderr, "lm boot: cannot create %s\n", o.measure);
+		fprintf(stderr, "lm boot: cannot create %s: %s\n", o.measure, lm_create_strerror(errno));
 		if (screen != NULL)
 			fclose(screen);
 		lm_micro_machine_free(vm);
@@ -607,7 +654,12 @@ lm_boot_main(int argc, char **argv)
 	}
 	m = lm_micro_machine_cadr(vm);
 	left = o.steps != 0 ? o.steps : UINT64_MAX;
-	clock = (boot_clock_t){.vm = vm, .start = monotonic_us(), .vtime = m->counts.vtime};
+	clock = (boot_clock_t){.vm = vm,
+	                       .start = monotonic_us(),
+	                       .vtime = m->counts.vtime,
+	                       .progress = isatty(STDERR_FILENO) == 1,
+	                       .shown_steps = m->counts.steps};
+	clock.shown_at = clock.start;
 	/*
 	 * The images on the way, in boundary order: a run to each boundary
 	 * saves the machine there, or misses the image when it passes the
@@ -628,6 +680,7 @@ lm_boot_main(int argc, char **argv)
 		}
 		if (!at_boundary || m->counts.icount + 1u != at->boundary) {
 			missed++;
+			end_progress(&clock);
 			fprintf(stderr, "lm boot: the run did not stand at boundary %" PRIu64 ": %s not written\n",
 			        at->boundary, at->path);
 			continue;
@@ -635,6 +688,7 @@ lm_boot_main(int argc, char **argv)
 		written[nwritten].boundary = at->boundary;
 		written[nwritten++].digest = digest;
 		if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
+			end_progress(&clock);
 			fprintf(stderr, "lm boot: %s\n", error);
 			if (record != NULL)
 				fclose(record);
@@ -648,6 +702,7 @@ lm_boot_main(int argc, char **argv)
 	}
 	if (!ended && !(at_boundary && o.boundaries != 0 && m->counts.icount + 1u >= o.boundaries))
 		status = boot_run(vm, &o, &clock, o.boundaries, &left, &digest, &stop);
+	end_progress(&clock);
 	printf("stop %s: ", status_name(status));
 	print_stop_detail(stdout, &stop);
 	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\nevents %" PRIu64

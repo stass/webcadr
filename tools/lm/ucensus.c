@@ -4,6 +4,7 @@
 /* lm ucensus; ucensus.h describes it. */
 
 #include "ucensus.h"
+#include "cli.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -39,15 +40,6 @@ _Static_assert(LM_CADR_CAUSE_S7_POPJ - LM_CADR_CAUSE_S1_STATISTICS == 6,
                "S1 to S7 are consecutive causes");
 
 #define IMEM_BYTES (8u * LM_CADR_CONTROL_STORE_WORDS)
-
-static int
-usage(void)
-{
-	fputs("usage: lm ucensus prom PROM\n"
-	      "       lm ucensus imem IMEM [COUNT]\n",
-	      stderr);
-	return 2;
-}
 
 /* Prints the report of words[0..count) and returns the exit status. */
 static int
@@ -162,5 +154,5 @@ lm_ucensus_main(int argc, char **argv)
 		return census_prom(argv[1]);
 	if ((argc == 2 || argc == 3) && strcmp(argv[0], "imem") == 0)
 		return census_imem(argv[1], argc == 3 ? argv[2] : NULL);
-	return usage();
+	return LM_EXIT_USAGE;
 }

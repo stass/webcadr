@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The machine of lm micro-record (tools/lm/micro_machine.h) on the
+ * The machine of lm dev micro-record (tools/lm/micro_machine.h) on the
  * committed PROM fixture, read relative to the repository root (where
  * `make check-unit` runs), and a sparse T-80 disk image holding a label
  * with no partitions and zeros.
@@ -319,7 +319,7 @@ loaded(const char *disk, const char *image)
  * A log replayed into a loaded image (docs/chaosnet-peer.md 3.1): the load
  * puts the log's position at the image's count, 3 with icount 10; a log
  * shorter than that, or whose event before the position is not yet due,
- * does not fit and the load is refused. lm cut refuses it the same way.
+ * does not fit and the load is refused. lm dev cut refuses it the same way.
  */
 LM_TEST(micro_machine_refuses_a_log_that_does_not_fit_the_loaded_image)
 {

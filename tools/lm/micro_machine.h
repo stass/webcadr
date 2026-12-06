@@ -165,7 +165,7 @@ const lm_cadr_executed_t *lm_micro_machine_executed(const lm_micro_machine_t *vm
 bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
 
 /*
- * The measurement of lm boot --measure (engine 4.5 H18 and H19, H13 and
+ * The measurement of lm dev boot --measure (engine 4.5 H18 and H19, H13 and
  * H14).
  * lm_micro_machine_measure() starts it at the machine's next step: it
  * attaches a cleared bus histogram to the memory side, sets the H18
@@ -197,6 +197,14 @@ lm_measure_t lm_micro_machine_measured(const lm_micro_machine_t *vm);
  */
 bool lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 bool lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
+
+/*
+ * Why a state image is refused, in plain words, for a message that names
+ * the rule after it: the rules that tell a file that is no state image at
+ * all (F1 to F4) and the load refusals (section 5) each, the others by
+ * the part of the image their letter stands for (docs/state-contract.md 3).
+ */
+const char *lm_state_rule_words(lm_state_rule_t rule);
 
 /* The load of image[0, image_size), already read; name is its source, for the message. */
 bool lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t image_size, const char *name,

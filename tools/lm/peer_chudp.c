@@ -4,6 +4,7 @@
 /* `lm peer --chudp` (peer_chudp.h; docs/chaosnet-peer.md section 9). */
 
 #include "peer_chudp.h"
+#include "cli.h"
 
 #include <inttypes.h>
 #include <signal.h>
@@ -261,15 +262,6 @@ report_counts(const lm_chudp_counts_t *c)
 	        c->queued, c->sent, refused, c->foreign, c->rejected, c->full, c->unsent);
 }
 
-static int
-peer_usage(void)
-{
-	fputs("usage: lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']\n"
-	      "               [--bridgeport N] [--bridgeport-local N] [--seconds N] [--peer-trace]\n",
-	      stderr);
-	return 2;
-}
-
 int
 lm_peer_main(int argc, char **argv)
 {
@@ -285,7 +277,7 @@ lm_peer_main(int argc, char **argv)
 	bool served;
 
 	if (!parse_peer_options(argc, argv, &o))
-		return peer_usage();
+		return LM_EXIT_USAGE;
 	if (o.has_start_time) {
 		config.time_mode = LM_PEER_TIME_DETERMINISTIC;
 		config.has_start_time = true;

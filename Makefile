@@ -407,24 +407,24 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
 		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb \
 		tests/integration/test_lm_state_diff.rb tests/integration/test_lm_trace_compare.rb \
-		tests/integration/test_lm_peer.rb
+		tests/integration/test_lm_peer.rb tests/integration/test_lm_cli.rb
 	LM=$(LM_BIN) WASM_TOOLS=$(WASM_TOOLS) $(RUBY) tests/integration/test_lm_compile.rb
 
 # The self-test also instantiates T1's module for a control store whose
-# every word is declined (lm compile), each word with the statistics bit,
+# every word is declined (lm dev compile), each word with the statistics bit,
 # stop form S1, against the core's memory and table. MCR1's module, which
 # make t1-module requires to equal the page's, must be the one
 # web/t1-module.json pins, so an emitter change that changes it fails
 # here until make pin-t1-module pins it again.
 check-wasm: $(WASM_CORE) $(LM_BIN)
 	rm -f $(W)/t1-mcr1.wasm
-	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(W)/t1-mcr1.wasm
+	$(LM_BIN) dev compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(W)/t1-mcr1.wasm
 	$(RUBY) tools/check-t1-pin web/t1-module.json $(W)/t1-mcr1.wasm
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
 	rm -f $(W)/t1-declined.wasm
 	$(RUBY) -e 'print([1 << 46].pack("Q<") * 16384)' > $(W)/t1-declined.imem
-	$(LM_BIN) compile --control-store $(W)/t1-declined.imem -o $(W)/t1-declined.wasm
+	$(LM_BIN) dev compile --control-store $(W)/t1-declined.imem -o $(W)/t1-declined.wasm
 	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr \
 		$(T1_SLOT_BASE) $(T1_SLOT_COUNT) $(W)/t1-declined.wasm
 
@@ -520,7 +520,7 @@ web-t1: t1-module
 pin-t1-module: $(LM_BIN)
 	@mkdir -p $(T1_WORK)
 	rm -f $(T1_WORK)/pin.wasm
-	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/pin.wasm
+	$(LM_BIN) dev compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/pin.wasm
 	$(RUBY) tools/check-t1-pin --repin web/t1-module.json $(T1_WORK)/pin.wasm
 	rm -f $(T1_WORK)/pin.wasm
 
@@ -572,11 +572,11 @@ listener-checkpoint-build:
 # T1's module (docs/design-ucode-compiler.md 6.5): emitted by two boots of
 # the release disk, which must give the same bytes, the same as the
 # control-store form gives for MCR1's committed contents, and validated
-# against WebAssembly 1.0. lm compile refuses a module over the bound,
+# against WebAssembly 1.0. lm dev compile refuses a module over the bound,
 # which fails the build.
 T1_WORK   := $(BUILD)/t1
 T1_MODULE := $(T1_WORK)/lm-t1.wasm
-T1_COMPILE = $(LM_BIN) compile --prom tests/fixtures/100/microload/promh.mcr
+T1_COMPILE = $(LM_BIN) dev compile --prom tests/fixtures/100/microload/promh.mcr
 
 # The release disk is decompressed into a private directory that mktemp
 # makes, never a predictable path, and the trap removes it whether the two
@@ -592,7 +592,7 @@ t1-module: $(LM_BIN)
 	gzip -dc "$(LM_SOURCES)/disk-sys-100-0.img.gz" > "$$disk/disk.img" && \
 	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/first.wasm && \
 	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/second.wasm
-	$(LM_BIN) compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/mcr1.wasm
+	$(LM_BIN) dev compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/mcr1.wasm
 	cmp $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm
 	cmp $(T1_WORK)/first.wasm $(T1_WORK)/mcr1.wasm
 	$(WASM_TOOLS) validate --features=-all,wasm1 $(T1_WORK)/first.wasm
@@ -662,7 +662,7 @@ check-repro:
 	rm -rf $(BUILD)/repro
 	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/a all
 	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/b all
-	for d in a b; do $(BUILD)/repro/$$d/native/lm compile --control-store \
+	for d in a b; do $(BUILD)/repro/$$d/native/lm dev compile --control-store \
 		tests/fixtures/100/microload/mcr1.imem -o $(BUILD)/repro/$$d/lm-t1.wasm || exit 1; done
 	@for f in $(REPRO_OUTPUTS); do \
 		cmp $(BUILD)/repro/a/$$f $(BUILD)/repro/b/$$f || exit 1; \

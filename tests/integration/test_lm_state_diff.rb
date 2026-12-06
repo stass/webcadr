@@ -109,7 +109,7 @@ class TestLmStateDiff < Minitest::Test
   def test_a_malformed_image_or_usage_is_refused
     lines, err, status = state_diff(V, V.bytes.byteslice(0, 1000))
     assert_equal [[], 2], [lines, status]
-    assert_match(/\Alm state-diff: .*b\.lmstate: rejected by rule F\d+$/, err)
+    assert_match(/\Alm state-diff: .*b\.lmstate: .+ \(rule F\d+\)$/, err)
     broken = V.bytes.then { ::LM::StateSamples.splice(_1, _1.bytesize - 1, "x") }
     assert_equal 2, state_diff(V, broken)[2], "a wrong digest"
     Dir.mktmpdir do |dir|

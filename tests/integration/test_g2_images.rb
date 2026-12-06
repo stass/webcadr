@@ -14,7 +14,7 @@ require_relative "typed_session"
 # Listener) once per checkpoint, in parallel, each run exporting a version
 # 3 state image at its checkpoint and stopping there (docs/reference.md,
 # State image export); the run to the last checkpoint records the keys it
-# delivers. lm boot replays that log on T0 in one run to the last
+# delivers. lm dev boot replays that log on T0 in one run to the last
 # checkpoint, saving an image at each earlier one (--save-state-at) and at
 # its stop (--save-state). At each checkpoint the two images
 # must be byte-identical; for one that is not, the failure shows lm

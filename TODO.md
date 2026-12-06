@@ -814,9 +814,9 @@ that falls outside or between its packages.
 - [Medium] tests/integration, S2.3b: no gated test round-trips the
   oracle's version 3 exports. Add one that, when LM_REF holds a build
   that writes version 3, exports at a boundary and at a PROM address,
-  runs `lm state --rewrite` and `lm cut --steps 0 --load-state` over
+  runs `lm dev state --rewrite` and `lm dev cut --steps 0 --load-state` over
   each export (both must give its bytes back); it skips without one.
-  `make check-g2` already compares `lm boot`'s images with boundary
+  `make check-g2` already compares `lm dev boot`'s images with boundary
   exports byte for byte.
 - [Low] src/image/state_core.c, tools/lm/cut.c: a load stores every word
   of physical memory and a save scans it, and each harness step saves
@@ -829,7 +829,7 @@ that falls outside or between its packages.
   in `name` (`is_bytes`); `state-image.dl` already types those fields
   `bytes`, but the generator drops the type. Emit it into
   `lm_state_field_t` and delete the name rule.
-- [Low] tools/lm/state.c `lm state --rewrite`: a partial image that
+- [Low] tools/lm/state.c `lm dev state --rewrite`: a partial image that
   omits IMEM or DMEM is refused, since the writer hashes the machine's
   control store; take the contents to supply (`lm_state_view_supply`)
   as options when a fixture needs it.
@@ -883,7 +883,7 @@ that falls outside or between its packages.
   key was delivered and recorded. That the guest loses them in its own
   buffer, not through a T0 defect, is provisional: replay a `key` log of
   that line at one count in usim and compare the Listener's line.
-- [Low] tools/lm (`lm boot --measure`), docs/lockstep.md: at boundary
+- [Low] tools/lm (`lm dev boot --measure`), docs/lockstep.md: at boundary
   1,000,000 of the S6.1 boot workload `lm boot` reports vtime 1005602
   where the reference log says 1005603, while steps and the record digest
   agree. Specification role: establish whether the two count vtime from
@@ -910,8 +910,8 @@ that falls outside or between its packages.
   controlled clock, so each resume is shown to deliver.
 - [Low] design.md 799-800, 828-831, docs/microcode-engine.md 1165, 1361, 1612:
   name `lm run`, `lm compare` (T0 from a state image against a reference
-  trace) and `lm trace --micro`, which do not exist; the tree has
-  `lm trace-compare` and `lm micro-record`. Decide whether tracing from a
+  trace) and `lm dev trace --micro`, which do not exist; the tree has
+  `lm dev trace-compare` and `lm dev micro-record`. Decide whether tracing from a
   state image is still the target, and edit the design in place (spec role).
 - [Low] docs/microcode-notes/pager-contract.md 14.1, docs/microcode-engine.md
   7.2: 14.1 lists what a checkpoint does not compare (free frames, the X2

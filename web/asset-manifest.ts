@@ -67,7 +67,7 @@ export const ASSETS: AssetManifest = {
     "size": 4503478,
     "sha256": "e161819e1376704cf74325cac66a7f671d8261c57a36ba126fa03ecb26425806",
     "license": "AGPL-3.0-or-later",
-    "notice": "The compiled microload (lm-t1.wasm) is the System 100.0 release's microcode, as the release disk loads it, translated to WebAssembly by this emulator's microcode compiler (make t1-module). It is licensed under the GNU Affero General Public License, version 3 or later, and is distributed beside this MIT-licensed emulator as a separate work; its corresponding source is the release's source archive, served beside it, with this emulator's source (its compiler, src/aot, the lm compile command, tools/lm, and the Makefile's t1-module recipe) at the commit that built it.",
+    "notice": "The compiled microload (lm-t1.wasm) is the System 100.0 release's microcode, as the release disk loads it, translated to WebAssembly by this emulator's microcode compiler (make t1-module). It is licensed under the GNU Affero General Public License, version 3 or later, and is distributed beside this MIT-licensed emulator as a separate work; its corresponding source is the release's source archive, served beside it, with this emulator's source (its compiler, src/aot, the lm dev compile command, tools/lm, and the Makefile's t1-module recipe) at the commit that built it.",
     "licenseText": "assets/COPYING.AGPL-3.0.txt",
     "source": "assets/sys-100-0.tar.gz"
   }

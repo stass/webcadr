@@ -34,6 +34,7 @@
  */
 
 #include "state.h"
+#include "cli.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -290,8 +291,7 @@ lm_state_diff_main(int argc, char **argv)
 	if (argc == 4 && strcmp(argv[0], "--max") == 0 && lm_parse_count(argv[1], &d.max))
 		i = 2;
 	if (argc - i != 2 || strncmp(argv[i], "--", 2) == 0 || strncmp(argv[i + 1], "--", 2) == 0) {
-		fputs("usage: lm state-diff [--max N] A B\n", stderr);
-		return 2;
+		return LM_EXIT_USAGE;
 	}
 	/* A build defect, refused before anything is read by the tables. */
 	if (!devs_layout_covers_record()) {

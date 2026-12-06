@@ -111,7 +111,8 @@ class TestS4Peer < Minitest::Test
   def boot(name, *options)
     screen = File.join(@dir, "#{name}.pbm")
     image = File.join(@dir, "#{name}.lmstate")
-    out, err, status = Open3.capture3(ENV.fetch("LM"), "boot", "--boundaries", BOUNDARY.to_s, "--steps", STEPS.to_s,
+    command = options.include?("--save-state-at") ? %w[dev boot] : %w[boot]
+    out, err, status = Open3.capture3(ENV.fetch("LM"), *command, "--boundaries", BOUNDARY.to_s, "--steps", STEPS.to_s,
                                       "--screen", screen, "--save-state", image, *options, PROM, @disk)
     File.write(File.join(@dir, "#{name}.err"), err)
     assert_equal 0, status.exitstatus, err.lines.last(5).join

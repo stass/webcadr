@@ -7,7 +7,7 @@
 # simulator in LM_REF, T0 native (lm boot) and T0 in Wasm under Node
 # (tools/wasm-boot.mjs) each run the deterministic cold boot from power-on
 # to boundary 200,000,000, ROUNDS times, interleaved, and the H13 profile
-# of steps by micro-PC by phase is taken from lm boot measurement files.
+# of steps by micro-PC by phase is taken from lm dev boot measurement files.
 #
 #   tools/measure-boot [--rounds N] [--cuts B,B,...] [--quiet-load L]
 #       [--max-wait S] [--no-profile] OUTDIR
@@ -46,7 +46,7 @@
 # load, the number of busy processes (not their names: the results are
 # published) and the off-CPU time are recorded with each run.
 #
-# The profile runs come after the timed ones and run in parallel: lm boot
+# The profile runs come after the timed ones and run in parallel: lm dev boot
 # --measure from power-on to each cut, differenced into phases.
 
 require "fileutils"
@@ -255,13 +255,13 @@ def stop_all(pids) =
     nil
   end
 
-# lm boot --measure to each cut in parallel; when one fails, those still
+# lm dev boot --measure to each cut in parallel; when one fails, those still
 # running are stopped (only children not yet reaped are signalled).
 def measure_cuts(options:, env:, dir:)
   log = File.join(options.out, "events.log")
   files = options.cuts.to_h { [_1, File.join(dir, "to-#{_1}.measure")] }
   pids = files.to_h do |cut, file|
-    [cut, Process.spawn(env.lm, "boot", *boot_options(log:, boundary: cut), "--measure", file, PROM, env.disk,
+    [cut, Process.spawn(env.lm, "dev", "boot", *boot_options(log:, boundary: cut), "--measure", file, PROM, env.disk,
                         chdir: ROOT, out: File::NULL, err: "#{file}.err")]
   end
   running = pids.invert
@@ -271,7 +271,7 @@ def measure_cuts(options:, env:, dir:)
     next if status.success?
 
     stop_all(running.keys)
-    raise LM::Error, "lm boot --measure to #{cut} failed; see #{files[cut]}.err"
+    raise LM::Error, "lm dev boot --measure to #{cut} failed; see #{files[cut]}.err"
   end
   files.transform_values { BM.parse_measure(File.read(_1)) }
 end

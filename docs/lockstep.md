@@ -18,9 +18,9 @@ of runs under uncontrolled time or input is not a lockstep.
 
 | Level | Record | Reference writes it | T0 writes it | Compared by |
 |---|---|---|---|---|
-| Whole machine, at a checkpoint | version 3 state image | `[adapter]` state export (`reference.md`, State image export) | `lm boot --save-state`, `--save-state-at` | `lm state-diff` |
-| Macroinstruction boundary | boundary trace (section 3) | `trace` in `[adapter]` | `lm trace` | `lm trace-compare` |
-| Microinstruction step | micro record | `micro` in `[adapter]` | `lm micro-record` | `lm micro-compare` |
+| Whole machine, at a checkpoint | version 3 state image | `[adapter]` state export (`reference.md`, State image export) | `lm boot --save-state`, `lm dev boot --save-state-at` | `lm state-diff` |
+| Macroinstruction boundary | boundary trace (section 3) | `trace` in `[adapter]` | `lm dev trace` | `lm dev trace-compare` |
+| Microinstruction step | micro record | `micro` in `[adapter]` | `lm dev micro-record` | `lm dev micro-compare` |
 | Screen | PBM of the TV's raster | `usim.pbm` at exit | `lm boot --screen` | byte equality |
 
 The finer the level, the shorter the window it can cover, so a divergence
@@ -38,16 +38,17 @@ an overlay that a saved state image records and `--load-state` restores.
 
 | Command | Does | Exit |
 |---|---|---|
-| `lm boot [--steps N] [--boundaries B] [--screen OUT] [--events LOG \| --interactive] [--load-state IN] [--save-state OUT] [--save-state-at B:OUT ...] [--measure OUT] PROM DISK` | Powers T0 on (or loads `IN`) and runs until N steps, boundary B, or a stop; prints the stop, the step, `icount`, virtual time and event counts, and the TV mode register | 0 N or B ended the run; 1 the machine stopped first or a `--save-state-at` boundary was not reached; 2 refused, or a save, the screen or the measurement failed to write |
-| `lm micro-record [--start N] --steps N [--digest K] [--events LOG] PROM DISK OUT` | Writes T0's micro record of a window from power-on | 0 window complete; 1 T0 stopped first; 2 refused |
-| `lm micro-compare [--start N] REFERENCE T0` | Compares two micro records and reports the first difference | 0 same; 1 differ or incomplete; 2 refused |
-| `lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT` | Writes T0's boundary trace to boundary `N` | 0 boundary reached; 1 stopped first; 2 refused |
-| `lm trace-compare REFERENCE T0` | Compares two boundary traces over their `I` and `D` lines | 0 same; 1 differ or one ends first; 2 refused |
-| `lm state IMAGE` / `lm state --rewrite IN OUT` | Prints an image's facts and summary; or writes the image again through the codec (a test compares the bytes) | 0; 1 the image is refused or the rewrite failed; 2 usage |
+| `lm boot [--steps N] [--boundaries B] [--screen OUT] [--events LOG \| --interactive] [--load-state IN] [--save-state OUT] PROM DISK` | Powers T0 on (or loads `IN`) and runs until N steps, boundary B, or a stop; prints the stop, the step, `icount`, virtual time and event counts, and the TV mode register | 0 N or B ended the run; 1 the machine stopped first; 2 refused, or a save or the screen failed to write |
+| `lm dev boot` *(`lm boot`'s options)* `[--save-state-at B:OUT ...] [--measure OUT]` | `lm boot` that also saves images at earlier boundaries and writes a measurement file | As `lm boot`; 1 also when a `--save-state-at` boundary was not reached; 2 also when the measurement failed to write |
+| `lm dev micro-record [--start N] --steps N [--digest K] [--events LOG] PROM DISK OUT` | Writes T0's micro record of a window from power-on | 0 window complete; 1 T0 stopped first; 2 refused |
+| `lm dev micro-compare [--start N] REFERENCE T0` | Compares two micro records and reports the first difference | 0 same; 1 differ or incomplete; 2 refused |
+| `lm dev trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT` | Writes T0's boundary trace to boundary `N` | 0 boundary reached; 1 stopped first; 2 refused |
+| `lm dev trace-compare REFERENCE T0` | Compares two boundary traces over their `I` and `D` lines | 0 same; 1 differ or one ends first; 2 refused |
+| `lm state IMAGE` / `lm dev state --rewrite IN OUT` | Prints an image's facts and summary; or writes the image again through the codec (a test compares the bytes) | 0; 1 the image is refused or the rewrite failed; 2 usage |
 | `lm state-diff [--max N] A B` | Prints every field in which two images differ (first N, default 50), then `differences COUNT` | 0 identical; 1 differ; 2 refused |
-| `lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK` | The cut-at-every-step harness: over a window that starts `--start` steps after the run's start, a run cut at each step (save, load, step) must equal the uncut run | 0 every step agreed; 1 a step differed; 2 refused, or the run stopped before the window |
+| `lm dev cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK` | The cut-at-every-step harness: over a window that starts `--start` steps after the run's start, a run cut at each step (save, load, step) must equal the uncut run | 0 every step agreed; 1 a step differed; 2 refused, or the run stopped before the window |
 
-Notes on `lm boot`:
+Notes on `lm boot` and `lm dev boot`:
 
 * `--boundaries B` counts from power-on, also after `--load-state`; `--steps`
   counts from the run's start. At least one is required, and `--steps`
@@ -72,7 +73,7 @@ Notes on `lm boot`:
   Chaosnet packets of an event log
   ([`reference.md`](reference.md), Deterministic mode) under deterministic
   time. `--interactive` uses the host's clock and is not a lockstep.
-  `lm trace` and `lm micro-record` take `--events` too.
+  `lm dev trace` and `lm dev micro-record` take `--events` too.
 * `--screen OUT` writes the screen as a PBM, the format of the reference's
   `usim.pbm`, whatever ended the run.
 * Output paths are compared as written: two spellings of one file (`out`
@@ -105,10 +106,10 @@ one space, counts in decimal:
 | last | `end`; a file without it was cut short and is not a measurement |
 
 S4.8 closes H18 and H19 from these files. Each S4 session (and the boot
-and session of gate G2) runs its `lm boot` with `--measure`, to
+and session of gate G2) runs its `lm dev boot` with `--measure`, to
 the last boundary, and keeps the file with the session's other run
 data outside the repository: the lockstep tests make that run as the
-session's own `lm boot` (no extra run), require the file to end with
+session's own `lm dev boot` (no extra run), require the file to end with
 `end`, and, when the environment variable `LM_MEASURE_DIR` names a
 directory outside the repository, copy it there as `NAME.measure` once
 the session passes (NAME is the `name:` the test passes to
@@ -178,7 +179,7 @@ each a 32-bit little-endian value. It is defined over virtual addresses so
 that an engine without a PDL buffer computes it.
 
 The trace is text, ASCII, LF line ends, lines of at most 128 bytes. The
-first line is the header, `# lm trace 3` from `lm trace` and
+first line is the header, `# lm dev trace 3` from `lm dev trace` and
 `# usim adapter trace 3` from the reference with `trace_steps = 1`
 (version 2, without the step, is read as well); other `#` lines are
 comments. Then:
@@ -195,7 +196,7 @@ since power-on when the line was written, which on an `I` line is the
 number of the dispatch step itself (`micro-record.md` section 1). A `D`
 line gives the digest of the boundaries up to `count`.
 
-`lm trace` writes an `I` line for each of the first `--full` boundaries
+`lm dev trace` writes an `I` line for each of the first `--full` boundaries
 (default all), a `D` line every `--interval` boundaries (default 1000000)
 and one at the end unless a `D` line for the last count was already
 written, and stops at boundary `--count`. It stops with a report naming
@@ -214,11 +215,11 @@ Trace file):
 * after any other stop, the steps completed, the step of a halt
   included.
 
-`lm trace` writes
+`lm dev trace` writes
 no `X` lines: those mark the events the reference delivered (`disk`,
 `device`, `tick`, `timer`, `input`, `pending`) and the readers skip them.
 
-`lm trace-compare` reads both traces as streams in constant memory, refuses
+`lm dev trace-compare` reads both traces as streams in constant memory, refuses
 a malformed line with its number, and compares `I` and `D` lines field by
 field, the step included. Counts never decrease and `I` counts increase. It
 reports the first line that differs with both values, or which trace ended
@@ -229,9 +230,9 @@ outside the repository.
 
 [`micro-record.md`](micro-record.md) defines the record: `S` lines with the
 processor's state after each step, `D` lines with a digest per K steps, `E`
-at the end of a complete window. `lm micro-record` writes T0's from power-on
+at the end of a complete window. `lm dev micro-record` writes T0's from power-on
 (`# lm micro record 1`), the reference's adapter writes the other
-(`reference.md`, Micro record), and `lm micro-compare` compares the `S`,
+(`reference.md`, Micro record), and `lm dev micro-compare` compares the `S`,
 `D` and `E` lines of two. It reports:
 
 * `the records are the same`;
@@ -250,17 +251,17 @@ and a field. Each pass re-runs both machines from power-on (or, for step 4,
 from a saved image) with the same disk and log; determinism makes the
 divergence reappear at the same place.
 
-1. **A checkpoint.** `lm boot --save-state-at` saves T0's image at each
+1. **A checkpoint.** `lm dev boot --save-state-at` saves T0's image at each
    chosen boundary; the reference exports at the same boundaries. The first
    checkpoint at which `lm state-diff` reports a difference brackets the
    divergence between it and the previous one. The G2 test does this at
    four checkpoints of a typed session and prints `lm state-diff`'s report
    for each image that differs.
-2. **A boundary.** `lm trace` and the reference's trace, compared with
-   `lm trace-compare`, name the first line that differs. The two traces
+2. **A boundary.** `lm dev trace` and the reference's trace, compared with
+   `lm dev trace-compare`, name the first line that differs. The two traces
    must be one version and agree in what they write: the reference runs
    with `trace_steps = 1`, `trace_full` equal to `--full`, `trace_interval`
-   equal to `--interval` and `stop_at` at `--count`, and `lm trace` has no
+   equal to `--interval` and `stop_at` at `--count`, and `lm dev trace` has no
    start option, so both run from power-on. With `I` lines up to the
    boundary the divergence is one boundary; with digests it is a window of
    `--interval` boundaries, which a second run with `I` lines narrows.
@@ -278,7 +279,7 @@ divergence reappear at the same place.
    (default 1), so a window past that boundary needs a larger one. `RUNDIR`
    must not exist; it receives the reference's run, its record
    `usim/micro.txt`, and T0's `t0.txt`. The exit status is
-   `lm micro-compare`'s, or 2 when the reference run or `lm micro-record`
+   `lm dev micro-compare`'s, or 2 when the reference run or `lm dev micro-record`
    fails. With a digest interval the comparison names the
    first K steps that differ and prints the second pass: run the tool again
    with `--start FIRST --steps COUNT --digest 0`, and the comparison names
@@ -286,7 +287,7 @@ divergence reappear at the same place.
    `LM_REF` and outside the repository (section 6).
 4. **A state before the step.** The step's state can be reached by
    `lm boot --load-state` of a saved image and checked at every step by
-   `lm cut --load-state`, which finds a state the image does not hold (a
+   `lm dev cut --load-state`, which finds a state the image does not hold (a
    pending write dropped by the save or load) rather than a wrong step.
 
 `make check-micro-lockstep` runs step 3 over the PROM's whole run (gate
@@ -299,8 +300,8 @@ Both need `LM_REF` and are not part of `make check`.
 and the commands above are the first part of it.
 
 * **Locating** is mechanical, open to both roles. `lm state-diff` and
-  `lm trace-compare` bracket the divergence (a field of an image, a
-  boundary's record); `lm micro-compare` gives the step, its address, the
+  `lm dev trace-compare` bracket the divergence (a field of an image, a
+  boundary's record); `lm dev micro-compare` gives the step, its address, the
   executed 48-bit word and its decoded fields, and the values that differ.
   The reports are numbers only: no microcode source, listing or symbolic
   name.
@@ -318,7 +319,7 @@ holds microcode words and memory words (and typed input when T0 replayed an
 event log); a state image holds all of physical memory, the microcode and
 the guest's disk writes; a trace holds guest addresses and words; an event
 log holds every typed key; a screen holds what the guest displayed. The
-reports of `lm micro-compare` and `lm state-diff` print such words on
+reports of `lm dev micro-compare` and `lm state-diff` print such words on
 standard output, so a test log or CI output that carries them is run data
 too. The tools create their outputs owner-only, but `tools/micro-lockstep`
 takes any `RUNDIR`: keep it under `LM_REF`, as `make check-micro-lockstep`
@@ -334,18 +335,18 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 
 | Subject | Test |
 |---|---|
-| Boundary digest, trace line parse, reader checks, version 3 lines, one swapped field found by `trace-compare`'s library | `tests/unit/test_lockstep.c` (`lockstep_digest_is_fnv1a_over_pc_sp_tos_fp_little_endian`, `lockstep_trace_lines_parse_within_their_widths`, `lockstep_trace_reader_checks_header_length_and_order`, `lockstep_trace_version_3_lines_end_in_the_step`, `lockstep_trace_compare_finds_one_swapped_field`) |
+| Boundary digest, trace line parse, reader checks, version 3 lines, one swapped field found by `lm dev trace-compare`'s library | `tests/unit/test_lockstep.c` (`lockstep_digest_is_fnv1a_over_pc_sp_tos_fp_little_endian`, `lockstep_trace_lines_parse_within_their_widths`, `lockstep_trace_reader_checks_header_length_and_order`, `lockstep_trace_version_3_lines_end_in_the_step`, `lockstep_trace_compare_finds_one_swapped_field`) |
 | Event log checks, keys, packets, refusals | `tests/unit/test_lockstep.c` (`lockstep_event_log_*`); `tests/unit/test_cadr_boundary.c` (`cadr_boundary_*packet*`); `tests/integration/test_time_replay.rb`, `make check-time-replay` (reference); `tests/integration/test_lm_micro.rb` (`test_a_recorded_log_of_keys_and_a_packet_is_taken_by_each_command`, `test_an_event_log_the_run_loop_cannot_deliver_is_refused_before_the_run`) |
 | Micro record writer, digest, reader refusals, compare outcomes, the second pass | `tests/unit/test_micro_record.c` (`micro_writer_*`, `micro_digest_equals_the_ruby_readers`, `micro_reader_refuses_malformed_records`, `micro_compare_*`) |
-| `lm micro-record`, `lm micro-compare` on the PROM | `tests/integration/test_lm_micro.rb` (`test_record_of_the_first_steps_is_complete_and_owner_only`, `test_digest_record_compares_same_with_itself`, `test_a_t0_record_cut_short_compares_incomplete`, `test_an_existing_file_or_link_is_never_overwritten`, `test_another_prom_image_and_bad_usage_are_refused`) |
+| `lm dev micro-record`, `lm dev micro-compare` on the PROM | `tests/integration/test_lm_micro.rb` (`test_record_of_the_first_steps_is_complete_and_owner_only`, `test_digest_record_compares_same_with_itself`, `test_a_t0_record_cut_short_compares_incomplete`, `test_an_existing_file_or_link_is_never_overwritten`, `test_another_prom_image_and_bad_usage_are_refused`) |
 | `lm boot`: budget, screen, interactive time, saves, loads, refusals | `tests/integration/test_lm_micro.rb` (`test_boot_*`; the saves at boundaries need the release disk) |
-| `lm boot --measure`: the file's records, the start after a load, a run and its images unchanged, refusals | `tests/unit/test_micro_machine.c` (`micro_measure_file_lists_the_counted_bus_addresses_in_order`, `micro_machine_measure_counts_from_its_start`), `tests/unit/test_cadr_step.c` (`cadr_step_h18_counts_by_the_executing_address_and_its_space`); `tests/integration/test_lm_micro.rb` (`test_boot_measure_*`; the images need the release disk) |
+| `lm dev boot --measure`: the file's records, the start after a load, a run and its images unchanged, refusals | `tests/unit/test_micro_machine.c` (`micro_measure_file_lists_the_counted_bus_addresses_in_order`, `micro_machine_measure_counts_from_its_start`), `tests/unit/test_cadr_step.c` (`cadr_step_h18_counts_by_the_executing_address_and_its_space`); `tests/integration/test_lm_micro.rb` (`test_boot_measure_*`; the images need the release disk) |
 | `lm state-diff` | `tests/integration/test_lm_state_diff.rb` |
-| `lm state IMAGE` summary and refusals, `lm state --rewrite`, refusal of a non-regular file | `tests/integration/test_lm_state.rb` |
-| The cut harness (the library `lm cut` runs) | `tests/unit/test_state_core.c`; `make check-seeded` shows it catches a state left out of the image |
-| `lm trace`: the lines it writes (needs the release disk in `LM_REF`) and its refusals; `lm cut`: a window from power-on and from an image (needs the release disk) and its refusals | `tests/integration/test_lm_micro.rb` (`test_trace_*`, `test_cut_*`) |
-| `lm trace-compare` as a command: same, a changed field, a trace that ends first, malformed input, usage | `tests/integration/test_lm_trace_compare.rb` |
-| `lm trace` against the reference's trace from power-on | `tests/integration/test_lm_trace_compare.rb` (reference; three boundaries) |
+| `lm state IMAGE` summary and refusals, `lm dev state --rewrite`, refusal of a non-regular file | `tests/integration/test_lm_state.rb` |
+| The cut harness (the library `lm dev cut` runs) | `tests/unit/test_state_core.c`; `make check-seeded` shows it catches a state left out of the image |
+| `lm dev trace`: the lines it writes (needs the release disk in `LM_REF`) and its refusals; `lm dev cut`: a window from power-on and from an image (needs the release disk) and its refusals | `tests/integration/test_lm_micro.rb` (`test_trace_*`, `test_cut_*`) |
+| `lm dev trace-compare` as a command: same, a changed field, a trace that ends first, malformed input, usage | `tests/integration/test_lm_trace_compare.rb` |
+| `lm dev trace` against the reference's trace from power-on | `tests/integration/test_lm_trace_compare.rb` (reference; three boundaries) |
 | `tools/micro-lockstep`: T0's record equals the reference's from power-on | `tests/integration/test_micro_lockstep.rb` (reference; the first steps), `make check-micro-lockstep` (the whole PROM, gate G1p) |
 | The cold boot's screen against the reference's, and `lm boot`'s `vtime` against the reference log's | `tests/integration/test_boot_screen.rb` (reference) |
 | A typed session replayed to the reference's screen | `tests/integration/test_replay_screen.rb` (reference) |

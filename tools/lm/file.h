@@ -51,6 +51,8 @@ bool lm_write_private(const char *path, const uint8_t *bytes, size_t size);
  * symbolic link. NULL when it is refused.
  */
 FILE *lm_create_private(const char *path);
+/* Why lm_create_private failed, from its errno: a path that exists is named so, since lm never overwrites a file. */
+const char *lm_create_strerror(int error);
 
 /*
  * A command line count: decimal digits only, no sign or space, at most

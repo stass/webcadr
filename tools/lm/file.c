@@ -158,7 +158,7 @@ lm_write_private(const char *path, const uint8_t *bytes, size_t size)
 	dir[length] = '\0';
 	if ((dirfd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 ||
 	    (fd = create_temporary(dirfd, name, tmp, sizeof tmp)) < 0) {
-		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
+		fprintf(stderr, "lm: %s: %s\n", path, lm_create_strerror(errno));
 		if (dirfd >= 0)
 			close(dirfd);
 		return false;
@@ -173,7 +173,7 @@ lm_write_private(const char *path, const uint8_t *bytes, size_t size)
 	}
 	/* Publishing by a link, which refuses an existing name, never replaces a file. */
 	if (ok && linkat(dirfd, tmp, dirfd, name, 0) != 0) {
-		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
+		fprintf(stderr, "lm: %s: %s\n", path, lm_create_strerror(errno));
 		ok = false;
 	}
 	/*
@@ -199,6 +199,12 @@ lm_create_private(const char *path)
 	if (f == NULL)
 		close(fd);
 	return f;
+}
+
+const char *
+lm_create_strerror(int error)
+{
+	return error == EEXIST ? "it exists; lm does not overwrite files, so remove it or choose another name" : strerror(error);
 }
 
 bool

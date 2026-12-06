@@ -9,7 +9,7 @@
 #include "file.h"
 #include "lm/state_image.h"
 
-/* lm state IMAGE, lm state --rewrite IN OUT (state.c). */
+/* lm state IMAGE, lm dev state --rewrite IN OUT (state.c). */
 int lm_state_main(int argc, char **argv);
 
 /* lm state-diff [--max N] A B (state_diff.c). */

@@ -7,7 +7,7 @@ require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
-# lm micro-record and lm micro-compare on the committed PROM fixture,
+# lm dev micro-record and lm dev micro-compare on the committed PROM fixture,
 # without the reference. The disk controller attaches the disk image by
 # its label, so the tests make a sparse T-80 image holding a label and
 # zeros; the first steps never reach it. Records hold microcode words:
@@ -17,10 +17,12 @@ class TestLmMicro < Minitest::Test
   PROM = File.expand_path("../fixtures/100/microload/promh.mcr", __dir__)
   T80 = { cylinders: 815, heads: 5, blocks_per_track: 17 }.freeze
 
+  EXISTS = "it exists; lm does not overwrite files, so remove it or choose another name"
+
   def lm(*args) = Open3.capture3(LM, *args)
 
   def record(dir, *options, name: "t0.txt") =
-    lm("micro-record", *options, PROM, disk(dir), File.join(dir, name))
+    lm("dev", "micro-record", *options, PROM, disk(dir), File.join(dir, name))
 
   # A T-80 label with no partitions in block 0, the rest of the pack zero.
   def disk(dir)
@@ -57,7 +59,7 @@ class TestLmMicro < Minitest::Test
       assert status.success?, err
       path = File.join(dir, "t0.txt")
       assert_equal %w[D D D E], File.readlines(path).grep(/\A[SDE] /).map { _1[0] }
-      out, _, status = lm("micro-compare", "--start", "10", path, path)
+      out, _, status = lm("dev", "micro-compare", "--start", "10", path, path)
       assert_equal [0, "the records are the same\n"], [status.exitstatus, out]
     end
   end
@@ -69,7 +71,7 @@ class TestLmMicro < Minitest::Test
       full = File.join(dir, "t0.txt")
       short = File.join(dir, "short.txt")
       File.write(short, File.readlines(full).take_while { !_1.start_with?("S 30 ") }.join)
-      out, _, status = lm("micro-compare", full, short)
+      out, _, status = lm("dev", "micro-compare", full, short)
       assert_equal 1, status.exitstatus
       assert_match(/\Athe T0 record is incomplete: .*agree to step 29$/, out)
     end
@@ -90,25 +92,30 @@ class TestLmMicro < Minitest::Test
     Dir.mktmpdir do |dir|
       other = File.join(dir, "prom.mcr")
       File.binwrite(other, File.binread(PROM).tap { _1.setbyte(100, _1.getbyte(100) ^ 1) })
-      _, err, status = lm("micro-record", "--steps", "1", other, PROM, File.join(dir, "t0.txt"))
+      _, err, status = lm("dev", "micro-record", "--steps", "1", other, PROM, File.join(dir, "t0.txt"))
       assert_equal 2, status.exitstatus
       assert_match(/not the profile's PROM image/, err)
-      _, err, status = lm("micro-record", "--steps", "1", PROM, PROM, File.join(dir, "t0.txt"))
+      _, err, status = lm("dev", "micro-record", "--steps", "1", PROM, PROM, File.join(dir, "t0.txt"))
       assert_equal 2, status.exitstatus
       assert_match(/the disk image's label is refused/, err)
       short = File.join(dir, "short.img")
       File.binwrite(short, File.binread(disk(dir), 1024 * 5))
-      _, err, status = lm("micro-record", "--steps", "1", PROM, short, File.join(dir, "t0.txt"))
+      _, err, status = lm("dev", "micro-record", "--steps", "1", PROM, short, File.join(dir, "t0.txt"))
       assert_equal 2, status.exitstatus
       assert_match(/does not hold its geometry's blocks/, err)
-      [%w[micro-record --steps 0 a b c], %w[micro-record a b c], %w[micro-record --steps 1x a b c],
-       %w[micro-compare a], %w[micro-compare --digest 1 a b]].each do |args|
+      [%w[dev micro-record --steps 0 a b c], %w[dev micro-record a b c], %w[dev micro-record --steps 1x a b c],
+       %w[dev micro-compare a], %w[dev micro-compare --digest 1 a b]].each do |args|
         assert_equal 2, lm(*args)[2].exitstatus, args.join(" ")
       end
     end
   end
 
-  def boot(dir, *options) = lm("boot", *options, PROM, disk(dir))
+  DEV_BOOT_OPTIONS = %w[--measure --save-state-at].freeze
+
+  # The boot options that only the developer command takes select `lm dev boot`.
+  def boot_command(options) = options.intersect?(DEV_BOOT_OPTIONS) ? %w[dev boot] : %w[boot]
+
+  def boot(dir, *options) = lm(*boot_command(options), *options, PROM, disk(dir))
 
   def test_boot_runs_its_budget_and_dumps_an_owner_only_screen
     Dir.mktmpdir do |dir|
@@ -171,7 +178,7 @@ class TestLmMicro < Minitest::Test
       File.write(image, "keep")
       [["--save-state-at", "1:#{image}"], ["--save-state", image]].each do |option|
         out, err, status = boot(dir, "--steps", "50", *option)
-        assert_equal [2, "", "lm boot: #{image}: exists\n", "keep"], [status.exitstatus, out, err, File.read(image)]
+        assert_equal [2, "", "lm boot: #{image}: #{EXISTS}\n", "keep"], [status.exitstatus, out, err, File.read(image)]
       end
       # Refused before the screen is created, and a path two outputs share is refused as usage.
       screen = File.join(dir, "screen.pbm")
@@ -179,7 +186,7 @@ class TestLmMicro < Minitest::Test
       refute File.exist?(screen)
       _, err, status = boot(dir, "--steps", "50", "--screen", screen, "--save-state-at", "1:#{screen}")
       assert_equal [2, false], [status.exitstatus, File.exist?(screen)]
-      assert_match(/\Ausage: lm boot/, err)
+      assert_match(/^usage: lm (dev )?boot/, err)
       # A path that cannot be looked up (a file as its directory) is refused too.
       _, err, status = boot(dir, "--steps", "50", "--save-state-at", "1:#{image}/x.lmstate")
       assert_equal [2, "lm boot: #{image}/x.lmstate: Not a directory\n"], [status.exitstatus, err]
@@ -272,7 +279,7 @@ class TestLmMicro < Minitest::Test
       File.write(kept, "keep")
       screen = File.join(dir, "screen.pbm")
       out, err, status = boot(dir, "--steps", "50", "--screen", screen, "--measure", kept)
-      assert_equal [2, "", "lm boot: #{kept}: exists\n", "keep"], [status.exitstatus, out, err, File.read(kept)]
+      assert_equal [2, "", "lm boot: #{kept}: #{EXISTS}\n", "keep"], [status.exitstatus, out, err, File.read(kept)]
       refute File.exist?(screen)
       link = File.join(dir, "link.txt")
       File.symlink(File.join(dir, "absent.txt"), link)
@@ -283,7 +290,7 @@ class TestLmMicro < Minitest::Test
        ["--measure", path, "--save-state-at", "1:#{path}"], %w[--measure]].each do |options|
         _, err, status = boot(dir, "--steps", "50", *options)
         assert_equal 2, status.exitstatus, options.join(" ")
-        assert_match(/\Ausage: lm boot/, err)
+        assert_match(/^usage: lm (dev )?boot/, err)
       end
       refute File.exist?(path)
     end
@@ -297,7 +304,7 @@ class TestLmMicro < Minitest::Test
 
     Dir.mktmpdir do |dir|
       path = ->(name) { File.join(dir, name) }
-      run = ->(*options) { lm("boot", *options, PROM, release) }
+      run = ->(*options) { lm(*boot_command(options), *options, PROM, release) }
       plain, err, status = run.("--boundaries", "2", "--save-state", path.("plain.lmstate"))
       assert status.success?, err
       out, err, status = run.("--boundaries", "2", "--save-state", path.("measured.lmstate"),
@@ -331,7 +338,7 @@ class TestLmMicro < Minitest::Test
 
     Dir.mktmpdir do |dir|
       path = ->(name) { File.join(dir, "#{name}.lmstate") }
-      run = ->(*options) { lm("boot", *options, PROM, release) }
+      run = ->(*options) { lm(*boot_command(options), *options, PROM, release) }
       %w[1 2].each { |b| assert run.("--boundaries", b, "--save-state", path.("stop#{b}"))[2].success? }
       _, err, status = run.("--boundaries", "3", "--save-state-at", "1:#{path.('at1')}",
                             "--save-state-at", "2:#{path.('at2')}")
@@ -356,6 +363,24 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # A deterministic boot runs in slices of a million steps; the slices leave
+  # the state and digest of one unsliced run. The expected reports are those
+  # of a boot that ran as one call: one stopping at a boundary past two
+  # slices, one stopping at its budget inside the third.
+  def test_boot_in_slices_reports_what_one_unsliced_run_does
+    release = release_disk
+    {
+      %w[--boundaries 3] => ["stop BOUNDARY: none, upc 166, word 1400014423006267", "steps 2037845", "icount 2",
+                             "vtime 21", "events 0", "tv mode 0", "digest 803d82af29b3a0b8 records 3"],
+      %w[--steps 2500001] => ["stop BUDGET: none, upc 0, word 0", "steps 2500001", "icount 8223", "vtime 8591",
+                              "events 0", "tv mode 0", "digest f5d2f2005de53201 records 8224"]
+    }.each do |options, report|
+      out, err, status = lm("boot", *options, PROM, release)
+      assert status.success?, err
+      assert_equal report, out.lines(chomp: true), options.join(" ")
+    end
+  end
+
   # Interactive vtime moves only when the host delivers its time. From boundary
   # 1 to 4, saving images at 2 and 3, the run takes far fewer steps than a
   # slice, so the vtime it gains is the host time delivered as it resumes
@@ -367,7 +392,7 @@ class TestLmMicro < Minitest::Test
       path = ->(name) { File.join(dir, "#{name}.lmstate") }
       vtime = ->(out) { out.lines.grep(/\Avtime /).first.split[1].to_i }
       digests = ->(out) { out.lines.grep(/digest /) }
-      run = ->(*options) { lm("boot", *options, PROM, release) }
+      run = ->(*options) { lm(*boot_command(options), *options, PROM, release) }
       out, err, status = run.("--boundaries", "1", "--save-state", path.("stop1"))
       assert status.success?, err
       loaded = vtime.(out)
@@ -398,7 +423,7 @@ class TestLmMicro < Minitest::Test
        %w[--steps 1 --save-state-at 1:a --save-state a]].each do |options|
         _, err, status = boot(dir, *options)
         assert_equal 2, status.exitstatus, options.join(" ")
-        assert_match(/\Ausage: lm boot/, err)
+        assert_match(/^usage: lm (dev )?boot/, err)
       end
       assert_equal 2, lm("boot", "--steps", "1", PROM)[2].exitstatus
       assert_equal 2, lm("boot", "--steps", "1", "--screen")[2].exitstatus
@@ -412,8 +437,8 @@ class TestLmMicro < Minitest::Test
   def replaying(dir, log)
     {
       "boot" => ["boot", "--steps", "50", "--events", log, PROM, disk(dir)],
-      "trace" => ["trace", "--events", log, "--count", "1", PROM, disk(dir), File.join(dir, "trace.txt")],
-      "micro-record" => ["micro-record", "--steps", "50", "--events", log, PROM, disk(dir),
+      "trace" => ["dev", "trace", "--events", log, "--count", "1", PROM, disk(dir), File.join(dir, "trace.txt")],
+      "micro-record" => ["dev", "micro-record", "--steps", "50", "--events", log, PROM, disk(dir),
                          File.join(dir, "record.txt")]
     }
   end
@@ -466,7 +491,7 @@ class TestLmMicro < Minitest::Test
     end
   end
 
-  # lm trace to the third boundary on the release disk writes the documented
+  # lm dev trace to the third boundary on the release disk writes the documented
   # lines: the header, an I line for each of the first --full boundaries, a D
   # line every --interval boundaries and one at the end, and no X lines. The
   # values are compared with the reference's in test_lm_trace_compare.rb.
@@ -474,7 +499,7 @@ class TestLmMicro < Minitest::Test
     release = release_disk
     Dir.mktmpdir do |dir|
       path = File.join(dir, "trace.txt")
-      out, err, status = lm("trace", "--full", "2", "--interval", "2", "--count", "3", PROM, release, path)
+      out, err, status = lm("dev", "trace", "--full", "2", "--interval", "2", "--count", "3", PROM, release, path)
       assert_equal [0, "", ""], [status.exitstatus, out, err]
       lines = File.readlines(path)
       assert_equal "# lm trace 3\n", lines.first
@@ -496,7 +521,7 @@ class TestLmMicro < Minitest::Test
   def test_trace_that_stops_before_boundary_one_writes_d_zero_with_the_steps_completed
     Dir.mktmpdir do |dir|
       path = File.join(dir, "trace.txt")
-      _, err, status = lm("trace", "--count", "1", PROM, disk(dir), path)
+      _, err, status = lm("dev", "trace", "--count", "1", PROM, disk(dir), path)
       assert_equal 1, status.exitstatus, err
       stop_step = err[/step (\d+)/, 1]
       refute_nil stop_step, err
@@ -504,7 +529,7 @@ class TestLmMicro < Minitest::Test
     end
   end
 
-  # The D line lm trace writes every --interval boundaries carries its
+  # The D line lm dev trace writes every --interval boundaries carries its
   # boundary's dispatch step, as the I line does; the one it writes at the
   # end carries one more, the step after the stop boundary's DISPATCH, as
   # the reference's line written at exit does (docs/lockstep.md section 3).
@@ -512,7 +537,7 @@ class TestLmMicro < Minitest::Test
     release = release_disk
     Dir.mktmpdir do |dir|
       path = File.join(dir, "trace.txt")
-      _, err, status = lm("trace", "--full", "3", "--interval", "2", "--count", "3", PROM, release, path)
+      _, err, status = lm("dev", "trace", "--full", "3", "--interval", "2", "--count", "3", PROM, release, path)
       assert_equal 0, status.exitstatus, err
       records = File.readlines(path).grep_v(/\A#/)
       assert_equal %w[I I D I D], records.map { _1[0] }
@@ -525,7 +550,7 @@ class TestLmMicro < Minitest::Test
     Dir.mktmpdir do |dir|
       out = File.join(dir, "trace.txt")
       [[], %w[--count 0], %w[--count 1 --interval 0], %w[--count 1 --bogus 1]].each do |options|
-        o, err, status = lm("trace", *options, PROM, disk(dir), out)
+        o, err, status = lm("dev", "trace", *options, PROM, disk(dir), out)
         assert_equal [2, ""], [status.exitstatus, o], options.inspect
         refute_empty err, options.inspect
       end
@@ -536,12 +561,12 @@ class TestLmMicro < Minitest::Test
   def test_cut_agrees_at_every_step_of_a_short_window_from_power_on_and_from_an_image
     release = release_disk
     Dir.mktmpdir do |dir|
-      out, err, status = lm("cut", "--steps", "20", PROM, release)
+      out, err, status = lm("dev", "cut", "--steps", "20", PROM, release)
       assert_equal [0, "cut at every step: 20 steps agree\n", ""], [status.exitstatus, out, err]
       image = File.join(dir, "at50.lmstate")
       _, err, status = lm("boot", "--steps", "50", "--save-state", image, PROM, release)
       assert status.success?, err
-      out, err, status = lm("cut", "--steps", "10", "--load-state", image, PROM, release)
+      out, err, status = lm("dev", "cut", "--steps", "10", "--load-state", image, PROM, release)
       assert_equal [0, "cut at every step: 10 steps agree\n", ""], [status.exitstatus, out, err]
     end
   end
@@ -549,15 +574,15 @@ class TestLmMicro < Minitest::Test
   def test_cut_refuses_bad_usage_a_missing_image_and_a_window_the_run_never_reaches
     Dir.mktmpdir do |dir|
       [[], %w[--steps 5 --bogus 1]].each do |options|
-        out, err, status = lm("cut", *options, PROM, disk(dir))
+        out, err, status = lm("dev", "cut", *options, PROM, disk(dir))
         assert_equal [2, ""], [status.exitstatus, out], options.inspect
-        assert_match(/\Ausage: lm cut /, err, options.inspect)
+        assert_match(/^usage: lm dev cut /, err, options.inspect)
       end
-      out, err, status = lm("cut", "--steps", "5", "--load-state", File.join(dir, "none.lmstate"), PROM, disk(dir))
+      out, err, status = lm("dev", "cut", "--steps", "5", "--load-state", File.join(dir, "none.lmstate"), PROM, disk(dir))
       assert_equal [2, ""], [status.exitstatus, out]
       assert_match(/cannot read the state image/, err)
       # The blank disk's run stops, with its first boundary far off, before the window.
-      out, err, status = lm("cut", "--start", "5000000", "--steps", "5", PROM, disk(dir))
+      out, err, status = lm("dev", "cut", "--start", "5000000", "--steps", "5", PROM, disk(dir))
       assert_equal [2, ""], [status.exitstatus, out]
       assert_match(/\Alm cut: the machine stopped before the window, at step \d+\n\z/, err)
     end
