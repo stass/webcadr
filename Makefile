@@ -619,7 +619,7 @@ t1-module: $(LM_BIN)
 check-web: web
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
 	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-release-files; fi
-	WEB_BUILD=$(WEB_DIR) WEB_STAGE=$(WEB_STAGE) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test tests/web/
+	WEB_BUILD=$(WEB_DIR) WEB_STAGE=$(WEB_STAGE) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test $(wildcard tests/web/*.test.mjs)
 
 # The browser tests (plan.md S5.7b): the page from web-release's tree,
 # served on 127.0.0.1 and driven in Playwright's headless Chromium,
@@ -633,7 +633,7 @@ check-web: web
 check-web-browser: web $(LM_BIN)
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
 	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-t1 web-release-files; fi
-	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 tests/browser/
+	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 $(wildcard tests/browser/*.test.mjs)
 
 # Serves the page with the release files (web-release) on
 # 127.0.0.1:$(WEB_PORT) from the browser harness's static server, which
