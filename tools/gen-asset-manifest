@@ -51,7 +51,7 @@ module GenAssetManifest
     "Public License, version 3 or later, and is distributed beside this MIT-licensed emulator " \
     "as a separate work; its corresponding source is the release's source archive, served " \
     "beside it, with this emulator's tools/build-listener-checkpoint and its event log, " \
-    "tests/fixtures/100/typed-session.events, at the commit that built it."
+    "tests/fixtures/100/listener-checkpoint.events, at the commit that built it."
   PACK_NOTICE =
     "The %<name>s (%<file>s) holds the files of the System 100.0 release's source archive, " \
     "licensed under the GNU Affero General Public License, version 3 or later, which this " \

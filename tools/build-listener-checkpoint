@@ -7,7 +7,8 @@
 # state image of the release disk booted headlessly to an idle Listener.
 # `lm boot` runs T0 under deterministic time with no Chaosnet peer from
 # power-on to the pin's boundary, replaying the pin's event log (the date
-# the cold boot asks for, typed as the reference recorded it), and saves
+# the cold boot asks for, then `(si:setup-cpt)` and Return, typed as the
+# reference recorded them, and CLEAR SCREEN after the form's value), and saves
 # the image and the screen there. It runs twice, in parallel, and the two
 # images and screens must be byte-identical, so the build is reproducible
 # from its inputs; then both must match the pin.

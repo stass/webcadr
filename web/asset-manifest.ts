@@ -36,10 +36,10 @@ export const ASSETS: AssetManifest = {
     "name": "Listener checkpoint",
     "file": "listener-sys-100-0.state",
     "path": "assets/listener-sys-100-0.state",
-    "size": 23900616,
-    "sha256": "913cba7b78c6094cd9973e263df6f12dc0721784f139241e9e7cacd51bfdd789",
+    "size": 23944992,
+    "sha256": "bb0269db6fb6e6ca245661961fb4b507ce4d12cacf2b7eb817288268bf433b3d",
     "license": "AGPL-3.0-or-later",
-    "notice": "The Listener checkpoint (listener-sys-100-0.state) is a state image of the System 100.0 release disk booted to an idle Listener, which this emulator makes from the release disk and the boot PROM (make web-checkpoint). It holds the release's world, licensed under the GNU Affero General Public License, version 3 or later, and is distributed beside this MIT-licensed emulator as a separate work; its corresponding source is the release's source archive, served beside it, with this emulator's tools/build-listener-checkpoint and its event log, tests/fixtures/100/typed-session.events, at the commit that built it.",
+    "notice": "The Listener checkpoint (listener-sys-100-0.state) is a state image of the System 100.0 release disk booted to an idle Listener, which this emulator makes from the release disk and the boot PROM (make web-checkpoint). It holds the release's world, licensed under the GNU Affero General Public License, version 3 or later, and is distributed beside this MIT-licensed emulator as a separate work; its corresponding source is the release's source archive, served beside it, with this emulator's tools/build-listener-checkpoint and its event log, tests/fixtures/100/listener-checkpoint.events, at the commit that built it.",
     "licenseText": "assets/COPYING.AGPL-3.0.txt",
     "source": "assets/sys-100-0.tar.gz"
   },

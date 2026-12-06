@@ -6,10 +6,9 @@
 // RGBA pixels a canvas paints, and the scale the canvas is shown at. It
 // holds no DOM, so Node tests drive it as the page does.
 //
-// The page shows the polarity inverted from what TV mode bit 2 selects
-// (device contract 8.3), as a display choice: a 1 bit is black on white
-// with the bit clear and white on black with it set. The guest's state is
-// not touched; only the pixels differ.
+// The pixels show the polarity TV mode bit 2 selects, as the CADR's
+// monitor does (device contract 8.3): a 1 bit white on black with the bit
+// clear, black on white with it set.
 
 import { LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS, type FrameMessage } from "./protocol.ts";
 
@@ -29,8 +28,8 @@ export class Screen {
   private readonly rgba = new Uint32Array(this.pixels.buffer);
   /* The screen's bits as the frames gave them, kept so a change of polarity repaints every row. */
   private readonly bits = new Uint32Array(SCREEN_WORDS);
-  /* TV mode bit 2 as the last frame gave it. */
-  private modeBlackOnWhite = false;
+  /* TV mode bit 2 as the last frame gave it, clear before the first frame as at power-on. */
+  private bit2 = false;
   /* The serial the next frame must carry. */
   private serial = 1;
 
@@ -43,18 +42,18 @@ export class Screen {
     return this.serial;
   }
 
-  /* The polarity the pixels show: a 1 bit dark on light when true; the inverse of the last frame's mode bit 2. */
-  get blackOnWhiteShown(): boolean {
-    return !this.modeBlackOnWhite;
+  /* The polarity the pixels show, the last frame's mode bit 2: a 1 bit black on white when true. */
+  get blackOnWhite(): boolean {
+    return this.bit2;
   }
 
-  /* The colours of a 1 bit and a 0 bit under the shown polarity. */
+  /* The colours of a 1 bit and a 0 bit under the polarity. */
   private get one(): number {
-    return this.blackOnWhiteShown ? BLACK : WHITE;
+    return this.bit2 ? BLACK : WHITE;
   }
 
   private get zero(): number {
-    return this.blackOnWhiteShown ? WHITE : BLACK;
+    return this.bit2 ? WHITE : BLACK;
   }
 
   /* Applies a checked frame (checkFrame with this.next); returns the rows to repaint, null for none. */
@@ -63,8 +62,8 @@ export class Screen {
     this.serial++;
     frame.rows.forEach((row, n) =>
       this.bits.set(frame.words.subarray(n * LINE_WORDS, (n + 1) * LINE_WORDS), row * LINE_WORDS));
-    if (frame.blackOnWhite !== this.modeBlackOnWhite) {
-      this.modeBlackOnWhite = frame.blackOnWhite;
+    if (frame.blackOnWhite !== this.bit2) {
+      this.bit2 = frame.blackOnWhite;
       for (let row = 0; row < SCREEN_HEIGHT; row++) this.paintRow(row);
       return { top: 0, bottom: SCREEN_HEIGHT };
     }
@@ -75,7 +74,7 @@ export class Screen {
   /*
    * The canvas pixels as lm_cadr_tv_pbm writes the TV memory, so its bytes
    * equal what `lm boot --screen` dumps at the same boundary: a plain PBM,
-   * '1' for a pixel in a 1 bit's colour under the shown polarity, a newline
+   * '1' for a pixel in a 1 bit's colour under the polarity, a newline
    * after pixel i whenever i is a positive multiple of 70, none after the
    * last. It reads the pixels, not the bits, so a fault in the expansion
    * shows in it.
@@ -102,7 +101,7 @@ export class Screen {
     return Uint8Array.from(this.rgba.subarray(top * SCREEN_WIDTH, bottom * SCREEN_WIDTH), (p) => (p === one ? 0x31 : 0x30));
   }
 
-  /* Expands one row: pixel i is bit i mod 32 of word i / 32, in the shown polarity's colours. */
+  /* Expands one row: pixel i is bit i mod 32 of word i / 32, in the polarity's colours. */
   private paintRow(row: number): void {
     const { one, zero } = this;
     const base = row * LINE_WORDS;

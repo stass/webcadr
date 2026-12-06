@@ -89,9 +89,7 @@ tracks the mouse only at disk completions (device contract 7.3). This is
 the CADR's behaviour with this band, not a fault. `(si:setup-cpt)` sets
 both bits (black on white, frame interrupt enabled). design.md 11.2 has
 the shipped Listener checkpoint taken after it, so that a page that
-resumes the checkpoint needs nothing typed; until TODO.md's checkpoint
-and page-polarity items land, the shipped checkpoint is taken without it
-and the page paints the inverse of bit 2. A boot signal is not a power
+resumes the checkpoint needs nothing typed. A boot signal is not a power
 reset: the bus reset it causes clears only mode bit 4, so a cold boot
 signalled on a running machine keeps the bits it had (device contract 5,
 8.3).
@@ -163,9 +161,9 @@ Idle mouse tracking). `(si:setup-cpt)` at the Listener writes the main
 TV's mode as 14 octal (interrupt enable and black on white, clock mode
 0), loads the default CPT sync program into the sync RAM and writes the
 vertical spacing register; it changes no keyboard or console state.
-After it the mouse is tracked for the rest of the session. Bit 2,
-black on white, inverts the display's polarity (`docs/device-contract.md` 8.3),
-so the page, which shows the inverse of bit 2, turns to light on dark.
+After it the mouse is tracked for the rest of the session, and bit 2
+turns the display, the page's included, to black on white
+(`docs/device-contract.md` 8.3).
 
 Upstream usim tracks the mouse without the call: it raises the Xbus
 interrupt at every tick whatever mode bit 3 holds

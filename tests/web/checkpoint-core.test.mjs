@@ -142,6 +142,8 @@ test("the release disk starts at the Listener, and a checkpoint over its saved d
     assert.equal(first.point, "listener");
     const screen = new Uint8Array(first.core.memory.buffer, first.core.lm_screen() >>> 0, first.core.lm_screen_size() >>> 0);
     assert.equal(createHash("sha256").update(screen).digest("hex"), pin.screen_sha256, "the pinned Listener screen");
+    /* Taken after (si:setup-cpt) (design.md 11.2): mode bits 3-0 are 14 octal, the frame interrupt enabled and black on white. */
+    assert.equal(first.core.lm_tv_mode() & 0o17, 0o14, "TV mode bits 3 and 2 set, 1 and 0 clear");
     first.core.lm_run(100_000n, 0n);
     await first.checkpointer.take();
     const checkpoint = saveState(first.core);

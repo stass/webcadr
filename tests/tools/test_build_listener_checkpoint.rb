@@ -42,6 +42,19 @@ class TestBuildListenerCheckpoint < Minitest::Test
 
   def teardown = FileUtils.remove_entry(@dir)
 
+  # The image carries its place in the log it ran, and a run resumed from
+  # it (lm boot --load-state, the browser tests) continues with events of
+  # its own after the boundary: the pin's log ends before it.
+  def test_the_shipped_pins_event_log_ends_before_its_boundary
+    root = File.expand_path("../..", __dir__)
+    pin = JSON.parse(File.read(File.join(root, "web/listener-checkpoint.json")), symbolize_names: true)
+    counts = File.readlines(File.join(root, pin[:events]), chomp: true)
+                 .reject { _1.empty? || _1.start_with?("#") }
+                 .map { Integer(_1.split.first, 10) }
+    refute_empty counts
+    assert_operator counts.max, :<, pin[:boundary]
+  end
+
   def test_a_reproducible_build_matching_its_pin_is_copied_out
     write_pin(size: 11, sha256: Digest::SHA256.hexdigest("image 12345"), screen_sha256: Digest::SHA256.hexdigest("screen"))
     _, err, status = build

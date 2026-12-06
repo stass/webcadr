@@ -502,7 +502,7 @@ web-release-files: web
 LISTENER_CHECKPOINT := $(WEB_DIR)/assets/listener-sys-100-0.state
 LISTENER_WORK       := $(BUILD)/listener-checkpoint
 LISTENER_INPUTS     := web/listener-checkpoint.json tools/build-listener-checkpoint \
-	tests/fixtures/100/typed-session.events tests/fixtures/100/microload/promh.mcr
+	tests/fixtures/100/listener-checkpoint.events tests/fixtures/100/microload/promh.mcr
 
 web-checkpoint: $(LISTENER_CHECKPOINT)
 

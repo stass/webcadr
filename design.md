@@ -836,7 +836,10 @@ interrupt is enabled, the microcode tracks the mouse at every frame of
 an idle Listener, and the screen is black on white, with nothing for
 the user to type (device contract 7.3, 8.2, 8.3). The keys are the ones
 the reference recorded for the pointer session
-(`tests/fixtures/100/pointer-session.events`). A cold boot starts from
+(`tests/fixtures/100/pointer-session.events`); after the form's value is
+printed the build presses CLEAR SCREEN, so the Listener the page shows
+first holds only its prompt. The build's log is
+`tests/fixtures/100/listener-checkpoint.events`. A cold boot starts from
 power-on without them: it shows white on black and tracks the mouse
 only at disk completions until the user runs `(si:setup-cpt)`
 (docs/compatibility.md, The display and the mouse after a cold boot).

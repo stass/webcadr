@@ -1,8 +1,8 @@
 {
   "file": "listener-sys-100-0.state",
   "boundary": 225000000,
-  "events": "tests/fixtures/100/typed-session.events",
-  "size": 23900616,
-  "sha256": "913cba7b78c6094cd9973e263df6f12dc0721784f139241e9e7cacd51bfdd789",
-  "screen_sha256": "51abbff97b4e9e9fb3f0900abca495ce03c12cb99a73dc02a8a15f96c461d28e"
+  "events": "tests/fixtures/100/listener-checkpoint.events",
+  "size": 23944992,
+  "sha256": "bb0269db6fb6e6ca245661961fb4b507ce4d12cacf2b7eb817288268bf433b3d",
+  "screen_sha256": "54d8d281c316bab9c4dc351c50ff35bd9e73d89f46c555a5c1c8906ec3e3fbad"
 }

@@ -104,10 +104,10 @@ export const TOUR: readonly TourSection[] = [
       { title: "Peek at the running system",
         steps: ["Press ", k("system"), ", then ", k("P"), "; then ", k("Space"), " and ", k("P"), "."],
         see: ["A live table of every process, its state, priority and how recently it ran. ", k("Q"), " quits."] },
-      { title: "Wake up the mouse and open the System menu",
-        steps: ["Type ", t("(si:setup-cpt)"), " once, then click the right button twice, quickly."],
-        see: ["The System menu: Windows, This window and Programs. Without (si:setup-cpt) the mouse does nothing " +
-          "at an idle Listener."] },
+      { title: "Open the System menu",
+        steps: ["Click the right button twice, quickly. After a cold boot, type ", t("(si:setup-cpt)"), " once first."],
+        see: ["The System menu: Windows, This window and Programs. After a cold boot the mouse does nothing at an " +
+          "idle Listener until (si:setup-cpt) runs; the shipped start has already run it."] },
     ],
   },
   {
@@ -158,7 +158,7 @@ export const TOUR: readonly TourSection[] = [
         see: ["A bundle of lines sweeps and bounces across the Listener, drawn with XOR. Any key stops it."] },
       { title: "The worm", steps: ["Type ", t("(hacks:worm)"), ", then press ", k("P"), "."],
         see: ["Gosper and Holloway's fractal, and worms crawling over it. Any key stops them; ", k("Abort"), " leaves."] },
-      { title: "The demo menu", steps: ["Type ", t("(si:setup-cpt)"), " first, then ", t("(hacks:demo)"), "."],
+      { title: "The demo menu", steps: ["Type ", t("(hacks:demo)"), " (after a cold boot, ", t("(si:setup-cpt)"), " first)."],
         see: ["A menu of every demo (Qix, Worm, Life, Escher, Rotate and more): point at one and click the left " +
           "button. Not every demo runs: some stop the machine at an operation the emulator does not implement."] },
     ],

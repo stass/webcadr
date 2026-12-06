@@ -38,7 +38,7 @@ function deliver(rows, screen) {
 // The screen's bits as the page's pixels show them under its polarity.
 function bitsOf(screen) {
   const rgba = new Uint32Array(screen.pixels.buffer);
-  const one = screen.blackOnWhiteShown ? BLACK : WHITE;
+  const one = screen.blackOnWhite ? BLACK : WHITE;
   const words = new Uint32Array(SCREEN_WORDS);
   rgba.forEach((p, i) => { if (p === one) words[i >>> 5] |= 1 << (i & 31); });
   return words;
@@ -108,23 +108,25 @@ test("a TV memory smaller than the screen is refused", () => {
   assert.throws(() => new ScreenRows().note(new Uint32Array(SCREEN_WORDS - 1), 0), RangeError);
 });
 
-test("the page's pixels show the frames' bits with mode bit 2 inverted: a 1 bit black on white with it clear, white on black with it set", () => {
+test("the page's pixels show the polarity mode bit 2 selects: a 1 bit white on black with it clear, black on white with it set", () => {
   const rows = new ScreenRows();
   const screen = new Screen();
   const rgba = new Uint32Array(screen.pixels.buffer);
-  assert.ok(rgba.every((p) => p === WHITE), "before the first frame the screen shows 0 bits, white");
-  assert.equal(screen.blackOnWhiteShown, true);
+  assert.ok(rgba.every((p) => p === BLACK), "before the first frame the screen shows 0 bits, black");
+  assert.equal(screen.blackOnWhite, false);
   const m = memory({ 0: 0b101, [LINE_WORDS * 962 + 23]: 0x80000000 });
   rows.note(m, 0);
   deliver(rows, screen);
-  assert.equal(screen.blackOnWhiteShown, true);
-  assert.deepEqual([...rgba.subarray(0, 4)], [BLACK, WHITE, BLACK, WHITE]);
-  assert.equal(rgba[SCREEN_WIDTH * SCREEN_HEIGHT - 1], BLACK);
+  assert.equal(screen.blackOnWhite, false);
+  assert.deepEqual([...rgba.subarray(0, 4)], [WHITE, BLACK, WHITE, BLACK]);
+  assert.equal(rgba[SCREEN_WIDTH * SCREEN_HEIGHT - 1], WHITE);
   rows.note(m, 0o4);
   const { span } = deliver(rows, screen);
   assert.deepEqual(span, { top: 0, bottom: SCREEN_HEIGHT }, "a new polarity repaints every row");
-  assert.equal(screen.blackOnWhiteShown, false);
-  assert.deepEqual([...rgba.subarray(0, 4)], [WHITE, BLACK, WHITE, BLACK]);
+  assert.equal(screen.blackOnWhite, true);
+  assert.deepEqual([...rgba.subarray(0, 4)], [BLACK, WHITE, BLACK, WHITE]);
+  assert.equal(rgba[SCREEN_WIDTH * SCREEN_HEIGHT - 1], BLACK);
+  assert.equal(rgba[SCREEN_WIDTH * 500], WHITE, "a row no frame changed is repainted in the new polarity");
   m[LINE_WORDS * 3] = 1;
   m[LINE_WORDS * 8] = 1;
   rows.note(m, 0o4);

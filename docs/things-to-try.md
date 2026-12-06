@@ -163,11 +163,12 @@ Status) are one letter each; `Q` quits. `system` then `L` returns to the
 Listener.
 Source: `sys/window/peek.lisp:230`; observed (runs `peek`, `peekp`).
 
-### 15. Wake up the mouse and open the System menu
+### 15. Open the System menu
 
 The mouse is followed at an idle Listener only once the TV's frame
-interrupt is on. Type `(si:setup-cpt)` once. Then click the right
-button twice, quickly: the System menu comes up, with Windows (Create,
+interrupt is on, which `(si:setup-cpt)` turns on. The page's shipped
+start has already run it; after a cold boot, type `(si:setup-cpt)` once
+first. Click the right button twice, quickly: the System menu comes up, with Windows (Create,
 Select, Split Screen, Layouts, Edit Screen), This window (Kill, Refresh,
 Bury, ...) and Programs (Lisp, Edit, Inspect, Trace, Emergency Break).
 The line above the who-line says what the buttons do where the mouse
@@ -268,7 +269,7 @@ Source: `sys/demo/worm.lisp:41`, `:158`; observed (runs `worm`,
 
 ### 27. The demo menu
 
-Type `(si:setup-cpt)` first (item 15), then `(hacks:demo)`. A menu of
+Type `(hacks:demo)` (after a cold boot, `(si:setup-cpt)` first: item 15). A menu of
 every demo in the HACKS package comes up beside the mouse: Qix, Worm,
 Worm-Trails, Life, Escher, Birds, Lexiphage, Rotate and more. Point at
 one and click with the left button: Rotate, for one, turns a block of

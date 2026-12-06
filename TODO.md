@@ -85,33 +85,6 @@ that falls outside or between its packages.
   at an idle Listener only after `(si:setup-cpt)` sets the TV's interrupt
   enable (E12, Idle mouse tracking); a watched run (method in E12) of
   such a session would observe them and settle the clock row.
-- [Medium] Listener checkpoint (`tools/build-listener-checkpoint`,
-  `web/listener-checkpoint.json`, `Makefile` `LISTENER_INPUTS`; design.md
-  11.2): the build's session types
-  `(si:setup-cpt)` and Return after the date. A new fixture,
-  `tests/fixtures/100/listener-checkpoint.events`, holds the lines of
-  `tests/fixtures/100/pointer-session.events` below count 170,000,000
-  (its header, the date and the 30 key lines at 161,000,000-161,000,037,
-  as the reference recorded them); the pin's `events` names it and
-  `LISTENER_INPUTS` lists it in place of the typed session. The
-  boundary stays 225,000,000 (provisional: a person checks at
-  `make pin-web-checkpoint` that the screen shows the Listener idle
-  after the form's value; if not, the boundary moves later until it
-  does). `size`, `sha256` and `screen_sha256` are pinned again. Tests:
-  a test of the builder that the pin's event log ends before its
-  boundary; `lm state` on the checkpoint shows TV mode 14 (bits 3 and
-  2) and interrupt status bit 14 clear between frames; the page's
-  browser test that a click on the shipped checkpoint reaches the
-  window system with nothing typed.
-- [Medium] Page polarity (`web/screen.ts`, its tests in `tests/web/`;
-  device contract 8.3): paint the polarity TV mode bit 2 selects (a 1
-  bit black on white with the bit set, white on black with it clear),
-  not its inverse; drop the inversion's comment and the
-  `blackOnWhiteShown` negation. Lands with or after the checkpoint
-  item, so the shipped start is black on white. Tests: the screen tests
-  expect black on white for bit 2 set and white on black for it clear,
-  and a change of bit 2 repaints every row; a browser test that the
-  shipped checkpoint's first frame is black on white.
 - [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
   store need-fetch; each step derives it from LC, byte mode and a
   flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;
