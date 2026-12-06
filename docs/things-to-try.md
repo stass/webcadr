@@ -30,9 +30,13 @@ screen, or in the **Keys** pop-up on a narrow window. The function keys
 F1 to F11 press keys a PC lacks: those the table gives a PC key, and F10
 BREAK and F11 CALL; each keycap names its function key in a corner. On a
 Mac hold Fn with them; a browser may keep F11 for itself. The mouse
-moves the machine's mouse by its motion over the screen: to reach the
-far side, leave the screen and come back in. The keycaps carry the Space
-Cadet's legends:
+moves the machine's mouse by its motion over the screen, not to its
+place, so while the machine runs the page hides its own pointer there
+and the Lisp Machine's arrow is the only one. When the arrow stops short
+of an edge and the page's pointer appears beside the screen, let go of
+the buttons, leave the screen and come back in, as you would lift a
+mouse off its pad: with no button held, motion outside the screen does
+not move the arrow. The keycaps carry the Space Cadet's legends:
 
 | Key | Keycap | PC key | What it does |
 | --- | --- | --- | --- |

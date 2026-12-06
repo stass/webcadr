@@ -64,6 +64,8 @@ export interface PageView {
   exportButton: Pick<HTMLButtonElement, "disabled">;
   /* The run light on the monitor's chin: its class and words follow the page's phase (Page.showPhase). */
   light: Pick<HTMLElement, "className" | "title" | "setAttribute">;
+  /* The screen: its data-phase is the page's phase (Page.showPhase), which the style reads for its pointer. */
+  screen: Pick<HTMLElement, "dataset">;
   /* Asks the user a yes-or-no question (window.confirm). */
   confirm(question: string): boolean;
   /* Asks the user about a finished download (web/transfers.ts); closing the question answers discard. */
@@ -479,7 +481,7 @@ export class Page {
     this.view.storage.textContent = `Disk: ${this.storage.text}${kept}`;
   }
 
-  /* The one way progress moves, so the run light and the Type it buttons always show the phase. */
+  /* The one way progress moves, so the run light, the Type it buttons and the screen always show the phase. */
   private advance(progress: Progress): void {
     this.progress = progress;
     this.showPhase();
@@ -490,9 +492,14 @@ export class Page {
    * failed (a stop is a failure), dark before then. Its words are its
    * accessible name and tooltip; the status line stays the live region.
    * The Help panel's Type it buttons work only while the machine runs.
+   * The screen carries the phase as data-phase, and the style hides the
+   * host pointer over it while the machine runs: the guest's mouse moves
+   * by the pointer's motion, not to its place, so a shown host pointer
+   * would drift from the Lisp Machine's own arrow.
    */
   private showPhase(): void {
     for (const button of this.view.typeButtons) button.disabled = this.phase !== "running";
+    this.view.screen.dataset.phase = this.phase;
     const { state, words } = LIGHT[this.phase];
     this.view.light.className = state;
     this.view.light.title = words;

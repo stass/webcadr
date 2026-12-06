@@ -112,6 +112,7 @@ const page = new Page({
   storage: byId<HTMLElement>("storage"),
   exportButton,
   light: byId<HTMLElement>("run-light"),
+  screen: canvas,
   confirm: (text) => confirm(text),
   ask,
   save: saveFile,

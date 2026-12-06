@@ -320,6 +320,14 @@ dialog button { margin-right: 6px; }
 #screen { touch-action: none; }
 
 /*
+ * While the machine runs, the Lisp Machine's arrow is the only pointer over
+ * the screen: the guest's mouse moves by the host pointer's motion, not to
+ * its place, so a host pointer shown there would drift from the arrow.
+ * web/page.ts sets data-phase from the page's phase.
+ */
+#screen[data-phase="running"] { cursor: none; }
+
+/*
  * The text sink: invisible, at the screen's top left so a browser that
  * scrolls a focused field into view scrolls to the screen, and at 16px
  * so iOS does not zoom the page when it takes the focus.

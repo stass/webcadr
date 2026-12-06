@@ -66,7 +66,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
   login = { userName: "LISPM", autoLogin: true } } = {}) {
   const els = { status: new FakeElement(), notices: new FakeElement(),
     startButtons: [new FakeElement(), new FakeElement()], storage: new FakeElement(), exportButton: new FakeElement(),
-    light: new FakeElement(), typeButtons: [new FakeElement(), new FakeElement()] };
+    light: new FakeElement(), screen: new FakeElement(), typeButtons: [new FakeElement(), new FakeElement()] };
   els.startButtons.forEach((button) => (button.disabled = true));
   els.exportButton.disabled = true;
   const pending = [];
@@ -360,6 +360,26 @@ test("the run light is dark until the machine runs, lit while it runs and red on
   const q = fakePage();
   q.page.fail("early");
   assert.equal(q.els.light.className, "failed", "a page that fails before starting shows red");
+});
+
+test("the host pointer is hidden over the screen only while the machine runs", async () => {
+  const css = readFileSync(new URL("../../web/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const hiding = [...css.matchAll(/([^{}]*)\{[^}]*cursor:\s*none[^}]*\}/g)].map((rule) => rule[1].trim());
+  assert.deepEqual(hiding, ['#screen[data-phase="running"]'], "only the running screen hides the pointer");
+  const p = fakePage();
+  const phase = () => p.els.screen.dataset.phase;
+  assert.equal(phase(), "loading");
+  p.page.ready();
+  assert.equal(phase(), "waiting", "before Start");
+  await p.page.startRelease(true);
+  assert.equal(phase(), "starting");
+  p.fromWorker({ type: "started", from: "power-on", peer: true });
+  assert.equal(phase(), "running");
+  p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
+  assert.equal(phase(), "failed", "a stopped machine shows the pointer again");
+  const q = fakePage();
+  q.page.fail("early");
+  assert.equal(q.els.screen.dataset.phase, "failed");
 });
 
 test("the release disk and a picked disk are handed to the worker, the picked one's buffer transferred", async () => {
@@ -784,6 +804,7 @@ test("the page wires its worker and waits for a disk choice, with no hook unless
   assert.equal(elements["run-light"].className, "off");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true } });
   assert.equal(elements["run-light"].className, "on", "the document's run light is the page's");
+  assert.equal(elements.screen.dataset.phase, "running", "the document's screen carries the page's phase");
   assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
   assert.equal(TEST_HOOK_GLOBAL in window, false);
   window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "boom" }));
