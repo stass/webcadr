@@ -839,7 +839,13 @@ The worker checkpoints a running machine two minutes after the last
 checkpoint, and sooner once the guest has written to the disk and the
 disk has then stayed unchanged for five seconds, so a file saved in the
 local file system survives a reload; a disk that keeps changing, as
-under the collector, waits for the two minutes. Both are taken alike:
+under the collector, waits for the two minutes. A machine whose disk is
+ahead of the saved overlay before its first slice, which only the
+shipped checkpoint's is (its image holds the blocks its build wrote), is
+checkpointed then, so the pass that saves those blocks is that
+checkpoint's and a reload after an ordinary session resumes it (a tab
+that ends between the pass and the image's write still leaves the disk
+without a checkpoint; docs/compatibility.md). All three are taken alike:
 paired with the overlay's write-behind pass, reported to the page when
 not stored, and not taken once the saved disk has stopped. The page
 also saves the session itself (`web/autosuspend.ts`): the worker holds
@@ -882,12 +888,18 @@ an idle Listener, and the screen is black on white, with nothing for
 the user to type (device contract 7.3, 8.2, 8.3). The keys are the ones
 the reference recorded for the pointer session
 (`tests/fixtures/100/pointer-session.events`); after the form's value is
-printed the build presses CLEAR SCREEN, so the Listener the page shows
-first holds only its prompt. The build's log is
+printed the build types `(progn (send terminal-io ':clear-screen) (print-herald) (values))`
+and Return, which clears the Listener's window, prints the boot banner
+and returns no value, so the Listener the page shows first holds only
+the banner. The build's log is
 `tests/fixtures/100/listener-checkpoint.events`. A cold boot starts from
 power-on without them: it shows white on black and tracks the mouse
-only at disk completions until the user runs `(si:setup-cpt)`
-(docs/compatibility.md, The display and the mouse after a cold boot).
+only at disk completions until `(si:setup-cpt)` runs. The page's cold
+boot of the release disk ends as the build does: with the peer attached,
+once the boot has had the boundaries the build gives it to reach the
+Listener, the page types `(si:setup-cpt)` and Return, the same banner form and
+Return, then the automatic login (`web/login.ts`; docs/compatibility.md,
+The display and the mouse after a cold boot).
 
 Since saved time does not pass for the guest (8.2), a resumed image's time
 of day is behind by the time it spent saved, unless the guest asks the

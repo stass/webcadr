@@ -1056,7 +1056,26 @@ that falls outside or between its packages.
   only together with host checkpoints (one commit per save) so a saved
   session always pairs; not needed while ordinary use writes no blocks
   (results 2026-12-05-disk-write-rate); revisit if collector-heavy or long
-  paging sessions on the page lose their session.
+  paging sessions on the page lose their session. Every checkpoint lands
+  its pass before its slot: a tab that ends between the two (the shipped
+  Listener's first checkpoint at the start, or a reload during a hide save
+  after a guest's write) leaves the overlay ahead of both slots and the
+  next load cold boots. Writing the slot first and resuming whichever slot
+  names the saved generation would close it by construction.
+- [Low] web/checkpoint.ts Checkpointer.started, web/block-store.ts: the
+  first checkpoint of a start from the shipped Listener checkpoint copies
+  its 21,340 blocks into the overlay and is stored about 12 to 15 s after
+  the load in headless Chromium; a reload before then starts from the
+  shipped checkpoint again and loses what was typed. Counting the shipped
+  checkpoint's blocks as part of the base disk, rather than copying them,
+  would make that first save as small as any other.
+- [Medium] web/login.ts COLD_BOOT_SETUP, web/page.ts typeText: the cold
+  boot's setup waits fixed boundary counts taken from the deterministic
+  build, while the page's guest time follows the host clock, so a fast
+  host may reach 161,000,000 before the Listener reads; a guest signal
+  (the Listener's first read) would replace the counts. Help's Type it
+  queues behind the setup and the login without dropping them or saying
+  so; decide whether it drops them as a key does.
 - [Low] web/main.ts, web/style.css: the Keys pop-up takes focus off the
   screen and does not close on Escape; on short wide windows (about
   1200x420) the key clusters clip their rows.

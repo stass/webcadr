@@ -2,7 +2,7 @@
   "file": "listener-sys-100-0.state",
   "boundary": 225000000,
   "events": "tests/fixtures/100/listener-checkpoint.events",
-  "size": 23944992,
-  "sha256": "bb0269db6fb6e6ca245661961fb4b507ce4d12cacf2b7eb817288268bf433b3d",
-  "screen_sha256": "54d8d281c316bab9c4dc351c50ff35bd9e73d89f46c555a5c1c8906ec3e3fbad"
+  "size": 23984208,
+  "sha256": "ae3297146f30bf9635f823add9145a31d4ad4d08654bfe0e8394540f72e7eead",
+  "screen_sha256": "21f5659afb6fe9aef79b18391541cd11e920c8051a15a8f48dc968079ce538c6"
 }

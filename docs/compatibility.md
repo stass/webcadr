@@ -94,13 +94,27 @@ reset: the bus reset it causes clears only mode bit 4, so a cold boot
 signalled on a running machine keeps the bits it had (device contract 5,
 8.3).
 
+The page ends a cold boot of the release disk as the shipped
+checkpoint's build does, when the Chaosnet peer is attached
+(web/login.ts COLD_BOOT_SETUP). It has no signal that the Listener
+reads, so at boundary 161,000,000, where the build types it, it types
+`(si:setup-cpt)` and Return; 19,000,000 boundaries later
+`(progn (send terminal-io ':clear-screen) (print-herald) (values))` and
+Return, so the Listener shows only the boot banner black on white with the mouse tracked; and then the
+automatic login when it is on. The page's own typing goes through the
+soft keyboard's text path (web/typing.ts), and a key the user types
+first drops what is not yet typed, with a notice. Without the peer the
+boot asks for the date, and on a disk the user picked the page cannot
+know what reads, so it types nothing; a session the machine checkpointed
+before the setup was typed resumes without it.
+
 A state image keeps the mode it was saved with. A host checkpoint saved
-from a machine that never ran `(si:setup-cpt)`, after a cold boot or from
-any state image taken without it, resumes white on black with the mouse
-idle, and so does a saved disk that cold boots: only the shipped Listener
-checkpoint, resumed over a disk with no saved overlay, starts black on
-white. Running `(si:setup-cpt)`, or resetting the disk's overlay, changes
-it. The page's status line says when it resumed a saved session rather
+from a machine that never ran `(si:setup-cpt)`, after a native cold boot,
+a cold boot whose setup the user's key dropped, or from any state image
+taken without it, resumes white on black with the mouse idle. Running
+`(si:setup-cpt)`, or resetting the disk's overlay, changes it.
+
+The page's status line says when it resumed a saved session rather
 than the shipped checkpoint, with the date the session was saved, and
 says that an older version of the page made it when the session descends
 from another shipped checkpoint or was saved without a record of its
@@ -115,7 +129,14 @@ leaves the held checkpoint as the resume point until the next save, so a
 reload within two minutes of continuing, with no disk write since,
 resumes the older state. The disk overlay is saved by its own
 write-behind pass, so a guest's disk write after the last checkpoint keeps
-that checkpoint from loading and the next load cold boots. The question on
+that checkpoint from loading and the next load cold boots. A machine
+started from the shipped checkpoint, whose image holds the blocks its
+build wrote, is checkpointed before its first slice, so those blocks are
+saved with a checkpoint beside them and a reload resumes the session.
+A tab that ends while a checkpoint's own blocks are saved and before its
+image is (at the start, while the shipped image's blocks and then the
+image are written, or a hide save after a guest's disk write) still leaves a saved disk with no checkpoint that
+loads, and the next load cold boots. The question on
 closing is the browser's own, shown only after the user interacted with
 the page and mostly not on phones. A machine whose disk's changes are kept
 in memory only cannot be paused or suspended.

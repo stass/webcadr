@@ -211,6 +211,8 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     await servePack(core, index);
     post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note,
       checkpoints: checkpointer !== undefined });
+    /* Before the first slice, so the shipped Listener's blocks are saved with a checkpoint beside them. */
+    checkpointer?.started();
     loop.start();
     if (message.offerT1) void tierUp(core, loop, assets);
   } catch (error) {

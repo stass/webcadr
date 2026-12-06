@@ -22,6 +22,13 @@
 // file saved in the local file system survives a reload, while a disk the
 // collector keeps writing is left to the periodic checkpoint.
 //
+// A machine whose disk is ahead of the saved overlay before its first
+// slice is checkpointed then (Checkpointer.started). In practice only a
+// start from the shipped Listener checkpoint is ahead: its image holds the blocks its build
+// wrote, which the write-behind would otherwise save within a second of
+// the start with no checkpoint beside them, and a reload before the next
+// checkpoint would find a saved disk with none and cold boot it.
+//
 // The checkpoint lives in the overlay's directory, so a reset removes it
 // with the overlay. It is two slot files, CHECKPOINT_FILES, written
 // alternately: a write truncates the older slot, writes the image after
@@ -248,7 +255,7 @@ export function resumedNote(resumed: SessionRecord | null, shipped: string, date
 export function startedText(start: StartPoint, resumed: SessionRecord | null, shipped: string,
   date: (ms: number) => string): string {
   switch (start) {
-    case "listener": return "the machine starts from the shipped Listener checkpoint; a cold boot is offered beside Start";
+    case "listener": return "the machine starts from the shipped Listener checkpoint; Cold boot boots the disk from power-on";
     case "power-on": return "the machine cold boots from power-on";
     case "checkpoint": return `the machine resumes ${resumedNote(resumed, shipped, date)}; ${RESET_TEXT}`;
   }
@@ -308,6 +315,18 @@ export class Checkpointer {
   }
 
   /*
+   * The machine is about to run its first slice: a disk ahead of the saved
+   * overlay (the shipped Listener's blocks) is checkpointed at once, before
+   * any slice ticks the write-behind, so the pass that saves those blocks
+   * is this checkpoint's. If it is not stored, the user is told, as for
+   * the checkpoints sliceEnded takes.
+   */
+  started(): void {
+    if (this.closed || this.writer.stopped) return;
+    if (this.writer.generation() !== this.writer.savedGeneration()) this.takeReporting();
+  }
+
+  /*
    * A slice ended: a checkpoint is due CHECKPOINT_MS after the last one was
    * asked for, or once the disk is at a generation other than that one's
    * and has stayed there for QUIET_MS, counted from the first slice that
@@ -326,6 +345,11 @@ export class Checkpointer {
     const periodic = now - this.lastTaken >= CHECKPOINT_MS;
     const quiet = generation !== this.asked && now - this.seenAt >= QUIET_MS;
     if (!periodic && !quiet) return;
+    this.takeReporting();
+  }
+
+  /* Takes a checkpoint the machine takes by itself, reporting one that is not stored. */
+  private takeReporting(): void {
     void this.take().then((result) => {
       if (!result.saved) this.report(`the machine is not checkpointed, so a reload cold boots: ${result.reason}`);
     });

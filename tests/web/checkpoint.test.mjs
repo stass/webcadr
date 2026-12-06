@@ -503,6 +503,72 @@ test("kill-and-reload resumes the checkpoint, and cold boots once the saved disk
   assert.equal(third.machine.state, 0);
 });
 
+/* The blocks the shipped Listener's image holds, written by its build: loading it leaves the disk this far ahead of a fresh overlay. */
+const LISTENER_BLOCKS = 3;
+
+/*
+ * A start as the worker makes one (web/worker.ts): the saved disk opened,
+ * resume with the shipped Listener on offer, the write-behind and a
+ * checkpointer, told the machine starts before its first slice. slice(ms)
+ * moves the clock and ends a slice for both, as the worker's sliceEnded
+ * does.
+ */
+async function start(storage) {
+  storage.endSession();
+  const store = await BlockStore.open(storage, new Uint8Array(BLOCKS * BLOCK_BYTES), DIGEST);
+  const disk = new Disk(new Uint8Array(BLOCKS * BLOCK_BYTES), store.generation);
+  const machine = new Machine(disk);
+  const slots = new CheckpointSlots(await storage.directory(OVERLAY_DIRECTORY));
+  const shipped = new Machine(new Disk(new Uint8Array(0), 0n));
+  shipped.state = 99;
+  const r = options(machine, { saved: { id: store.id, generation: store.generation, slots },
+    listener: async () => shipped.save() });
+  const from = await resume(r.options);
+  if (from === "listener") for (let b = 0; b < LISTENER_BLOCKS; b++) disk.write(b, 0x40 + b);
+  const s = { store, disk, machine, slots, reports: [], notices: r.notices, from };
+  s.writer = new WriteBehind(store, disk, (text) => s.reports.push(text));
+  const c = counted(s);
+  s.checkpointer = c.checkpointer;
+  s.saves = () => c.saves;
+  s.slice = (ms) => {
+    c.now += ms;
+    s.writer.sliceEnded(c.now);
+    c.checkpointer.sliceEnded();
+  };
+  c.checkpointer.started();
+  return s;
+}
+
+test("a session started from the shipped Listener is checkpointed before its first slice, so a reload after typing resumes it, not a cold boot", async () => {
+  const storage = new MemoryStorage();
+  const first = await start(storage);
+  assert.equal(first.from, "listener");
+  assert.equal(first.saves(), 1, "checkpointed before any slice");
+  /* The user types for three seconds, which writes nothing; the page is hidden and the tab reloads. */
+  for (let t = 0; t < 30; t++) first.slice(100);
+  first.writer.tick();
+  await first.checkpointer.close();
+  await first.store.idle();
+  assert.equal(first.store.generation, BigInt(LISTENER_BLOCKS));
+  storage.restart("keep");
+  const second = await start(storage);
+  assert.equal(second.from, "checkpoint");
+  assert.equal(second.machine.state, 99);
+  assert.deepEqual(second.notices, []);
+  assert.deepEqual(first.reports, []);
+});
+
+test("a resumed session, level with its saved disk, takes no checkpoint at the start", async () => {
+  const storage = new MemoryStorage();
+  const first = await start(storage);
+  await first.checkpointer.close();
+  storage.restart("keep");
+  const second = await start(storage);
+  assert.equal(second.from, "checkpoint");
+  assert.equal(second.saves(), 0);
+  await second.checkpointer.close();
+});
+
 test("writes the guest makes during a checkpoint's pass are saved after it, with no slice to tick", async () => {
   const storage = new MemoryStorage();
   const s = await session(storage);

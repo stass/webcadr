@@ -52,7 +52,7 @@ export const RESET_QUESTION = "Discard your saved session and disk changes and s
 
 /* What Cold boot asks before the page boots the disk from power-on, its saved changes kept. */
 export const COLD_BOOT_QUESTION = "Boot your disk from power-on? This takes about a minute; the screen starts white on " +
-  "black and the mouse needs (si:setup-cpt), as on the real machine.";
+  "black, and once the Listener is up the page types (si:setup-cpt) and (print-herald), as the shipped checkpoint has.";
 
 const mebibytes = (bytes: number) => `${(bytes / 2 ** 20).toFixed(1)} MiB`;
 
@@ -393,7 +393,7 @@ export class Page {
         this.view.exportButton.disabled = false;
         this.checkpoints = message.checkpoints;
         this.session.started(message.from === "checkpoint");
-        return this.login.started(message.from, message.peer);
+        return this.login.started(message.from, message.peer, this.disk === RELEASE);
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
         const s = (this.lastRun = message.status);

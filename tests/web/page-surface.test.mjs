@@ -285,7 +285,7 @@ test("the Help panel's Type it buttons work only while the machine runs", () => 
   const disabled = () => p.els.typeButtons.map((button) => button.disabled);
   assert.deepEqual(disabled(), [true, true], "disabled from the start");
   p.page.typeText("(+ 1 2)");
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: false, note: "", checkpoints: true });
   assert.deepEqual(disabled(), [false, false]);
   p.fromWorker({ type: "status", status });
   assert.deepEqual(p.typed, [], "text given before the machine ran is not typed");
@@ -907,7 +907,7 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   const buttons = descendants(elements["help-body"]).filter((element) => element.textContent === "Type it");
   assert.ok(buttons.length > 28, "a Type it button for every form of the tour");
   assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "", checkpoints: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true } });
   assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
   /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each item's steps, then what you see. */
   const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])

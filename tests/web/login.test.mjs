@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Keyboard, Latches, TextInput } from "../../web/input.ts";
-import { AUTO_LOGIN_KEY, AutoLogin, FIRST_AFTER, loginForm, readLoginSettings, shouldLogIn,
-  USER_NAME_DEFAULT, USER_NAME_KEY, validUserName, writeLoginSetting } from "../../web/login.ts";
+import { AUTO_LOGIN_KEY, AutoLogin, COLD_BOOT_SETUP, FIRST_AFTER, loginForm, readLoginSettings, shouldLogIn,
+  shouldSetUp, USER_NAME_DEFAULT, USER_NAME_KEY, validUserName, writeLoginSetting } from "../../web/login.ts";
 import { PacedTyping, PIECE, SPACING } from "../../web/typing.ts";
 import { KEY_WORDS } from "./peer-session.mjs";
 
@@ -29,16 +29,23 @@ const recording = (settings = { userName: USER_NAME_DEFAULT, autoLogin: true }) 
   return { login, typing, typed, notices };
 };
 
-test("the page logs in only from the shipped Listener checkpoint with the peer attached", () => {
-  assert.equal(shouldLogIn("listener", true), true);
-  assert.equal(shouldLogIn("listener", false), false);
-  assert.equal(shouldLogIn("power-on", true), false);
-  assert.equal(shouldLogIn("checkpoint", true), false);
+test("the page logs in only from the shipped Listener checkpoint or a release disk's cold boot with the peer attached", () => {
+  assert.equal(shouldLogIn("listener", true, true), true);
+  assert.equal(shouldLogIn("listener", false, true), false);
+  assert.equal(shouldLogIn("power-on", true, true), true);
+  assert.equal(shouldLogIn("power-on", true, false), false, "a picked disk's cold boot");
+  assert.equal(shouldLogIn("power-on", false, true), false);
+  assert.equal(shouldLogIn("checkpoint", true, true), false);
+  assert.equal(shouldSetUp("power-on", true, true), true);
+  assert.equal(shouldSetUp("power-on", true, false), false);
+  assert.equal(shouldSetUp("power-on", false, true), false);
+  assert.equal(shouldSetUp("listener", true, true), false);
+  assert.equal(shouldSetUp("checkpoint", true, true), false);
 });
 
 test("from the Listener checkpoint with the peer the form is typed once, after the first boundaries pass", () => {
   const r = recording();
-  r.login.started("listener", true);
+  r.login.started("listener", true, true);
   r.typing.status(5n);
   r.typing.status(5n + FIRST_AFTER - 1n);
   assert.deepEqual(r.typed, []);
@@ -49,24 +56,80 @@ test("from the Listener checkpoint with the peer the form is typed once, after t
   assert.equal(r.typed.length, 1);
 });
 
-test("a cold boot, a saved checkpoint, no peer or the setting off types nothing", () => {
-  for (const [from, peer, autoLogin] of [["power-on", true, true], ["checkpoint", true, true],
-    ["listener", false, true], ["listener", true, false]]) {
+/* Runs statuses every SPACING boundaries from 0 until at boundaries have passed. */
+const runTo = (r, at) => {
+  for (let icount = 0n; icount <= at; icount += SPACING) r.typing.status(icount);
+};
+const SETUP_TEXT = COLD_BOOT_SETUP.map(({ text }) => text).join("");
+const SETUP_LENGTH = COLD_BOOT_SETUP.reduce((sum, { wait }) => sum + wait, 0n);
+
+test("a cold boot with the peer types (si:setup-cpt) and the banner's form, each after its wait, then logs in", () => {
+  const r = recording();
+  r.login.started("power-on", true, true);
+  runTo(r, COLD_BOOT_SETUP[0].wait - SPACING);
+  assert.deepEqual(r.typed, [], "nothing before the boot has reached the Listener");
+  runTo(r, SETUP_LENGTH + 10n * FIRST_AFTER);
+  assert.equal(r.typed.join(""), `${SETUP_TEXT}(login 'lispm)`);
+  assert.equal(r.typed.at(-1), "(login 'lispm)", "the login is typed after the whole setup");
+  /* The banner form waits its own boundaries after (si:setup-cpt). */
+  const at = recording({ userName: "LISPM", autoLogin: false });
+  at.login.started("power-on", true, true);
+  runTo(at, COLD_BOOT_SETUP[0].wait + COLD_BOOT_SETUP[1].wait - 2n * SPACING);
+  assert.deepEqual(at.typed, [COLD_BOOT_SETUP[0].text], "the form not before its wait");
+  assert.equal(r.notices.length, 2);
+  assert.match(r.notices[0], /typed \(si:setup-cpt\) and \(print-herald\) into the cold-booted Listener/);
+  assert.match(r.notices[1], /^logged in as LISPM/);
+});
+
+test("a cold boot with the login off still sets up the Listener; a key typed first drops the setup and the login", () => {
+  let r = recording({ userName: "LISPM", autoLogin: false });
+  r.login.started("power-on", true, true);
+  runTo(r, SETUP_LENGTH + 10n * FIRST_AFTER);
+  assert.equal(r.typed.join(""), SETUP_TEXT);
+
+  r = recording();
+  r.login.started("power-on", true, true);
+  r.typing.status(0n);
+  r.typing.cancel();
+  runTo(r, SETUP_LENGTH + 10n * FIRST_AFTER);
+  assert.deepEqual(r.typed, []);
+  assert.match(r.notices[0], /did not finish setting up the cold-booted Listener/);
+  assert.match(r.notices[1], /did not log in/);
+
+  r = recording({ userName: "LISPM", autoLogin: false });
+  r.login.started("power-on", true, true);
+  runTo(r, COLD_BOOT_SETUP[0].wait);
+  r.typing.cancel();
+  runTo(r, SETUP_LENGTH + 10n * FIRST_AFTER);
+  assert.deepEqual(r.typed, ["(si:setup-cpt)\n"]);
+  assert.equal(r.notices.length, 1, "the rest dropped, told once");
+  assert.match(r.notices[0], /did not finish setting up/);
+});
+
+test("the setup's forms are typed as the reference recording's keys", () => {
+  const words = [];
+  new TextInput(null, new Latches(new Keyboard((event) => words.push(event.word)))).text(SETUP_TEXT);
+  assert.deepEqual(words, [...SETUP_TEXT].flatMap((c) => KEY_WORDS.get(c) ?? assert.fail(`no key for ${c}`)));
+});
+
+test("a saved checkpoint, no peer or the setting off types nothing", () => {
+  for (const [from, peer, autoLogin, release] of [["checkpoint", true, true, true], ["power-on", false, true, true],
+    ["power-on", true, true, false], ["listener", false, true, true], ["listener", true, false, true]]) {
     const r = recording({ userName: "LISPM", autoLogin });
-    r.login.started(from, peer);
+    r.login.started(from, peer, release);
     r.typing.status(0n);
     r.typing.status(100n * FIRST_AFTER);
-    assert.deepEqual(r.typed, [], `${from}, peer ${peer}, autoLogin ${autoLogin}`);
+    assert.deepEqual(r.typed, [], `${from}, peer ${peer}, autoLogin ${autoLogin}, release ${release}`);
     assert.deepEqual(r.notices, []);
   }
 });
 
 test("a second start in the same machine's life types nothing more", () => {
   const r = recording();
-  r.login.started("listener", true);
+  r.login.started("listener", true, true);
   r.typing.status(0n);
   r.typing.status(FIRST_AFTER);
-  r.login.started("listener", true);
+  r.login.started("listener", true, true);
   r.typing.status(10n * FIRST_AFTER);
   r.typing.status(20n * FIRST_AFTER);
   assert.deepEqual(r.typed, ["(login 'lispm)"]);
@@ -75,7 +138,7 @@ test("a second start in the same machine's life types nothing more", () => {
 test("a long form is typed in pieces, one a status, SPACING boundaries apart", () => {
   const name = "A23456789-123456789B";
   const r = recording({ userName: name, autoLogin: true });
-  r.login.started("listener", true);
+  r.login.started("listener", true, true);
   r.typing.status(0n);
   /* The count jumps past both boundaries at once: still one piece at this status. */
   r.typing.status(FIRST_AFTER + 5n * SPACING);
@@ -139,7 +202,7 @@ test("the keys typed for the form are the reference recording's keys for that te
     const keyboard = new Keyboard((event) => words.push(event.word));
     const typist = new TextInput(null, new Latches(keyboard));
     const r = recording({ userName: name, autoLogin: true });
-    r.login.started("listener", true);
+    r.login.started("listener", true, true);
     for (let at = 0n; r.notices.length === 0; at += FIRST_AFTER) r.typing.status(at);
     r.typed.forEach((piece) => typist.text(piece));
     const form = loginForm(name);

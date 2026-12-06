@@ -342,10 +342,10 @@ export class BlockStore {
     return this.pass !== undefined;
   }
 
-/* Resolves once the running pass, if any, has ended either way. */
-idle(): Promise<void> {
-  return this.pass ?? Promise.resolve();
-}
+  /* Resolves once the running pass, if any, has ended either way. */
+  idle(): Promise<void> {
+    return this.pass ?? Promise.resolve();
+  }
 
   /* A pass has failed or close() was called: the store saves nothing more this session. */
   get stopped(): boolean {
@@ -565,6 +565,11 @@ export class WriteBehind {
   /* The disk's write generation now. */
   generation(): bigint {
     return this.source.generation();
+  }
+
+  /* The write generation the saved overlay holds. */
+  savedGeneration(): bigint {
+    return this.store.generation;
   }
 
   close(): Promise<void> {

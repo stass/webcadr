@@ -13,6 +13,14 @@
 // localStorage and read when the machine starts. A key the user types
 // before the form is typed cancels it, so the page never types into a
 // line the user has begun or a window the user has switched to.
+//
+// A cold boot of the release disk (with the peer attached) ends as the shipped
+// checkpoint does (design.md 11.2): once the boot has reached the Listener
+// the page types (si:setup-cpt) and Return, which turns on the frame
+// interrupt, so the mouse tracks, and makes the screen black on white,
+// then a form that clears the screen and prints the boot banner, so the
+// Listener shows only the banner, and then the login form. A key the user types first
+// drops what is not yet typed, as it drops the login.
 
 import { PacedTyping } from "./typing.ts";
 
@@ -82,10 +90,45 @@ export function loginForm(userName: string): string {
 /*
  * Where the machine started (web/checkpoint.ts StartPoint) and whether the
  * Chaosnet peer is attached: the page logs in only from the shipped
- * Listener checkpoint, where nobody is logged in, and only with the peer,
- * which LOGIN asks for the init file.
+ * Listener checkpoint or a cold boot, where nobody is logged in, and only
+ * with the peer, which LOGIN asks for the init file.
  */
-export const shouldLogIn = (from: string, peer: boolean) => from === "listener" && peer;
+export const shouldLogIn = (from: string, peer: boolean, release: boolean) =>
+  (from === "listener" || (from === "power-on" && release)) && peer;
+
+/*
+ * Whether the page sets up a cold boot's Listener (COLD_BOOT_SETUP): only
+ * on the release disk, whose boot the shipped checkpoint's build ran, and
+ * only with the peer, which answers the boot's request for the date.
+ * Without it the boot asks the user for the date; on a disk the user
+ * picked the page cannot know what reads. Either way it types nothing.
+ */
+export const shouldSetUp = (from: string, peer: boolean, release: boolean) => from === "power-on" && peer && release;
+
+/*
+ * What the page types after a cold boot, in order. Each wait counts from
+ * the status at which the text before it was typed, the first from the
+ * machine's first status.
+ *
+ * The page has no signal that the Listener reads, so it waits the
+ * boundaries the checkpoint's build waits
+ * (tests/fixtures/100/listener-checkpoint.events): (si:setup-cpt) at
+ * 161,000,000, where the reference's recorded session typed it; the
+ * banner form 19,000,000 later, once that value is printed. The form
+ * clears the Listener's window, prints the boot banner and returns no
+ * value, so the screen holds the banner and nothing of what was typed.
+ *
+ * The waits are provisional on the page: the build runs on deterministic
+ * time, the page on the host's clock, so a boot that waits on guest time
+ * spends a host-dependent number of boundaries. A cold boot on the page
+ * (docs/compatibility.md) shows whether the Listener reads by 161,000,000;
+ * a boot slower than the wait only leaves the keys queued in the
+ * Listener's input, so the safe direction is a longer wait.
+ */
+export const COLD_BOOT_SETUP: readonly { text: string; wait: bigint }[] = [
+  { text: "(si:setup-cpt)\n", wait: 161_000_000n },
+  { text: "(progn (send terminal-io ':clear-screen) (print-herald) (values))\n", wait: 19_000_000n },
+];
 
 /*
  * The form's first piece goes at the first status FIRST_AFTER boundaries
@@ -95,11 +138,13 @@ export const shouldLogIn = (from: string, peer: boolean) => from === "listener" 
 export const FIRST_AFTER = 1_000_000n;
 
 /*
- * The login of one machine's life. started reads the settings and queues
- * the form on the page's typing (web/typing.ts) when they and shouldLogIn
- * allow and nothing has armed it before (the worker sends started once,
- * so this only makes a stray second one harmless). Once the form is typed
- * it tells the user; if a key the user types drops it first, it says so.
+ * The typing at the start of one machine's life. started queues a cold
+ * boot's setup (COLD_BOOT_SETUP) when shouldSetUp allows, then reads the
+ * settings and queues the login form on the page's typing (web/typing.ts)
+ * when they and shouldLogIn allow, and only when nothing has armed it
+ * before (the worker sends started once, so this only makes a stray
+ * second one harmless). Once a text is typed it tells the user; if a key
+ * the user types drops it first, it says so.
  */
 export class AutoLogin {
   private readonly settings: () => LoginSettings;
@@ -114,9 +159,11 @@ export class AutoLogin {
   }
 
   /* The machine started from from, with or without the peer. */
-  started(from: string, peer: boolean): void {
-    if (this.armed || !shouldLogIn(from, peer)) return;
+  started(from: string, peer: boolean, release: boolean): void {
+    if (this.armed) return;
     this.armed = true;
+    if (shouldSetUp(from, peer, release)) this.setUp();
+    if (!shouldLogIn(from, peer, release)) return;
     const { userName, autoLogin } = this.settings();
     if (!autoLogin) return;
     const form = loginForm(userName);
@@ -126,5 +173,23 @@ export class AutoLogin {
         "into the Listener (the user name is set in Settings)"),
       dropped: () => this.notice("the page did not log in: a key was typed first; (login 'name) logs in"),
     });
+  }
+
+  /* Queues COLD_BOOT_SETUP; a key that drops any of it before the last text is typed is told once. */
+  private setUp(): void {
+    let told = false;
+    const dropped = () => {
+      if (told) return;
+      told = true;
+      this.notice("the page did not finish setting up the cold-booted Listener: a key was typed first; " +
+        "(si:setup-cpt) turns the mouse on");
+    };
+    const last = COLD_BOOT_SETUP.length - 1;
+    COLD_BOOT_SETUP.forEach(({ text, wait }, i) => this.typing.add(text, {
+      wait,
+      dropped,
+      typed: i === last ? () => this.notice("the page typed (si:setup-cpt) and (print-herald) " +
+        "into the cold-booted Listener, as the shipped checkpoint's build does") : undefined,
+    }));
   }
 }
