@@ -562,6 +562,24 @@ runs
 `make check` and `make check-repro` with `CC=clang WASM_CC=clang
 WASM_LD=wasm-ld`.
 
+## Publishing the page
+
+`.github/workflows/pages.yml` publishes the page to GitHub Pages. CI does
+not fetch the release, so the site is built locally and carried by a
+GitHub release, never by a commit (CLAUDE.md, Licensing):
+
+    git diff --quiet HEAD && rm -rf build/web &&
+        make web-release LM_SOURCES=/path/to/sources
+    tar -czf site.tar.gz -C build/web .
+    gh release create site-$(git rev-parse --short HEAD) site.tar.gz \
+        --target $(git rev-parse HEAD) --title "Page build" \
+        --notes "The built page for this commit."
+    gh workflow run pages.yml -f tag=site-$(git rev-parse --short HEAD)
+
+Build from a clean, pushed commit: the checkpoint's source notice links
+it. The repository's Pages source is GitHub Actions. The page uses
+relative paths, so it is served from the repository's subpath.
+
 ## Which tests a change needs
 
 While developing, run only the tests for the area changed. Run `make check`

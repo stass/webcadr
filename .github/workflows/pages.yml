@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# Publishes the page to GitHub Pages from a built site that a release
+# carries. `make web-release` builds the site locally (it needs the
+# release sources, which CI does not fetch); its build/web tree is
+# uploaded as the asset site.tar.gz of a release, so the machine's
+# images never enter the repository's history. Run by hand with the
+# release's tag. Actions are pinned to commits; the comment names the
+# release each commit is.
+
+name: pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose site.tar.gz to publish"
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Fetch the built site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern site.tar.gz
+          mkdir site
+          tar -xzf site.tar.gz -C site
+          test -f site/index.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
