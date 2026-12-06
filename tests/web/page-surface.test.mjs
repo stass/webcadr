@@ -1070,3 +1070,13 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
   assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
   assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);
 });
+
+test("a phone lays the page out at its own width, the screen never wider than the console", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../web/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  assert.match(head, /<meta name="viewport" content="width=device-width, initial-scale=1">/,
+    "a viewport meta: without it a phone lays the page out at desktop width and shrinks it");
+  assert.doesNotMatch(head, /user-scalable\s*=\s*no|maximum-scale/, "the reader may still zoom");
+  assert.match(css, /#console\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "one column no wider than the window");
+});
