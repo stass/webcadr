@@ -463,9 +463,17 @@ WEB_CODE   := web/index.html web/licenses.html web/style.css $(WEB_STAGE)/main.j
 	$(WEB_STAGE)/worker.js $(WASM_CORE)
 WEB_FILES  := $(WEB_DIR)/index.html \
 	$(WEB_DIR)/assets/promh.mcr $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt \
+	$(WEB_DIR)/ucode-labels-323.txt \
 	$(patsubst web/fonts/%,$(WEB_DIR)/fonts/%,$(WEB_FONTS))
 
 web: $(WEB_FILES)
+
+# The Inside view's microcode routine names (docs/inside-view.md 7.2):
+# the profile table, page material served beside the page under a fixed
+# name (web/micro-labels.ts LABELS_FILE), which the page checks on load.
+$(WEB_DIR)/ucode-labels-323.txt: profiles/100/ucode-labels.txt
+	@mkdir -p $(@D)
+	cp $< $@
 
 $(WEB_STAGE)/main.js: $(WEB_TS) web/tsconfig.json
 	@mkdir -p $(WEB_STAGE)

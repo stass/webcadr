@@ -28,7 +28,8 @@ import { type DownloadAnswer, type InsideTab, SCREEN_HEIGHT, SCREEN_WIDTH } from
 import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
 import { renderDemos, renderHelp } from "./help.ts";
 import { runNotice } from "./demos.ts";
-import { InsideView, storedTab, VIEW_TABS } from "./inside-view.ts";
+import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
+import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { railFits, screenScale, storedRendering } from "./screen.ts";
 
@@ -157,7 +158,17 @@ const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userA
 let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
 /* The Inside view's rail and view (web/inside-view.ts); web/page.ts feeds it, and the code by fit() below lays it out. */
-const insideView = new InsideView(document);
+const insideView = new InsideView(document, loadLabels);
+
+/*
+ * The microcode's routine names, page material beside the page (web/micro-labels.ts), fetched the first time the
+ * Microcode tab or the rail's map is shown on the release disk's machine, and checked whole before any use.
+ */
+async function loadLabels(): Promise<MicroLabels> {
+  const response = await fetch(new URL(LABELS_FILE, location.href), { mode: "same-origin", cache: "no-cache" });
+  if (!response.ok) throw new Error(`${LABELS_FILE}: ${response.status} ${response.statusText}`);
+  return MicroLabels.parse(new Uint8Array(await response.arrayBuffer()));
+}
 
 const page = new Page({
   status: statusLine,
@@ -365,11 +376,10 @@ function closeInside(): void {
 /* Tabs: a click selects one; Left and Right move between them, Home and End go to the ends. */
 for (const tab of insideTabs) tab.onclick = () => selectTab(storedTab(tab.dataset.tab ?? null), false);
 byId<HTMLElement>("inside-tabs").addEventListener("keydown", (event) => {
-  const at = VIEW_TABS.indexOf(insideTab);
-  const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: VIEW_TABS.length - 1 }[event.key];
-  if (next === undefined) return;
+  const next = tabAfter(insideTab, event.key);
+  if (next === null) return;
   event.preventDefault();
-  selectTab(VIEW_TABS[(next + VIEW_TABS.length) % VIEW_TABS.length]!, true);
+  selectTab(next, true);
 });
 /* Escape, while the focus is in the view, and Close give the screen the focus. */
 insidePanel.addEventListener("keydown", (event) => {

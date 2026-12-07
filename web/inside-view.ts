@@ -11,16 +11,25 @@
 // parts with no DOM (the watch, the shares, the labels, the graphs' paths)
 // are exported for the unit tests.
 
+import { MicroView } from "./inside-micro.ts";
 import type { FunctionRow } from "./inside-profile.ts";
 import { Timeline, type TimelinePoint } from "./inside-timeline.ts";
 import type { RunStatus } from "./machine.ts";
+import type { MicroLabels } from "./micro-labels.ts";
 import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
 import { CADR_STEPS_PER_SECOND, speedText } from "./speed.ts";
 
 /* The view's tabs that are built, in the design's order (docs/inside-view.md 7). */
-export const VIEW_TABS: readonly InsideTab[] = ["lisp", "speed"];
+export const VIEW_TABS: readonly InsideTab[] = ["lisp", "microcode", "speed"];
 export const storedTab = (value: string | null): InsideTab =>
   VIEW_TABS.find((tab) => tab === value) ?? "lisp";
+
+/* The tab a key moves the selection to (docs/inside-view.md 9): Left and Right, wrapping; Home and End; else null. */
+export function tabAfter(tab: InsideTab, key: string): InsideTab | null {
+  const at = Math.max(VIEW_TABS.indexOf(tab), 0);
+  const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: VIEW_TABS.length - 1 }[key];
+  return next === undefined ? null : VIEW_TABS[(next + VIEW_TABS.length) % VIEW_TABS.length]!;
+}
 
 /* What of the view is on screen, as web/main.ts says: the rail, the open tab (null while the view is closed), the motion preference. */
 export interface Shown {
@@ -135,6 +144,8 @@ const TAB_SPAN_MS = 5 * 60_000;
 export interface InsideSink {
   /* A new machine: the timeline and every reading go. */
   machine(): void;
+  /* Whether the new machine runs the microload the routine names belong to: the release disk's. */
+  microload(labelled: boolean): void;
   /* A run status while the machine runs steps, at the page's clock. */
   status(status: RunStatus, at: number): void;
   /* The machine stopped running steps (held, stopped): the series break here. */
@@ -241,8 +252,10 @@ export class InsideView implements InsideSink {
   private readonly viewRows: HTMLElement;
   private readonly graphs: Record<typeof STEPS | typeof MACRO | typeof COMPILED, Graph>;
   private readonly facts: HTMLElement;
+  private readonly micro: MicroView;
 
-  constructor(document: Document) {
+  /* loadLabels fetches and checks the microcode's routine names (web/micro-labels.ts). */
+  constructor(document: Document, loadLabels: () => Promise<MicroLabels>) {
     this.document = document;
     const graph = (id: string): Graph => {
       const svg = find<SVGSVGElement>(document, id);
@@ -259,6 +272,12 @@ export class InsideView implements InsideSink {
     this.viewRows = find(document, "inside-functions");
     this.graphs = { [STEPS]: graph("inside-steps"), [MACRO]: graph("inside-macro"), [COMPILED]: graph("inside-compiled") };
     this.facts = find(document, "inside-facts");
+    this.micro = new MicroView(document, {
+      map: find(document, "micro-map"), cursor: find(document, "micro-cursor"), rows: find(document, "micro-rows"),
+      columns: find(document, "micro-columns"), promBar: find(document, "micro-prom-bar"), prom: find(document, "micro-prom"),
+      readout: find(document, "micro-readout"), caption: find(document, "micro-caption"), names: find(document, "micro-names"),
+      routines: find(document, "micro-routines"), railMap: find(document, "rail-micro"), railCaption: find(document, "rail-micro-top"),
+    }, shareText, loadLabels);
     this.draw();
   }
 
@@ -272,7 +291,12 @@ export class InsideView implements InsideSink {
     this.latest = null;
     this.run = null;
     this.last = null;
+    this.micro.machine();
     this.draw();
+  }
+
+  microload(labelled: boolean): void {
+    this.micro.microload(labelled);
   }
 
   status(status: RunStatus, at: number): void {
@@ -302,7 +326,9 @@ export class InsideView implements InsideSink {
 
   message(message: InsideMessage): void {
     this.latest = message;
+    this.micro.message(message.micro, message.prom);
     this.drawLisp();
+    this.drawMicro();
   }
 
   speed(ratio: number | null): void {
@@ -318,6 +344,24 @@ export class InsideView implements InsideSink {
   private draw(): void {
     this.drawSpeed();
     this.drawLisp();
+    this.drawMicro();
+  }
+
+  /* The Microcode tab and the rail's map, with the caption of docs/inside-view.md 3.2 for the tier the machine runs. */
+  private drawMicro(): void {
+    this.micro.show(this.shown.view === "microcode", this.shown.rail, this.microCaption());
+  }
+
+  private microCaption(): string {
+    const sample = "A sample, not a profile: the word about to run where each chunk of steps ended, its weight halving every " +
+      "4 seconds of running.";
+    if (this.run === null) return sample;
+    if (this.run.tier === 0) return `${sample} The machine runs the emulator alone (T0), which can end a chunk at any word.`;
+    const compiled = this.timeline.series.get(COMPILED)?.at(-1)?.rate;
+    const share = compiled === undefined ? "" : ` (${shareText(compiled, 1)} of steps)`;
+    return `${sample} Under compiled microcode${share} a chunk ends only where compiled code hands control back to ` +
+      "the emulator, so the samples may cluster at those words; the page opened with ?tier=0 runs the emulator alone " +
+      "and samples without that bias.";
   }
 
   /* The rail's Speed and the Speed tab. */

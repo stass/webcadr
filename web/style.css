@@ -906,7 +906,13 @@ dialog button { margin-right: 6px; }
   align-self: center;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  /*
+   * A rail shorter than its instruments drops whole ones from the bottom:
+   * they wrap into a second column, a full width and a gap to the right,
+   * which the rail clips.
+   */
+  flex-wrap: wrap;
+  gap: 10px 64px;
   box-sizing: border-box;
   max-height: 100%;
   overflow: hidden;
@@ -920,6 +926,8 @@ dialog button { margin-right: 6px; }
     inset -6px -6px 0 #c9c4b6,
     0 12px 28px rgba(70, 60, 40, 0.2);
 }
+
+#console[data-rail] > #rail > * { width: 100%; box-sizing: border-box; }
 
 #rail .engraved {
   display: block;
@@ -1065,4 +1073,131 @@ dialog button { margin-right: 6px; }
   #inside .label .switch { display: none; }
   #inside .tabs { padding: 10px 12px 0; }
   #inside .body { padding: 6px 12px 16px; }
+}
+
+/* ---- The Microcode tab and the rail's map: the control store as a heat map ---- */
+
+/*
+ * One canvas pixel a word, scaled whole: 3 px a word, 4 on a large window,
+ * 2 on a phone; the rail's 64 by 64 cells fill its display. The heat ramp
+ * is web/inside-micro.ts's, from --paper through --latch to --latch-ink;
+ * the legend shows it in its steps.
+ */
+canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+#rail canvas.heat { width: 100%; height: auto; aspect-ratio: 1; outline: 1px solid var(--case-rule); }
+#rail .caption-line {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #55524a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#inside .micro { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 28px; align-items: start; }
+#inside .micro-map { --map: 384px; width: calc(var(--map) + 4.2em); }
+#inside .prom {
+  display: grid;
+  grid-template-columns: 4.2em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+#inside .prom .term { font-weight: 600; }
+#inside .prom .meter { height: 9px; border: 1px solid var(--ink); }
+#inside .prom .meter span { display: block; height: 100%; background: var(--ink); }
+#inside .prom .value { font-variant-numeric: tabular-nums; }
+
+/* The map with its axes: the columns' octal offsets above it, the rows' first addresses to its left. */
+#inside .frame { display: grid; grid-template-columns: 4.2em var(--map); grid-template-rows: 1.4em var(--map); }
+#inside .frame .columns { grid-column: 2; position: relative; }
+#inside .frame .rows { grid-row: 2; position: relative; }
+#inside .frame .columns span, #inside .frame .rows span {
+  position: absolute;
+  font-size: 10px;
+  line-height: 1;
+  color: #55524a;
+  font-variant-numeric: tabular-nums;
+}
+#inside .frame .columns span { bottom: 4px; padding-left: 2px; border-left: 1px solid var(--ink); height: 9px; }
+/* A row's label stands left of its tick, a 4px rule ending at the map's edge, on the row's top. */
+#inside .frame .rows span { right: 6px; transform: translateY(-1px); }
+#inside .frame .rows span::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: 1px;
+  width: 4px;
+  border-top: 1px solid var(--ink);
+}
+#inside .map { grid-column: 2; grid-row: 2; position: relative; box-shadow: 0 0 0 1px var(--ink); }
+#inside .map canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* The word under the pointer or the keyboard's cursor: a cell's box in ink, with a paper ring so it reads on dark heat. */
+#inside .map .cursor {
+  position: absolute;
+  width: calc(100% / 128);
+  height: calc(100% / 128);
+  box-sizing: content-box;
+  margin: -2px 0 0 -2px;
+  border: 1px solid var(--ink);
+  box-shadow: 0 0 0 1px var(--paper);
+  padding: 1px;
+  pointer-events: none;
+}
+
+#inside .legend { display: flex; align-items: center; gap: 6px; margin: 8px 0 0 4.2em; font-size: 10px; color: #55524a; }
+#inside .legend .ramp {
+  width: 112px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  background: linear-gradient(90deg,
+    #f3e4b8 0 14.3%, #f2d48b 0 28.6%, #f2c45a 0 42.9%, #d59c3c 0 57.1%, #b8741e 0 71.4%, #7a4f17 0 85.7%, #3b2a10 0);
+}
+#inside .legend .scale { margin-left: auto; }
+#inside .readout {
+  margin: 8px 0 0 4.2em;
+  min-height: 1.4em;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+#inside .micro-map .note { margin: 6px 0 0 4.2em; font-size: 11px; color: #55524a; max-width: var(--map); }
+
+#inside .routines td.name button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#inside .routines td.name button:hover { text-decoration: underline; }
+#inside .routines td.name button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+#inside .routines tr.selected td { background: var(--ink); color: var(--paper); }
+#inside .routines tr.selected td.bar span { background: var(--paper); }
+#inside .routines td.kind { font-variant-numeric: tabular-nums; }
+
+/* The large map takes its 128 px from the panel, not from the routines beside it, so their names stay whole. */
+@media (min-width: 1600px) and (min-height: 1000px) {
+  #inside.panel { width: min(calc(72em + 512px - 384px), calc(100vw - 48px)); }
+  #inside .micro-map { --map: 512px; }
+}
+/* Too narrow for the map beside its routines: the routines go under it. */
+@media (max-width: 1100px) {
+  #inside .micro { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  #inside .micro-map { --map: 256px; width: auto; }
+  #inside .frame { grid-template-columns: 3.6em var(--map); }
+  #inside .prom { grid-template-columns: 3.6em minmax(0, 1fr) auto; }
+  #inside .legend, #inside .readout, #inside .micro-map .note { margin-left: 3.6em; }
+  #inside .legend .scale { display: none; }
+  /* The tabs' short labels; the full name stays their accessible name. */
+  #inside [role="tab"][data-short] { font-size: 0; }
+  #inside [role="tab"][data-short]::after { content: attr(data-short); font-size: 12px; }
 }

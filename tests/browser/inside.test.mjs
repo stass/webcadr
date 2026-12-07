@@ -11,9 +11,13 @@
 // window, its tabs one row with their names, the screen's size unchanged,
 // and Close gives the screen the focus. Running: the rail names a Lisp
 // function within seconds of the start, inside messages arrive while it
-// is shown, and once it is hidden no more arrive. With SCREENSHOTS set to
-// a directory, the running rail and the view are saved there as
-// inside-*.png.
+// is shown, the Microcode tab's map draws heat and its top routines are
+// named from microcode 323's labels, the rail's map is whole or dropped
+// whole, and once the rail is hidden no more messages arrive. The tab row
+// moves with Home and Right through Microcode (Micro on a phone, its full
+// name its accessible name), whose map lies within the view. With
+// SCREENSHOTS set to a directory, the running rail and the view are saved
+// there as inside-*.png.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -104,15 +108,30 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
       assert.ok(view.box.left >= 0 && view.box.right <= width && view.box.top >= 0 && view.box.bottom <= height,
         `the view ${JSON.stringify(view.box)} lies within the window`);
       assert.ok(view.scrollWidth <= width, "the view does not widen the page");
-      assert.deepEqual(view.tabs.map((tab) => tab.name), ["Lisp", "Speed"]);
+      assert.deepEqual(view.tabs.map((tab) => tab.name), ["Lisp", "Microcode", "Speed"]);
       assert.equal(new Set(view.tabs.map((tab) => tab.top)).size, 1, "the tabs stand in one row");
       await waitFor("the focus on the selected tab", async () =>
         (await page.evaluate(() => document.activeElement?.getAttribute("aria-selected") === "true")) || undefined,
         { timeout: 5_000 });
       assert.match(view.panel, /^inside-tab-/);
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowRight");
+      const micro = await page.evaluate(() => {
+        const tab = document.activeElement;
+        const box = document.getElementById("inside").getBoundingClientRect();
+        const map = document.getElementById("micro-map").getBoundingClientRect();
+        return { name: tab.textContent, label: tab.getAttribute("aria-label"), selected: tab.getAttribute("aria-selected"),
+          shown: getComputedStyle(tab, "::after").content, map: map.toJSON(), box: box.toJSON(),
+          scrollWidth: document.documentElement.scrollWidth };
+      });
+      assert.deepEqual([micro.name, micro.label, micro.selected], ["Microcode", "Microcode", "true"], "Right moves the selection");
+      assert.equal(micro.shown, options.isMobile ? '"Micro"' : "none", "a phone shows the short label");
+      assert.ok(micro.map.width >= 128 && micro.map.left >= micro.box.left && micro.map.right <= micro.box.right,
+        `the map ${JSON.stringify(micro.map)} stands within the view ${JSON.stringify(micro.box)}`);
+      assert.ok(micro.scrollWidth <= width, "the Microcode tab does not widen the page");
       await page.keyboard.press("ArrowRight");
       assert.deepEqual(await page.evaluate(() => [document.activeElement.textContent,
-        document.activeElement.getAttribute("aria-selected")]), ["Speed", "true"], "Right moves the selection");
+        document.activeElement.getAttribute("aria-selected")]), ["Speed", "true"], "Right moves the selection on");
       assert.ok(sameSize((await measure(page)).screen, shown.screen), "the screen keeps its size under the view");
       await page.keyboard.press("Escape");
       const closed = await measure(page);
@@ -152,6 +171,57 @@ for (const name of ["1600x900", "1920x1080"]) {
           await page.keyboard.press("Escape");
         }
       }
+
+      /*
+       * The rail's map is whole within the rail, or dropped whole when the rail is too short for it; measured before
+       * anything is clicked, since a click scrolls its target into view, and the rail must not have scrolled.
+       */
+      const railMap = await page.evaluate(() => {
+        const element = document.getElementById("rail");
+        const rail = element.getBoundingClientRect();
+        const instrument = document.querySelector('#rail button[data-tab="microcode"]').getBoundingClientRect();
+        return { rail: rail.toJSON(), instrument: instrument.toJSON(), scrolled: element.scrollTop + element.scrollLeft,
+          top: document.getElementById("rail-micro-top").textContent };
+      });
+      assert.equal(railMap.scrolled, 0, "the rail is not scrolled");
+      const whole = railMap.instrument.top >= railMap.rail.top && railMap.instrument.bottom <= railMap.rail.bottom &&
+        railMap.instrument.right <= railMap.rail.right;
+      assert.ok(whole || railMap.instrument.left >= railMap.rail.right, `the rail's map ${JSON.stringify(railMap)} is cut`);
+      if (whole) assert.notEqual(railMap.top, "", "the rail's map names its heaviest routine");
+
+      /* The Microcode tab: the map draws heat and the top routines are named from the labels. */
+      await page.evaluate(() => { location.hash = "#inside"; });
+      await page.click("#inside-tab-microcode");
+      const drawn = await waitFor("the map's heat and named routines", async () => {
+        const state = await page.evaluate(() => {
+          const canvas = document.getElementById("micro-map");
+          const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+          let heated = 0;
+          for (let n = 0; n < pixels.length; n += 4) if (pixels[n] !== 0xf6 || pixels[n + 1] !== 0xf4) heated++;
+          const names = [...document.querySelectorAll("#micro-routines td.name")].map((td) => td.textContent);
+          return { heated, names, label: canvas.getAttribute("aria-label"), note: document.getElementById("micro-names").textContent };
+        });
+        return state.heated > 0 && state.names.length >= 3 && !/^\d{5}/.test(state.names[0]) ? state : undefined;
+      }, { timeout: 15_000 });
+      assert.ok(drawn.names.slice(0, 3).every((name) => /^[\x21-\x7e]+$/.test(name)), JSON.stringify(drawn));
+      assert.match(drawn.label, /heaviest /);
+      assert.match(drawn.note, /microcode 323/);
+      if (process.env.SCREENSHOTS !== undefined) {
+        await page.hover("#micro-map", { position: { x: 120, y: 60 } });
+        await page.waitForTimeout(1_000);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-micro-${name}.png`) });
+        await page.locator("#micro-routines button").first().click();
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-micro-selected-${name}.png`) });
+        if (name === "1920x1080") {
+          /* 1280 by 900: no rail, and the narrowest window here where the routines still sit beside the map. */
+          await page.setViewportSize({ width: 1280, height: 900 });
+          await page.waitForTimeout(1_000);
+          await page.screenshot({ path: join(process.env.SCREENSHOTS, "inside-micro-1280x900.png") });
+          await page.setViewportSize(options.viewport);
+        }
+      }
+      await page.keyboard.press("Escape");
 
       await page.click("#rail-hide");
       /* A message already posted may still arrive; then none for two of the watch's intervals and more. */

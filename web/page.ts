@@ -587,6 +587,8 @@ export class Page {
     try {
       const disk = await choose();
       if (this.worker !== worker) return;
+      /* The release disk's MCR1 is microcode 323, whose routine names the page ships (web/micro-labels.ts). */
+      this.view.inside?.microload(disk.kind === "release");
       this.post({ type: "start", disk, stepLimit: 0, offerT1: this.view.offerT1, ...options }, disk.kind === "user" ? [disk.bytes] : []);
     } catch (error) {
       if (this.worker !== worker) return;

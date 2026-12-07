@@ -43,7 +43,7 @@
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks" aria-describedby="keys-latched">Keys<span id="keys-latched"></span></button>
       <a id="demos-link" class="item" href="#demos">Demos</a>
       <a id="help-link" class="item" href="#help">Help</a>
-      <a id="inside-link" class="item" href="#inside" title="What the machine is doing: the Lisp functions it runs and its speed">Inside</a>
+      <a id="inside-link" class="item" href="#inside" title="What the machine is doing: the Lisp functions and microcode it runs, and its speed">Inside</a>
       <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
@@ -103,6 +103,13 @@
       <span class="display">
         <span id="rail-now" class="now"></span>
         <span id="rail-top" class="bars"></span>
+      </span>
+    </button>
+    <button class="instrument" data-tab="microcode" tabindex="-1" aria-label="Microcode: open the Inside view's Microcode tab">
+      <span class="engraved">Microcode</span>
+      <span class="display">
+        <canvas id="rail-micro" class="heat" width="64" height="64" role="img"></canvas>
+        <span id="rail-micro-top" class="caption-line"></span>
       </span>
     </button>
   </aside>
@@ -179,6 +186,8 @@
     <a class="close" href="#">Close</a></div>
   <div id="inside-tabs" class="tabs" role="tablist" aria-label="What the view shows">
     <button role="tab" id="inside-tab-lisp" data-tab="lisp" aria-controls="inside-panel">Lisp</button>
+    <button role="tab" id="inside-tab-microcode" data-tab="microcode" data-short="Micro" aria-label="Microcode"
+      aria-controls="inside-panel">Microcode</button>
     <button role="tab" id="inside-tab-speed" data-tab="speed" aria-controls="inside-panel">Speed</button>
   </div>
   <div id="inside-panel" class="body" role="tabpanel">
@@ -190,6 +199,36 @@
           <th scope="col">Function</th><th scope="col">Kind</th></tr></thead>
         <tbody id="inside-functions"></tbody>
       </table>
+    </div>
+    <!--
+      The Microcode tab (docs/inside-view.md 7.2): the control store as a heat map, 0200 words a row, one canvas
+      pixel a word; web/inside-micro.ts draws it and fills the axes, the readout and the top routines.
+    -->
+    <div id="inside-microcode">
+      <div class="micro">
+        <div class="micro-map">
+          <p class="prom"><span class="term">PROM</span><span class="meter"><span id="micro-prom-bar"></span></span>
+            <span id="micro-prom" class="value"></span></p>
+          <div class="frame">
+            <div id="micro-columns" class="columns" aria-hidden="true"></div>
+            <div id="micro-rows" class="rows" aria-hidden="true"></div>
+            <div class="map">
+              <canvas id="micro-map" class="heat" width="128" height="128" tabindex="0" role="img"></canvas>
+              <span id="micro-cursor" class="cursor" hidden></span>
+            </div>
+          </div>
+          <p class="legend" aria-hidden="true"><span>none</span><span class="ramp"></span><span>heaviest</span>
+            <span class="scale">log scale, three decades</span></p>
+          <p id="micro-readout" class="readout"></p>
+          <p id="micro-caption" class="note"></p>
+        </div>
+        <table class="functions routines">
+          <caption id="micro-names"></caption>
+          <thead><tr><th scope="col">Share</th><th scope="col"><span class="hidden-text">Bar</span></th>
+            <th scope="col">Routine</th><th scope="col">Words</th></tr></thead>
+          <tbody id="micro-routines"></tbody>
+        </table>
+      </div>
     </div>
     <div id="inside-speed">
       <figure class="chart"><figcaption>Microinstructions per second <span id="inside-steps-value" class="value"></span></figcaption>

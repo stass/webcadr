@@ -20,6 +20,8 @@ import { ASSETS } from "../../web/asset-manifest.ts";
 import { createInteractive, declareBase, loadState } from "../../web/core.ts";
 import { FunctionNames } from "../../web/function-names.ts";
 import { InsideSampler } from "../../web/inside.ts";
+import { hotRoutines } from "../../web/inside-micro.ts";
+import { MicroLabels } from "../../web/micro-labels.ts";
 import { DEFAULT_OPTIONS, RunLoop } from "../../web/machine.ts";
 import { checkInside } from "../../web/protocol.ts";
 import { codeFile } from "./code-names.mjs";
@@ -87,6 +89,20 @@ test("an unwatched run calls neither lm_micro_pc nor lm_observe", { skip }, asyn
   const posted = await run(core, null, 50);
   assert.deepEqual([posted.length, counted.lm_micro_pc, counted.lm_observe], [0, 0, 0]);
 });
+
+test("a watched run's micro-PC weights name several routines from microcode 323's labels, none of them word 0's",
+  { skip }, async () => {
+    const labels = MicroLabels.parse(readFileSync("profiles/100/ucode-labels.txt"));
+    const { core } = await listener();
+    const posted = await run(core, { tab: "microcode", selected: null, slow: false }, 100);
+    const top = hotRoutines(posted.at(-1).micro, labels, 5);
+    assert.ok(top.length >= 3, `${top.length} routines sampled`);
+    for (const routine of top) {
+      assert.match(routine.label, /^[\x21-\x7e]{1,64}$/, JSON.stringify(routine));
+      /* A sampler that read the stop record, whose address is 0 after a BUDGET stop, would weigh word 0 alone (docs/inside-view.md 13). */
+      assert.ok(routine.start > 0, `${routine.label} holds word 0`);
+    }
+  });
 
 const namesPath = join(web, "function-names-sys-100-0.json");
 

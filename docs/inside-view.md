@@ -606,8 +606,8 @@ that opens the view on its tab.
    off" or "GC idle" with the lamp dark, "GC scavenging 42%" with it lit
    amber. Absent while the state is unknown. Opens Memory.
 4. **Microcode.** The control store as a small map, 64 by 64 cells of four
-   words each, about 3 px a cell, drawn as the full map is (section 7.2).
-   Opens Microcode.
+   words each, about 3 px a cell, drawn as the full map is (section 7.2),
+   with the heaviest routine and its share under it. Opens Microcode.
 
 A label bar at the top carries the word Inside and Hide. Hide removes the
 rail and gives the screen the focus; the view's label bar carries the
@@ -666,18 +666,33 @@ the listing is under the table.
 * **Hover or touch** names the cell: its address in octal, the routine
   and offset, its share, and whether it is compiled.
 * **Top routines.** Beside the map, the 16 heaviest routines by summed
-  weight, as a table. A click on a routine outlines its cells; a click on
-  a cell selects its routine in the table.
+  weight, as a table. A click on a routine selects it and the rest of the
+  map fades; a click on a cell selects its routine in the table.
 * **Tiers.** A switch draws the words T1 compiled with a blue-grey mark,
   so the map shows whether the hot words are the compiled ones. The set of
-  compiled addresses must come from the module's build; this document has
-  not verified that the build records it. If it does not, the switch is
-  absent and the tier's share is shown as a number only.
+  compiled addresses comes from the module's build: the module's element
+  segment has one slot a control-store word, a compiled word's holding
+  its block and any other word's the declining function, and
+  `lm dev compile --report` writes the set as a file. The caption under
+  the map names the tier and, under T1, the share of steps run in
+  compiled microcode.
 
 A micro-PC is named by the label with the greatest address not above it
-in `ucode-labels.txt`. The table belongs to one microload's digest. Under
-any other control store the map shows addresses only, and the routines'
-table lists the heaviest runs of adjacent hot words.
+in `ucode-labels.txt`, which the page serves beside itself as
+`ucode-labels-323.txt` and fetches the first time the tab or the rail's
+map is shown. It is untrusted input, checked whole before any use: its
+first line names microcode 323, its labels start at address 0 and
+ascend within the control store, and each name is 1 to 64 printable
+characters, set as text. The table belongs to one microload's digest,
+microcode 323's, the release disk's MCR1. Under any other control store,
+or when the table fails its checks, the map shows addresses only, and the routines' table lists the
+heaviest runs of adjacent hot words.
+
+A click on a cell, or Enter on the focused map, selects its routine; the
+rest of the map then fades toward the case colour, so the routine's
+words keep their heat. The focused map's arrow keys move a cursor a word
+or a row at a time, and the word under the cursor or the pointer is
+named in a line under the map.
 
 ### 7.3 Registers
 
@@ -997,7 +1012,7 @@ Parts 2 to 4 do not depend on each other.
 | `BUDGET`-stop samples under T1 | Stand for the steps taken | I7: section 13's comparison with T0's exact counts | The map carries the caption of section 3.2 |
 | The collector at a flip | As the note's section 4a expects | I8: the note's run, `(si:gc-on)` and a consing loop from the checkpoint, with state images at intervals | Section 3.5's reduced display: state, regions and rates, without flip marks or progress |
 | Decay | Halves in 4 seconds of running time | By eye, on the page | 4 seconds stands |
-| T1's build records the set of compiled addresses | Not verified | Reading the module's build output | The tier switch is absent |
+| T1's build records the set of compiled addresses | It does: the module's element segment, and `lm dev compile --report` | Reading the module's build output | The tier switch is absent; the caption gives the tier's share |
 
 ## 16. Open decisions
 
