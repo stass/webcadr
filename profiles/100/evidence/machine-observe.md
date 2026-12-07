@@ -338,11 +338,56 @@ region number; their virtual addresses are A-memory words:
 
 Space types (octal): 0 free slot, 1 old, 2 new, 3-10 temporary new
 levels, 11 static, 12 fixed, 13 extra PDL, 14 copy. A region's fill is
-free pointer over length; an area's regions are chained through
-`REGION-LIST-THREAD` (A 402) from `AREA-REGION-LIST` (A 404), the
-chain ending at a fixnum 2^23 + the area number (`qcom` 241; a
-positive fixnum, below the sign bit 24), and the
-area's name is `AREA-NAME` (A 403), a symbol. In the image the tables
+free pointer over length.
+
+**Areas.** Like the region tables, A 402 (`REGION-LIST-THREAD`), A 403
+(`AREA-NAME`) and A 404 (`AREA-REGION-LIST`) are fixnums whose pointer
+is the table's first word, entry n at that address + n, with no array
+header before it (`uc-parameters` 1037-1066: area origin pointers in
+area order; `qcom` 221-243 the area order). In the checkpoint they are
+126400, 127000 and 127400; the word before 127000 is region 377's
+thread word, not a header. Each table has 400 entries (256 decimal),
+indexed 0 to `SIZE-OF-AREA-ARRAYS` 377 (`qcom` 790): region numbers
+for the thread, area numbers for the other two, so an area number above
+377 is not an area.
+
+An area's regions are chained from `AREA-REGION-LIST` through
+`REGION-LIST-THREAD`. Every thread word is a fixnum (data type 5, bits
+29-25). In a live region it is the next region's number, or at the
+chain's end the most negative fixnum + the area number: the cold load
+writes `little-fixnum` + n (`coldut` 288, 425), and with the 25-bit
+pointer field (`%%Q-POINTER` 0031, `qcom` 54) that is the pointer
+2^24 + n, bit 24 being the fixnum's sign (`%%Q-BOXED-SIGN-BIT` 3001,
+`qcom` 52). The sources' "1_23. + area#" (`qcom` 241, `uc-parameters`
+1062) is stale; the system's own walks stop at a negative thread word
+(`describe` 526, `qrand` 1383). So the end test is a negative fixnum,
+and the area is the pointer's low 24 bits (equivalently the value +
+2^24), at most 377. Free region slots (space type 0) are threaded
+through the same table as a free list from `%SYS-COM-FREE-REGION#-LIST`
+(system communication word 15), ending at fixnum 0 (`qcom` 176,
+`coldut` 1107-1109): a free slot's chain leads to region 0 and so
+to area 0's end, and names no area. Free area numbers are threaded
+the same way through `AREA-REGION-LIST` from word 14, and their
+`AREA-NAME` is `NIL`.
+
+`AREA-NAME` entry n is a `DTP-SYMBOL` word (data type 3; the cdr code
+varies and is ignored) naming area n, or `NIL` for a free area number.
+The table is in a pageable area (the wired areas end with
+`ADDRESS-SPACE-MAP`, `qcom` 239), and in the Listener checkpoint its
+page, virtual page 256, is in neither the map nor the page hash table:
+the names are not resident there, so a reader that reads only resident
+memory shows no area names in that image. The band's copy holds them:
+area 0 `RESIDENT-SYMBOL-AREA` through area 67 `COMPILATION-AREA-1`,
+and `NIL` from 70 to 377.
+
+Read from the checkpoint (`webcadr-results/areas/listener-dump.txt`,
+by `areas/dump.mjs`) and the shipped disk's band LOD2
+(`areas/band-area-names.txt`, by `areas/band-names.rb`): 56 areas in
+use (0-67), free-area head 70, free-region head 157; areas 0-37 each
+one fixed region n whose thread word is 2^24 + n; area 40 (working
+storage) 14 regions from 152 to 40; every one of the 111 live regions
+ends at the 2^24 + its area; the 145 free slots chain 157, ..., 377,
+then 0. In the image the region tables
 are at 3400, 4000, 4400, 5000 and 126000, each 400 words (256 decimal
 regions), all resident; region 0 has origin 0, length 400, free
 pointer 12, type fixed. The count of regions by type is free 145, new
@@ -465,6 +510,10 @@ It found:
 - Verified (experiment): the GC A-memory words of 4a hold T, T, 0
   in the checkpoint (GC off, no oldspace, scavenger idle); the region
   tables' addresses, resident, and their space-type field.
+- Verified (experiment): 4a's area tables: A 402-404 the tables' first
+  words, the chain end at the negative fixnum 2^24 + the area number,
+  the free-slot list ending at 0, and `AREA-NAME`'s symbols (read from
+  the band, the page not being resident in the checkpoint).
 - Verified (experiment I8): 4a's flip-time behaviour: A 64 NIL after
   `(si:gc-on)`; at a flip A 73 T to NIL, word 411 incremented, oldspace
   appearing; GC pointers rising to the free pointers until A 73 is T;
