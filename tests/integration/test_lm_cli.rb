@@ -47,6 +47,19 @@ class TestLmCli < Minitest::Test
     assert_equal %w[boot state trace trace-compare micro-record micro-compare cut ucensus compile], listed("dev")
   end
 
+  # docs/lm.md has a section for each user command that names each of the
+  # command's options, and a row for each developer command.
+  def test_the_user_documentation_covers_every_command_and_option
+    doc = File.read(File.join(ROOT, "docs/lm.md"))
+    listed.each do |name|
+      section = doc[/^### lm #{Regexp.escape(name)}(?: |$).*?(?=^##)/m]
+      refute_nil section, "section for lm #{name}"
+      lm("help", name).first.scan(/^  (--[a-z][-a-z]*)\b/).flatten
+        .each { assert_match(/`#{Regexp.escape(_1)}(?![-a-z])/, section, "lm #{name} #{_1}") }
+    end
+    listed("dev").each { assert_match(/^\| `#{Regexp.escape(_1)}` \|/, doc, "row for lm dev #{_1}") }
+  end
+
   def test_every_command_has_help_with_synopsis_options_and_example_in_80_columns
     [[[], listed], [["dev"], listed("dev")]].each do |prefix, names|
       names.each do |name|

@@ -1002,6 +1002,7 @@ virtual Chaosnet),
 [`profile-datalog.md`](docs/profile-datalog.md),
 [`strata-trial.md`](docs/strata-trial.md) (the Strata trial: the record of
 how Strata was chosen as the profile tables' Datalog engine),
+[`lm.md`](docs/lm.md) (the native `lm` tool),
 [`build.md`](docs/build.md). T1 and T2 each get a design document before
 they are built.
 

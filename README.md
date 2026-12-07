@@ -50,6 +50,13 @@ make check      # the test suite
 is not in this repository. `tools/fetch` downloads it and verifies it
 against pinned digests. [design.md](design.md) describes the architecture.
 
+## The lm tool
+
+`lm` is the native command line tool: it inspects the release disk's label,
+bands and compiled functions, runs the machine headless, and checks and
+compares saved state images. [docs/lm.md](docs/lm.md) lists every command
+with its options and examples.
+
 ## License
 
 webcadr's own code is MIT-licensed. The System 100 software it runs is

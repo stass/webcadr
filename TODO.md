@@ -894,6 +894,11 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Medium] tools/lm/band.c (`lm band IMAGE BAND PAGES`): the page file is
+  published by `rename` after `mkstemp`, so a second run silently replaces an
+  existing `PAGES` file and the mode is 0644 under the umask, unlike every other
+  `lm` output (`lm_write_private`: never over an existing file, 0600). Publish
+  it through the same funnel and test that a second run is refused.
 - [Low] docs/lockstep.md section 2: in T0 a form of 82 characters typed
   at one count reached the Listener without its last 22, though every
   key was delivered and recorded. That the guest loses them in its own

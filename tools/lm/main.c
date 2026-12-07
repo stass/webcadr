@@ -188,11 +188,13 @@ static const command_t commands[] = {
      .options = NO_OPTIONS,
      .example = "lm band disk-sys-100-0.img LOD2"},
     {.name = "census",
-     .summary = "count the objects in each area and region of a band",
+     .summary = "census the compiled functions (FEFs) of a band",
      .run = run_census,
      .forms = {"IMAGE BAND"},
      .min_args = 2, .max_args = 2,
-     .about = "Walks every object of a band and counts them per area and region.\n"
+     .about = "The FEF census of a band: walks the regions of the area\n"
+              "MACRO-COMPILED-PROGRAM, checks each compiled function (FEF) and counts\n"
+              "its macroinstructions by operation.\n"
               "\n"
               "Arguments:\n"
               "  IMAGE  a raw disk image, uncompressed\n"
@@ -216,7 +218,7 @@ static const command_t commands[] = {
      .options = (const option_t[]){
          {DISASM_OPT_BAND, "--band", "IMAGE", "read the words from band BAND of the disk image IMAGE"},
          {0}},
-     .example = "lm disasm --band disk-sys-100-0.img LOD2 1234567"},
+     .example = "lm disasm --band disk-sys-100-0.img LOD2 27500000"},
     {.name = "boot",
      .summary = "run the machine headless, from power-on or a state image",
      .run = lm_boot_main,
@@ -266,12 +268,12 @@ static const command_t commands[] = {
          {LM_PEER_OPT_CHUDP, "--chudp", NULL, "talk CHUDP over UDP on 127.0.0.1"},
          {LM_PEER_OPT_PEER_PACK, "--peer-pack", "PACK", "the pack of files to serve (make pack builds one)"},
          {LM_PEER_OPT_START_TIME, "--start-time", "TIME", "the server's clock at the start, 'YYYY-MM-DD HH:MM:SS' (default: the host's)"},
-         {LM_PEER_OPT_BRIDGEPORT, "--bridgeport", "N", "usim's CHUDP port (default 42042)"},
-         {LM_PEER_OPT_BRIDGEPORT_LOCAL, "--bridgeport-local", "N", "this server's CHUDP port (default 42043)"},
+         {LM_PEER_OPT_BRIDGEPORT, "--bridgeport", "N", "this server's CHUDP port (default 42042)"},
+         {LM_PEER_OPT_BRIDGEPORT_LOCAL, "--bridgeport-local", "N", "usim's CHUDP port (default 42043)"},
          {LM_PEER_OPT_SECONDS, "--seconds", "N", "stop after N seconds"},
          {LM_PEER_OPT_PEER_TRACE, "--peer-trace", NULL, "print the packets on stderr"},
          {0}},
-     .example = "lm peer --chudp --peer-pack build/pack/sys.pack"},
+     .example = "lm peer --chudp --peer-pack build/pack/sys-100-0.lmpk"},
 
     {.name = "boot",
      .dev = true,
