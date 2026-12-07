@@ -6,8 +6,7 @@
  * the console's putty plastic; in its middle, a monitor housing holds the
  * screen (the canvas, whose size web/main.ts sets) in a thin charcoal bezel, as large as the window allows, with
  * the Space Cadet keys a browser keyboard lacks in two clusters of
- * keycaps on either side (web/key-clusters.ts), or both on its right
- * where the Monitor's front panel stands on its left. Above it, the page's
+ * keycaps on either side (web/key-clusters.ts). Above it, the page's
  * commands in one bar, as the Lisp Machine's own menus draw them: black
  * ink on paper, each item boxed, inverse while pressed. Below it, the
  * who-line: the run state, the latest notice and the disk's storage in
@@ -632,8 +631,7 @@ dialog button { margin-right: 6px; }
 
 /* With room beside the screen: the clusters stand on either side of the monitor, always shown, and Keys is not needed. */
 @media (min-width: 1180px) and (min-aspect-ratio: 4/3) {
-  /* The room the two clusters take beside the monitor, split or on one side; web/main.ts placeRail reads the sum. */
-  #screen-area { --key-room: calc(2 * var(--side-room)); padding: 0 calc(var(--key-room) / 2); }
+  #screen-area { padding: 0 var(--side-room); }
   /* The monitor, which the clusters are placed against. */
   #rig { position: relative; }
   #menu #keys { display: none; }
@@ -644,25 +642,6 @@ dialog button { margin-right: 6px; }
   .cluster { position: absolute; top: 50%; transform: translateY(-50%); }
   #keys-shift { right: calc(100% + var(--side-room) - var(--cluster-width)); }
   #keys-command { left: calc(100% + var(--side-room) - var(--cluster-width)); }
-  /*
-   * With the rail left of the screen: both clusters stand right of the
-   * monitor as one row, the shift keys nearer it, their tops level, in the
-   * same room the two sides kept, so the monitor keeps its size.
-   */
-  #console[data-rail] > #screen-area { padding: 0 var(--key-room) 0 0; }
-  #console[data-rail] #palette {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    width: max-content;
-    gap: calc(var(--side-room) - var(--cluster-width));
-    position: absolute;
-    top: 50%;
-    left: calc(100% + var(--side-room) - var(--cluster-width));
-    padding: 0;
-    transform: translateY(-50%);
-  }
-  #console[data-rail] .cluster { position: static; transform: none; }
 }
 
 /* ---- The who-line ---- */
@@ -907,10 +886,10 @@ dialog button { margin-right: 6px; }
 /* ---- The Inside view's rail: a front panel beside the monitor ---- */
 
 /*
- * The rail is the console's first column, left of the screen area, shown
- * only while web/main.ts placeRail sets data-rail: the window has spare
- * room for it beside the monitor and its clusters, which then both stand
- * right of the monitor (above). It is moulded in the housing's plastic
+ * The rail is a second column of the console, shown only while
+ * web/main.ts placeRail sets data-rail: the window has spare room for it
+ * beside the monitor and its clusters, which then stand as they do without
+ * it, moved left by half its width and the console's gap. It is moulded in the housing's plastic
  * with the same hard bevel; its labels are the maker strip's engraved
  * capitals, and each instrument is a small paper display in a charcoal
  * bezel, as the screen is in its own. main.ts sets its height to the
@@ -918,13 +897,13 @@ dialog button { margin-right: 6px; }
  * nothing in the rail moves as its readings come and go.
  */
 #rail { display: none; }
-#console[data-rail] { grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+#console[data-rail] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
 #console[data-rail] > #menu { grid-row: 1; grid-column: 1 / -1; }
-#console[data-rail] > #screen-area { grid-row: 2; grid-column: 2; }
+#console[data-rail] > #screen-area { grid-row: 2; grid-column: 1; }
 #console[data-rail] > #wholine { grid-row: 3; grid-column: 1 / -1; }
 #console[data-rail] > #rail {
   grid-row: 2;
-  grid-column: 1;
+  grid-column: 2;
   align-self: center;
   display: flex;
   flex-direction: column;

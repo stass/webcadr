@@ -5,7 +5,7 @@ speed. This document designs the Inside view, which shows what the machine
 is doing while it runs: the Lisp function running, where the microcode
 spends its steps, the processor's registers, physical memory and paging,
 the garbage collector at work, the disassembly of a function, and speed
-over time. On a wide window a slim front panel, the rail, stands left of
+over time. On a wide window a slim front panel, the rail, stands beside
 the monitor. The full view is a pop-up window over the console, as Help
 is. On the page the view is called the Monitor: the command bar's item,
 the view's title and the rail's name plate all read Monitor.
@@ -563,7 +563,7 @@ that span. Gaps break the line whether the axis is growing or sliding.
 
 | Presentation | When | What it is |
 |---|---|---|
-| The rail | The window has spare room for it (5.2) and the user has not hidden it | A column of the console's grid, 248 px wide (provisional; I4), to the left of the screen area, holding the front panel (section 6) |
+| The rail | The window has spare room for it (5.2) and the user has not hidden it | A column of the console's grid, 248 px wide (provisional; I4), to the right of the screen area, holding the front panel (section 6) |
 | The view | The address names it (`#inside`) | A pop-up window over the console, a `.window.panel` as Help and Settings are, `min(72em, 100vw - 48px)` wide, with the tab row under its label bar |
 
 The view opens and closes as the other panels do, so Back closes it and a
@@ -587,9 +587,8 @@ pure function in `web/screen.ts` computes the spare room:
 > width gives it.
 
 The rail is shown when the spare room holds its width and the grid's gap.
-The rail then takes the console's first column, and both key clusters
-stand right of the monitor, the shift keys nearer it, in the same room
-the two sides kept, so the monitor keeps its size. Every input is a property of the window (its
+The monitor and the clusters then stand exactly as they do without it,
+moved left by half its width and the gap. Every input is a property of the window (its
 size, the housing, the stylesheet's side room, whether the clusters'
 rule applies) and none is a property of the rail, so showing the rail
 cannot change the answer and the layout cannot oscillate. The console
@@ -898,9 +897,11 @@ draws nothing while the document is hidden.
 **Focus.** The machine takes keys while the screen has the focus. The
 rail's instruments and Hide never hold it: an instrument opens the view,
 and Hide gives the focus back to the screen. Expand is a link in the tab
-order, named "Expand the monitor"; the rail comes before the screen in the
-document, as it stands left of it. The view takes the focus when it opens, as the other
-panels do, and Close gives it back to the screen. Text in the view's
+order, named "Expand the monitor"; the rail comes after the screen in the
+document, as it stands right of it. The screen keeps Tab for the machine,
+so from the top of the page the command bar's Monitor, before the screen,
+is the keyboard's way to the view. The view takes the focus when it opens,
+as the other panels do, and Close gives it back to the screen. Text in the view's
 tables and listing can be selected and copied.
 
 **The keyboard's route.** Monitor is an item of the command bar, which
@@ -1058,7 +1059,7 @@ must catch, so that a pass means the code ran.
 
 | Case | Seeded failure |
 |---|---|
-| 1600 by 900, 1920 by 1080 and 2560 by 1440: the rail is shown left of the screen, both clusters stand right of it, Expand opens the view from the keyboard, and the screen's size equals its size with the rail hidden; after Hide the screen has the focus and a typed key reaches the machine (the test hook reports it) | With the rail's width doubled by a test style, the screen shrinks |
+| 1600 by 900, 1920 by 1080 and 2560 by 1440: the rail is shown right of the screen, the shift keys stand left of the screen and the command keys right of it, Expand opens the view from the keyboard, and the screen's size equals its size with the rail hidden; after Hide the screen has the focus and a typed key reaches the machine (the test hook reports it) | With the rail's width doubled by a test style, the screen shrinks |
 | 1280 by 900: no rail; Monitor opens the view over the console, inside the window; the screen's size is the same before, during and after; Close gives the screen the focus | A view laid out as a grid column changes the screen's size |
 | 375 by 667: no rail; Menu holds Monitor; the view opens; the five tabs are in one row with their short labels and full accessible names; the document does not scroll sideways | With the full labels forced, the row overflows |
 | While the machine runs, the rail, each instrument and the screen keep their place and size across several messages | An instrument sized by its content grows and shrinks as functions come and go |

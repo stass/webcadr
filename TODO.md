@@ -1117,6 +1117,14 @@ that falls outside or between its packages.
   no way to press MOUSE-M or MOUSE-R (the system menu) by touch. A
   two-finger tap for MOUSE-R, or palette buttons for the mouse's
   buttons, would close it.
+- [Medium] tests/browser (`make check-web-browser`): three tests fail
+  on a macOS host, each in one browser, and pass in the other two.
+  WebKit's pause.test.mjs times out waiting for the disk's changes to
+  be saved, and its reload.test.mjs finds the disk memory-only after
+  OPFS reports "UnknownError: The operation failed for an unknown
+  transient reason". Firefox's pointer.test.mjs reaches the
+  bottom-right corner (760,923) but the guest's arrow never comes back
+  to 1,1. Find whether the page or the harness is at fault.
 
 ## Security residuals
 

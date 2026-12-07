@@ -55,8 +55,34 @@
   </nav>
   <div id="leave-offer" class="window" role="alert" hidden>Pause to save this session before closing?
     <button id="leave-pause">Pause</button></div>
+  <div id="screen-area">
+    <div id="rig">
+      <div id="monitor">
+        <div id="maker" aria-hidden="true">MIT &middot; Artificial Intelligence Laboratory</div>
+        <canvas id="screen" width="768" height="963" tabindex="0"
+          aria-label="The machine's screen: click it, then type to the machine"></canvas>
+        <!-- The soft keyboard's target: a touch on the screen focuses it (web/input.ts TextInput). -->
+        <textarea id="text-sink" tabindex="-1" aria-label="Type to the machine" rows="1"
+          autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
+          inputmode="text" enterkeyhint="enter"></textarea>
+        <h1 id="badge"><span class="mark">webcadr<small>/ system 100</small></span></h1>
+        <!-- The run light: web/page.ts sets its class (off, on, failed) and its words from the page's phase. -->
+        <span id="run-light" class="off" role="img" aria-label="Run light off: the machine is not running"
+          title="Run light off: the machine is not running"><span class="lens"></span>Run</span>
+      </div>
+      <!-- Beside the monitor when the window has room; otherwise a pop-up menu the Keys command opens. -->
+      <div id="keys-menu" class="window" hidden>
+        <h2 class="label">Space Cadet keys: hold one with the pointer while typing, or tap one to latch it</h2>
+        <div id="palette" role="group" aria-label="Space Cadet keys"
+          title="Space Cadet keys: hold one with the pointer while typing, or tap one to latch it">
+          <div id="keys-shift" class="cluster" role="group" aria-label="Shift keys"></div>
+          <div id="keys-command" class="cluster" role="group" aria-label="Command keys"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <!--
-    The rail: the Monitor's front panel, left of the screen when the window has spare room for it
+    The rail: the Monitor's front panel, right of the screen when the window has spare room for it
     (web/main.ts placeRail). Each instrument opens the Monitor on its tab; web/inside-view.ts draws them.
     Expand opens the whole Monitor, as the command bar's Monitor does; the instruments and Hide never
     take the focus.
@@ -94,32 +120,6 @@
       </span>
     </button>
   </aside>
-  <div id="screen-area">
-    <div id="rig">
-      <div id="monitor">
-        <div id="maker" aria-hidden="true">MIT &middot; Artificial Intelligence Laboratory</div>
-        <canvas id="screen" width="768" height="963" tabindex="0"
-          aria-label="The machine's screen: click it, then type to the machine"></canvas>
-        <!-- The soft keyboard's target: a touch on the screen focuses it (web/input.ts TextInput). -->
-        <textarea id="text-sink" tabindex="-1" aria-label="Type to the machine" rows="1"
-          autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
-          inputmode="text" enterkeyhint="enter"></textarea>
-        <h1 id="badge"><span class="mark">webcadr<small>/ system 100</small></span></h1>
-        <!-- The run light: web/page.ts sets its class (off, on, failed) and its words from the page's phase. -->
-        <span id="run-light" class="off" role="img" aria-label="Run light off: the machine is not running"
-          title="Run light off: the machine is not running"><span class="lens"></span>Run</span>
-      </div>
-      <!-- Beside the monitor when the window has room; otherwise a pop-up menu the Keys command opens. -->
-      <div id="keys-menu" class="window" hidden>
-        <h2 class="label">Space Cadet keys: hold one with the pointer while typing, or tap one to latch it</h2>
-        <div id="palette" role="group" aria-label="Space Cadet keys"
-          title="Space Cadet keys: hold one with the pointer while typing, or tap one to latch it">
-          <div id="keys-shift" class="cluster" role="group" aria-label="Shift keys"></div>
-          <div id="keys-command" class="cluster" role="group" aria-label="Command keys"></div>
-        </div>
-      </div>
-    </div>
-  </div>
   <div id="wholine">
     <p id="status" role="status">loading the page</p>
     <!-- How fast the machine runs against a CADR, while it runs: web/page.ts showSpeed sets its text and title. -->

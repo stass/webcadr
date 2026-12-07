@@ -3,8 +3,8 @@
 
 // The Monitor (the Inside view) in Chromium (docs/inside-view.md 5, 6, 9,
 // 13). Layout: at 1600 by 900, 1920 by 1080 and 2560 by 1440 the rail
-// stands left of the screen and both key clusters right of it,
-// overlapping neither the screen nor the key clusters, Expand (by its
+// stands right of the screen, the shift keys left of the screen and the
+// command keys right of it, the rail overlapping neither, Expand (by its
 // accessible name, from the keyboard) opens the view, and the screen's
 // size is the same with the rail hidden, after which the screen has the
 // focus, and a window resized across the threshold places it again
@@ -46,7 +46,6 @@ const measure = (page) => page.evaluate(() => {
     clusters: [box("keys-shift"), box("keys-command")].filter((b) => b !== null && b.width > 0), focus: document.activeElement?.id };
 });
 
-const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const sameSize = (a, b) => Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
 
 async function opened(options) {
@@ -71,13 +70,7 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
       if (rail) {
         assert.ok(shown.rail.left >= 0 && shown.rail.right <= width && shown.rail.top >= 0 && shown.rail.bottom <= height,
           `the rail ${JSON.stringify(shown.rail)} lies within the window`);
-        assert.ok(shown.rail.right <= shown.screen.left, `the rail ${JSON.stringify(shown.rail)} stands left of the screen`);
-        assert.equal(shown.clusters.length, 2, "the clusters stand");
-        for (const cluster of shown.clusters) {
-          assert.ok(cluster.left >= shown.screen.right && cluster.right <= width,
-            `a cluster ${JSON.stringify(cluster)} stands right of the screen, within the window`);
-        }
-        assert.ok(shown.clusters[0].right <= shown.clusters[1].left, "the shift keys stand nearer the screen than the command keys");
+        assert.ok(shown.rail.left >= shown.screen.right, `the rail ${JSON.stringify(shown.rail)} stands right of the screen`);
         /* A window resized across the threshold drops the rail and places it again, and the page does not fail. */
         const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.setViewportSize({ width: 1280, height: 900 });
@@ -100,11 +93,15 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
         await page.check("#rail-switch");
         await page.evaluate(() => { location.hash = ""; });
         assert.notEqual((await measure(page)).rail, null, "the view's switch brings the rail back");
-      } else if (!options.isMobile) {
-        /* Without the rail the clusters keep their sides: the shift keys left of the screen, the command keys right of it. */
+      }
+      if (!options.isMobile) {
+        /* With the rail or without, the shift keys stand left of the screen and the command keys between it and the rail. */
         assert.equal(shown.clusters.length, 2, "the clusters stand");
-        assert.ok(shown.clusters[0].right <= shown.screen.left && shown.clusters[1].left >= shown.screen.right,
-          "the shift keys stand left of the screen and the command keys right of it");
+        const [shift, command] = shown.clusters;
+        assert.ok(shift.left >= 0 && shift.right <= shown.screen.left,
+          `the shift keys ${JSON.stringify(shift)} stand left of the screen, within the window`);
+        assert.ok(command.left >= shown.screen.right && command.right <= (shown.rail?.left ?? width),
+          `the command keys ${JSON.stringify(command)} stand right of the screen, ${rail ? "left of the rail" : "within the window"}`);
       }
       if (rail) {
         /* Expand, reached from the keyboard by its name, opens the view as the command bar's Monitor does. */

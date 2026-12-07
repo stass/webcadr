@@ -26,7 +26,7 @@ import { railFits, screenScale, spareRoom } from "../../web/screen.ts";
 function room(w, h, rendering = "smooth") {
   const key = Math.min(Math.max(0.06 * h, 60), 84);
   const stand = w >= 1180 && w / h >= 4 / 3;
-  return { consoleWidth: w - 32, areaHeight: h - 190, keyRoom: stand ? 2 * (4 * key + 3 * 7 + 28 + 28) : 0,
+  return { consoleWidth: w - 32, areaHeight: h - 190, sideRoom: stand ? 4 * key + 3 * 7 + 28 + 28 : 0,
     housingX: 60, housingY: 0, devicePixelRatio: 1, rendering, railWidth: 248, gap: 12, railMinHeight: 420 };
 }
 
@@ -43,7 +43,7 @@ test("where the rail fits, the area it leaves gives the screen the same size, so
     for (const rendering of ["smooth", "sharp"]) {
       const r = room(w, h, rendering);
       assert.ok(railFits(r));
-      const full = r.consoleWidth - r.keyRoom - r.housingX;
+      const full = r.consoleWidth - 2 * r.sideRoom - r.housingX;
       const narrowed = full - r.railWidth - r.gap;
       const size = (width) => screenScale(width, r.areaHeight - r.housingY, 1, rendering).cssWidth;
       assert.equal(size(narrowed), size(full), `${w}x${h} ${rendering}`);
