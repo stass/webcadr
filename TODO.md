@@ -648,6 +648,9 @@ that falls outside or between its packages.
 
 ### Build
 
+- [Low] tools/gen-cadr-tables: `src/cadr/alu_table.h` and
+  `include/lm/cadr_table.h` lack the SPDX and copyright header the
+  project requires of its files; have the generator write it.
 - [Low] tools/lm/main.c: a command row pairs each option name with an id
   from the command's enum by hand, and every enum starts at 0, so an id
   taken from another command's enum is read as a different option. Declare

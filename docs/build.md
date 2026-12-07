@@ -10,7 +10,8 @@ step and no third-party library.
 The native `lm` alone needs only make, a C compiler (Clang or GCC) and
 an `ar`, on macOS or Linux (glibc or musl); `check-unit` adds Ruby and
 `wasm-tools`. On Linux the system `ar` archives the core and nothing
-comes from Homebrew. `lm` uses no library beyond libc, so it also links
+comes from Homebrew; on macOS the archiver is Homebrew's `llvm-ar`
+(`brew install llvm`), because Apple's `ar` lacks the `D` flag. `lm` uses no library beyond libc, so it also links
 statically:
 
 ```sh

@@ -22,6 +22,36 @@ make            # lm and the WebAssembly core
 `make` builds `build/native/lm`. The examples below run it as `lm`; put
 `build/native` on `PATH` or type the path.
 
+### Install a release binary
+
+Each `lm-vVERSION` tag of the repository has a release at
+<https://github.com/stass/webcadr/releases> with one archive per platform,
+`lm-vVERSION-linux-x86_64.tar.gz` (built on Ubuntu 24.04, so it needs a
+glibc as new as that release's) and `lm-vVERSION-macos-arm64.tar.gz`
+(built for macOS 13 and later), and a `SHA256SUMS` file naming their digests. Download the archive for your
+platform and `SHA256SUMS` into one directory, then check and unpack it:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS      # Linux
+shasum -a 256 --ignore-missing -c SHA256SUMS  # macOS
+tar -xzf lm-vVERSION-macos-arm64.tar.gz
+lm-vVERSION-macos-arm64/lm help
+```
+
+The check prints `OK` for the archive you downloaded; do not unpack one
+that fails. The archive holds `lm` and the project's `LICENSE`; `lm
+--license` also prints the licence and says where the System 100 release
+it runs comes from. The binary is not signed or notarised, so macOS
+quarantines a downloaded copy and refuses to start it. Remove the mark
+after the digest check:
+
+```sh
+xattr -d com.apple.quarantine lm-vVERSION-macos-arm64/lm
+```
+
+A download made with `curl` or `gh release download` carries no quarantine
+mark and needs no `xattr`.
+
 ## 2. What the commands need
 
 | Input | What it is | Where it comes from |

@@ -432,10 +432,10 @@ static const char license_text[] =
     "the microload and the sources a file pack is built from) is licensed under\n"
     "the GNU Affero General Public License, version 3 or later. It is not part of\n"
     "lm and is not included in it: you obtain it separately. Its notices are in\n"
-    "the release itself; the project keeps the licence text in\n"
-    "tests/fixtures/COPYING.AGPL-3.0, the notice of the PROM and microload files\n"
-    "it carries in tests/fixtures/README.md, and where each file comes from in\n"
-    "profiles/100/sources.lock.\n";
+    "the release itself; the project's repository, github.com/stass/webcadr,\n"
+    "keeps the licence text in tests/fixtures/COPYING.AGPL-3.0, the notice of the\n"
+    "PROM and microload files it carries in tests/fixtures/README.md, and where\n"
+    "each file comes from in profiles/100/sources.lock.\n";
 
 static const command_t *
 find_command(const char *name, bool dev)
