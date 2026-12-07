@@ -21,8 +21,9 @@
 // name its accessible name), whose map lies within the view. With
 // SCREENSHOTS set to a directory, the running page is saved there as
 // monitor-*.png and the view as inside-*.png. The Lisp tab's listing
-// follows a click on a function's row and, paused, draws the held line
-// inverse.
+// follows a click on a function's row, or Enter on a focused row that
+// keeps the focus as messages replace the rows, and, paused, draws the
+// held line inverse.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -400,12 +401,13 @@ for (const name of ["1280x900", "1920x1080", "375x667"]) {
 /*
  * The Lisp tab's listing on the running shipped machine (docs/inside-view.md
  * 7.1): it lists the heaviest FEF; a click on another FEF's row pins the
- * listing to it; the pin's button releases it; and a machine paused while
+ * listing to it; the pin's button releases it; a focused row keeps the
+ * focus across messages and Enter pins it; and a machine paused while
  * the tab is open lists the function it is held in with the line it stands
  * at drawn inverse. A pause whose last slice was not sampled has no such
  * line, so the test continues and pauses again, a few times at most.
  */
-test("chromium at 1920x1080: a click on a function lists it, and a paused machine's line is drawn inverse",
+test("chromium at 1920x1080: a click or Enter on a function lists it, and a paused machine's line is drawn inverse",
   { skip: skipReason("chromium"), timeout: 240_000 }, async (t) => {
     const { rail: _, ...options } = WINDOWS["1920x1080"];
     const { page, close } = await opened(options);
@@ -446,6 +448,35 @@ test("chromium at 1920x1080: a click on a function lists it, and a paused machin
     assert.ok(pinned.lines.length > 0);
     await page.click("#inside-listing-pin");
     assert.equal((await listing()).pinned, false, "the pin's button releases it");
+
+    /*
+     * A focused row keeps the focus while messages replace the rows, and
+     * Enter pins the listing to its function. The row is the heaviest FEF
+     * not listed, so it stays in the table over the second this takes.
+     */
+    const focused = await waitFor("a FEF's row to focus", async () => page.evaluate((title) => {
+      const other = [...document.querySelectorAll("#inside-functions tr[data-address]")]
+        .find((tr) => tr.dataset.name !== undefined && title !== `Listing of ${tr.dataset.name}`);
+      if (other === undefined) return undefined;
+      other.focus();
+      window.replacedRows = 0;
+      new MutationObserver(() => { window.replacedRows++; })
+        .observe(document.getElementById("inside-functions"), { childList: true });
+      return { address: other.dataset.address, name: other.dataset.name };
+    }, (await listing()).title), { timeout: 30_000 });
+    await waitFor("several messages to replace the rows", async () =>
+      page.evaluate(() => window.replacedRows >= 4 ? true : undefined), { timeout: 10_000 });
+    const holder = await page.evaluate(() => {
+      const active = document.activeElement;
+      return active?.parentElement?.id === "inside-functions" ? active.dataset.address : null;
+    });
+    assert.equal(holder, focused.address, "the focus stays on the function's row");
+    await page.keyboard.press("Enter");
+    await waitFor("Enter to pin the listing", async () => {
+      const state = await listing();
+      return state.pinned && state.title === `Listing of ${focused.name}` ? true : undefined;
+    }, { timeout: 10_000 });
+    await page.click("#inside-listing-pin");
 
     let held;
     for (let attempt = 0; attempt < 5 && held === undefined; attempt++) {

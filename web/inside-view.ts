@@ -602,7 +602,13 @@ export class InsideView implements InsideSink {
       this.viewCaption.textContent = m === null ? "No samples yet." :
         `Shares of the host's time over the last few seconds of running, from ${m.samples.toLocaleString("en-US")} ` +
         "slices sampled since the machine started.";
+      /* Each message replaces the rows, so the focus moves to the new row of the function that had it. */
+      const active = this.document.activeElement;
+      const focused = active !== null && this.viewRows.contains(active) ? active.getAttribute("data-address") : null;
       renderTable(this.document, this.viewRows, m === null ? [] : shareRows(m));
+      if (focused !== null)
+        [...this.viewRows.children].find((tr): tr is HTMLElement => tr.getAttribute("data-address") === focused)
+          ?.focus({ preventScroll: true });
       this.listing.draw(m?.listing, m?.at ?? 0);
     }
   }

@@ -18,16 +18,17 @@ import { functionLabel, graphFrom, graphPath, graphTop, renderBars, renderTable,
 import { railFits, screenScale, spareRoom } from "../../web/screen.ts";
 
 /*
- * The room web/style.css gives a window w by h: the console's 16px sides,
- * the clusters' side room where they stand (at least 1180 wide and 4:3),
- * keycaps 6% of the height held between 60 and 84, and the design's 190px
- * for the bars, the gaps and the housing's top and foot (5.2).
+ * The room web/style.css gives a window w by h, as the built page measures
+ * it in Chromium (5.2): the console's 16px sides, the clusters' side room
+ * where they stand (at least 1180 wide and 4:3), keycaps 6% of the height
+ * held between 60 and 84, 112px for the bars and gaps, a housing 62px wider
+ * and 94px taller than the screen, and the rail's 755px of instruments.
  */
-function room(w, h, rendering = "smooth") {
+function room(w, h, { rendering = "smooth", devicePixelRatio = 1 } = {}) {
   const key = Math.min(Math.max(0.06 * h, 60), 84);
   const stand = w >= 1180 && w / h >= 4 / 3;
-  return { consoleWidth: w - 32, areaHeight: h - 190, sideRoom: stand ? 4 * key + 3 * 7 + 28 + 28 : 0,
-    housingX: 60, housingY: 0, devicePixelRatio: 1, rendering, railWidth: 248, gap: 12, railMinHeight: 420 };
+  return { consoleWidth: w - 32, areaHeight: h - 112, sideRoom: stand ? 4 * key + 3 * 7 + 28 + 28 : 0,
+    housingX: 62, housingY: 94, devicePixelRatio, rendering, railWidth: 248, gap: 12, railMinHeight: 755 };
 }
 
 test("the rail fits at 1600 by 900 and 1920 by 1080, not at 1280 or 1440 by 900 or on a phone", () => {
@@ -38,10 +39,18 @@ test("the rail fits at 1600 by 900 and 1920 by 1080, not at 1280 or 1440 by 900 
   assert.ok(spareRoom(room(667, 375)) >= 260 && !fits(667, 375));
 });
 
+test("sharp rendering that leaves the monitor shorter than the instruments drops the rail though the area is tall enough", () => {
+  const r = room(1600, 900, { rendering: "sharp", devicePixelRatio: 2 });
+  /* Half a CSS pixel a screen pixel: the monitor is 963 / 2 + 94 px tall in an area of 788. */
+  assert.ok(r.areaHeight >= r.railMinHeight && spareRoom(r) >= r.railWidth + r.gap);
+  assert.equal(railFits(r), false);
+  assert.equal(railFits(room(1600, 900, { rendering: "smooth", devicePixelRatio: 2 })), true);
+});
+
 test("where the rail fits, the area it leaves gives the screen the same size, so showing it changes nothing", () => {
   for (const [w, h] of [[1600, 900], [1920, 1080], [2560, 1440]]) {
     for (const rendering of ["smooth", "sharp"]) {
-      const r = room(w, h, rendering);
+      const r = room(w, h, { rendering });
       assert.ok(railFits(r));
       const full = r.consoleWidth - 2 * r.sideRoom - r.housingX;
       const narrowed = full - r.railWidth - r.gap;
@@ -50,7 +59,7 @@ test("where the rail fits, the area it leaves gives the screen the same size, so
     }
   }
   /* The spare room is the width left beside a monitor the height limits. */
-  assert.ok(Math.abs(spareRoom(room(1600, 900)) - (1568 - 634 - (768 * 710 / 963 + 60))) < 1e-6);
+  assert.ok(Math.abs(spareRoom(room(1600, 900)) - (1568 - 634 - (768 * 694 / 963 + 62))) < 1e-6);
 });
 
 test("the watch names the rail while it is shown and the machine runs, the open tab held or not, and is null when hidden", () => {

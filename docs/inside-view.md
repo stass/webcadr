@@ -586,9 +586,17 @@ pure function in `web/screen.ts` computes the spare room:
 > when they stand, less the width of the monitor at the size the full
 > width gives it.
 
-The rail is shown when the spare room holds its width and the grid's gap.
-The monitor and the clusters then stand exactly as they do without it,
-moved left by half its width and the gap. Every input is a property of the window (its
+The rail is shown when the spare room holds its width and the grid's gap,
+and the monitor at the size the full width gives it is at least
+`--rail-min-height` (`web/style.css`) tall, since the rail stands as tall
+as the monitor. That value, 755 px, is the rail's content height (the
+label, the four fixed-height instruments, their gaps, the padding and the
+border) measured on the built page in Chromium; the monitor there is
+788 px tall at 1600 by 900 and 968 px at 1920 by 1080. The test is on the
+monitor, not the screen area: sharp rendering draws a whole number of
+device pixels a screen pixel and can leave the monitor well short of the
+area. The monitor and the clusters then stand exactly as they do without
+it, moved left by half its width and the gap. Every input is a property of the window (its
 size, the housing, the stylesheet's side room, whether the clusters'
 rule applies) and none is a property of the rail, so showing the rail
 cannot change the answer and the layout cannot oscillate. The console
@@ -597,25 +605,27 @@ changes.
 
 A breakpoint in the stylesheet could not state this. On a wide window the
 screen is limited by the window's height, so the width the rail needs
-grows with the height, and the keycaps grow with it too. An estimate from
-the stylesheet's sizes, for a window h px tall with keycaps k px wide (k
-is 6% of h, held between 60 and 84), taking 190 px for the bar, the
-who-line, the gaps and the housing's top and foot:
+grows with the height, and the keycaps grow with it too. For a window
+h px tall with keycaps k px wide (k is 6% of h, held between 60 and 84),
+the built page in Chromium takes 112 px of the height for the bar, the
+who-line and the gaps, and its housing is 94 px taller and 62 px wider
+than the screen, so the screen is h - 206 px tall where the height
+limits it:
 
-> width needed = 0.7975 (h - 190) + 8 k + 524
+> width needed = 0.7975 (h - 206) + 8 k + 508
 
 | Window | Width needed | Rail |
 |---|---|---|
-| 1280 by 900 (the browser tests' desktop) | about 1570 | no |
-| 1440 by 900 | about 1570 | no |
-| 1600 by 900 | about 1570 | yes |
-| 1920 by 1080 | about 1750 | yes |
-| 1920 by 1200 | about 1905 | yes |
-| 2560 by 1440 | about 2190 | yes |
+| 1280 by 900 (the browser tests' desktop) | about 1540 | no |
+| 1440 by 900 | about 1540 | no |
+| 1600 by 900 | about 1540 | yes |
+| 1920 by 1080 | about 1725 | yes |
+| 1920 by 1200 | about 1875 | yes |
+| 2560 by 1440 | about 2165 | yes |
 
-The 190 px is the estimate's weak term; I4 measures the built page. The
-rail appears on windows about 16:9 and wider. A narrower window has no
-rail and loses only the glance: Monitor opens the view there as anywhere.
+The rail appears on windows about 16:9 and wider. A narrower window has
+no rail and loses only the glance: Monitor opens the view there as
+anywhere.
 
 ### 5.3 Phone and narrow windows
 
@@ -684,9 +694,10 @@ A sampling profiler of Lisp functions.
   whole profile, not only of the rows the table shows, which changes
   slowly. A listing carries the time it was read, apart from the PC of the
   latest sample, and its note gives the age once the reading is more than
-  two seconds old (section 3.3). A click on a compiled function's row pins the listing to that
-  function, and a click on the pin releases it; a new machine starts with
-  no pin. The line of the latest sample, when it falls in the listed
+  two seconds old (section 3.3). A click on a compiled function's row,
+  or Enter or Space on it focused, pins the listing to that function, and
+  a click on the pin releases it; a focused row keeps the focus while its
+  function stays in the table; a new machine starts with no pin. The line of the latest sample, when it falls in the listed
   function, is drawn inverse. A run the page did not watch took no sample,
   so after one no line is drawn inverse until the next sample.
 

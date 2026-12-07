@@ -57,8 +57,13 @@
   --side-room: calc(var(--cluster-width) + 28px);
   /* The Inside view's rail (docs/inside-view.md 5.1; provisional, I4); web/main.ts reads it to decide whether it fits. */
   --rail-width: 248px;
-  /* The screen area's least height for the rail: its instruments' height, so none is cut. */
-  --rail-min-height: 420px;
+  /*
+   * The monitor's least height for the rail, which stands as tall as the
+   * monitor: the height of the rail's label, its four fixed-height
+   * instruments, their gaps, its padding and border, as measured on the
+   * built page in Chromium, so no instrument is cut.
+   */
+  --rail-min-height: 755px;
   color-scheme: light;
 }
 

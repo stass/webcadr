@@ -210,9 +210,14 @@ export interface RailRoom {
   rendering: Rendering;
   railWidth: number;
   gap: number;
-  /* The least screen area height that holds the rail's instruments whole. */
+  /* The least monitor height that holds the rail's instruments whole: the rail is as tall as the monitor. */
   railMinHeight: number;
 }
+
+/* The width the key clusters leave, and the screen at the size that width and the area's height give it. */
+const clearWidth = (room: RailRoom): number => room.consoleWidth - 2 * room.sideRoom;
+const fullScreen = (room: RailRoom): Scale =>
+  screenScale(clearWidth(room) - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering);
 
 /*
  * The spare room: the console's content width, less the room the key
@@ -222,10 +227,14 @@ export interface RailRoom {
  * area the rail leaves gives it the same size.
  */
 export function spareRoom(room: RailRoom): number {
-  const width = room.consoleWidth - 2 * room.sideRoom;
-  const screen = screenScale(width - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering);
-  return width - (screen.cssWidth + room.housingX);
+  return clearWidth(room) - (fullScreen(room).cssWidth + room.housingX);
 }
 
+/*
+ * The rail fits when the spare room holds it and the gap, and the monitor,
+ * whose height the rail takes, holds its instruments. Sharp rendering can
+ * leave the monitor well short of the area, so the area's height is not
+ * enough.
+ */
 export const railFits = (room: RailRoom): boolean =>
-  room.areaHeight >= room.railMinHeight && spareRoom(room) >= room.railWidth + room.gap;
+  fullScreen(room).cssHeight + room.housingY >= room.railMinHeight && spareRoom(room) >= room.railWidth + room.gap;
