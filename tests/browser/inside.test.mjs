@@ -17,7 +17,8 @@
 // moves with Home and Right through Microcode (Micro on a phone, its full
 // name its accessible name), whose map lies within the view. With
 // SCREENSHOTS set to a directory, the running rail and the view are saved
-// there as inside-*.png.
+// there as inside-*.png. The Lisp tab's listing follows a click on a
+// function's row and, paused, draws the held line inverse.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -282,7 +283,7 @@ for (const name of ["1600x900", "1920x1080"]) {
 for (const name of ["1280x900", "1920x1080", "375x667"]) {
   const { rail, ...options } = WINDOWS[name];
   const { width } = options.viewport;
-  test(`chromium at ${name}: the Registers and Memory tabs draw the running machine`,
+  test(`chromium at ${name}: the Registers, Memory and Lisp tabs draw the running machine`,
     { skip: skipReason("chromium"), timeout: 180_000 }, async (t) => {
       const { page, close } = await opened(options);
       t.after(close);
@@ -344,5 +345,92 @@ for (const name of ["1280x900", "1920x1080", "375x667"]) {
         await page.waitForTimeout(300);
         await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-memory-graphs-${name}.png`) });
       }
+
+      /* The table and the listing fit the panel's width, side by side or one under the other, with no sideways scroll. */
+      await page.click("#inside-tab-lisp");
+      const lisp = await waitFor("the listing's lines", async () => {
+        const state = await page.evaluate(() => {
+          const panel = document.getElementById("inside");
+          return { lines: document.querySelectorAll("#inside-listing-rows tr").length,
+            scrollWidth: document.documentElement.scrollWidth, panel: [panel.scrollWidth, panel.clientWidth] };
+        });
+        return state.lines > 0 ? state : undefined;
+      }, { timeout: 15_000 });
+      assert.ok(lisp.scrollWidth <= width && lisp.panel[0] <= lisp.panel[1], `the Lisp tab scrolls sideways: ${JSON.stringify(lisp)}`);
     });
 }
+
+/*
+ * The Lisp tab's listing on the running shipped machine (docs/inside-view.md
+ * 7.1): it lists the heaviest FEF; a click on another FEF's row pins the
+ * listing to it; the pin's button releases it; and a machine paused while
+ * the tab is open lists the function it is held in with the line it stands
+ * at drawn inverse. A pause whose last slice was not sampled has no such
+ * line, so the test continues and pauses again, a few times at most.
+ */
+test("chromium at 1920x1080: a click on a function lists it, and a paused machine's line is drawn inverse",
+  { skip: skipReason("chromium"), timeout: 240_000 }, async (t) => {
+    const { rail: _, ...options } = WINDOWS["1920x1080"];
+    const { page, close } = await opened(options);
+    t.after(close);
+    await whenRunning(page);
+    await page.evaluate(() => { location.hash = "#inside"; });
+    await page.click("#inside-tab-lisp");
+    const listing = () => page.evaluate(() => ({
+      title: document.getElementById("inside-listing-title").textContent,
+      pinned: !document.getElementById("inside-listing-pin").hidden,
+      lines: [...document.querySelectorAll("#inside-listing-rows tr")].map((tr) => tr.querySelector(".line").textContent),
+      at: [...document.querySelectorAll("#inside-listing-rows tr.at")].map((tr) => ({
+        text: tr.querySelector(".line").textContent, current: tr.getAttribute("aria-current"),
+        colour: getComputedStyle(tr.querySelector(".line")).color,
+        background: getComputedStyle(tr.querySelector(".line")).backgroundColor })),
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    const first = await waitFor("a listing", async () => {
+      const state = await listing();
+      return state.lines.length > 0 ? state : undefined;
+    }, { timeout: 30_000 });
+    assert.match(first.title, /^Listing of /);
+    assert.ok(first.lines.every((line) => /^[0-7]+ {2}\S/.test(line)), JSON.stringify(first.lines.slice(0, 5)));
+    assert.ok(first.scrollWidth <= 1920, "the listing does not widen the page");
+
+    /* A FEF's row other than the one listed: a click pins the listing to it. */
+    const row = await waitFor("a second FEF's row", async () => page.evaluate((title) => {
+      const rows = [...document.querySelectorAll("#inside-functions tr[data-address]")]
+        .filter((tr) => tr.querySelector(".kind").textContent === "fef-pointer" && tr.dataset.name !== undefined);
+      const other = rows.find((tr) => title !== `Listing of ${tr.dataset.name}`);
+      return other === undefined ? undefined : { address: other.dataset.address, name: other.dataset.name };
+    }, first.title), { timeout: 30_000 });
+    await page.click(`#inside-functions tr[data-address="${row.address}"]`);
+    const pinned = await waitFor("the pinned listing", async () => {
+      const state = await listing();
+      return state.pinned && state.title === `Listing of ${row.name}` && state.lines.length > 0 ? state : undefined;
+    }, { timeout: 10_000 });
+    assert.ok(pinned.lines.length > 0);
+    await page.click("#inside-listing-pin");
+    assert.equal((await listing()).pinned, false, "the pin's button releases it");
+
+    let held;
+    for (let attempt = 0; attempt < 5 && held === undefined; attempt++) {
+      await page.evaluate(() => document.getElementById("pause").click());
+      await waitFor("Pause to read Continue", async () =>
+        (await page.textContent("#pause")) === "Continue" ? true : undefined, { timeout: 120_000 });
+      held = await waitFor("the held line", async () => {
+        const state = await listing();
+        return state.at.length === 1 ? state : undefined;
+      }, { timeout: 5_000 }).catch(() => undefined);
+      if (held === undefined) {
+        await page.evaluate(() => document.getElementById("pause").click());
+        await waitFor("Continue to read Pause", async () =>
+          (await page.textContent("#pause")) === "Pause" ? true : undefined, { timeout: 30_000 });
+        await page.waitForTimeout(1_000);
+      }
+    }
+    assert.ok(held !== undefined, "a paused machine's listing marks the line it stands at");
+    const [line] = held.at;
+    assert.equal(line.current, "true");
+    assert.notEqual(line.colour, line.background, "the held line is drawn inverse");
+    assert.ok(held.lines.includes(line.text));
+    if (process.env.SCREENSHOTS !== undefined)
+      await page.screenshot({ path: join(process.env.SCREENSHOTS, "inside-listing-1920x1080.png") });
+  });

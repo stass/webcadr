@@ -10,10 +10,13 @@
 // read once, where it falls due: the Function, Counts and Collector parts
 // (and the macro machine's registers while the Registers tab is open) at the
 // slice's tail call when that reaches a boundary, the processor's registers at
-// a chunk's BUDGET stop while the Registers tab is open. A part that is absent
+// a chunk's BUDGET stop while the Registers tab is open. While the Lisp tab is
+// open the Listing part is read too, of the function the watch selects or else
+// the heaviest FEF, and its lines carry the weights of the samples at their PCs. A part that is absent
 // carries over its latest valid reading, with the time it was read. With a
-// null watch the run loop calls none of it but sliceEnded, which only adds
-// running time. On the release disk the first watch also starts fetching the function-name
+// null watch the run loop calls none of it but sliceEnded, which adds
+// running time and drops the latest sample, no longer where the machine
+// stands. On the release disk the first watch also starts fetching the function-name
 // table (web/function-names.ts), which names the functions whose names the
 // reading finds paged out.
 
@@ -21,12 +24,12 @@ import type { CoreExports } from "./core.ts";
 import { collectorView, spaceName, spaceType } from "./inside-collector.ts";
 import { InsideProfile, type NameTable } from "./inside-profile.ts";
 import {
-  type AreasReading, COUNT_WORDS, type FramesReading, type CollectorReading, decodeSnapshot, InsideRecordError, Part, type ProcessorReading, type Register,
-  type Snapshot,
+  type AreasReading, COUNT_WORDS, type FramesReading, type CollectorReading, decodeSnapshot, InsideRecordError, type ListingReading, Part,
+  type ProcessorReading, type Register, type Snapshot, TYPE_NAMES,
 } from "./inside-record.ts";
 import type { Sampler, TailStatus } from "./machine.ts";
 import {
-  INSIDE_ROWS_MAX, INSIDE_ROWS_RAIL, type InsideMessage, type InsideRegion, type InsideRegisters, type Watch,
+  INSIDE_ROWS_MAX, INSIDE_ROWS_RAIL, type InsideListing, type InsideMessage, type InsideRegion, type InsideRegisters, type Watch,
 } from "./protocol.ts";
 
 export const MESSAGE_MS = 250;
@@ -38,11 +41,15 @@ export const SLOW_MESSAGE_MS = 1_000;
  * words) and both register parts, about 5.6 KB, with spare. A reading
  * with the Frames and Areas parts has room besides for a row a frame of up
  * to 16,384 frames (64 KB) and the areas of all 256 regions (about 21 KB);
- * a larger memory's rows are cut.
+ * a larger memory's rows are cut. A reading with the Listing part is given
+ * the same room (it is read only on the Lisp tab, the Memory parts only on
+ * the Memory tab): 512 rows of the usual 40 to 60 characters, each with
+ * its PC, next PC and length, take about 37 KB; only a listing of unusually long
+ * lines is cut at what fits.
  */
 const RECORD_CAPACITY = 8192;
 const MEMORY_RECORD_CAPACITY = 96 * 1024;
-const MEMORY_PARTS = Part.FRAMES | Part.AREAS;
+const LARGE_PARTS = Part.FRAMES | Part.AREAS | Part.LISTING;
 
 /* The Frames and Areas parts are read at most this often while the Memory tab is open (docs/inside-view.md 3.3). */
 export const MEMORY_READ_MS = 1_000;
@@ -82,6 +89,9 @@ export const COUNTER_LABELS: readonly string[] = Object.freeze(Array.from({ leng
 
 export type InsideCore = Pick<CoreExports, "memory" | "lm_alloc" | "lm_micro_pc" | "lm_observe">;
 
+/* The kind of a function the Listing part can read: a FEF pointer. */
+const FEF_KIND = TYPE_NAMES[16];
+
 export class InsideSampler implements Sampler {
   readonly profile = new InsideProfile();
   private readonly core: InsideCore;
@@ -98,6 +108,7 @@ export class InsideSampler implements Sampler {
   private processor: Kept<ProcessorReading> | null = null;
   private frames: Kept<FramesReading> | null = null;
   private areas: Kept<AreasReading> | null = null;
+  private listing: Kept<ListingReading> | null = null;
   /*
    * The worker's clock when a reading last returned the Frames part and
    * the Areas part, each throttled on its own; off a boundary a part is
@@ -162,9 +173,14 @@ export class InsideSampler implements Sampler {
     this.profile.functionSample(snapshot?.function ?? null);
   }
 
-  /* A slice of ms host time ran; a message falls due while watched. */
+  /*
+   * A slice of ms host time ran; a message falls due while watched. A slice
+   * run with no watch took no sample, so the latest sample is not where the
+   * machine stands and no longer marks a current function or line.
+   */
   sliceEnded(ms: number): void {
     this.profile.ran(ms);
+    if (this.watch === null) this.profile.unsampled();
     if (this.due()) this.postMessage();
   }
 
@@ -175,7 +191,15 @@ export class InsideSampler implements Sampler {
 
   /* The parts a message carries besides the Function part: the counters, the collector, and the open tab's. */
   private messageParts(): number {
-    return Part.COUNTS | Part.COLLECTOR | (this.watch?.tab === "registers" ? Part.MACRO_REGISTERS : 0) | this.memoryParts();
+    const tab = this.watch?.tab;
+    return Part.COUNTS | Part.COLLECTOR | (tab === "registers" ? Part.MACRO_REGISTERS : 0) | this.memoryParts() |
+      (tab === "lisp" && this.listed() !== null ? Part.LISTING : 0);
+  }
+
+  /* The function the Lisp tab lists: the watch's selection, else the heaviest FEF; null when there is none. */
+  private listed(): number | null {
+    if (this.watch?.selected != null) return this.watch.selected;
+    return this.profile.top(INSIDE_ROWS_MAX).find((row) => row.kind === FEF_KIND)?.address ?? null;
   }
 
   /* The Frames and Areas parts while the Memory tab is open, each when a second has passed since a reading returned it. */
@@ -199,6 +223,7 @@ export class InsideSampler implements Sampler {
       this.areas = { value: snapshot.areas, at };
       this.areasRead = at;
     }
+    if (snapshot?.listing) this.listing = { value: snapshot.listing, at };
   }
 
   /*
@@ -234,8 +259,35 @@ export class InsideSampler implements Sampler {
         ? { frames: this.frames.value.rows, framesAt: this.frames.at, framesCut: this.frames.value.cut } : {}),
       ...(tab === "memory" && after !== null ? { regions: regionsOf(after, this.areas?.value ?? null, profile.names) } : {}),
       ...(tab === "memory" && after !== null && this.areas !== null ? { areasAt: this.areas.at } : {}),
+      ...(tab === "lisp" ? this.listingMessage() : {}),
     });
     this.lastPost = at;
+  }
+
+  /*
+   * The listing of the listed function, when the latest Listing reading is
+   * of it: the function's whole weight, each line with the weight of the
+   * samples at the PCs of its instruction, and the line the latest sample
+   * falls on. A reading of another address is not shown.
+   */
+  private listingMessage(): { listing?: InsideListing } {
+    const reading = this.listing?.value;
+    /* Without a selection the reading's own address: the heaviest FEF when it was read, which one sample since may have changed. */
+    const address = this.watch?.selected ?? reading?.address;
+    if (reading === undefined || reading.address !== address) return {};
+    const weights = this.profile.pcWeights(address);
+    const lines = reading.lines.map((line) => {
+      let weight = 0;
+      for (const [pc, w] of weights) if (pc >= line.pc && pc < line.next) weight += w;
+      return { pc: line.pc, text: line.text, weight };
+    });
+    const now = this.profile.nowAt;
+    const pc = now?.address === address ? now.pc : null;
+    const at = pc === null ? undefined : reading.lines.find((line) => pc >= line.pc && pc < line.next);
+    const name = reading.name.status === "text" ? reading.name.text :
+      reading.name.status === "not resident" ? this.profile.names?.find(address) ?? null : null;
+    const end = reading.cut ? "cut" : reading.end === "complete" ? null : reading.end;
+    return { listing: { address, name, weight: this.profile.weightOf(address), lines, at: at?.pc ?? null, end } };
   }
 
   private registers(): InsideRegisters {
@@ -249,10 +301,11 @@ export class InsideSampler implements Sampler {
 
   /* The snapshot of `parts` where the machine stands, or null when the core refuses it or the record is malformed (said once). */
   private read(parts: number): Snapshot | null {
+    const selected = parts & Part.LISTING ? this.listed() ?? 0 : 0;
     if (this.out === 0) this.out = this.core.lm_alloc(MEMORY_RECORD_CAPACITY) >>> 0;
     /* The core clears the room it is given, so a reading without the large parts is given less. */
-    const capacity = parts & MEMORY_PARTS ? MEMORY_RECORD_CAPACITY : RECORD_CAPACITY;
-    const length = this.out === 0 ? 0 : this.core.lm_observe(parts, 0, this.out, capacity) >>> 0;
+    const capacity = parts & LARGE_PARTS ? MEMORY_RECORD_CAPACITY : RECORD_CAPACITY;
+    const length = this.out === 0 ? 0 : this.core.lm_observe(parts, selected, this.out, capacity) >>> 0;
     try {
       if (length === 0) throw new InsideRecordError("the core refused the reading");
       return decodeSnapshot(new Uint8Array(this.core.memory.buffer, this.out, Math.min(length, capacity)).slice());

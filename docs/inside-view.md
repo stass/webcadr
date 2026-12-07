@@ -220,15 +220,15 @@ where they name guest addresses.
 | Processor registers (4) | `upc`, LC, interrupt control, PDL pointer, PDL index, SPC pointer, VMA, MD, Q, then the 32 words of the SPC stack |
 | Frames (5) | the number of rows; then a row per physical frame from frame 0: word 1 of the page hash table entry that names the frame, its bits 23-8 (the virtual page, 177777 a free frame), 6 (valid) and 4-0 (age, swap status), with bit 5 the frame's dirty mark, the entry's modified bit or its map status 4. A frame no entry names has the row 0. The rows come from one pass over the table, a probe an entry, charged before it begins; an entry naming a frame past the rows is skipped. The rows end, and the part is marked cut, at what fits; the part is also cut when an entry lies in a frame a partial image does not record |
 | Areas (6) | the number of region rows; a row per region from region 0, the area its `REGION-LIST-THREAD` chain ends in (the chain's end is a negative fixnum, the area its pointer's low 24 bits; the note, 4a), or all ones where the chain cannot be followed (a word that cannot be read or is not a fixnum, a free region slot, a region past the tables, an area past the 256 the tables hold, a loop); then the number of area rows and, for each area the region rows name, in the order they first name it: its number, flags (bit 0: the name was cut), name status and length as in the Function part, and 64 bytes of name, read from the `AREA-NAME` word at the area's number. The rows end, and the part is marked cut, at what fits; where a read fails with the budget spent, what it would have given is unknown or absent and the part is marked cut |
+| Listing (7) | the selected address; flags (bit 0: the name was cut); how the walk ended (0 every instruction to the limit PC, or the rows that fit; 1 a halfword could not be read; 2 the address is not a FEF that passes the FEF reader's checks, with no rows and both PCs 0; 3 the last instruction is truncated); the start PC; the limit PC; name status and length as in the Function part, and 64 bytes of the FEF's name; the number of rows; then a row per instruction from the start PC: its PC, the PC after the instruction (the limit PC for a truncated last instruction), the line's length in bytes, and the line as `lm_fef_format_line` prints it, printable ASCII padded with zeros to a whole word. Every word is read through the call's budgeted reader, so nothing is fetched from the disk. The rows end, and the part is marked cut, at a row that does not fit or after 512 rows |
 
-The Function, Collector, Macro registers, Frames and Areas parts need
+The Function, Collector, Macro registers, Frames, Areas and Listing parts need
 the next step to be a boundary, and the Frames part a page hash table
 that passes the checks of 3.4; the Counts part needs a microload record; the Processor
 registers part is valid at any stop. The core decides both with the
 lookup's held answer: it never computes the control-store digest, so a
 control store changed since the run loop's last lookup has no record for
 the reader. A fixed-size part that does not fit is absent and marked cut.
-The Listing part takes the next bit when it is built.
 
 A part that is absent from a snapshot does not blank the view: the latest
 valid reading of each part carries over, and a part more than two seconds
@@ -429,9 +429,11 @@ unit-tested alone:
 
 * `micro`: one weight per control-store word, 16,384 of them, plus one
   for the PROM;
-* `functions`: a map from function address to weight, kind and name, plus
-  the missed weight, and for the selected function one weight per macro
-  PC;
+* `functions`: a map from function address to weight, kind, name and one
+  weight per macro PC its samples read, plus the missed weight. Every
+  sampled function keeps its PC weights, so a listing pinned to any row
+  of the table has its bars at once; the PC weights decay with the
+  function's and one under the drop floor is dropped;
 * the last Collector reading, to derive section 3.5's values.
 
 Each sample adds 1 to its entries. Decay follows the machine's running
@@ -495,7 +497,11 @@ type Collector = {
   at: number | null;          /* the worker's clock at the Collector reading, null before one */
   generation: number | null;  /* that reading's generation number, null when not read */
 };
-type Listing = { address: number; name: string | null; lines: { pc: number; text: string; weight: number }[] };
+type Listing = { address: number; name: string | null;
+  weight: number;             /* the function's whole weight: what a line's share is of */
+  lines: { pc: number; text: string; weight: number }[];   /* weight: the samples at the PCs of the line's instruction */
+  at: number | null;          /* the PC of the line the latest sample falls on; null after a run the page did not watch */
+  end: "cut" | "not read" | "not a FEF" | "truncated" | null };   /* why the lines stop short */
 type Register = { name: string; bits: number; value: number };
 type Board = { at: number; rows: Register[] };   /* the latest valid reading and the worker's clock at it */
 type Registers = { macro: Board | null; processor: (Board & { stack: number[] }) | null };
@@ -663,14 +669,20 @@ A sampling profiler of Lisp functions.
   time and gives the number of samples behind them.
 * **Listing.** The disassembly of one function, each line with its macro
   PC, the instruction's text and a bar for the share of the function's
-  samples at that PC. The listing follows the heaviest function, which
-  changes slowly. A click on a row pins the listing to that function, and
-  a click on the pin releases it. The line of the latest sample, when it
-  falls in the listed function, is drawn inverse.
+  samples at that instruction's PCs. A share is of all the function's
+  samples, so a listing cut short does not inflate the shares of the lines
+  it shows. The listing follows the heaviest function, which changes
+  slowly. A click on a compiled function's row pins the listing to that
+  function, and a click on the pin releases it; a new machine starts with
+  no pin. The line of the latest sample, when it falls in the listed
+  function, is drawn inverse. A run the page did not watch took no sample,
+  so after one no line is drawn inverse until the next sample.
 
 A pin is an address, and a collection can put another function there. Each
 message's listing carries the name read at that address. If it is not the
-name the pin was made with, the pin is released and the view says so.
+name the pin was made with, the pin is released and the view says so. A
+name read in part (a list name with an element it could not read, "...")
+is not compared, since the same function's name can read whole later.
 
 The listing does not follow the running function sample by sample. The
 running function changes thousands of times a second, and a listing that

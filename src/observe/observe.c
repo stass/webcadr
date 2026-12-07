@@ -13,6 +13,7 @@
 #include <stdbool.h>
 
 #include "lm/address_layout.h"
+#include "lm/fef.h"
 #include "lm/fef_layout.h"
 #include "lm/objects.h"
 #include "lm/word.h"
@@ -79,6 +80,8 @@
 #define FRAMES_BYTES     4u
 #define AREAS_BYTES      (2u * 4u)
 #define AREA_ROW_BYTES   (4u * 4u + LM_OBSERVE_NAME_BYTES)
+#define LISTING_BYTES    (8u * 4u + LM_OBSERVE_NAME_BYTES)
+#define LISTING_ROW_HEAD (3u * 4u)
 
 /* Pages resolved in one call (3.4), so a walk that returns costs one search. */
 #define SEEN_PAGES 16u
@@ -746,13 +749,109 @@ processor_part(const reader_t *r, writer_t *w)
 		put32(w, m->spc[i]);
 }
 
+/* One walk of the Listing part: where the rows go, how many there are, whether one did not fit. */
+typedef struct listing_walk {
+	writer_t *w;
+	uint32_t rows;
+	bool cut;
+} listing_walk_t;
+
+/*
+ * A Listing row: the PC, the PC after the instruction, the line's length,
+ * then its bytes, printable and padded with zeros to a whole word. Stops the
+ * walk, and marks it cut, at a row that does not fit or one past
+ * LM_OBSERVE_LISTING_LINES.
+ */
+static int
+listing_row(void *ctx, uint32_t pc, uint32_t next, const char *line)
+{
+	listing_walk_t *l = ctx;
+	writer_t *w = l->w;
+	size_t length = 0;
+
+	while (line[length] != '\0')
+		length++;
+	size_t bytes = LISTING_ROW_HEAD + ((length + 3u) & ~(size_t)3u);
+
+	if (l->rows == LM_OBSERVE_LISTING_LINES || room(w) < bytes) {
+		l->cut = true;
+		return 1;
+	}
+	put32(w, pc);
+	put32(w, next);
+	put32(w, (uint32_t)length);
+	for (size_t i = 0; i < length; i++) {
+		uint8_t c = (uint8_t)line[i];
+
+		w->out[w->used + i] = c >= 040u && c < 0177u ? c : (uint8_t)'?';
+	}
+	w->used += bytes - LISTING_ROW_HEAD; /* the padding stays clear */
+	l->rows++;
+	return 0;
+}
+
+/* How the walk ended, from lm_fef_open's answer or, once it opened the FEF, lm_fef_disassemble's. */
+static lm_observe_listing_end_t
+listing_end(lm_fef_error_t error, bool opened)
+{
+	switch (error) {
+	case LM_FEF_OK:
+	case LM_FEF_ESTOPPED: /* only listing_row stops the walk, and it marks the part cut */
+		return LM_OBSERVE_LISTING_COMPLETE;
+	case LM_FEF_ETRUNCATED:
+		return LM_OBSERVE_LISTING_TRUNCATED;
+	case LM_FEF_EREAD:
+		return LM_OBSERVE_LISTING_NOT_READ;
+	default:
+		return opened ? LM_OBSERVE_LISTING_NOT_READ : LM_OBSERVE_LISTING_NOT_FEF;
+	}
+}
+
+/*
+ * Listing: the selected address, flags (LM_OBSERVE_LISTING_NAME_CUT), how
+ * the walk ended (lm_observe_listing_end_t), the start and limit PCs, the
+ * FEF's name status, length and bytes, the number of rows, then a row per
+ * instruction from the start PC (listing_row), each line as
+ * lm_fef_format_line writes it. Every word is read through this call's
+ * budgeted reader, so the rows of a FEF partly paged out end where its
+ * first unreadable halfword lies, and nothing is fetched. Returns whether
+ * the rows were cut.
+ */
+static bool
+listing_part(reader_t *r, uint32_t selected, writer_t *w)
+{
+	name_reader_t n = {.r = r, .where = WHERE_OK};
+	lm_fef_t fef;
+	lm_fef_error_t error = lm_fef_open((lm_word_reader_t){.read = name_read, .ctx = &n}, selected, &fef);
+	const bool opened = error == LM_FEF_OK;
+	writer_t head = *w;
+	listing_walk_t walk = {.w = w};
+	lm_observe_name_t status = LM_OBSERVE_NAME_ABSENT;
+	text_t t = {.length = 0};
+
+	w->used += LISTING_BYTES; /* the head is written once the rows are known */
+	if (opened) {
+		status = name_status(name_of(r, fef.name, 0, &t), &t);
+		error = lm_fef_disassemble(&fef, listing_row, &walk);
+	}
+
+	put32(&head, selected);
+	put32(&head, t.cut ? LM_OBSERVE_LISTING_NAME_CUT : 0);
+	put32(&head, listing_end(error, opened));
+	put32(&head, opened ? fef.start_pc : 0);
+	put32(&head, opened ? fef.limit_pc : 0);
+	put_name(&head, status, &t);
+	put32(&head, walk.rows);
+	return walk.cut;
+}
+
 /* The body sizes a part needs before it is begun: the whole body, or the head of one with rows. */
 static const uint32_t part_bytes[LM_OBSERVE_PART_COUNT] = {
-	FUNCTION_BYTES, COUNTS_BYTES, COLLECTOR_BYTES, MACRO_BYTES, PROCESSOR_BYTES, FRAMES_BYTES, AREAS_BYTES};
+	FUNCTION_BYTES, COUNTS_BYTES, COLLECTOR_BYTES, MACRO_BYTES, PROCESSOR_BYTES, FRAMES_BYTES, AREAS_BYTES, LISTING_BYTES};
 
 size_t
-lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint8_t *out,
-           size_t capacity)
+lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint32_t selected,
+           uint8_t *out, size_t capacity)
 {
 	if (out == NULL || capacity < LM_OBSERVE_HEAD_BYTES)
 		return 0;
@@ -776,6 +875,7 @@ lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t part
 		[4] = true,                             /* Processor registers */
 		[5] = boundary != NULL && r.pht_usable, /* Frames */
 		[6] = boundary != NULL,                 /* Areas */
+		[7] = boundary != NULL,                 /* Listing */
 	};
 
 	for (uint32_t part = 0; part < LM_OBSERVE_PART_COUNT; part++) {
@@ -817,6 +917,10 @@ lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t part
 			break;
 		case LM_OBSERVE_AREAS:
 			if (areas_part(&r, &w))
+				cut |= bit;
+			break;
+		case LM_OBSERVE_LISTING:
+			if (listing_part(&r, selected, &w))
 				cut |= bit;
 			break;
 		default:

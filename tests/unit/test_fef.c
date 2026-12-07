@@ -436,12 +436,12 @@ typedef struct listing {
 	unsigned lines, stop_after;
 } listing_t;
 
-static int collect(void *ctx, uint32_t pc, const char *line)
+static int collect(void *ctx, uint32_t pc, uint32_t next, const char *line)
 {
 	listing_t *l = ctx;
 	size_t n = strlen(line);
 
-	(void)pc;
+	LM_CHECK(next > pc);
 	if (l->len + n + 1 < sizeof(l->text)) {
 		memcpy(l->text + l->len, line, n);
 		l->text[l->len + n] = '\n';

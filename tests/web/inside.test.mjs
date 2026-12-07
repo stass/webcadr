@@ -58,7 +58,7 @@ test("a truncated record is refused", () => {
 
 test("malformed sections and fields are refused", () => {
   refused(record({ 0: functionBody() }, { present: Part.COUNTS }), /part 0's section stands where part 1's belongs/);
-  refused(record({ 0: functionBody() }, { present: 1 << 7 }), /parts that do not exist/);
+  refused(record({ 0: functionBody() }, { present: 1 << 8 }), /parts that do not exist/);
   refused(record({ 0: countsBody() }), /Function part holds 156 bytes/);
   refused(record({ 1: functionBody() }), /Counts part holds 88 bytes/);
   refused(record({ 1: countsBody() }, { present: Part.FUNCTION | Part.COUNTS }), /stands where part 0's belongs/);

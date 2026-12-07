@@ -92,8 +92,8 @@ test("rows from an inside message: shares of the whole weight, the missed weight
 const fakeDocument = {
   created: [],
   createElement(tag) {
-    const element = { tag, className: "", textContent: "", title: "", style: {}, children: [],
-      append(...nodes) { this.children.push(...nodes); } };
+    const element = { tag, className: "", textContent: "", title: "", style: {}, children: [], attributes: {},
+      append(...nodes) { this.children.push(...nodes); }, setAttribute(name, value) { this.attributes[name] = String(value); } };
     this.created.push(element);
     return element;
   },
@@ -117,6 +117,12 @@ test("the rail's bars and the Lisp table are drawn from the rows, a name that is
     ["30%", "60.0%", "#<fef-pointer 777>", "fef-pointer"],
     ["20%", "40.0%", "(microcode)", "between instructions"],
   ]);
+  const uEntry = fakeList();
+  renderTable(fakeDocument, uEntry, shareRows({ ...FIXTURE, missed: 0, functions: [{ address: 5, kind: "u-entry", name: "CAR", weight: 1 }] }));
+  assert.deepEqual([uEntry.children.length, uEntry.children[0].attributes["data-address"]], [1, undefined], "only a FEF's row can pin the listing");
+  assert.deepEqual(body.children.map((tr) => [tr.attributes["data-address"], tr.attributes["data-name"], tr.attributes.tabindex]), [
+    [String(0o1234), "SI:PROCESS-WAIT", "0"], [String(0o777), undefined, "0"], [undefined, undefined, undefined],
+  ], "a function's row carries its address and name for the listing's pin; the missed row is not a function");
 });
 
 test("a graph's path moves rather than draws to a point after a gap, and leaves out points outside its span", () => {

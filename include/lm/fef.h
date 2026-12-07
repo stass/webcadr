@@ -196,10 +196,11 @@ lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
     char *buf, size_t size, size_t *len, uint32_t *next);
 
 /*
- * Called with each line, NUL-terminated and without a newline. Returns 0
- * to go on and nonzero to stop the walk.
+ * Called with each line, NUL-terminated and without a newline, its
+ * instruction's PC and the PC after it (the limit PC for a truncated last
+ * instruction). Returns 0 to go on and nonzero to stop the walk.
  */
-typedef int (*lm_fef_line_t)(void *ctx, uint32_t pc, const char *line);
+typedef int (*lm_fef_line_t)(void *ctx, uint32_t pc, uint32_t next, const char *line);
 
 /*
  * Disassembles the FEF from the start PC to the limit PC, one line per

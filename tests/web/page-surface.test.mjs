@@ -83,7 +83,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
  * confirm with answer; the browser's save records what it is handed, and
  * persistence stands for navigator.storage.
  */
-function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined,
+function fakePage({ answer = true, downloadAnswer = "save", persistence = undefined, inside = undefined,
   login = { userName: "LISPM", autoLogin: true }, suspendDelay = null } = {}) {
   const els = { status: new FakeElement(), notices: new FakeElement(),
     restartButtons: [new FakeElement(), new FakeElement(), new FakeElement()], storage: new FakeElement(),
@@ -118,6 +118,7 @@ function fakePage({ answer = true, downloadAnswer = "save", persistence = undefi
     ask: async (question) => (questions.push(question), downloadAnswer),
     save: (parts, name) => saved.push({ parts, name }),
     persistence,
+    inside,
     login: () => login,
     suspendDelay: () => suspendDelay,
   };
@@ -1386,4 +1387,22 @@ test("a phone lays the page out at its own width, the screen never wider than th
     "a viewport meta: without it a phone lays the page out at desktop width and shrinks it");
   assert.doesNotMatch(head, /user-scalable\s*=\s*no|maximum-scale/, "the reader may still zoom");
   assert.match(css, /#console\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "one column no wider than the window");
+});
+
+test("Reset drops the listing's pin: the new machine's worker is not sent the old machine's selection", async () => {
+  /* The Inside view's sink: its pin, which a new machine clears; every other call is ignored. */
+  const inside = new Proxy({ pinned: null, machine() { this.pinned = null; } }, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  const p = fakePage({ inside });
+  p.page.ready();
+  await settle();
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  inside.pinned = 0o1234;
+  p.page.showInside({ rail: false, view: "lisp", slow: false });
+  assert.equal(p.posted.findLast((m) => m.type === "watch")?.watch.selected, 0o1234);
+  p.posted.length = 0;
+  await p.page.reset();
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  const watch = p.posted.findLast((m) => m.type === "watch");
+  assert.ok(watch !== undefined, "the new worker is sent a watch");
+  assert.equal(watch.watch.selected, null);
 });

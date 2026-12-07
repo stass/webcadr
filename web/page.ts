@@ -267,6 +267,8 @@ export class Page {
   private insideDropped = false;
   /* What of the Inside view web/main.ts says is shown (showInside), and the watch last sent to this machine's worker. */
   private insideShown: Shown = { rail: false, view: null, slow: false };
+  /* The FEF the latest inside message's sample stands in, null when none: a held machine's listing lists it. */
+  private heldIn: number | null = null;
   private watched: Watch | null = null;
   /* The worker's last word on the saved disk, and the browser's answer to the request that it keep it. */
   private storage: { saved: boolean; text: string } | null = null;
@@ -334,6 +336,7 @@ export class Page {
     this.insideDropped = false;
     /* A worker starts with a null watch (docs/inside-view.md 4.1). */
     this.watched = null;
+    this.heldIn = null;
     this.view.inside?.machine();
     this.storage = null;
     this.checkpoints = false;
@@ -478,6 +481,9 @@ export class Page {
         if (refused === null) {
           this.inside = { samples: message.samples, messages: this.inside.messages + 1 };
           this.view.inside?.message(message);
+          /* A held machine's listing follows the function its latest sample stands in (web/inside-view.ts watchFor). */
+          this.heldIn = message.now?.kind === "fef-pointer" ? message.now.address : null;
+          this.sendWatch();
         } else if (!this.insideDropped) {
           this.insideDropped = true;
           this.notice(`an Inside view message is dropped: ${refused}`);
@@ -746,7 +752,8 @@ export class Page {
   private sendWatch(): void {
     if (this.worker === null) return;
     const machine: MachineState = this.phase !== "running" ? "none" : this.session.state.kind === "idle" ? "running" : "held";
-    const watch = watchFor(this.insideShown, this.view.document.visibilityState !== "hidden", machine);
+    const watch = watchFor(this.insideShown, this.view.document.visibilityState !== "hidden", machine,
+      { pinned: this.view.inside?.pinned ?? null, held: this.heldIn });
     if (sameWatch(watch, this.watched)) return;
     this.watched = watch;
     this.post({ type: "watch", watch });

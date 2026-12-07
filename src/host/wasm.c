@@ -896,14 +896,12 @@ lm_wasm_micro_pc(void)
  * Fills [out, out + capacity) with the snapshot of the parts asked for
  * (lm_observe; docs/inside-view.md 3.3) and returns the record's length;
  * 0, with lm_error set, with no machine, for a buffer outside the memory
- * or one too small for the record's head. `selected` names the Listing
- * part's function, a part this core does not fill. Changes nothing in
- * the machine.
+ * or one too small for the record's head. `selected` is the address of
+ * the FEF the Listing part disassembles. Changes nothing in the machine.
  */
 uint32_t
 lm_wasm_observe(uint32_t parts, uint32_t selected, uint8_t *out, uint32_t capacity)
 {
-	(void)selected;
 	if (vm == NULL) {
 		fail("lm_observe: ", "no machine");
 		return 0;
@@ -916,7 +914,7 @@ lm_wasm_observe(uint32_t parts, uint32_t selected, uint8_t *out, uint32_t capaci
 		fail("lm_observe: ", "a buffer too small for the snapshot's head");
 		return 0;
 	}
-	return (uint32_t)lm_observe(&vm->m, &vm->memory.physical, parts, out, capacity);
+	return (uint32_t)lm_observe(&vm->m, &vm->memory.physical, parts, selected, out, capacity);
 }
 
 /*

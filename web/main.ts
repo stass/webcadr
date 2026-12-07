@@ -163,7 +163,8 @@ const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userA
 let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
 /* The Inside view's rail and view (web/inside-view.ts); web/page.ts feeds it, and the code by fit() below lays it out. */
-const insideView = new InsideView(document, { labels: loadLabels, t1Words: loadT1Words }, () => typeAndShow(GC_ON_FORM));
+const insideView = new InsideView(document, { labels: loadLabels, t1Words: loadT1Words }, () => typeAndShow(GC_ON_FORM),
+  () => showInside());
 
 /*
  * The microcode's routine names, page material beside the page (web/micro-labels.ts), fetched the first time the

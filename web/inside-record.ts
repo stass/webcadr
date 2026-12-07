@@ -20,9 +20,10 @@ export const Part = {
   PROCESSOR_REGISTERS: 1 << 4,
   FRAMES: 1 << 5,
   AREAS: 1 << 6,
+  LISTING: 1 << 7,
 } as const;
 
-const PART_COUNT = 7;
+const PART_COUNT = 8;
 const HEAD_BYTES = 16;
 const SECTION_BYTES = 8;
 const NAME_BYTES = 64;
@@ -60,6 +61,21 @@ const AREA_UNKNOWN = 0xffff_ffff;
 export const AREA_LIMIT = 256;
 const AREA_ROW_BYTES = 4 * 4 + NAME_BYTES;
 const AREA_NAME_CUT = 1 << 0;
+/*
+ * The Listing part: address, flags, end, start PC, limit PC, name status,
+ * name length, the name, the number of rows; then each row's PC, the PC
+ * after its instruction, length and text, padded to a whole word. At most LISTING_LINES rows of at most
+ * LINE_BYTES characters (include/lm/fef.h LM_FEF_LINE_MAX).
+ */
+const LISTING_HEAD_BYTES = 8 * 4 + NAME_BYTES;
+const LISTING_NAME_CUT = 1 << 0;
+export const LISTING_LINES = 512;
+const LINE_BYTES = 256;
+/* A PC counts halfwords from the FEF's first word; FEF-LENGTH is a 25-bit field. */
+const PC_LIMIT = 2 ** 26;
+/* How the walk ended (include/lm/observe.h lm_observe_listing_end_t). */
+export const LISTING_ENDS = ["complete", "not read", "not a FEF", "truncated"] as const;
+export type ListingEnd = (typeof LISTING_ENDS)[number];
 
 /*
  * The registers' names and widths, in the order of their parts' bodies
@@ -145,6 +161,19 @@ export interface AreasReading {
   cut: boolean;
 }
 
+/* The Listing part: the selected FEF's lines, as the core's disassembler prints them, from the start PC. */
+export interface ListingReading {
+  address: number;
+  name: FunctionName;
+  end: ListingEnd;
+  startPc: number;
+  limitPc: number;
+  /* Each instruction's line, from its PC up to the PC after it (next). */
+  lines: { pc: number; next: number; text: string }[];
+  /* The core stopped the rows at what fit, or at LISTING_LINES. */
+  cut: boolean;
+}
+
 export interface RegisterName {
   name: string;
   bits: number;
@@ -172,6 +201,7 @@ export interface Snapshot {
   processor: ProcessorReading | null;
   frames: FramesReading | null;
   areas: AreasReading | null;
+  listing: ListingReading | null;
 }
 
 export class InsideRecordError extends Error {
@@ -296,6 +326,37 @@ function decodeAreas(body: DataView): AreasReading {
   return { regions, names, cut: false };
 }
 
+/* The Listing part: a row per instruction from the start PC, each where the last ended and within [start PC, limit PC), each printable text. */
+function decodeListing(body: DataView): ListingReading {
+  const word = (at: number) => body.getUint32(at, true);
+  if (body.byteLength < LISTING_HEAD_BYTES) throw new InsideRecordError(`the Listing part holds ${body.byteLength} bytes, fewer than its head`);
+  const [address, flags, endCode, startPc, limitPc] = [0, 4, 8, 12, 16].map(word) as [number, number, number, number, number];
+  const end = LISTING_ENDS[endCode];
+  if (end === undefined) throw new InsideRecordError(`the listing's end ${endCode} is not known`);
+  if (flags & ~LISTING_NAME_CUT) throw new InsideRecordError(`the listing's flags ${flags} are not known`);
+  if (startPc > limitPc || limitPc >= PC_LIMIT) throw new InsideRecordError(`the listing's PCs ${startPc} to ${limitPc} are not a FEF's code`);
+  const name = decodeName(body, 20, (flags & LISTING_NAME_CUT) !== 0);
+  const rows = word(LISTING_HEAD_BYTES - 4);
+  if (rows > LISTING_LINES) throw new InsideRecordError(`the listing has ${rows} rows, more than ${LISTING_LINES}`);
+  if (end === "not a FEF" && (rows !== 0 || startPc !== 0 || limitPc !== 0)) throw new InsideRecordError("a listing that is not a FEF has rows");
+  const lines: { pc: number; next: number; text: string }[] = [];
+  let at = LISTING_HEAD_BYTES;
+  for (let k = 0; k < rows; k++) {
+    if (at + 12 > body.byteLength) throw new InsideRecordError(`the Listing part ends before row ${k}`);
+    const [pc, next, length] = [word(at), word(at + 4), word(at + 8)];
+    const after = at + 12 + Math.ceil(length / 4) * 4;
+    if (length === 0 || length > LINE_BYTES || after > body.byteLength) throw new InsideRecordError(`row ${k}'s length ${length} does not fit`);
+    if (pc !== (lines[k - 1]?.next ?? startPc) || pc >= limitPc) throw new InsideRecordError(`row ${k}'s PC ${pc} is out of order or outside the code`);
+    if (next <= pc || next > limitPc) throw new InsideRecordError(`row ${k}'s next PC ${next} is not past its PC within the code`);
+    const bytes = new Uint8Array(body.buffer, body.byteOffset + at + 12, length);
+    if (bytes.some((c) => c < 0x20 || c > 0x7e)) throw new InsideRecordError(`row ${k}'s text is not printable`);
+    lines.push({ pc, next, text: String.fromCharCode(...bytes) });
+    at = after;
+  }
+  if (at !== body.byteLength) throw new InsideRecordError(`the Listing part holds ${body.byteLength - at} bytes past its rows`);
+  return { address, name, end, startPc, limitPc, lines, cut: false };
+}
+
 /*
  * The record in bytes, decoded. The record's own length must lie within
  * the bytes; the sections must tile it exactly, one for each present part
@@ -310,7 +371,7 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const known = (1 << PART_COUNT) - 1;
   if (present & ~known || cut & ~known) throw new InsideRecordError(`the record names parts that do not exist (${present}, ${cut})`);
   const snapshot: Snapshot = {
-    present, cut, probes, function: null, counts: null, collector: null, macro: null, processor: null, frames: null, areas: null,
+    present, cut, probes, function: null, counts: null, collector: null, macro: null, processor: null, frames: null, areas: null, listing: null,
   };
   let at = HEAD_BYTES;
   for (let part = 0; part < PART_COUNT; part++) {
@@ -326,12 +387,14 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     else if (part === 3) snapshot.macro = decodeMacro(body);
     else if (part === 4) snapshot.processor = decodeProcessor(body);
     else if (part === 5) snapshot.frames = decodeFrames(body);
-    else snapshot.areas = decodeAreas(body);
+    else if (part === 6) snapshot.areas = decodeAreas(body);
+    else snapshot.listing = decodeListing(body);
     at += SECTION_BYTES + size;
   }
   if (snapshot.collector !== null) snapshot.collector.cut = (cut & Part.COLLECTOR) !== 0;
   if (snapshot.frames !== null) snapshot.frames.cut = (cut & Part.FRAMES) !== 0;
   if (snapshot.areas !== null) snapshot.areas.cut = (cut & Part.AREAS) !== 0;
+  if (snapshot.listing !== null) snapshot.listing.cut = (cut & Part.LISTING) !== 0;
   if (at !== length) throw new InsideRecordError(`the record's ${length} bytes hold ${length - at} bytes past its last section`);
   return snapshot;
 }

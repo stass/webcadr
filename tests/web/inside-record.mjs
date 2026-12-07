@@ -79,3 +79,29 @@ export function areasBody({ regions = [0, 1, null, 0], areas = [{ area: 0, name:
   rows.forEach((row, k) => body.set(row, head.length + 80 * k));
   return body;
 }
+
+/*
+ * The Listing part's body: the head (address, flags, end, start and limit
+ * PCs, the name as in the Function part), the number of rows, then each
+ * row's PC, next PC, length and text padded with zeros to a whole word. `end` is
+ * the walk's code (0 complete, 1 not read, 2 not a FEF, 3 truncated).
+ */
+export function listingBody({ address = 0o12330075, end = 0, startPc = 0o20, limitPc = 0o30, name = "LISTENER-LOOP", nameCut = false,
+  lines = [[0o20, 0o21, "20  PUSH FEF|6"], [0o21, 0o23, "21  CALL D-PDL FEF|7"], [0o23, 0o24, "23  RETURN"]] } = {}) {
+  const text = typeof name === "string" && name !== "not resident" ? name : "";
+  const status = text !== "" ? 1 : name === "not resident" ? 2 : 0;
+  const head = new Uint8Array(96);
+  head.set(words([address, nameCut ? 1 : 0, end, startPc, limitPc, status, text.length]));
+  head.set([...text].map((c) => c.charCodeAt(0)), 28);
+  head.set(words([lines.length]), 92);
+  const rows = lines.map(([pc, next, line]) => {
+    const row = new Uint8Array(12 + Math.ceil(line.length / 4) * 4);
+    row.set(words([pc, next, line.length]));
+    row.set([...line].map((c) => c.charCodeAt(0)), 12);
+    return row;
+  });
+  const body = new Uint8Array(96 + rows.reduce((sum, row) => sum + row.length, 0));
+  body.set(head);
+  rows.reduce((at, row) => { body.set(row, at); return at + row.length; }, 96);
+  return body;
+}

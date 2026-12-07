@@ -9,7 +9,8 @@
  * root), PROM-disable in force and upc at the boundary DISPATCH. It is
  * built once and copied back, control store included, for each input,
  * which traps unless the boundary record is found. The input is a parts
- * byte, a capacity (u16), an absent-frame mask (u16), then segments, each
+ * byte, a capacity (u16), an absent-frame mask (u16), the Listing part's
+ * selected address (u32), then segments, each
  * a target byte (mod 7: A memory, M memory, LC, the PDL buffer, map level
  * 1, map level 2, the 16 frames of physical memory), a first word (u16,
  * mod the target's size), a count byte and that many words (u32), as far
@@ -128,7 +129,7 @@ fill_segments(const uint8_t *data, size_t size)
 int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-	if (size < 5)
+	if (size < 9)
 		return 0;
 	if (machine_rig.fetch == NULL)
 		build_rig();
@@ -140,9 +141,10 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	uint32_t parts = data[0];
 	size_t capacity = ((size_t)data[1] | (size_t)data[2] << 8) % (CAPACITY_MAX + 1u);
 	uint32_t absent = (uint32_t)data[3] | (uint32_t)data[4] << 8;
+	uint32_t selected = (uint32_t)data[5] | (uint32_t)data[6] << 8 | (uint32_t)data[7] << 16 | (uint32_t)data[8] << 24;
 
-	data += 5;
-	size -= 5;
+	data += 9;
+	size -= 9;
 	memset(words, 0, sizeof(words));
 	if (!lm_cadr_memory_init(&memory, words, FRAMES * LM_CADR_PAGE_WORDS, FRAMES))
 		abort();
@@ -156,7 +158,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	memcpy(fetch_before, fetch_storage, sizeof(fetch_storage));
 	memset(out, 0xa5, sizeof(out));
 
-	size_t n = lm_observe(&machine, &memory.physical, parts, out, capacity);
+	size_t n = lm_observe(&machine, &memory.physical, parts, selected, out, capacity);
 
 	if (n > capacity || (n > 0 && n != ((size_t)out[0] | (size_t)out[1] << 8 | (size_t)out[2] << 16)))
 		abort();

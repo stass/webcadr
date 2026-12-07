@@ -180,10 +180,11 @@ load_words(const char *path, words_t *w)
 }
 
 static int
-print_line(void *ctx, uint32_t pc, const char *line)
+print_line(void *ctx, uint32_t pc, uint32_t next, const char *line)
 {
 	(void)ctx;
 	(void)pc;
+	(void)next;
 	return puts(line) < 0;
 }
 

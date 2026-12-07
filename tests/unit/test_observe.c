@@ -24,6 +24,8 @@
 #include "lm/address_layout.h"
 #include "lm/cadr.h"
 #include "lm/cadr_memory.h"
+#include "lm/fef.h"
+#include "lm/fef_layout.h"
 #include "lm/observe.h"
 #include "lm/word.h"
 #include "lm_test.h"
@@ -280,7 +282,7 @@ observe_name(char name[LM_OBSERVE_NAME_BYTES + 1u])
 	const uint8_t *f;
 
 	memset(name, 0, LM_OBSERVE_NAME_BYTES + 1u);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FUNCTION, record, sizeof(record)) > 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FUNCTION, 0, record, sizeof(record)) > 0);
 	f = section(record, 0, &bytes);
 	LM_CHECK(f != NULL && bytes == 6u * 4u + LM_OBSERVE_NAME_BYTES);
 	if (f == NULL)
@@ -379,7 +381,7 @@ LM_TEST(observe_search_ends_at_the_cap_and_a_call_at_its_probe_budget)
 	LM_CHECK(get32(record + 12) == LM_OBSERVE_PROBE_CAP);
 
 	/* Function, then the Collector's searches: the budget ends them, and what was read is returned. */
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FUNCTION | LM_OBSERVE_COLLECTOR, record,
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FUNCTION | LM_OBSERVE_COLLECTOR, 0, record,
 	                    sizeof(record)) > 0);
 	LM_CHECK(get32(record + 12) == LM_OBSERVE_PROBE_BUDGET);
 	c = section(record, 2, &bytes);
@@ -468,7 +470,7 @@ LM_TEST(observe_counts_collector_and_registers_hold_their_words)
 		return;
 	machine.spc[5] = 012345u;
 	machine.m_memory[026] = 0777u;
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, sizeof(record)) == get32(record));
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, sizeof(record)) == get32(record));
 	LM_CHECK(get32(record + 4) == 037u && get32(record + 8) == 0);
 
 	p = section(record, 1, &bytes);
@@ -493,20 +495,20 @@ LM_TEST(observe_boundary_parts_are_absent_off_a_boundary_and_counts_without_a_re
 {
 	LM_CHECK(rig() != NULL);
 	machine.pending.inhibit = true; /* not a boundary */
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, sizeof(record)) > 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, sizeof(record)) > 0);
 	LM_CHECK(get32(record + 4) == (LM_OBSERVE_COUNTS | LM_OBSERVE_PROCESSOR_REGISTERS));
 
 	/* In the PROM there is no record: only the processor's registers. */
 	LM_CHECK(rig() != NULL);
 	lm_cadr_fetch_load_mode(machine.fetch, 0, false);
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, sizeof(record)) > 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, sizeof(record)) > 0);
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_PROCESSOR_REGISTERS);
 	LM_CHECK(lm_observe_micro_pc(&machine) == (BOUNDARY_UPC | 1u << 14));
 
 	/* A control-store write leaves the held digest stale: the reader computes none. */
 	LM_CHECK(rig() != NULL);
 	lm_cadr_fetch_store(machine.fetch, 0, mcr1[0]);
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, sizeof(record)) > 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, sizeof(record)) > 0);
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_PROCESSOR_REGISTERS);
 	LM_CHECK(lm_observe_micro_pc(&machine) == BOUNDARY_UPC);
 }
@@ -519,7 +521,7 @@ LM_TEST(observe_record_is_cleared_cut_at_a_whole_row_and_refused_below_its_head)
 
 	LM_CHECK(rig() != NULL);
 	memset(record, 0xa5, sizeof(record));
-	n = lm_observe(&machine, &memory.physical, 037u, record, sizeof(record));
+	n = lm_observe(&machine, &memory.physical, 037u, 0, record, sizeof(record));
 	for (size_t i = n; i < sizeof(record); i++)
 		if (record[i] != 0) {
 			LM_CHECK(record[i] == 0); /* every byte past the record is cleared */
@@ -533,7 +535,7 @@ LM_TEST(observe_record_is_cleared_cut_at_a_whole_row_and_refused_below_its_head)
 	size_t capacity = 16u + (8u + 88u) + (8u + 156u) + (8u + 12u) + 3u * 20u + 10u;
 
 	memset(record, 0xa5, sizeof(record));
-	n = lm_observe(&machine, &memory.physical, 037u, record, capacity);
+	n = lm_observe(&machine, &memory.physical, 037u, 0, record, capacity);
 	LM_CHECK(n == capacity - 10u);
 	LM_CHECK(get32(record + 4) == 07u);
 	LM_CHECK(get32(record + 8) == (LM_OBSERVE_COLLECTOR | LM_OBSERVE_MACRO_REGISTERS |
@@ -543,9 +545,9 @@ LM_TEST(observe_record_is_cleared_cut_at_a_whole_row_and_refused_below_its_head)
 	LM_CHECK(record[capacity - 1u] == 0 && record[capacity] == 0xa5);
 
 	memset(record, 0xa5, sizeof(record));
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, LM_OBSERVE_HEAD_BYTES - 1u) == 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, LM_OBSERVE_HEAD_BYTES - 1u) == 0);
 	LM_CHECK(record[0] == 0xa5); /* refused: nothing written */
-	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, record, LM_OBSERVE_HEAD_BYTES) == 16u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 037u, 0, record, LM_OBSERVE_HEAD_BYTES) == 16u);
 	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == 037u);
 }
 
@@ -588,7 +590,7 @@ LM_TEST(observe_frames_gives_each_frame_its_page_hash_table_entry)
 	put_entry(0177777u << 8 | 0100u, 4u << 20 | 0u);
 	put_entry(0777u << 8 | 0100u | 040u | 2u << 3 | 2u, 15u);
 	put_entry(0776u << 8 | 0100u | 1u, 037777u);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == get32(record));
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, 0, record, sizeof(record)) == get32(record));
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_FRAMES && get32(record + 8) == 0);
 	LM_CHECK(get32(record + 12) == PHT_LIMIT / 2u); /* the pass costs a probe an entry */
 	p = section(record, 5, &bytes);
@@ -609,7 +611,7 @@ LM_TEST(observe_frames_is_cut_at_a_row_absent_for_a_bad_table_and_off_a_boundary
 
 	/* Room for the head, the section and 5 rows, and part of a sixth. */
 	LM_CHECK(rig() != NULL);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, 16u + 8u + 4u + 5u * 4u + 3u) ==
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, 0, record, 16u + 8u + 4u + 5u * 4u + 3u) ==
 	         16u + 8u + 4u + 5u * 4u);
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_FRAMES && get32(record + 8) == LM_OBSERVE_FRAMES);
 	p = section(record, 5, &bytes);
@@ -618,21 +620,21 @@ LM_TEST(observe_frames_is_cut_at_a_row_absent_for_a_bad_table_and_off_a_boundary
 	/* A table that fails its checks is not read: absent, not cut. */
 	LM_CHECK(rig() != NULL);
 	machine.a_memory[LM_A_MEM_PHT_INDEX_LIMIT] = PHT_LIMIT + 1u;
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == 16u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, 0, record, sizeof(record)) == 16u);
 	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == 0);
 	LM_CHECK(rig() != NULL);
 	machine.a_memory[LM_A_MEM_V_PAGE_TABLE_AREA] = FRAMES * LM_CADR_PAGE_WORDS - PHT_LIMIT + 2u;
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == 16u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, 0, record, sizeof(record)) == 16u);
 
 	/* An entry in a frame a partial image does not record: the part is cut. */
 	LM_CHECK(rig() != NULL);
 	lm_cadr_physical_reset_frame(&memory.physical, 1u, false);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) > 16u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, 0, record, sizeof(record)) > 16u);
 	LM_CHECK(get32(record + 8) == LM_OBSERVE_FRAMES);
 
 	LM_CHECK(rig() != NULL);
 	machine.pending.inhibit = true; /* not a boundary */
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS, record, sizeof(record)) == 16u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS, 0, record, sizeof(record)) == 16u);
 }
 
 /* The Areas part's area-name row for the k'th area: its number, flags, status and name. */
@@ -658,7 +660,7 @@ LM_TEST(observe_areas_follows_each_region_chain_to_its_area_and_names_it)
 	const uint8_t *p;
 
 	LM_CHECK(rig() != NULL);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, record, sizeof(record)) == get32(record));
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, 0, record, sizeof(record)) == get32(record));
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_AREAS && get32(record + 8) == 0);
 	p = section(record, 6, &bytes);
 	LM_CHECK(p != NULL && get32(p) == 256u && bytes == 4u + 256u * 4u + 4u + 4u * (16u + LM_OBSERVE_NAME_BYTES));
@@ -681,7 +683,7 @@ LM_TEST(observe_areas_is_cut_at_a_row_and_when_the_budget_is_spent)
 
 	/* Room for 10 region rows and the area count: no area row fits. */
 	LM_CHECK(rig() != NULL);
-	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, record, 16u + 8u + 8u + 10u * 4u) ==
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, 0, record, 16u + 8u + 8u + 10u * 4u) ==
 	         16u + 8u + 8u + 10u * 4u);
 	LM_CHECK(get32(record + 4) == LM_OBSERVE_AREAS && get32(record + 8) == LM_OBSERVE_AREAS);
 	p = section(record, 6, &bytes);
@@ -700,7 +702,7 @@ LM_TEST(observe_areas_is_cut_at_a_row_and_when_the_budget_is_spent)
 	for (uint32_t h = 0; h < PHT_LIMIT; h += 2u)
 		if (!(memory_words[PHT_BASE + h] & 0100u))
 			memory_words[PHT_BASE + h] = 0177777u << 8 | 0100u;
-	LM_CHECK(lm_observe(&machine, &memory.physical, 0177u, record, sizeof(record)) > 0);
+	LM_CHECK(lm_observe(&machine, &memory.physical, 0177u, 0, record, sizeof(record)) > 0);
 	LM_CHECK(get32(record + 12) == LM_OBSERVE_PROBE_BUDGET);
 	LM_CHECK((get32(record + 4) & (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS)) == LM_OBSERVE_AREAS);
 	LM_CHECK((get32(record + 8) & (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS)) == (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS));
@@ -732,15 +734,219 @@ unchanged(void)
 	       memcmp(before_fetch, fetch_storage, sizeof(fetch_storage)) == 0;
 }
 
+/* --- Listing ---------------------------------------------------------------- */
+
+/* Two halfwords of a FEF word, the even PC's in the low half. */
+#define HALVES(even, odd) ((uint32_t)(odd) << LM_FEF_ODD_PC_POS | (uint32_t)(even) << LM_FEF_EVEN_PC_POS)
+/* Instruction encodings, as in test_fef.c: MOVE D-PDL FEF|i, a long BR and BR-NIL. */
+#define MOVE_PDL_FEF(i) ((1u << 14) | (2u << 9) | (i))
+#define LONG_BR         ((12u << 9) | 511u)
+#define BR_NIL(d)       ((1u << 13) | (12u << 9) | (d))
+#define FEF_START_PC    14u
+#define FEF_WORDS       12u
+
+/* A FEF header word: DTP-HEADER, header type FEF, the start PC. */
+static uint32_t
+fef_header(uint32_t start_pc)
+{
+	return lisp(LM_DTP_HEADER, LM_HEADER_TYPE_FEF << LM_HEADER_TYPE_FIELD_POS | start_pc << LM_FEF_START_PC_POS);
+}
+
+/*
+ * A twelve-word FEF at FEF, named by SYM, after test_fef.c's: an ADL of
+ * one word at word 6, then code from PC 14 to the limit PC 23 with a long
+ * branch, undefined halfwords and an operand outside the FEF.
+ */
+static void
+put_fef(void)
+{
+	static const uint32_t code[5] = {
+		HALVES(MOVE_PDL_FEF(LM_FEFHI_FCTN_NAME), MOVE_PDL_FEF(1)), HALVES(LONG_BR, 0177776u),
+		HALVES(BR_NIL(1), 0), HALVES(0, BR_NIL(5)), HALVES(MOVE_PDL_FEF(020), 0)};
+
+	poke(FEF_FRAME, FEF + LM_FEFHI_IPC, fef_header(FEF_START_PC));
+	poke(FEF_FRAME, FEF + LM_FEFHI_STORAGE_LENGTH, lisp(LM_DTP_FIX, FEF_WORDS));
+	poke(FEF_FRAME, FEF + LM_FEFHI_FAST_ARG_OPT, lisp(LM_DTP_FIX, 0));
+	poke(FEF_FRAME, FEF + LM_FEFHI_SV_BITMAP, lisp(LM_DTP_FIX, 0));
+	poke(FEF_FRAME, FEF + LM_FEFHI_MISC,
+	     lisp(LM_DTP_FIX, 2u << LM_FEFHI_MS_LOCAL_BLOCK_LENGTH_POS | 6u << LM_FEFHI_MS_ARG_DESC_ORG_POS |
+	                          1u << LM_FEFHI_MS_BIND_DESC_LENGTH_POS));
+	poke(FEF_FRAME, FEF + 6u, lisp(LM_DTP_FIX, 0));
+	for (uint32_t i = 0; i < 5u; i++)
+		poke(FEF_FRAME, FEF + 7u + i, code[i]);
+}
+
+/* The Listing part's head fields, and where its rows start. */
+typedef struct listing {
+	uint32_t address, flags, end, start_pc, limit_pc, name_status, rows;
+	char name[LM_OBSERVE_NAME_BYTES + 1u];
+	const uint8_t *row;
+	uint32_t bytes;
+} listing_t;
+
+/* Reads the Listing part of `selected` into a record of `capacity` bytes; false when it is absent. */
+static bool
+observe_listing(uint32_t selected, size_t capacity, listing_t *l)
+{
+	const uint8_t *p;
+
+	memset(l, 0, sizeof(*l));
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_LISTING, selected, record, capacity) > 0);
+	p = section(record, 7, &l->bytes);
+	if (p == NULL || l->bytes < 8u * 4u + LM_OBSERVE_NAME_BYTES)
+		return false;
+	l->address = get32(p);
+	l->flags = get32(p + 4);
+	l->end = get32(p + 8);
+	l->start_pc = get32(p + 12);
+	l->limit_pc = get32(p + 16);
+	l->name_status = get32(p + 20);
+	memcpy(l->name, p + 28, get32(p + 24) <= LM_OBSERVE_NAME_BYTES ? get32(p + 24) : 0);
+	l->rows = get32(p + 28 + LM_OBSERVE_NAME_BYTES);
+	l->row = p + 32 + LM_OBSERVE_NAME_BYTES;
+	return true;
+}
+
+/* Row k's PC, with its next PC in *next_pc and its text in `text`; *next is the byte after the row. */
+static uint32_t
+listing_line(const uint8_t *row, uint32_t k, uint32_t *next_pc, char text[LM_FEF_LINE_MAX], const uint8_t **next)
+{
+	for (;; k--) {
+		uint32_t length = get32(row + 8);
+		const uint8_t *after = row + 12u + ((length + 3u) & ~3u);
+
+		if (k == 0) {
+			memset(text, 0, LM_FEF_LINE_MAX);
+			memcpy(text, row + 12, length < LM_FEF_LINE_MAX ? length : LM_FEF_LINE_MAX - 1u);
+			*next_pc = get32(row + 4);
+			*next = after;
+			return get32(row);
+		}
+		row = after;
+	}
+}
+
+LM_TEST(observe_listing_disassembles_the_selected_fef_with_its_name)
+{
+	listing_t l;
+	char text[LM_FEF_LINE_MAX];
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	LM_CHECK(rig() != NULL);
+	put_fef();
+	save_all();
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(unchanged());
+	LM_CHECK(get32(record + 4) == LM_OBSERVE_LISTING && get32(record + 8) == 0);
+	LM_CHECK(l.address == FEF && l.flags == 0 && l.end == LM_OBSERVE_LISTING_COMPLETE);
+	LM_CHECK(l.start_pc == FEF_START_PC && l.limit_pc == 23u && l.rows == 8u);
+	LM_CHECK(l.name_status == LM_OBSERVE_NAME_TEXT && strcmp(l.name, "PRINT-NAME") == 0);
+	LM_CHECK(listing_line(l.row, 0, &next_pc, text, &next) == FEF_START_PC && next_pc == FEF_START_PC + 1u);
+	LM_CHECK(strcmp(text, "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 2105571") == 0);
+	LM_CHECK(listing_line(l.row, 2, &next_pc, text, &next) == 16u && next_pc == 18u); /* a long branch: two halfwords */
+	LM_CHECK(strcmp(text, "20  014777 177776 BR 20") == 0);
+	LM_CHECK(listing_line(l.row, 3, &next_pc, text, &next) == 18u && next_pc == 19u);
+	LM_CHECK(listing_line(l.row, 7, &next_pc, text, &next) == 22u && next_pc == 23u);
+	LM_CHECK(strcmp(text, "26  042020        MOVE D-PDL FEF|20 ; FEF|20 is outside the FEF") == 0);
+	LM_CHECK(next == record + get32(record)); /* the rows end the record */
+}
+
+LM_TEST(observe_listing_is_cut_at_a_whole_row)
+{
+	listing_t l;
+	char text[LM_FEF_LINE_MAX];
+	const uint8_t *next;
+	uint32_t next_pc;
+	size_t capacity;
+
+	LM_CHECK(rig() != NULL);
+	put_fef();
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	(void)listing_line(l.row, 1, &next_pc, text, &next);
+	capacity = (size_t)(next - record) + 3u; /* two rows and part of a third */
+	memset(record, 0xa5, sizeof(record));
+	LM_CHECK(observe_listing(FEF, capacity, &l));
+	LM_CHECK(get32(record) == capacity - 3u && get32(record + 8) == LM_OBSERVE_LISTING);
+	LM_CHECK(l.rows == 2u && l.end == LM_OBSERVE_LISTING_COMPLETE);
+	LM_CHECK(record[capacity - 1u] == 0 && record[capacity] == 0xa5);
+
+	/* Cut after the long branch: the last row still says where its second halfword ends. */
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	(void)listing_line(l.row, 2, &next_pc, text, &next);
+	capacity = (size_t)(next - record);
+	LM_CHECK(observe_listing(FEF, capacity, &l));
+	LM_CHECK(get32(record + 8) == LM_OBSERVE_LISTING && l.rows == 3u);
+	LM_CHECK(listing_line(l.row, 2, &next_pc, text, &next) == 16u && next_pc == 18u);
+	LM_CHECK(next == record + get32(record));
+
+	/* Room for the part's head alone: no rows, cut; less, and it is absent and cut. */
+	LM_CHECK(observe_listing(FEF, 16u + 8u + 8u * 4u + LM_OBSERVE_NAME_BYTES, &l));
+	LM_CHECK(l.rows == 0 && get32(record + 8) == LM_OBSERVE_LISTING);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_LISTING, FEF, record,
+	                    16u + 8u + 8u * 4u + LM_OBSERVE_NAME_BYTES - 1u) == 16u);
+	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == LM_OBSERVE_LISTING);
+}
+
+LM_TEST(observe_listing_says_why_it_has_no_rows_or_stops_short)
+{
+	listing_t l;
+
+	/* A symbol is not a FEF; neither is an address past the virtual space. */
+	LM_CHECK(rig() != NULL);
+	put_fef();
+	LM_CHECK(observe_listing(SYM, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_FEF && l.rows == 0 && l.name_status == LM_OBSERVE_NAME_ABSENT);
+	LM_CHECK(l.start_pc == 0 && l.limit_pc == 0 && l.address == SYM);
+	LM_CHECK(observe_listing(UINT32_MAX, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_FEF && l.rows == 0 && l.address == UINT32_MAX);
+
+	/* A page in neither the map nor the table is not read. */
+	LM_CHECK(observe_listing(AWAY_SYM, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_READ && l.rows == 0);
+
+	/* Malformed headers: a length that leaves no word after the fixed header; a start PC past the limit. */
+	poke(FEF_FRAME, FEF + LM_FEFHI_STORAGE_LENGTH, lisp(LM_DTP_FIX, LM_FEF_HEADER_WORDS));
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_FEF && l.rows == 0);
+	put_fef();
+	poke(FEF_FRAME, FEF + LM_FEFHI_IPC, fef_header(040u));
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_FEF && l.rows == 0);
+
+	/*
+	 * A FEF over three pages, the middle one not in core: the rows end at
+	 * the first halfword on it, 2 (400 - 75) from the FEF's first word. The
+	 * code starts 100 halfwords before it, each a one-halfword line.
+	 */
+	put_fef();
+	enter_page((FEF & ~0377u) + 01000u, 15u);
+	poke(FEF_FRAME, FEF + LM_FEFHI_STORAGE_LENGTH, lisp(LM_DTP_FIX, 01000u - (FEF & 0377u) + 4u));
+	poke(FEF_FRAME, FEF + LM_FEFHI_IPC, fef_header(2u * (0400u - (FEF & 0377u)) - 100u));
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_NOT_READ && l.name_status == LM_OBSERVE_NAME_TEXT);
+	LM_CHECK(l.rows == 100u && get32(record + 8) == 0);
+}
+
+LM_TEST(observe_listing_is_absent_off_a_boundary)
+{
+	LM_CHECK(rig() != NULL);
+	put_fef();
+	machine.pending.inhibit = true; /* not a boundary */
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_LISTING, FEF, record, sizeof(record)) == 16u);
+	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == 0);
+}
+
 LM_TEST(observe_changes_no_byte_of_the_machine_for_any_part)
 {
 	for (uint32_t stale = 0; stale < 2u; stale++) {
 		LM_CHECK(rig() != NULL);
 		if (stale)
 			lm_cadr_fetch_store(machine.fetch, 0, mcr1[0]); /* a lookup now would compute the digest */
+		put_fef();
 		save_all();
-		for (uint32_t parts = 0; parts < 0200u; parts++) {
-			LM_CHECK(lm_observe(&machine, &memory.physical, parts, record, sizeof(record)) > 0);
+		for (uint32_t parts = 0; parts < 0400u; parts++) {
+			LM_CHECK(lm_observe(&machine, &memory.physical, parts, FEF, record, sizeof(record)) > 0);
 			LM_CHECK(unchanged());
 		}
 		(void)lm_observe_micro_pc(&machine);

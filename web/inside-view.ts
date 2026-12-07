@@ -17,6 +17,7 @@ import { RegistersView } from "./inside-regs.ts";
 import type { FunctionRow } from "./inside-profile.ts";
 import { GC_WORK, Timeline, type TimelinePoint } from "./inside-timeline.ts";
 import type { RunStatus } from "./machine.ts";
+import { ListingView } from "./inside-listing.ts";
 import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
 import { CADR_STEPS_PER_SECOND, speedText } from "./speed.ts";
 
@@ -39,6 +40,16 @@ export interface Shown {
   slow: boolean;
 }
 
+/*
+ * What the Lisp tab may list: the function the listing is pinned to
+ * (web/inside-listing.ts), and the function a held machine stands in, from
+ * the latest message; null when there is none.
+ */
+export interface Listed {
+  pinned?: number | null;
+  held?: number | null;
+}
+
 /* The machine as the watch reads it: none (not started, or the page failed), held, or running steps. */
 export type MachineState = "none" | "held" | "running";
 
@@ -47,11 +58,16 @@ export type MachineState = "none" | "held" | "running";
  * there is no machine; the open tab while the view is open, held or not,
  * so a view opened on a paused machine is filled; the rail while it is
  * shown and the machine runs steps, since a held machine's rail has
- * nothing new to show; else null.
+ * nothing new to show; else null. The Lisp tab selects the pinned function,
+ * else on a held machine the function it is held in, so the paused listing
+ * is the one the machine stands in.
  */
-export function watchFor(shown: Shown, visible: boolean, machine: MachineState): Watch | null {
+export function watchFor(shown: Shown, visible: boolean, machine: MachineState, { pinned = null, held = null }: Listed = {}): Watch | null {
   if (!visible || machine === "none") return null;
-  if (shown.view !== null) return { tab: shown.view, selected: null, slow: shown.slow };
+  if (shown.view !== null) {
+    const selected = shown.view === "lisp" ? pinned ?? (machine === "held" ? held : null) : null;
+    return { tab: shown.view, selected, slow: shown.slow };
+  }
   return shown.rail && machine === "running" ? { tab: null, selected: null, slow: shown.slow } : null;
 }
 
@@ -77,6 +93,9 @@ export function rateText(perSecond: number): string {
 
 /* One row of the Lisp tab's table: the missed weight is its own row, "(microcode)". */
 export interface ShareRow {
+  /* The function's address and name, null for the missed row; a row with an address can pin the listing. */
+  address: number | null;
+  name: string | null;
   label: string;
   kind: string;
   share: string;
@@ -86,8 +105,10 @@ export interface ShareRow {
 }
 
 export function shareRows(message: Pick<InsideMessage, "functions" | "missed" | "weight">): ShareRow[] {
-  const rows = message.functions.map((row) => ({ label: functionLabel(row), kind: row.kind, weight: row.weight }));
-  if (message.missed > 0) rows.push({ label: "(microcode)", kind: "between instructions", weight: message.missed });
+  const rows = message.functions.map((row) => ({
+    address: row.address as number | null, name: row.name, label: functionLabel(row), kind: row.kind, weight: row.weight,
+  }));
+  if (message.missed > 0) rows.push({ address: null, name: null, label: "(microcode)", kind: "between instructions", weight: message.missed });
   rows.sort((a, b) => b.weight - a.weight);
   const heaviest = rows[0]?.weight ?? 0;
   return rows.map((row) => ({ ...row, share: shareText(row.weight, message.weight),
@@ -143,8 +164,10 @@ const TAB_SPAN_MS = 5 * 60_000;
 
 /* What web/page.ts tells the view. */
 export interface InsideSink {
-  /* A new machine: the timeline and every reading go. */
+  /* A new machine: the timeline, every reading and the listing's pin go. */
   machine(): void;
+  /* The function the listing is pinned to, null when it follows the heaviest; the page reads it into each watch it makes. */
+  readonly pinned: number | null;
   /* Whether the new machine runs the microload the routine names belong to: the release disk's. */
   microload(labelled: boolean): void;
   /* A run status while the machine runs steps, at the page's clock. */
@@ -204,6 +227,13 @@ export function renderTable(document: Maker, body: Pick<HTMLElement, "replaceChi
     fill.style.width = `${(row.bar * 100).toFixed(1)}%`;
     barCell.append(fill);
     tr.append(cell(row.share, "share"), barCell, cell(row.label, "name"), cell(row.kind, "kind"));
+    /* Only a FEF can be listed: another kind's address is not a FEF's (a U-entry's is its index). */
+    if (row.address !== null && row.kind === "fef-pointer") {
+      tr.setAttribute("data-address", String(row.address));
+      if (row.name !== null) tr.setAttribute("data-name", row.name);
+      tr.setAttribute("tabindex", "0");
+      tr.setAttribute("title", "List this function and pin the listing to it");
+    }
     return tr;
   }));
 }
@@ -271,6 +301,7 @@ export class InsideView implements InsideSink {
   private readonly micro: MicroView;
   private readonly registers: RegistersView;
   private readonly memory: MemoryView;
+  private readonly listing: ListingView;
   private readonly memoryGraphs: Record<"consed" | "gc" | "reloads" | "pages" | "operations", Graph>;
   /* The worker's clock at the latest counters' and collector's readings drawn, so a reading that carried over adds no point. */
   private countsAt: number | null = null;
@@ -282,7 +313,7 @@ export class InsideView implements InsideSink {
    * (web/t1-words.ts); typeGcOn types the Memory tab's form into the
    * machine and is called only from its Type it button.
    */
-  constructor(document: Document, loads: MicroLoads, typeGcOn: () => void) {
+  constructor(document: Document, loads: MicroLoads, typeGcOn: () => void, pinChanged: () => void) {
     this.document = document;
     const graph = (id: string): Graph => {
       const svg = find<SVGSVGElement>(document, id);
@@ -298,6 +329,10 @@ export class InsideView implements InsideSink {
     this.viewNow = find(document, "inside-now");
     this.viewCaption = find(document, "inside-caption");
     this.viewRows = find(document, "inside-functions");
+    this.listing = new ListingView(document, {
+      title: find(document, "inside-listing-title"), pin: find<HTMLButtonElement>(document, "inside-listing-pin"),
+      note: find(document, "inside-listing-note"), rows: find(document, "inside-listing-rows"), functions: this.viewRows,
+    }, shareText, pinChanged);
     this.graphs = { [STEPS]: graph("inside-steps"), [MACRO]: graph("inside-macro"), [COMPILED]: graph("inside-compiled") };
     this.facts = find(document, "inside-facts");
     this.micro = new MicroView(document, {
@@ -331,6 +366,11 @@ export class InsideView implements InsideSink {
     this.draw();
   }
 
+  /* The function the listing is pinned to, null when it follows the heaviest. */
+  get pinned(): number | null {
+    return this.listing.pinned;
+  }
+
   machine(): void {
     this.timeline.clear();
     this.latest = null;
@@ -339,6 +379,7 @@ export class InsideView implements InsideSink {
     this.micro.machine();
     this.registers.machine();
     this.memory.machine();
+    this.listing.machine();
     this.countsAt = null;
     this.collectorAt = null;
     this.draw();
@@ -562,6 +603,7 @@ export class InsideView implements InsideSink {
         `Shares of the host's time over the last few seconds of running, from ${m.samples.toLocaleString("en-US")} ` +
         "slices sampled since the machine started.";
       renderTable(this.document, this.viewRows, m === null ? [] : shareRows(m));
+      this.listing.draw(m?.listing);
     }
   }
 }

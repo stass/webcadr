@@ -209,7 +209,7 @@ test("the running time decays the weights; a hold passes none", () => {
   loop.start();
   host.run(1);
   sampler.setWatch(WATCH);
-  const weight = posted.at(-1).now.weight;
+  const { address, weight } = posted.at(-1).now;
   loop.hold();
   host.clock.t += 60_000;
   sampler.setWatch(WATCH);
@@ -218,7 +218,8 @@ test("the running time decays the weights; a hold passes none", () => {
   sampler.setWatch(null);
   host.run(400); /* 4.8 s of 12 ms slices, unwatched */
   sampler.setWatch(WATCH);
-  assert.ok(posted.at(-1).now.weight < weight / 2, "unwatched running time fades it");
+  assert.ok(posted.at(-1).functions.find((row) => row.address === address).weight < weight / 2, "unwatched running time fades it");
+  assert.equal(posted.at(-1).now, null, "an unwatched run leaves no latest sample");
 });
 
 test("the latest valid counters carry over a reading where the part is absent", () => {

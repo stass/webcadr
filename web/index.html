@@ -206,6 +206,17 @@
           <th scope="col">Function</th><th scope="col">Kind</th></tr></thead>
         <tbody id="inside-functions"></tbody>
       </table>
+      <!-- The listing (docs/inside-view.md 7.1); web/inside-listing.ts draws it. -->
+      <section class="listing" aria-labelledby="inside-listing-title">
+        <h3><span id="inside-listing-title">Listing</span>
+          <button id="inside-listing-pin" type="button" hidden>Pinned: release</button></h3>
+        <p id="inside-listing-note" class="note"></p>
+        <table class="lines">
+          <thead><tr><th scope="col">Share</th><th scope="col"><span class="hidden-text">Bar</span></th>
+            <th scope="col">PC and instruction</th></tr></thead>
+          <tbody id="inside-listing-rows"></tbody>
+        </table>
+      </section>
     </div>
     <!--
       The Microcode tab (docs/inside-view.md 7.2): the control store as a heat map, 0200 words a row, one canvas

@@ -40,13 +40,15 @@ export interface FunctionRow {
 
 /*
  * A function's address keys its weight; its kind, the name kept from its
- * samples, and whether a sample found its name not resident.
+ * samples, whether a sample found its name not resident, and its weight at
+ * each macro PC a sample read, for the listing's bars.
  */
 interface FunctionEntry {
   weight: number;
   kind: number;
   name: string | null;
   paged: boolean;
+  pcs: Map<number, number>;
 }
 
 /* Names for the FEFs and the areas whose names the reading finds paged out (web/function-names.ts). */
@@ -61,8 +63,10 @@ export class InsideProfile {
   missed = 0;
   prom = 0;
   readonly micro = new Float64Array(MICRO_WORDS);
-  /* The address of the function of the latest sample, null after a miss. */
+  /* The address of the function of the latest sample, null after a miss or a run that was not sampled. */
   private nowAddress: number | null = null;
+  /* The macro PC of the latest sample, null after a miss or when it read none. */
+  private nowPc: number | null = null;
   private readonly functions = new Map<number, FunctionEntry>();
   private pendingMs = 0;
   /* Set once the worker has the release band's table; a row whose name is not resident is named from it. */
@@ -93,11 +97,13 @@ export class InsideProfile {
     const read = reading.name.status === "text" ? reading.name.text : null;
     const entry = this.functions.get(reading.address) ?? this.admit(reading.address);
     entry.weight += 1;
+    if (reading.pc !== null) entry.pcs.set(reading.pc, (entry.pcs.get(reading.pc) ?? 0) + 1);
     entry.kind = reading.kind;
     if (read !== null) entry.name = read;
     /* A list name read with an element it could not give ("..."), such as a paged-out symbol, is partial too. */
     entry.paged ||= reading.name.status === "not resident" || (read?.includes("...") ?? false);
     this.nowAddress = reading.address;
+    this.nowPc = reading.pc;
   }
 
   /* A flip: a collection can move a function, so every kept name goes. */
@@ -123,9 +129,36 @@ export class InsideProfile {
     this.prom *= factor;
     this.missed *= factor;
     let sum = this.missed;
-    for (const entry of this.functions.values()) sum += (entry.weight *= factor);
+    for (const entry of this.functions.values()) {
+      sum += (entry.weight *= factor);
+      for (const [pc, weight] of entry.pcs) {
+        if (weight * factor < DROP_WEIGHT) entry.pcs.delete(pc);
+        else entry.pcs.set(pc, weight * factor);
+      }
+    }
     const floor = Math.max(sum * DROP_SHARE, DROP_WEIGHT);
     for (const [address, entry] of this.functions) if (entry.weight < floor) this.functions.delete(address);
+  }
+
+  /* The weight at each macro PC of the function at `address`, empty when it has none. */
+  pcWeights(address: number): ReadonlyMap<number, number> {
+    return this.functions.get(address)?.pcs ?? new Map();
+  }
+
+  /* The weight of the function at `address`, its samples with no macro PC and its dropped PC weights included; 0 when it has none. */
+  weightOf(address: number): number {
+    return this.functions.get(address)?.weight ?? 0;
+  }
+
+  /* The latest sample's function and macro PC, null after a miss or a run that was not sampled. */
+  get nowAt(): { address: number; pc: number | null } | null {
+    return this.nowAddress === null ? null : { address: this.nowAddress, pc: this.nowPc };
+  }
+
+  /* The machine ran without samples: the latest sample no longer says where it stands. The weights stay. */
+  unsampled(): void {
+    this.nowAddress = null;
+    this.nowPc = null;
   }
 
   /* The heaviest n functions, heaviest first. */
@@ -133,7 +166,7 @@ export class InsideProfile {
     return [...this.functions].sort((a, b) => b[1].weight - a[1].weight).slice(0, n).map(([address, e]) => this.row(address, e));
   }
 
-  /* The function of the latest sample with its weight now, null after a miss or once it is dropped. */
+  /* The function of the latest sample with its weight now, null after a miss, a run that was not sampled, or once it is dropped. */
   get now(): FunctionRow | null {
     const entry = this.nowAddress === null ? undefined : this.functions.get(this.nowAddress);
     return entry === undefined ? null : this.row(this.nowAddress!, entry);
@@ -160,6 +193,7 @@ export class InsideProfile {
   private miss(): void {
     this.missed += 1;
     this.nowAddress = null;
+    this.nowPc = null;
   }
 
   /* A new entry, after dropping the lightest when the map is full. */
@@ -170,7 +204,7 @@ export class InsideProfile {
       for (const [a, e] of this.functions) if (e.weight < least) [lightest, least] = [a, e.weight];
       this.functions.delete(lightest!);
     }
-    const entry: FunctionEntry = { weight: 0, kind: 0, name: null, paged: false };
+    const entry: FunctionEntry = { weight: 0, kind: 0, name: null, paged: false, pcs: new Map() };
     this.functions.set(address, entry);
     return entry;
   }

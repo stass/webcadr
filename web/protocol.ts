@@ -174,7 +174,36 @@ export type InsideMessage = {
   framesCut?: boolean;
   regions?: InsideRegion[];
   areasAt?: number;
+  /* While the Lisp tab is open and a function is listed. */
+  listing?: InsideListing;
 };
+
+/*
+ * The listed function (docs/inside-view.md 7.1): its address and name, the
+ * function's whole weight (what a line's share is of, its samples outside
+ * the lines included), a line per instruction as the core's disassembler
+ * prints it with the weight of the samples at its PCs, the PC of the latest
+ * watched sample when it falls on a line, and why the lines stop short: null when they reach the
+ * limit PC, else "cut", "not read", "not a FEF" or "truncated".
+ */
+export type InsideListing = {
+  address: number;
+  name: string | null;
+  weight: number;
+  lines: { pc: number; text: string; weight: number }[];
+  at: number | null;
+  end: string | null;
+};
+export const INSIDE_LISTING_LINES = 512;
+const LISTING_ENDS = new Set(["cut", "not read", "not a FEF", "truncated"]);
+const LINE_TEXT = /^[\x20-\x7e]{1,256}$/;
+
+const isListing = (v: unknown): v is InsideListing =>
+  isRecord(v) && intIn(v.address, 0, 0xffff_ffff) && (v.name === null || (typeof v.name === "string" && v.name.length <= 64)) &&
+  isWeight(v.weight) && (v.at === null || intIn(v.at, 0, 2 ** 26)) && (v.end === null || LISTING_ENDS.has(v.end as string)) &&
+  Array.isArray(v.lines) && v.lines.length <= INSIDE_LISTING_LINES &&
+  v.lines.every((line: unknown) => isRecord(line) && intIn(line.pc, 0, 2 ** 26) && typeof line.text === "string" &&
+    LINE_TEXT.test(line.text) && isWeight(line.weight));
 
 /* Worker to page. */
 export type WorkerMessage =
@@ -365,6 +394,7 @@ export function checkInside(data: unknown): string | null {
   if (data.regions !== undefined && !(Array.isArray(data.regions) && data.regions.length <= INSIDE_REGIONS_MAX && data.regions.every(isRegion)))
     return `its regions are not at most ${INSIDE_REGIONS_MAX} well-formed rows`;
   if (data.areasAt !== undefined && !(data.regions !== undefined && isTime(data.areasAt))) return "its areas' time is not a number";
+  if (data.listing !== undefined && !isListing(data.listing)) return "its listing is malformed";
   return null;
 }
 

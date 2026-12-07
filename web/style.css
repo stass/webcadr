@@ -1057,6 +1057,25 @@ dialog button { margin-right: 6px; }
 #inside .functions td.bar span { display: block; height: 9px; background: var(--ink); }
 #inside .functions td.name { overflow-wrap: anywhere; }
 #inside .functions td.kind { color: #55524a; white-space: nowrap; }
+#inside .functions tr[data-address] { cursor: pointer; }
+#inside .functions tr[data-address]:hover td.name { text-decoration: underline; }
+
+/* The listing stands beside the table where the panel has room for both, else under it. */
+#inside-lisp:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34em), 1fr)); gap: 0 28px; align-items: start; }
+#inside-lisp .now { grid-column: 1 / -1; }
+#inside .listing h3 { margin: 0 0 4px; font-size: 13px; overflow-wrap: anywhere; }
+#inside .listing h3 button { margin-left: 8px; font: inherit; font-size: 11px; }
+#inside .listing .note { margin: 0 0 6px; font-size: 11px; color: #55524a; min-height: 1em; }
+#inside .lines { width: 100%; border-collapse: collapse; font-size: 12px; }
+#inside .lines th { text-align: left; font-weight: 600; padding: 2px 10px 3px 0; border-bottom: 1px solid var(--ink); }
+#inside .lines td { padding: 1px 10px 0 0; vertical-align: middle; }
+#inside .lines td.share { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+#inside .lines td.bar { width: 16%; }
+#inside .lines td.bar span { display: block; height: 7px; background: var(--ink); }
+/* A line too long for the column wraps under its instruction, past the PC. */
+#inside .lines td.line { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 4ch; text-indent: -4ch; }
+#inside .lines tr.at td { background: var(--ink); color: var(--paper); }
+#inside .lines tr.at td.bar span { background: var(--paper); }
 
 #inside .chart { margin: 10px 0 18px; }
 #inside .chart figcaption { display: flex; justify-content: space-between; gap: 16px; font-weight: 600; }

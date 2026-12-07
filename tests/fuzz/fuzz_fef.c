@@ -53,21 +53,22 @@ typedef struct walk {
 } walk_t;
 
 /*
- * Each line's PC is inside the code and above the last one, and the line
- * was not cut: its full length is below LM_FEF_LINE_MAX.
+ * Each line's PC is inside the code and above the last one, its next PC is
+ * past it within the code and is the one lm_fef_format_line gives, and the
+ * line was not cut: its full length is below LM_FEF_LINE_MAX.
  */
 static int
-check_line(void *ctx, uint32_t pc, const char *line)
+check_line(void *ctx, uint32_t pc, uint32_t next, const char *line)
 {
 	walk_t *w = ctx;
 	size_t len;
-	uint32_t next;
+	uint32_t formatted;
 
 	if (pc < w->fef->start_pc || pc >= w->fef->limit_pc ||
-	    (w->started && pc <= w->last_pc))
+	    (w->started && pc <= w->last_pc) || next <= pc || next > w->fef->limit_pc)
 		__builtin_trap();
-	(void)lm_fef_format_line(w->fef, pc, NULL, 0, &len, &next);
-	if (len >= LM_FEF_LINE_MAX || strlen(line) != len)
+	(void)lm_fef_format_line(w->fef, pc, NULL, 0, &len, &formatted);
+	if (len >= LM_FEF_LINE_MAX || strlen(line) != len || formatted != next)
 		__builtin_trap();
 	w->last_pc = pc;
 	w->started = 1;

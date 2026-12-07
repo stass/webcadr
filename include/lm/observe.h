@@ -38,7 +38,8 @@
 #define LM_OBSERVE_PROCESSOR_REGISTERS (UINT32_C(1) << 4)
 #define LM_OBSERVE_FRAMES              (UINT32_C(1) << 5)
 #define LM_OBSERVE_AREAS               (UINT32_C(1) << 6)
-#define LM_OBSERVE_PART_COUNT          7u
+#define LM_OBSERVE_LISTING             (UINT32_C(1) << 7)
+#define LM_OBSERVE_PART_COUNT          8u
 
 #define LM_OBSERVE_HEAD_BYTES    16u
 #define LM_OBSERVE_SECTION_BYTES 8u
@@ -76,10 +77,22 @@ typedef enum lm_observe_name {
 #define LM_OBSERVE_AREA_UNKNOWN  UINT32_MAX
 #define LM_OBSERVE_AREA_NAME_CUT (UINT32_C(1) << 0)
 
+/* The Listing part's flags. */
+#define LM_OBSERVE_LISTING_NAME_CUT (UINT32_C(1) << 0) /* the name was cut at its bound */
+
+/* How the Listing part's walk ended. */
+typedef enum lm_observe_listing_end {
+	LM_OBSERVE_LISTING_COMPLETE,  /* every instruction to the limit PC, or the rows that fit (the part is cut) */
+	LM_OBSERVE_LISTING_NOT_READ,  /* a halfword could not be read: not in memory, or the budget is spent */
+	LM_OBSERVE_LISTING_NOT_FEF,   /* the address is not a FEF that passes lm_fef_open's checks; no rows */
+	LM_OBSERVE_LISTING_TRUNCATED  /* the last instruction's second halfword lies at the limit PC */
+} lm_observe_listing_end_t;
+
 /* Bounds (docs/inside-view.md 3.4). */
 #define LM_OBSERVE_PROBE_BUDGET 32768u /* probes for one call; provisional (I6) */
 #define LM_OBSERVE_PROBE_CAP    16384u /* probes for one search */
 #define LM_OBSERVE_REGIONS      256u   /* the image's region tables */
+#define LM_OBSERVE_LISTING_LINES 512u  /* the Listing part's rows (docs/inside-view.md 4.3) */
 
 /*
  * Fills out[0, capacity) with the snapshot of the parts asked for and
@@ -87,10 +100,11 @@ typedef enum lm_observe_name {
  * is NULL or capacity is below LM_OBSERVE_HEAD_BYTES. Every byte of the
  * buffer is cleared first. A part asked for where it is not valid is
  * absent; one that does not fit is cut at a whole row, or absent if
- * none fits, and marked cut.
+ * none fits, and marked cut. `selected` is the virtual address of the FEF
+ * the Listing part disassembles; the other parts ignore it.
  */
-size_t lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint8_t *out,
-                  size_t capacity);
+size_t lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint32_t selected,
+                  uint8_t *out, size_t capacity);
 
 /*
  * The micro-PC of the next step (the low 14 bits of upc), with bit 14 set

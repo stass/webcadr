@@ -20,7 +20,7 @@
 require "fileutils"
 
 module ObserveSeeds
-  DTP = { symbol: 3, symbol_header: 4, fix: 5, list: 14, fef_pointer: 16,
+  DTP = { symbol: 3, symbol_header: 4, fix: 5, header: 7, list: 14, fef_pointer: 16,
           array_header: 18 }.freeze
   CDR = { normal: 0, nil: 2, next: 3 }.freeze
   ART_STRING = 9
@@ -30,7 +30,7 @@ module ObserveSeeds
   A_INHIBIT_SCAVENGING, A_FLIP_READY, A_COMMUNICATION = [0o64, 0o73, 0o367].freeze
   A_COUNTS = (0o146..0o214)
   M_AP = 0o21
-  PARTS = 0o177
+  PARTS = 0o377
   CAPACITY = 8192
   PHT_BASE, PHT_LIMIT, PHT_MASK = [0o400, 0o100, 0o176].freeze
   PAGE_WORDS = 256
@@ -102,9 +102,19 @@ module ObserveSeeds
     Segment.new(target: :lc, at: 0, words: [(4 * FEF) + (2 * PC) + 2])
   ]
 
-  # The FEF's name, the symbols and strings, the collector's count and the region tables.
+  # A FEF of 12 words (tests/unit/test_observe.c put_fef): header, an ADL of one word, code from PC 14.
+  def fef(name_word) = [
+    q(:header, (1 << 19) | 14), q(:fix, 12), name_word, q(:fix, 0), q(:fix, 0),
+    q(:fix, 2 | (6 << 7) | (1 << 15)), q(:fix, 0),
+    halves(0o42002, 0o42001), halves(0o14777, 0o177776), halves(0o34001, 0), halves(0, 0o34005), halves(0o42020, 0)
+  ]
+
+  # A FEF word of two halfwords, the even PC's in the low half.
+  def halves(even, odd) = (odd << 16) | even
+
+  # The FEF, the symbols and strings, the collector's count and the region tables.
   def objects(seed) = [
-    poke(FEF + 2, [seed.name_word]),
+    poke(FEF, fef(seed.name_word)),
     poke(SYM, [q(:symbol_header, NAME)]),
     poke(NAME, string("PRINT-NAME")),
     poke(COMM + 9, [q(:fix, 7)]),
@@ -144,7 +154,7 @@ module ObserveSeeds
   end
 
   def input(seed) =
-    [[PARTS, CAPACITY, 0].pack("Cvv"),
+    [[PARTS, CAPACITY, 0, FEF].pack("CvvV"),
      *(registers + resident(seed) + objects(seed)).map { segment_bytes(_1) }].join
 
   # (PRINT-NAME FOO): two CDR-NEXT cells, the second CDR-NIL, FOO on the list's page.

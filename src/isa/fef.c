@@ -342,7 +342,7 @@ lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef, lm_fef_line_t emit, void 
 		error = lm_fef_format_line(fef, pc, line, sizeof(line), &len, &next);
 		if (error != LM_FEF_OK && error != LM_FEF_ETRUNCATED)
 			return error;
-		if (emit(ctx, pc, line) != 0)
+		if (emit(ctx, pc, next, line) != 0)
 			return LM_FEF_ESTOPPED;
 		if (error != LM_FEF_OK)
 			return error;

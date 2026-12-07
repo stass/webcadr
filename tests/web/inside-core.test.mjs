@@ -8,7 +8,8 @@
 // not resident; with the shipped function-name table (web/function-names.ts)
 // most of the functions a watched run samples are named, and every name
 // read resident agrees with the table; an unwatched run calls neither
-// lm_micro_pc nor lm_observe.
+// lm_micro_pc nor lm_observe; the Lisp tab lists the heaviest FEF in
+// whole lines, none of them marked undefined or invalid.
 // Skipped when LM_REF holds no release disk or the checkpoint is not built.
 
 import assert from "node:assert/strict";
@@ -83,6 +84,24 @@ test("a watched run posts inside messages with micro-PC samples and named or not
   assert.ok(last.counts.length === 39 && last.counts[0].value > 0, "the counters were read");
   assert.ok(counted.lm_micro_pc > 0 && counted.lm_observe > 0);
 });
+
+test("the Lisp tab lists the heaviest FEF: whole lines from its code, none marked undefined or invalid, with the samples' weights",
+  { skip }, async () => {
+    const { core } = await listener();
+    const posted = await run(core, { tab: "lisp", selected: null, slow: false }, 100);
+    const message = posted.findLast((m) => m.listing !== undefined);
+    assert.ok(message !== undefined, "a message carries a listing");
+    const { listing, functions } = message;
+    assert.ok(functions.some((row) => row.address === listing.address && row.kind === "fef-pointer"), "the listed function is a sampled FEF");
+    assert.ok(listing.end === null || listing.end === "cut", `the walk ended ${listing.end}`);
+    assert.ok(listing.lines.length >= 3 && listing.lines.length <= 512, `${listing.lines.length} lines`);
+    for (const [k, line] of listing.lines.entries()) {
+      assert.ok(line.text.startsWith(`${line.pc.toString(8)}  `), `the line ${JSON.stringify(line.text)} begins with its PC`);
+      assert.doesNotMatch(line.text, /; (undefined|invalid)/, line.text);
+      if (k > 0) assert.ok(line.pc > listing.lines[k - 1].pc);
+    }
+    assert.ok(listing.lines.some((line) => line.weight > 0), "the heaviest function's samples fall on its lines");
+  });
 
 test("an unwatched run calls neither lm_micro_pc nor lm_observe", { skip }, async () => {
   const { core, counted } = await listener();
