@@ -28,6 +28,8 @@ export interface CounterReading {
 
 export class Timeline {
   readonly series = new Map<string, TimelinePoint[]>();
+  /* When the machine's first reading or point came (ms): the one start every graph's time axis shares. */
+  began: number | null = null;
   private last: { at: number; values: Map<string, number> } | null = null;
   private broken = false;
   /* Counts the gaps; a point joins the point before it only when no gap came between them. */
@@ -48,6 +50,7 @@ export class Timeline {
 
   /* A value read directly at `at` (ms), such as a run status's steps per second. */
   point(name: string, at: number, rate: number): void {
+    this.began ??= at;
     const points = this.pointsOf(name);
     const before = points.at(-1);
     if (before !== undefined && at <= before.at) return;
@@ -60,6 +63,7 @@ export class Timeline {
   clear(): void {
     this.series.clear();
     this.epochs.clear();
+    this.began = null;
     this.last = null;
     this.broken = false;
   }
@@ -68,6 +72,7 @@ export class Timeline {
   reading(at: number, counts: readonly CounterReading[]): void {
     const last = this.last;
     if (last !== null && at <= last.at) return;
+    this.began ??= at;
     const values = new Map(counts.map((c) => [c.name, c.value >>> 0]));
     if (last !== null) {
       const seconds = (at - last.at) / 1000;

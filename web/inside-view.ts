@@ -91,7 +91,7 @@ export function shareRows(message: Pick<InsideMessage, "functions" | "missed" | 
  */
 export function graphPath(points: readonly TimelinePoint[], from: number, to: number, top: number,
   width: number, height: number): string {
-  const x = (at: number) => (((at - from) / (to - from)) * width).toFixed(1);
+  const x = (at: number) => (((at - from) / Math.max(to - from, 1)) * width).toFixed(1);
   const y = (rate: number) => (height - (Math.min(Math.max(rate, 0), top) / top) * height).toFixed(1);
   let path = "";
   let drawn = false;
@@ -106,6 +106,15 @@ export function graphPath(points: readonly TimelinePoint[], from: number, to: nu
   return path;
 }
 
+/*
+ * A graph's left edge: `span` before `now` once the machine has run that
+ * long, and when it began until then, so a young graph fills its width from
+ * the left and then slides. All graphs share `began`, so they share an axis.
+ */
+export function graphFrom(began: number | null, now: number, span: number): number {
+  return Math.max(now - span, Math.min(began ?? now, now));
+}
+
 /* A graph's top: a tenth above the highest value shown, or above `floor` if higher, rounded up to two digits. */
 export function graphTop(points: readonly TimelinePoint[], from: number, floor: number): number {
   const above = 1.1 * points.reduce((most, p) => (p.at >= from ? Math.max(most, p.rate) : most), floor);
@@ -118,7 +127,7 @@ export const STEPS = "steps";
 export const MACRO = "macroinstructions";
 export const COMPILED = "compiled";
 
-/* The rail's sparkline spans the last two minutes; the Speed tab's graphs the timeline's five. */
+/* The rail's sparkline spans up to the last two minutes; the Speed tab's graphs up to the timeline's five. */
 const RAIL_SPAN_MS = 2 * 60_000;
 const TAB_SPAN_MS = 5 * 60_000;
 
@@ -322,14 +331,14 @@ export class InsideView implements InsideSink {
       const tier = run === null ? "" : run.tier === 1 ? `T1${share}` : "T0 alone";
       this.railFigure.replaceChildren(this.ratio === null ? "--" : this.ratio.toFixed(1), this.unit("x a CADR"));
       this.railTier.textContent = run === null ? "" : `${tier}${run.idle ? ", idle" : ""}`;
-      this.drawGraph(this.railSpark, STEPS, now - RAIL_SPAN_MS, now, CADR_STEPS_PER_SECOND,
-        "steps per second over the last two minutes");
+      this.drawGraph(this.railSpark, STEPS, RAIL_SPAN_MS, now, CADR_STEPS_PER_SECOND,
+        "steps per second over up to the last two minutes");
     }
     if (this.shown.view === "speed") {
-      this.drawGraph(this.graphs[STEPS], STEPS, now - TAB_SPAN_MS, now, CADR_STEPS_PER_SECOND,
+      this.drawGraph(this.graphs[STEPS], STEPS, TAB_SPAN_MS, now, CADR_STEPS_PER_SECOND,
         "microinstructions per second over the last five minutes, a CADR's 5.56 M marked");
-      this.drawGraph(this.graphs[MACRO], MACRO, now - TAB_SPAN_MS, now, 1, "macroinstructions per second over the last five minutes");
-      this.drawGraph(this.graphs[COMPILED], COMPILED, now - TAB_SPAN_MS, now, 1, "the share of steps run in compiled microcode", 1);
+      this.drawGraph(this.graphs[MACRO], MACRO, TAB_SPAN_MS, now, 1, "macroinstructions per second over the last five minutes");
+      this.drawGraph(this.graphs[COMPILED], COMPILED, TAB_SPAN_MS, now, 1, "the share of steps run in compiled microcode", 1);
       this.drawFacts(compiled);
     }
   }
@@ -340,12 +349,16 @@ export class InsideView implements InsideSink {
     return unit;
   }
 
-  /* A graph of one series from `from` to `to`; `fixed` pins its top (a share's 1), else the top follows the values above `floor`. */
-  private drawGraph(graph: Graph, name: string, from: number, to: number, floor: number, what: string, fixed?: number): void {
+  /*
+   * A graph of one series over up to its last `span` ms to `now` (graphFrom); `fixed` pins its top
+   * (a share's 1), else the top follows the values above `floor`.
+   */
+  private drawGraph(graph: Graph, name: string, span: number, now: number, floor: number, what: string, fixed?: number): void {
     const points = this.timeline.series.get(name) ?? [];
     const { width, height } = graph.svg.viewBox.baseVal;
+    const from = graphFrom(this.timeline.began, now, span);
     const top = fixed ?? graphTop(points, from, floor);
-    graph.line.setAttribute("d", graphPath(points, from, to, top, width, height));
+    graph.line.setAttribute("d", graphPath(points, from, now, top, width, height));
     if (graph.mark !== null) {
       const y = (height - (CADR_STEPS_PER_SECOND / top) * height).toFixed(1);
       graph.mark.setAttribute("d", `M0 ${y}H${width}`);

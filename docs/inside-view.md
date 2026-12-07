@@ -481,6 +481,12 @@ Every graph in the view draws from this timeline on the same axis, and
 every graph draws the flips as vertical marks. A slowdown on the Speed
 graph therefore lines up with the flip that caused it.
 
+Every graph's time axis spans from the time the timeline began (its first
+point after a new machine) to now until that is its full span (two minutes on
+the rail's sparkline, five on the Speed tab's graphs), so a young graph fills
+its width from the left; from then on the axis is the fixed sliding window of
+that span. Gaps break the line whether the axis is growing or sliding.
+
 ## 5. Layout
 
 ### 5.1 Two presentations

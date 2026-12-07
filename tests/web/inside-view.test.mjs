@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Timeline } from "../../web/inside-timeline.ts";
-import { functionLabel, graphPath, graphTop, renderBars, renderTable, sameWatch, shareRows, shareText, storedTab,
+import { functionLabel, graphFrom, graphPath, graphTop, renderBars, renderTable, sameWatch, shareRows, shareText, storedTab,
   watchFor } from "../../web/inside-view.ts";
 import { railFits, screenScale, spareRoom } from "../../web/screen.ts";
 
@@ -130,6 +130,44 @@ test("a graph's path moves rather than draws to a point after a gap, and leaves 
   assert.equal(graphPath(points, 0, 100, 10, 100, 10), "M0.0 10.0L50.0 5.0M75.0 0.0L100.0 0.0");
   assert.equal(graphTop(points, 0, 1), 11);
   assert.equal(graphTop([], 0, 5.56e6), 6.2e6);
+});
+
+test("a graph's axis runs from when the timeline began to now until it holds its span, then slides", () => {
+  const SPAN = 120_000;
+  const at = (t) => ({ at: t, rate: 1, joined: true });
+  const draw = (points, began, now) => graphPath(points, graphFrom(began, now, SPAN), now, 1, 100, 10);
+  // Nothing yet: the window is empty at now.
+  assert.equal(graphFrom(null, 500_000, SPAN), 500_000);
+  // One point, a moment ago or at now, is drawn at the left edge without dividing by zero.
+  assert.equal(draw([at(499_000)], 499_000, 500_000), "M0.0 0.0");
+  assert.equal(draw([at(500_000)], 500_000, 500_000), "M0.0 0.0");
+  // A few seconds of data span the whole width: first at the left, latest at the right.
+  assert.equal(draw([at(490_000), at(495_000), at(500_000)], 490_000, 500_000), "M0.0 0.0L50.0 0.0L100.0 0.0");
+  // Exactly the span: the same window as the sliding one.
+  assert.equal(graphFrom(380_000, 500_000, SPAN), 380_000);
+  assert.equal(draw([at(380_000), at(440_000), at(500_000)], 380_000, 500_000), "M0.0 0.0L50.0 0.0L100.0 0.0");
+  // Longer: the axis is the fixed window and older points are dropped.
+  assert.equal(graphFrom(300_000, 500_000, SPAN), 380_000);
+  assert.equal(draw([at(300_000), at(440_000), at(500_000)], 300_000, 500_000), "M50.0 0.0L100.0 0.0");
+  // A series that starts later shares the axis of one that started earlier.
+  assert.equal(draw([at(495_000)], 490_000, 500_000), "M50.0 0.0");
+  // A gap in a young graph still breaks the line.
+  const gapped = [at(480_000), at(485_000), { at: 495_000, rate: 1, joined: false }, at(500_000)];
+  assert.equal(draw(gapped, 480_000, 500_000), "M0.0 0.0L25.0 0.0M75.0 0.0L100.0 0.0");
+});
+
+test("the timeline's began is its first point or reading, kept across a gap and pruning, reset only by clear", () => {
+  const timeline = new Timeline();
+  assert.equal(timeline.began, null);
+  timeline.point("steps", 1000, 5);
+  timeline.reading(2000, [{ name: "a", value: 1 }]);
+  timeline.gap();
+  timeline.point("steps", 1000 + 6 * 60_000, 5);
+  assert.equal(timeline.began, 1000);
+  timeline.clear();
+  assert.equal(timeline.began, null);
+  timeline.reading(7000, []);
+  assert.equal(timeline.began, 7000);
 });
 
 test("the timeline's points join within a run, break at a gap, and keep joining when only the counters were unwatched", () => {
