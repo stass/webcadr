@@ -11,7 +11,9 @@
 // parts with no DOM (the watch, the shares, the labels, the graphs' paths)
 // are exported for the unit tests.
 
+import { MemoryView } from "./inside-memory.ts";
 import { MicroView } from "./inside-micro.ts";
+import { RegistersView } from "./inside-regs.ts";
 import type { FunctionRow } from "./inside-profile.ts";
 import { Timeline, type TimelinePoint } from "./inside-timeline.ts";
 import type { RunStatus } from "./machine.ts";
@@ -20,7 +22,7 @@ import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
 import { CADR_STEPS_PER_SECOND, speedText } from "./speed.ts";
 
 /* The view's tabs that are built, in the design's order (docs/inside-view.md 7). */
-export const VIEW_TABS: readonly InsideTab[] = ["lisp", "microcode", "speed"];
+export const VIEW_TABS: readonly InsideTab[] = ["lisp", "microcode", "registers", "memory", "speed"];
 export const storedTab = (value: string | null): InsideTab =>
   VIEW_TABS.find((tab) => tab === value) ?? "lisp";
 
@@ -214,11 +216,27 @@ function find<T extends Element>(document: Document, id: string): T {
   return element as unknown as T;
 }
 
-/* One graph: its SVG path and the latest value beside it as text. */
+/* The flips within the axis from `from` to `to` as vertical marks across a graph `width` by `height`. */
+export function flipsPath(flips: readonly number[], from: number, to: number, width: number, height: number): string {
+  return flips.filter((at) => at >= from && at <= to)
+    .map((at) => `M${(((at - from) / Math.max(to - from, 1)) * width).toFixed(1)} 0V${height}`).join("");
+}
+
+/* The guest's counters the Memory tab graphs, by the names web/inside.ts gives them, and the consing rate's series. */
+export const MAP_RELOADS = ["%COUNT-FIRST-LEVEL-MAP-RELOADS", "%COUNT-SECOND-LEVEL-MAP-RELOADS"] as const;
+export const DISK_PAGES = ["%COUNT-DISK-PAGE-READS", "%COUNT-DISK-PAGE-WRITES"] as const;
+export const DISK_OPERATIONS = ["%COUNT-DISK-PAGE-READ-OPERATIONS", "%COUNT-DISK-PAGE-WRITE-OPERATIONS"] as const;
+export const GC_WORK = ["%COUNT-CONS-WORK", "%COUNT-SCAVENGER-WORK"] as const;
+export const CONSED = "consed";
+const GRAPHED_COUNTERS: ReadonlySet<string> = new Set([...MAP_RELOADS, ...DISK_PAGES, ...DISK_OPERATIONS, ...GC_WORK]);
+
+/* One graph: its SVG paths (a second series dashed), the flips' marks, and the latest value beside it as text. */
 interface Graph {
   svg: SVGSVGElement;
   line: SVGPathElement;
+  second: SVGPathElement | null;
   mark: SVGPathElement | null;
+  flips: SVGPathElement | null;
   value: HTMLElement;
 }
 
@@ -253,13 +271,24 @@ export class InsideView implements InsideSink {
   private readonly graphs: Record<typeof STEPS | typeof MACRO | typeof COMPILED, Graph>;
   private readonly facts: HTMLElement;
   private readonly micro: MicroView;
+  private readonly registers: RegistersView;
+  private readonly memory: MemoryView;
+  private readonly memoryGraphs: Record<"consed" | "gc" | "reloads" | "pages" | "operations", Graph>;
+  /* The worker's clock at the latest counters' and collector's readings drawn, so a reading that carried over adds no point. */
+  private countsAt: number | null = null;
+  private collectorAt: number | null = null;
 
-  /* loadLabels fetches and checks the microcode's routine names (web/micro-labels.ts). */
-  constructor(document: Document, loadLabels: () => Promise<MicroLabels>) {
+  /*
+   * loadLabels fetches and checks the microcode's routine names
+   * (web/micro-labels.ts); typeGcOn types the Memory tab's form into the
+   * machine and is called only from its Type it button.
+   */
+  constructor(document: Document, loadLabels: () => Promise<MicroLabels>, typeGcOn: () => void) {
     this.document = document;
     const graph = (id: string): Graph => {
       const svg = find<SVGSVGElement>(document, id);
-      return { svg, line: svg.querySelector<SVGPathElement>(".line")!, mark: svg.querySelector<SVGPathElement>(".cadr"),
+      return { svg, line: svg.querySelector<SVGPathElement>(".line")!, second: svg.querySelector<SVGPathElement>(".second"),
+        mark: svg.querySelector<SVGPathElement>(".cadr"), flips: svg.querySelector<SVGPathElement>(".flips"),
         value: find<HTMLElement>(document, `${id}-value`) };
     };
     this.railFigure = find(document, "rail-figure");
@@ -278,6 +307,21 @@ export class InsideView implements InsideSink {
       readout: find(document, "micro-readout"), caption: find(document, "micro-caption"), names: find(document, "micro-names"),
       routines: find(document, "micro-routines"), railMap: find(document, "rail-micro"), railCaption: find(document, "rail-micro-top"),
     }, shareText, loadLabels);
+    this.registers = new RegistersView(document, {
+      macro: find(document, "regs-macro"), macroAge: find(document, "regs-macro-age"),
+      processor: find(document, "regs-processor"), processorAge: find(document, "regs-processor-age"), stack: find(document, "regs-stack"),
+    }, () => this.micro.labelsWanted());
+    this.memory = new MemoryView(document, {
+      state: find(document, "gc-state"), lamp: find(document, "gc-lamp"), offer: find(document, "gc-offer"),
+      typeIt: find<HTMLButtonElement>(document, "gc-type"), progress: find(document, "gc-progress"), progressBar: find(document, "gc-progress-bar"),
+      progressText: find(document, "gc-progress-text"), regions: find(document, "memory-regions"),
+      spaces: find(document, "memory-spaces"), counters: find(document, "memory-counters"),
+      railLine: find(document, "rail-gc"), railText: find(document, "rail-gc-text"),
+    }, typeGcOn);
+    this.memoryGraphs = {
+      consed: graph("memory-consed"), gc: graph("memory-gc"), reloads: graph("memory-reloads"),
+      pages: graph("memory-pages"), operations: graph("memory-operations"),
+    };
     this.draw();
   }
 
@@ -292,6 +336,10 @@ export class InsideView implements InsideSink {
     this.run = null;
     this.last = null;
     this.micro.machine();
+    this.registers.machine();
+    this.memory.machine();
+    this.countsAt = null;
+    this.collectorAt = null;
     this.draw();
   }
 
@@ -315,20 +363,45 @@ export class InsideView implements InsideSink {
 
   /* No status since the last gap means no point to break from. */
   gap(): void {
+    this.collectorAt = null;
     if (this.last === null) return;
     this.last = null;
     this.timeline.gap();
   }
 
   watch(watch: Watch | null): void {
-    if (watch === null) this.timeline.unwatched();
+    if (watch !== null) return;
+    this.timeline.unwatched();
+    this.collectorAt = null;
   }
 
+  /*
+   * A message's readings go on the timeline at the page's clock: a reading's
+   * time is the worker's, so it is placed as far before now as it was read
+   * before the message was posted; its rate is taken over the worker's own
+   * interval, which the message's delivery does not stretch.
+   */
   message(message: InsideMessage): void {
     this.latest = message;
+    const shift = performance.now() - message.at;
+    if (message.countsAt !== null && message.countsAt !== this.countsAt) {
+      this.countsAt = message.countsAt;
+      this.timeline.reading(message.countsAt, message.counts.filter((c) => GRAPHED_COUNTERS.has(c.name)), message.countsAt + shift);
+    }
+    const collector = message.collector;
+    if (collector.at !== null && collector.at !== this.collectorAt) {
+      const before = this.collectorAt;
+      this.collectorAt = collector.at;
+      if (before !== null && collector.at > before) this.timeline.point(CONSED, collector.at + shift, collector.consed / ((collector.at - before) / 1000));
+      if (collector.flipped) this.timeline.flip(collector.at + shift);
+    }
     this.micro.message(message.micro, message.prom);
+    this.registers.update(message);
+    this.memory.update(message);
     this.drawLisp();
     this.drawMicro();
+    this.drawRegisters();
+    this.drawMemory();
   }
 
   speed(ratio: number | null): void {
@@ -345,6 +418,30 @@ export class InsideView implements InsideSink {
     this.drawSpeed();
     this.drawLisp();
     this.drawMicro();
+    this.drawRegisters();
+    this.drawMemory();
+  }
+
+  private drawRegisters(): void {
+    if (!this.hidden && this.shown.view === "registers") this.registers.draw();
+  }
+
+  /* The rail's collector lamp and the Memory tab with its graphs. */
+  private drawMemory(): void {
+    if (this.hidden) return;
+    if (this.shown.rail) this.memory.drawRail();
+    if (this.shown.view !== "memory") return;
+    this.memory.drawTab();
+    const now = performance.now();
+    const g = this.memoryGraphs;
+    this.drawGraph(g.consed, CONSED, TAB_SPAN_MS, now, 1, "words consed per second over the last five minutes");
+    this.drawGraph(g.gc, GC_WORK[0], TAB_SPAN_MS, now, 1, "cons work (solid) and scavenger work (dashed) per second", undefined, GC_WORK[1]);
+    this.drawGraph(g.reloads, MAP_RELOADS[0], TAB_SPAN_MS, now, 1,
+      "first-level (solid) and second-level (dashed) map reloads per second", undefined, MAP_RELOADS[1]);
+    this.drawGraph(g.pages, DISK_PAGES[0], TAB_SPAN_MS, now, 1, "disk pages read (solid) and written (dashed) per second",
+      undefined, DISK_PAGES[1]);
+    this.drawGraph(g.operations, DISK_OPERATIONS[0], TAB_SPAN_MS, now, 1,
+      "disk read (solid) and write (dashed) operations per second", undefined, DISK_OPERATIONS[1]);
   }
 
   /* The Microcode tab and the rail's map, with the caption of docs/inside-view.md 3.2 for the tier the machine runs. */
@@ -394,21 +491,29 @@ export class InsideView implements InsideSink {
   }
 
   /*
-   * A graph of one series over up to its last `span` ms to `now` (graphFrom); `fixed` pins its top
-   * (a share's 1), else the top follows the values above `floor`.
+   * A graph of one series, and a `second` drawn dashed on the same scale, over up to the last `span` ms to
+   * `now` (graphFrom), with the flips marked; `fixed` pins its top (a share's 1), else the top follows the
+   * values above `floor`.
    */
-  private drawGraph(graph: Graph, name: string, span: number, now: number, floor: number, what: string, fixed?: number): void {
+  private drawGraph(graph: Graph, name: string, span: number, now: number, floor: number, what: string, fixed?: number,
+    second?: string): void {
     const points = this.timeline.series.get(name) ?? [];
+    const others = second === undefined ? [] : this.timeline.series.get(second) ?? [];
     const { width, height } = graph.svg.viewBox.baseVal;
     const from = graphFrom(this.timeline.began, now, span);
-    const top = fixed ?? graphTop(points, from, floor);
+    const top = fixed ?? Math.max(graphTop(points, from, floor), graphTop(others, from, floor));
     graph.line.setAttribute("d", graphPath(points, from, now, top, width, height));
+    graph.second?.setAttribute("d", graphPath(others, from, now, top, width, height));
+    graph.flips?.setAttribute("d", flipsPath(this.timeline.flips, from, now, width, height));
     if (graph.mark !== null) {
       const y = (height - (CADR_STEPS_PER_SECOND / top) * height).toFixed(1);
       graph.mark.setAttribute("d", `M0 ${y}H${width}`);
     }
     const latest = points.at(-1);
-    const text = latest === undefined ? "-" : fixed === 1 ? shareText(latest.rate, 1) : rateText(latest.rate);
+    const latestSecond = others.at(-1);
+    const rate = (point: TimelinePoint | undefined) => point === undefined ? "-" : rateText(point.rate);
+    const text = latest === undefined ? "-" : fixed === 1 ? shareText(latest.rate, 1) :
+      second === undefined ? rateText(latest.rate) : `${rate(latest)} / ${rate(latestSecond)}`;
     graph.value.textContent = text;
     graph.svg.setAttribute("aria-label", `A graph of ${what}; latest ${text}`);
   }

@@ -5,24 +5,50 @@
 // sampler the run loop (web/machine.ts) calls while the page watches. It
 // reads the core only through lm_micro_pc and lm_observe, which change
 // nothing in the machine; keeps the decayed counts (web/inside-profile.ts)
-// and the latest valid counter reading; and posts one inside message every
-// 250 ms, or every second when the watch is slow. With a null watch the run
-// loop calls none of it but sliceEnded, which only adds running time. On
-// the release disk the first watch also starts fetching the function-name
+// and the latest valid reading of each part; and posts one inside message
+// every 250 ms, or every second when the watch is slow. A message's parts are
+// read once, where it falls due: the Function, Counts and Collector parts
+// (and the macro machine's registers while the Registers tab is open) at the
+// slice's tail call when that reaches a boundary, the processor's registers at
+// a chunk's BUDGET stop while the Registers tab is open. A part that is absent
+// carries over its latest valid reading, with the time it was read. With a
+// null watch the run loop calls none of it but sliceEnded, which only adds
+// running time. On the release disk the first watch also starts fetching the function-name
 // table (web/function-names.ts), which names the functions whose names the
 // reading finds paged out.
 
 import type { CoreExports } from "./core.ts";
+import { collectorView, spaceName, spaceType } from "./inside-collector.ts";
 import { InsideProfile, type NameTable } from "./inside-profile.ts";
-import { COUNT_WORDS, decodeSnapshot, InsideRecordError, Part, type Snapshot } from "./inside-record.ts";
+import {
+  COUNT_WORDS, type CollectorReading, decodeSnapshot, InsideRecordError, Part, type ProcessorReading, type Register, type Snapshot,
+} from "./inside-record.ts";
 import type { Sampler, TailStatus } from "./machine.ts";
-import { INSIDE_ROWS_MAX, INSIDE_ROWS_RAIL, type InsideMessage, type Watch } from "./protocol.ts";
+import {
+  INSIDE_ROWS_MAX, INSIDE_ROWS_RAIL, type InsideMessage, type InsideRegion, type InsideRegisters, type Watch,
+} from "./protocol.ts";
 
 export const MESSAGE_MS = 250;
 export const SLOW_MESSAGE_MS = 1_000;
 
-/* The record's room: its head and the Function and Counts sections (include/lm/observe.h), with spare. */
-const RECORD_CAPACITY = 512;
+/*
+ * The record's room (include/lm/observe.h): its head, the Function and
+ * Counts sections, a Collector section of all 256 regions (3 + 256 * 5
+ * words) and both register parts, about 5.6 KB, with spare.
+ */
+const RECORD_CAPACITY = 8192;
+
+/*
+ * Whether the note's flip-time findings are confirmed (I8,
+ * docs/inside-view.md 3.5, 15). Until they are, the view shows the
+ * collector's state, the regions and the rates, and no flip marks and no
+ * progress figure; the worker still derives both, and a flip still clears
+ * the kept names.
+ */
+export const FLIP_CONFIRMED = false;
+
+/* A part's latest valid reading and the worker's clock when it was read. */
+type Kept<T> = { value: T; at: number };
 
 /*
  * The counter block's words A 146 to A 214 by the names the note gives
@@ -55,7 +81,14 @@ export class InsideSampler implements Sampler {
   private readonly notice: (text: string) => void;
   private watch: Watch | null = null;
   private lastPost = -Infinity;
-  private counts: { values: Uint32Array; at: number } | null = null;
+  private counts: Kept<Uint32Array> | null = null;
+  private collector: Kept<CollectorReading> | null = null;
+  /* The Collector reading the last message was derived from, to tell what changed since. */
+  private derivedFrom: CollectorReading | null = null;
+  private macro: Kept<Register[]> | null = null;
+  private processor: Kept<ProcessorReading> | null = null;
+  /* The reading taken at the tail call's boundary for the message falling due. */
+  private pending: Snapshot | null = null;
   /* The record's buffer in the core's memory, made at the first reading. */
   private out = 0;
   private refused = false;
@@ -92,40 +125,90 @@ export class InsideSampler implements Sampler {
     this.postMessage();
   }
 
-  /* A chunk's BUDGET stop: one sample of the micro-PC of the next step. */
+  /* A chunk's BUDGET stop: one sample of the micro-PC of the next step, and the processor's registers when a message is due. */
   chunkEnded(): void {
     this.profile.microSample(this.core.lm_micro_pc());
+    if (this.watch?.tab === "registers" && this.due()) this.keep(this.read(Part.PROCESSOR_REGISTERS), this.now());
   }
 
-  /* The slice's tail call ended: at a boundary, one function sample; past its steps, a miss. */
+  /*
+   * The slice's tail call ended: at a boundary, one function sample, and when
+   * a message is due the reading for it, taken in the same call; past its
+   * steps, a miss.
+   */
   tailEnded(status: TailStatus): void {
-    if (status === "boundary") this.profile.functionSample(this.read(Part.FUNCTION)?.function ?? null);
-    else this.profile.missedSample();
+    if (status !== "boundary") return this.profile.missedSample();
+    const due = this.due();
+    const snapshot = this.read(due ? Part.FUNCTION | this.messageParts() : Part.FUNCTION);
+    if (due) this.pending = snapshot;
+    this.profile.functionSample(snapshot?.function ?? null);
   }
 
   /* A slice of ms host time ran; a message falls due while watched. */
   sliceEnded(ms: number): void {
     this.profile.ran(ms);
-    const watch = this.watch;
-    if (watch !== null && this.now() - this.lastPost >= (watch.slow ? SLOW_MESSAGE_MS : MESSAGE_MS)) this.postMessage();
+    if (this.due()) this.postMessage();
   }
 
+  private due(): boolean {
+    const watch = this.watch;
+    return watch !== null && this.now() - this.lastPost >= (watch.slow ? SLOW_MESSAGE_MS : MESSAGE_MS);
+  }
+
+  /* The parts a message carries besides the Function part: the counters, the collector, and the open tab's. */
+  private messageParts(): number {
+    return Part.COUNTS | Part.COLLECTOR | (this.watch?.tab === "registers" ? Part.MACRO_REGISTERS : 0);
+  }
+
+  /* The parts `snapshot` holds become their latest valid readings, read at `at`. */
+  private keep(snapshot: Snapshot | null, at: number): void {
+    if (snapshot?.counts) this.counts = { value: snapshot.counts, at };
+    if (snapshot?.collector) this.collector = { value: snapshot.collector, at };
+    if (snapshot?.macro) this.macro = { value: snapshot.macro, at };
+    if (snapshot?.processor) this.processor = { value: snapshot.processor, at };
+  }
+
+  /*
+   * The message, from the tail call's reading when there was one; else (a
+   * missed slice, or a new watch) from a reading where the machine stands,
+   * where the core leaves out what is not valid there. The processor's
+   * registers are read there only before any chunk gave them.
+   */
   private postMessage(): void {
     const at = this.now();
-    const values = this.read(Part.COUNTS)?.counts ?? null;
-    if (values !== null) this.counts = { values, at };
+    const tab = this.watch?.tab ?? null;
+    const processor = tab === "registers" && this.processor === null ? Part.PROCESSOR_REGISTERS : 0;
+    this.keep(this.pending ?? this.read(this.messageParts() | processor), at);
+    this.pending = null;
     const profile = this.profile;
+    const after = this.collector?.value ?? null;
+    const collector = collectorView(this.derivedFrom, after);
+    this.derivedFrom = after;
+    if (collector.flipped) profile.flipped();
     profile.decay();
     const micro = profile.microWeights();
-    const counts = this.counts === null ? [] : Array.from(this.counts.values, (value, n) => ({ name: COUNTER_LABELS[n]!, value }));
+    const counts = this.counts === null ? [] : Array.from(this.counts.value, (value, n) => ({ name: COUNTER_LABELS[n]!, value }));
     this.post({
       type: "inside", at, samples: profile.samples, weight: profile.weight, missed: profile.missed, micro, prom: profile.prom,
-      now: profile.now, functions: profile.top(this.watch?.tab === "lisp" ? INSIDE_ROWS_MAX : INSIDE_ROWS_RAIL),
+      now: profile.now, functions: profile.top(tab === "lisp" ? INSIDE_ROWS_MAX : INSIDE_ROWS_RAIL),
       counts, countsAt: this.counts?.at ?? null,
-      /* The Collector part is not read, so its state is unknown (docs/inside-view.md 3.5, 11). */
-      collector: { state: "unknown", progress: null, flipped: false, consed: 0 },
+      collector: {
+        ...collector, progress: FLIP_CONFIRMED ? collector.progress : null, flipped: FLIP_CONFIRMED && collector.flipped,
+        at: this.collector?.at ?? null,
+      },
+      ...(tab === "registers" ? { registers: this.registers() } : {}),
+      ...(tab === "memory" && after !== null ? { regions: regionsOf(after) } : {}),
     });
     this.lastPost = at;
+  }
+
+  private registers(): InsideRegisters {
+    const macro = this.macro;
+    const processor = this.processor;
+    return {
+      macro: macro === null ? null : { at: macro.at, rows: macro.value },
+      processor: processor === null ? null : { at: processor.at, rows: processor.value.registers, stack: processor.value.stack },
+    };
   }
 
   /* The snapshot of `parts` where the machine stands, or null when the core refuses it or the record is malformed (said once). */
@@ -143,3 +226,10 @@ export class InsideSampler implements Sampler {
     }
   }
 }
+
+/* The regions that are not free slots, as the Memory tab draws them; the Areas part, which would name them, is not read. */
+const regionsOf = (reading: CollectorReading): InsideRegion[] =>
+  reading.regions.filter((r) => spaceType(r.bits) !== 0).map((r) => ({
+    number: r.number, origin: r.origin, length: r.length, free: r.free, scavenged: Math.min(r.gcPointer, r.free),
+    space: spaceName(r.bits), area: null,
+  }));

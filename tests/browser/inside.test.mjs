@@ -108,7 +108,7 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
       assert.ok(view.box.left >= 0 && view.box.right <= width && view.box.top >= 0 && view.box.bottom <= height,
         `the view ${JSON.stringify(view.box)} lies within the window`);
       assert.ok(view.scrollWidth <= width, "the view does not widen the page");
-      assert.deepEqual(view.tabs.map((tab) => tab.name), ["Lisp", "Microcode", "Speed"]);
+      assert.deepEqual(view.tabs.map((tab) => tab.name), ["Lisp", "Microcode", "Registers", "Memory", "Speed"]);
       assert.equal(new Set(view.tabs.map((tab) => tab.top)).size, 1, "the tabs stand in one row");
       await waitFor("the focus on the selected tab", async () =>
         (await page.evaluate(() => document.activeElement?.getAttribute("aria-selected") === "true")) || undefined,
@@ -130,8 +130,19 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
         `the map ${JSON.stringify(micro.map)} stands within the view ${JSON.stringify(micro.box)}`);
       assert.ok(micro.scrollWidth <= width, "the Microcode tab does not widen the page");
       await page.keyboard.press("ArrowRight");
+      const regs = await page.evaluate(() => [document.activeElement.textContent, document.activeElement.getAttribute("aria-label"),
+        document.activeElement.getAttribute("aria-selected"), getComputedStyle(document.activeElement, "::after").content]);
+      assert.deepEqual(regs, ["Registers", "Registers", "true", options.isMobile ? '"Regs"' : "none"], "Right moves the selection on");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
       assert.deepEqual(await page.evaluate(() => [document.activeElement.textContent,
-        document.activeElement.getAttribute("aria-selected")]), ["Speed", "true"], "Right moves the selection on");
+        document.activeElement.getAttribute("aria-selected")]), ["Speed", "true"], "Right moves the selection past Memory");
+      const row = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll('#inside [role="tab"]')].map((tab) => tab.getBoundingClientRect());
+        return { tops: new Set(tabs.map((b) => Math.round(b.top))).size, right: Math.max(...tabs.map((b) => b.right)) };
+      });
+      assert.equal(row.tops, 1, "the five tabs stand in one row");
+      assert.ok(row.right <= width, `the tab row ends at ${row.right} in a ${width}px window`);
       assert.ok(sameSize((await measure(page)).screen, shown.screen), "the screen keeps its size under the view");
       await page.keyboard.press("Escape");
       const closed = await measure(page);
@@ -229,5 +240,66 @@ for (const name of ["1600x900", "1920x1080"]) {
       const hidden = (await hook(page, "status")).inside;
       await page.waitForTimeout(1_500);
       assert.equal((await hook(page, "status")).inside.messages, hidden.messages, "no message arrives once nothing is shown");
+    });
+}
+
+/*
+ * The Registers and Memory tabs on the running shipped machine: both boards
+ * fill, the collector reads off with Type it offered and enabled, the regions
+ * are drawn, the rail's lamp reads "GC off", and nothing widens the page.
+ */
+for (const name of ["1280x900", "1920x1080", "375x667"]) {
+  const { rail, ...options } = WINDOWS[name];
+  const { width } = options.viewport;
+  test(`chromium at ${name}: the Registers and Memory tabs draw the running machine`,
+    { skip: skipReason("chromium"), timeout: 180_000 }, async (t) => {
+      const { page, close } = await opened(options);
+      t.after(close);
+      await whenRunning(page);
+      await page.evaluate(() => { location.hash = "#inside"; });
+      await page.click("#inside-tab-registers");
+      const boards = await waitFor("both boards", async () => {
+        const state = await page.evaluate(() => ({
+          macro: [...document.querySelectorAll("#regs-macro .register .name")].map((e) => e.textContent),
+          processor: [...document.querySelectorAll("#regs-processor .register .value")].map((e) => e.textContent),
+          stack: document.querySelectorAll("#regs-stack li").length,
+          scrollWidth: document.documentElement.scrollWidth,
+        }));
+        return state.macro.length === 8 && state.processor.length === 9 ? state : undefined;
+      }, { timeout: 15_000 });
+      assert.equal(boards.macro[0], "LC");
+      assert.ok(boards.processor.every((v) => /^[0-7]+$/.test(v)), `values are octal: ${boards.processor}`);
+      assert.equal(boards.stack, 32);
+      assert.ok(boards.scrollWidth <= width, "the Registers tab does not widen the page");
+      if (process.env.SCREENSHOTS !== undefined) {
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-regs-${name}.png`) });
+      }
+
+      await page.click("#inside-tab-memory");
+      const memory = await waitFor("the collector's line and the regions", async () => {
+        const state = await page.evaluate(() => ({
+          state: document.getElementById("gc-state").textContent,
+          offered: document.getElementById("gc-offer").offsetParent !== null,
+          enabled: !document.getElementById("gc-type").disabled,
+          regions: document.querySelectorAll("#memory-regions .region").length,
+          spaces: [...document.querySelectorAll("#memory-spaces tr")].map((tr) => tr.textContent),
+          rail: document.getElementById("rail-gc-text").textContent,
+          scrollWidth: document.documentElement.scrollWidth,
+        }));
+        return state.state === "GC off" && state.regions > 0 ? state : undefined;
+      }, { timeout: 15_000 });
+      assert.ok(memory.offered && memory.enabled, "Type it is offered while the collector is off");
+      assert.ok(memory.regions > 100, `${memory.regions} regions drawn`);
+      assert.ok(memory.spaces.some((s) => s.startsWith("static")), JSON.stringify(memory.spaces));
+      assert.equal(memory.rail, rail ? "GC off" : memory.rail);
+      assert.ok(memory.scrollWidth <= width, "the Memory tab does not widen the page");
+      if (process.env.SCREENSHOTS !== undefined) {
+        await page.waitForTimeout(3_000);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-memory-${name}.png`) });
+        await page.evaluate(() => document.getElementById("inside").scrollTo(0, 10_000));
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-memory-graphs-${name}.png`) });
+      }
     });
 }

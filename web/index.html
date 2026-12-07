@@ -94,7 +94,7 @@
       <span class="display">
         <span id="rail-figure" class="figure"></span>
         <svg id="rail-spark" class="graph" viewBox="0 0 200 44" preserveAspectRatio="none" role="img">
-          <path class="cadr" d=""/><path class="line" d=""/></svg>
+          <path class="flips" d=""/><path class="cadr" d=""/><path class="line" d=""/></svg>
         <span class="caption"><span id="rail-tier"></span><span id="rail-spark-value"></span></span>
       </span>
     </button>
@@ -104,6 +104,10 @@
         <span id="rail-now" class="now"></span>
         <span id="rail-top" class="bars"></span>
       </span>
+    </button>
+    <button class="instrument" data-tab="memory" tabindex="-1" aria-label="Collector: open the Inside view's Memory tab">
+      <span class="engraved">Collector</span>
+      <span class="display"><span id="rail-gc" class="lamp-line" hidden><span class="lamp"></span><span id="rail-gc-text"></span></span></span>
     </button>
     <button class="instrument" data-tab="microcode" tabindex="-1" aria-label="Microcode: open the Inside view's Microcode tab">
       <span class="engraved">Microcode</span>
@@ -188,6 +192,9 @@
     <button role="tab" id="inside-tab-lisp" data-tab="lisp" aria-controls="inside-panel">Lisp</button>
     <button role="tab" id="inside-tab-microcode" data-tab="microcode" data-short="Micro" aria-label="Microcode"
       aria-controls="inside-panel">Microcode</button>
+    <button role="tab" id="inside-tab-registers" data-tab="registers" data-short="Regs" aria-label="Registers"
+      aria-controls="inside-panel">Registers</button>
+    <button role="tab" id="inside-tab-memory" data-tab="memory" aria-controls="inside-panel">Memory</button>
     <button role="tab" id="inside-tab-speed" data-tab="speed" aria-controls="inside-panel">Speed</button>
   </div>
   <div id="inside-panel" class="body" role="tabpanel">
@@ -230,17 +237,84 @@
         </table>
       </div>
     </div>
+    <!--
+      The Registers tab (docs/inside-view.md 7.3): two front-panel boards; web/inside-regs.ts fills them.
+    -->
+    <div id="inside-registers">
+      <div class="boards">
+        <section class="board" aria-labelledby="regs-macro-title">
+          <h3 id="regs-macro-title"><span class="engraved">Macro machine</span> <small>at an instruction boundary</small></h3>
+          <div id="regs-macro" class="registers"></div>
+          <p id="regs-macro-age" class="age"></p>
+        </section>
+        <section class="board" aria-labelledby="regs-processor-title">
+          <h3 id="regs-processor-title"><span class="engraved">Processor</span> <small>between two microinstructions</small></h3>
+          <div id="regs-processor" class="registers"></div>
+          <h4><span class="engraved">Micro stack</span> <small>top first</small></h4>
+          <ol id="regs-stack" class="stack"></ol>
+          <p id="regs-processor-age" class="age"></p>
+        </section>
+      </div>
+      <p class="note">Values are octal. The macro machine's registers are read where an instruction ends; the
+        processor's where a chunk of microinstructions ends, in the middle of the microcode's work. A value that
+        changed since the last reading is shown inverse; the micro-PC's lamps glow by how often each bit was set.</p>
+    </div>
+    <!--
+      The Memory tab (docs/inside-view.md 7.4): the collector's line, the region map, the graphs and the counters;
+      web/inside-memory.ts fills them and web/inside-view.ts draws the graphs. Type it is enabled while the machine
+      runs, as Help's buttons are (web/main.ts).
+    -->
+    <div id="inside-memory">
+      <div class="gc-line">
+        <span id="gc-lamp" class="lamp" aria-hidden="true"></span><strong id="gc-state"></strong>
+        <span id="gc-offer" class="typed" hidden><code>(si:gc-on)</code><button id="gc-type" type="button" disabled
+          title="Types (si:gc-on) into the machine">Type it</button>
+          <span class="note">turns the garbage collector on; it may ask questions first, which you answer in the Listener.</span></span>
+      </div>
+      <div id="gc-progress" class="progress" hidden><span class="track"><span id="gc-progress-bar"></span></span>
+        <span id="gc-progress-text"></span></div>
+      <h3>Regions <small>each bar as long as its region, filled to its free pointer</small></h3>
+      <div id="memory-regions" class="regions"></div>
+      <table class="spaces">
+        <thead><tr><th>Space</th><th>Regions</th><th>Words used</th><th>Words free</th></tr></thead>
+        <tbody id="memory-spaces"></tbody>
+      </table>
+      <h3>Rates <small>per second over the last five minutes, flips marked</small></h3>
+      <div class="charts">
+      <figure class="chart"><figcaption>Consing, words <span id="memory-consed-value" class="value"></span></figcaption>
+        <svg id="memory-consed" class="graph" viewBox="0 0 600 70" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="second" d=""/><path class="line" d=""/></svg></figure>
+      <figure class="chart"><figcaption>Cons and scavenger work <span id="memory-gc-value" class="value"></span></figcaption>
+        <svg id="memory-gc" class="graph" viewBox="0 0 600 70" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="second" d=""/><path class="line" d=""/></svg>
+        <p class="note">Cons solid, scavenger dashed.</p></figure>
+      <figure class="chart"><figcaption>Map reloads <span id="memory-reloads-value" class="value"></span></figcaption>
+        <svg id="memory-reloads" class="graph" viewBox="0 0 600 70" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="second" d=""/><path class="line" d=""/></svg>
+        <p class="note">First level solid, second level dashed.</p></figure>
+      <figure class="chart"><figcaption>Disk pages <span id="memory-pages-value" class="value"></span></figcaption>
+        <svg id="memory-pages" class="graph" viewBox="0 0 600 70" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="second" d=""/><path class="line" d=""/></svg>
+        <p class="note">Read solid, written dashed.</p></figure>
+      <figure class="chart"><figcaption>Disk operations <span id="memory-operations-value" class="value"></span></figcaption>
+        <svg id="memory-operations" class="graph" viewBox="0 0 600 70" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="second" d=""/><path class="line" d=""/></svg>
+        <p class="note">Reads solid, writes dashed.</p></figure>
+      </div>
+      <details class="counters"><summary>The counter block</summary>
+        <table><tbody id="memory-counters"></tbody></table></details>
+    </div>
     <div id="inside-speed">
       <figure class="chart"><figcaption>Microinstructions per second <span id="inside-steps-value" class="value"></span></figcaption>
         <svg id="inside-steps" class="graph" viewBox="0 0 600 90" preserveAspectRatio="none" role="img">
-          <path class="cadr" d=""/><path class="line" d=""/></svg>
+          <path class="flips" d=""/><path class="cadr" d=""/><path class="line" d=""/></svg>
         <p class="note">The rule marks a CADR's 5.56 million.</p></figure>
       <figure class="chart"><figcaption>Macroinstructions per second <span id="inside-macro-value" class="value"></span></figcaption>
         <svg id="inside-macro" class="graph" viewBox="0 0 600 90" preserveAspectRatio="none" role="img">
-          <path class="line" d=""/></svg></figure>
+          <path class="flips" d=""/><path class="line" d=""/></svg></figure>
       <figure class="chart"><figcaption>Steps run in compiled microcode <span id="inside-compiled-value" class="value"></span></figcaption>
         <svg id="inside-compiled" class="graph" viewBox="0 0 600 90" preserveAspectRatio="none" role="img">
-          <path class="line" d=""/></svg></figure>
+          <path class="flips" d=""/><path class="line" d=""/></svg></figure>
       <dl id="inside-facts" class="facts"></dl>
     </div>
   </div>

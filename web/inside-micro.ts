@@ -257,6 +257,12 @@ export class MicroView {
     this.draw();
   }
 
+  /* The labels for another board (the micro stack's names), fetched once when first asked for; null until they are ready. */
+  labelsWanted(): MicroLabels | null {
+    if (this.names.state === "wanted") this.fetchNames();
+    return this.labels;
+  }
+
   private get labels(): MicroLabels | null {
     return this.names.state === "ready" ? this.names.labels : null;
   }

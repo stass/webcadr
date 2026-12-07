@@ -41,3 +41,17 @@ export function record(parts, { cut = 0, probes = 3, length = null, present = nu
   for (const s of sections) { bytes.set(s, at); at += s.length; }
   return bytes;
 }
+
+/* A region's bits word: the space type in bits 12-9, scavenge enable in bit 8. */
+export const regionBits = (type, scavenge = false) => (type << 9) | (scavenge ? 0o400 : 0);
+
+/* The Collector part's body: flags (1 inhibited, 2 flip ready, 4 generation present), the generation, the rows. */
+export function collectorBody({ inhibited = true, flipReady = true, generation = 0, regions = [] } = {}) {
+  const flags = (inhibited ? 1 : 0) | (flipReady ? 2 : 0) | (generation === null ? 0 : 4);
+  return words([flags, generation ?? 0, regions.length,
+    ...regions.flatMap(({ origin = 0, length = 0o400, bits = regionBits(2), free = 0, gc = 0 }) => [origin, length, bits, free, gc])]);
+}
+
+export const macroBody = (values = [0o1002, 0o4000000000, 0o17, 0o123, 0o4567, 0o10, 0o3000400, 0o7000]) => words(values);
+export const processorBody = (values = [0o166, 0o1002, 0, 0o17, 0o20, 3, 0o1000, 0o2000, 0o3000],
+  stack = Array.from({ length: 32 }, (_, n) => n)) => words([...values, ...stack]);

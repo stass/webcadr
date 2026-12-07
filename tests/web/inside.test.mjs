@@ -178,7 +178,7 @@ test("the watch checker takes a null watch and a whole one, and refuses an unkno
 
 const inside = (more = {}) => ({ type: "inside", at: 1, samples: 3, weight: 1.5, missed: 0.5, micro: new Float32Array(MICRO_WORDS), prom: 0,
   now: null, functions: [{ address: 7, kind: "fef-pointer", name: "F", weight: 1 }], counts: counts(5), countsAt: 1,
-  collector: { state: "unknown", progress: null, flipped: false, consed: 0 }, ...more });
+  collector: { state: "unknown", progress: null, flipped: false, consed: 0, at: null }, ...more });
 
 test("the inside checker takes a well-formed message and refuses wrong weights, too many rows and bad counters", () => {
   assert.equal(checkInside(inside()), null);

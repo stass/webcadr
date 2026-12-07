@@ -121,9 +121,10 @@ test("the map's axes label every 16th row by its octal first address and every 3
 });
 
 test("the tab row's keys: Left and Right move and wrap, Home and End go to the ends, others do nothing", () => {
-  assert.deepEqual(VIEW_TABS, ["lisp", "microcode", "speed"]);
+  assert.deepEqual(VIEW_TABS, ["lisp", "microcode", "registers", "memory", "speed"]);
   assert.equal(tabAfter("lisp", "ArrowRight"), "microcode");
-  assert.equal(tabAfter("microcode", "ArrowRight"), "speed");
+  assert.equal(tabAfter("microcode", "ArrowRight"), "registers");
+  assert.equal(tabAfter("memory", "ArrowRight"), "speed");
   assert.equal(tabAfter("speed", "ArrowRight"), "lisp");
   assert.equal(tabAfter("lisp", "ArrowLeft"), "speed");
   assert.equal(tabAfter("microcode", "Home"), "lisp");

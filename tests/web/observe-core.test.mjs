@@ -16,6 +16,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createInteractive, declareBase, loadState, place, saveState, Status } from "../../web/core.ts";
+import { collectorView, spaceName } from "../../web/inside-collector.ts";
+import { decodeSnapshot } from "../../web/inside-record.ts";
+import { InsideSampler } from "../../web/inside.ts";
+import { checkInside } from "../../web/protocol.ts";
 import { codeFile } from "./code-names.mjs";
 
 const diskPath = join(process.env.LM_REF ?? "", "disk-sys-100-0.img");
@@ -91,4 +95,27 @@ test("lm_micro_pc varies across chunks and lm_observe reads the Listener without
   const collector = record.found.get(2);
   assert.equal(collector.getUint32(0, true) & COLLECTOR_INHIBITED, COLLECTOR_INHIBITED, "the collector is off");
   assert.equal(collector.getUint32(8, true), 256, "every region is read");
+
+  /* The page's decoder and the worker's sampler over the same machine: the collector is off, the regions plausible. */
+  const snapshot = decodeSnapshot(new Uint8Array(core.memory.buffer, out, length).slice());
+  assert.equal(collectorView(null, snapshot.collector).state, "off");
+  const types = snapshot.collector.regions.reduce((tally, r) => tally.set(spaceName(r.bits), (tally.get(spaceName(r.bits)) ?? 0) + 1), new Map());
+  assert.equal(snapshot.collector.regions.length, 256);
+  assert.equal(types.get("old"), undefined, "no oldspace while the collector is off");
+  /* The note's counts (section 4a): fixed 31, static 39, extra PDL 1, copy 1; free and new share the rest as consing turns one into the other. */
+  assert.deepEqual([types.get("fixed"), types.get("static"), types.get("extra PDL"), types.get("copy")], [31, 39, 1, 1]);
+  assert.equal((types.get("free") ?? 0) + (types.get("new") ?? 0), 184);
+  assert.equal(snapshot.macro.length, 8, "the macro machine's registers at the boundary");
+  assert.equal(snapshot.processor.stack.length, 32, "the processor's registers and micro stack");
+
+  const posted = [];
+  const sampler = new InsideSampler(core, () => 0, (m) => posted.push(m), (text) => assert.fail(text));
+  sampler.setWatch({ tab: "memory", selected: null, slow: false });
+  sampler.setWatch({ tab: "registers", selected: null, slow: false });
+  assert.equal(posted[0].collector.state, "off");
+  assert.equal(posted[0].regions.length, 256 - (types.get("free") ?? 0), "every region but the free slots");
+  assert.equal(checkInside(posted[0]), null);
+  assert.equal(posted[1].registers.macro.rows.length, 8);
+  assert.equal(posted[1].registers.processor.stack.length, 32);
+  assert.equal(checkInside(posted[1]), null);
 });

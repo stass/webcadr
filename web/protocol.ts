@@ -107,13 +107,32 @@ export type PageMessage = StartMessage | InputEvent | ShownMessage | DiskMessage
 export const INSIDE_ROWS_RAIL = 5;
 export const INSIDE_ROWS_MAX = 32;
 
-/* The collector as the view reads it (docs/inside-view.md 3.5); "unknown" until its part is read. */
+/*
+ * The collector as the view reads it (docs/inside-view.md 3.5); "unknown"
+ * until its part is read. `at` is the worker's clock at the reading it
+ * comes from, null before one.
+ */
 export type InsideCollector = {
   state: "unknown" | "off" | "idle" | "scavenging";
   progress: number | null;
   flipped: boolean;
   consed: number;
+  at: number | null;
 };
+
+/* A register as a board shows it: its name, its width and its value. */
+export type InsideRegister = { name: string; bits: number; value: number };
+/* A board's latest valid reading, with the worker's clock when it was read; the processor's carries the micro stack, entry 0 first. */
+export type InsideBoard = { at: number; rows: InsideRegister[] };
+export type InsideProcessorBoard = InsideBoard & { stack: number[] };
+export type InsideRegisters = { macro: InsideBoard | null; processor: InsideProcessorBoard | null };
+/* A region of the latest Collector reading: its number, extent, fill, the scavenger's offset, space type and area name. */
+export type InsideRegion = {
+  number: number; origin: number; length: number; free: number; scavenged: number; space: string; area: string | null;
+};
+export const INSIDE_REGIONS_MAX = 256;
+const REGISTERS_MAX = 16;
+const SPC_DEPTH = 32;
 
 /*
  * Worker to page, while the watch is not null (docs/inside-view.md 4.3):
@@ -135,6 +154,10 @@ export type InsideMessage = {
   counts: { name: string; value: number }[];
   countsAt: number | null;
   collector: InsideCollector;
+  /* While the Registers tab is open. */
+  registers?: InsideRegisters;
+  /* While the Memory tab is open. */
+  regions?: InsideRegion[];
 };
 
 /* Worker to page. */
@@ -261,11 +284,35 @@ function isFunctionRow(value: unknown): value is FunctionRow {
 
 const COLLECTOR_STATES: readonly InsideCollector["state"][] = ["unknown", "off", "idle", "scavenging"];
 
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
 function isCollector(value: unknown): value is InsideCollector {
   return isRecord(value) && COLLECTOR_STATES.includes(value.state as InsideCollector["state"]) &&
     (value.progress === null || (isWeight(value.progress) && value.progress <= 1)) &&
-    typeof value.flipped === "boolean" && isWeight(value.consed);
+    typeof value.flipped === "boolean" && isWeight(value.consed) && (value.at === null || isTime(value.at));
 }
+
+const isRegister = (value: unknown): value is InsideRegister =>
+  isRecord(value) && typeof value.name === "string" && value.name.length <= 32 && intIn(value.bits, 1, 32) &&
+  intIn(value.value, 0, 2 ** (value.bits as number) - 1);
+
+const isBoard = (value: unknown): value is InsideBoard =>
+  isRecord(value) && isTime(value.at) && Array.isArray(value.rows) && value.rows.length <= REGISTERS_MAX && value.rows.every(isRegister);
+
+const isProcessorBoard = (value: unknown): value is InsideProcessorBoard => {
+  const stack = isRecord(value) ? value.stack : undefined;
+  return isBoard(value) && Array.isArray(stack) && stack.length === SPC_DEPTH && stack.every((v: unknown) => intIn(v, 0, 2 ** 19 - 1));
+};
+
+const isRegisters = (value: unknown): value is InsideRegisters =>
+  isRecord(value) && (value.macro === null || isBoard(value.macro)) && (value.processor === null || isProcessorBoard(value.processor));
+
+const POINTER_MAX = 2 ** 25 - 1;
+const isRegion = (value: unknown): value is InsideRegion =>
+  isRecord(value) && intIn(value.number, 0, INSIDE_REGIONS_MAX - 1) && intIn(value.origin, 0, POINTER_MAX) &&
+  intIn(value.length, 0, POINTER_MAX) && intIn(value.free, 0, POINTER_MAX) && intIn(value.scavenged, 0, POINTER_MAX) &&
+  typeof value.space === "string" && value.space.length <= 16 &&
+  (value.area === null || (typeof value.area === "string" && value.area.length <= 64));
 
 /*
  * The page's check of an inside message before any of it is kept: its
@@ -290,6 +337,9 @@ export function checkInside(data: unknown): string | null {
   if (data.countsAt !== null && !(typeof data.countsAt === "number" && Number.isFinite(data.countsAt)))
     return "its counters' time is not a number";
   if (!isCollector(data.collector)) return "its collector is malformed";
+  if (data.registers !== undefined && !isRegisters(data.registers)) return "its registers are malformed";
+  if (data.regions !== undefined && !(Array.isArray(data.regions) && data.regions.length <= INSIDE_REGIONS_MAX && data.regions.every(isRegion)))
+    return `its regions are not at most ${INSIDE_REGIONS_MAX} well-formed rows`;
   return null;
 }
 

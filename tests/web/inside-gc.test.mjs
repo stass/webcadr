@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+
+// The Inside view's Registers and Memory parts (docs/inside-view.md 3.3,
+// 3.5, 7.3, 7.4, 13): the Collector and register decoders over well-formed,
+// truncated and malformed records; the collector's derived state, flips,
+// progress and consing; the flips on the timeline; the checks of the
+// registers and regions in an inside message; the sampler's reading at the
+// tail call's boundary; and Type it, which only its click types.
+//
+//   node --test tests/web/
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { collectorView, spaceName } from "../../web/inside-collector.ts";
+import { collectorText, GC_ON_FORM, MemoryView, spaceTotals } from "../../web/inside-memory.ts";
+import { MICRO_WORDS } from "../../web/inside-profile.ts";
+import { decodeSnapshot, InsideRecordError, Part } from "../../web/inside-record.ts";
+import { bitDuty, octalOf, stackTopFirst } from "../../web/inside-regs.ts";
+import { Timeline, TIMELINE_MS } from "../../web/inside-timeline.ts";
+import { flipsPath } from "../../web/inside-view.ts";
+import { InsideSampler } from "../../web/inside.ts";
+import { checkInside } from "../../web/protocol.ts";
+import { collectorBody, countsBody, functionBody, macroBody, processorBody, record, regionBits } from "./inside-record.mjs";
+
+const refused = (bytes, pattern) => assert.throws(() => decodeSnapshot(bytes), (e) => e instanceof InsideRecordError && pattern.test(e.message));
+
+test("the Collector part decodes its flags, generation and rows", () => {
+  const s = decodeSnapshot(record({ 2: collectorBody({ inhibited: true, flipReady: true, generation: 3,
+    regions: [{ origin: 0, length: 0o400, bits: regionBits(0o12), free: 0o12, gc: 0 }, { origin: 0o1000, bits: regionBits(2, true), free: 5, gc: 2 }] }) }));
+  assert.equal(s.present, Part.COLLECTOR);
+  assert.deepEqual(s.collector, { inhibited: true, flipReady: true, generation: 3, regions: [
+    { number: 0, origin: 0, length: 0o400, bits: regionBits(0o12), free: 0o12, gcPointer: 0 },
+    { number: 1, origin: 0o1000, length: 0o400, bits: regionBits(2, true), free: 5, gcPointer: 2 }], cut: false });
+  assert.equal(decodeSnapshot(record({ 2: collectorBody() }, { cut: Part.COLLECTOR })).collector.cut, true);
+  assert.equal(spaceName(s.collector.regions[0].bits), "fixed");
+  assert.equal(decodeSnapshot(record({ 2: collectorBody({ generation: null }) })).collector.generation, null);
+});
+
+test("a malformed Collector part is refused: short, wrong length, unknown flags, too many rows, wide fields", () => {
+  refused(record({ 2: new Uint8Array(8) }), /fewer than its head/);
+  refused(record({ 2: collectorBody({ regions: [{}] }).slice(0, 12 + 16) }), /not its 1 rows/);
+  const flags = collectorBody();
+  flags[0] = 8;
+  refused(record({ 2: flags }), /flags/);
+  const rows = collectorBody();
+  new DataView(rows.buffer).setUint32(8, 257, true);
+  refused(record({ 2: rows }), /more than 256/);
+  refused(record({ 2: collectorBody({ regions: [{ free: 2 ** 25 }] }) }), /25-bit/);
+  refused(record({ 2: collectorBody({ generation: 2 ** 25 }) }), /generation/);
+});
+
+test("the register parts decode by name and refuse a short body or a value wider than its register", () => {
+  const s = decodeSnapshot(record({ 3: macroBody(), 4: processorBody() }));
+  assert.deepEqual(s.macro.map((r) => r.name), ["LC", "interrupt control", "PDL pointer", "M-AP", "M-INST-BUFFER", "M-FLAGS", "A-QCSTKG", "frame"]);
+  assert.equal(s.macro[0].value, 0o1002);
+  assert.deepEqual(s.processor.registers.map((r) => [r.name, r.bits]).slice(0, 3), [["upc", 14], ["LC", 26], ["interrupt control", 32]]);
+  assert.equal(s.processor.stack.length, 32);
+  assert.equal(s.processor.stack[31], 31);
+  refused(record({ 3: macroBody().slice(0, 28) }), /Macro registers part holds 28/);
+  refused(record({ 4: processorBody().slice(0, 40) }), /Processor registers part/);
+  refused(record({ 4: processorBody([0o40000, 0, 0, 0, 0, 0, 0, 0, 0]) }), /upc .* wider than 14 bits/);
+  refused(record({ 3: macroBody([2 ** 26, 0, 0, 0, 0, 0, 0, 0]) }), /LC .* wider than 26/);
+  refused(record({ 4: processorBody(undefined, Array(32).fill(2 ** 19)) }), /micro stack/);
+});
+
+test("a record with every part decodes, and one cut short of its last section is refused", () => {
+  const whole = record({ 0: functionBody(), 1: countsBody(), 2: collectorBody({ regions: [{}] }), 3: macroBody(), 4: processorBody() });
+  const s = decodeSnapshot(whole);
+  assert.ok(s.function && s.counts && s.collector && s.macro && s.processor);
+  refused(whole.slice(0, whole.length - 4), /length/);
+});
+
+/* A Collector reading for collectorView. */
+const reading = ({ inhibited = false, flipReady = true, generation = 0, regions = [] } = {}) => ({
+  inhibited, flipReady, generation, cut: false,
+  regions: regions.map(({ type = 2, scavenge = false, free = 0, gc = 0, length = 0o1000 }, number) =>
+    ({ number, origin: number * 0o1000, length, bits: regionBits(type, scavenge), free, gcPointer: gc })),
+});
+
+test("the collector's state is unknown with no reading, else off, idle or scavenging", () => {
+  assert.equal(collectorView(null, null).state, "unknown", "no default to idle");
+  assert.equal(collectorView(null, reading({ inhibited: true })).state, "off");
+  assert.equal(collectorView(null, reading()).state, "idle");
+  assert.equal(collectorView(null, reading({ flipReady: false })).state, "scavenging");
+  assert.equal(collectorView(null, reading({ regions: [{ type: 1 }] })).state, "scavenging", "an old region is a collection in progress");
+});
+
+test("a flip is marked once when a collection comes to be in progress, once when only the generation changes, never on consing", () => {
+  const idle = reading({ regions: [{ type: 2, free: 10 }] });
+  const busy = reading({ flipReady: false, generation: 1, regions: [{ type: 1, free: 10 }] });
+  assert.equal(collectorView(idle, busy).flipped, true, "A 73 falls and an old region appears");
+  assert.equal(collectorView(busy, busy).flipped, false, "the same reading again is not a second flip");
+  assert.equal(collectorView(busy, reading({ flipReady: false, generation: 1, regions: [{ type: 1, free: 12 }] })).flipped, false);
+  assert.equal(collectorView(idle, reading({ generation: 1, regions: [{ type: 2, free: 10 }] })).flipped, true, "the generation alone");
+  const consing = reading({ regions: [{ type: 2, free: 10 }, { type: 2, free: 4 }] });
+  assert.equal(collectorView(reading({ regions: [{ type: 2, free: 10 }, { type: 0 }] }), consing).flipped, false,
+    "a free slot becoming new is not a flip");
+  assert.equal(collectorView(null, busy).flipped, false, "a first reading has nothing to flip from");
+});
+
+test("progress counts the scavenge-enabled regions only, and consing ignores a free pointer that falls", () => {
+  const view = collectorView(null, reading({ flipReady: false, regions: [
+    { scavenge: true, free: 100, gc: 25 }, { scavenge: true, free: 100, gc: 75 }, { scavenge: false, free: 1000, gc: 0 }] }));
+  assert.equal(view.progress, 0.5);
+  assert.equal(collectorView(null, reading()).progress, null, "no progress while idle");
+  const before = reading({ regions: [{ free: 10 }, { free: 50 }] });
+  assert.equal(collectorView(before, reading({ regions: [{ free: 30 }, { free: 0 }] })).consed, 20);
+  assert.equal(collectorView({ ...before, cut: true }, reading({ regions: [{ free: 30 }] })).consed, 0, "a cut reading conses nothing");
+});
+
+test("the timeline keeps the flips on its axis, prunes old ones and clears them for a new machine", () => {
+  const t = new Timeline();
+  t.flip(1000);
+  t.flip(2000);
+  assert.deepEqual(t.flips, [1000, 2000]);
+  assert.equal(flipsPath(t.flips, 1500, 2500, 100, 50), "M50.0 0V50");
+  t.flip(2000 + TIMELINE_MS);
+  assert.deepEqual(t.flips, [2000, 2000 + TIMELINE_MS]);
+  t.clear();
+  assert.deepEqual(t.flips, []);
+});
+
+test("the micro-PC's lamps glow by duty; the micro stack reads top first; values are octal", () => {
+  const weights = new Float32Array(MICRO_WORDS);
+  weights[1] = 3;
+  weights[3] = 1;
+  const duty = bitDuty(weights);
+  assert.equal(duty[0], 1);
+  assert.equal(duty[1], 0.25);
+  assert.equal(duty[2], 0);
+  assert.deepEqual(stackTopFirst([10, 11, 12, 13], 1), [11, 10, 13, 12]);
+  assert.equal(octalOf(0o17, 14), "00017");
+});
+
+const base = (more = {}) => ({ type: "inside", at: 1, samples: 3, weight: 1, missed: 0, micro: new Float32Array(MICRO_WORDS), prom: 0,
+  now: null, functions: [], counts: [], countsAt: null,
+  collector: { state: "off", progress: null, flipped: false, consed: 0, at: 1 }, ...more });
+const board = { at: 1, rows: [{ name: "LC", bits: 26, value: 0o1002 }] };
+const region = { number: 1, origin: 0o1000, length: 0o400, free: 0o12, scavenged: 0, space: "new", area: null };
+
+test("the inside checker takes registers and regions and refuses malformed ones", () => {
+  assert.equal(checkInside(base({ registers: { macro: board, processor: { ...board, stack: Array(32).fill(0) } }, regions: [region] })), null);
+  assert.match(checkInside(base({ registers: { macro: { at: 1, rows: [{ name: "LC", bits: 26, value: 2 ** 26 }] }, processor: null } })), /registers/);
+  assert.match(checkInside(base({ registers: { macro: null, processor: { ...board, stack: Array(31).fill(0) } } })), /registers/);
+  assert.match(checkInside(base({ regions: Array(257).fill(region) })), /regions/);
+  assert.match(checkInside(base({ regions: [{ ...region, free: -1 }] })), /regions/);
+  assert.match(checkInside(base({ collector: { state: "off", progress: null, flipped: false, consed: 0, at: "now" } })), /collector/);
+});
+
+test("the space table sums words used and free by type, in the legend's order", () => {
+  const totals = spaceTotals([region, { ...region, number: 2, space: "static", free: 0o400 }, { ...region, number: 3 }]);
+  assert.deepEqual(totals.map((t) => [t.space, t.regions, t.used, t.free]), [["new", 2, 20, 2 * (0o400 - 0o12)], ["static", 1, 0o400, 0]]);
+  assert.equal(collectorText({ state: "unknown" }), null);
+  assert.equal(collectorText({ state: "scavenging", progress: 0.42 }), "GC scavenging 42%");
+});
+
+/* A stand-in for the elements MemoryView draws into. */
+function fakeElements() {
+  const element = () => ({ hidden: false, textContent: "", style: { width: "" }, classList: { toggle() {} }, replaceChildren() {} });
+  return { state: element(), lamp: element(), offer: element(), typeIt: { onclick: null }, progress: element(), progressBar: element(),
+    progressText: element(), regions: element(), spaces: element(), counters: element(), railLine: element(), railText: element() };
+}
+
+test("Type it is shown only while the collector is off, types (si:gc-on) once when pressed, and drawing never types", () => {
+  const typed = [];
+  const elements = fakeElements();
+  const view = new MemoryView({ createElement: () => ({}) }, elements, () => typed.push(GC_ON_FORM));
+  for (const state of ["unknown", "off", "idle", "scavenging"]) {
+    view.update(base({ collector: { state, progress: null, flipped: false, consed: 0, at: 1 } }));
+    view.drawTab();
+    view.drawRail();
+    assert.equal(elements.offer.hidden, state !== "off", state);
+  }
+  assert.deepEqual(typed, [], "drawing typed nothing");
+  elements.typeIt.onclick();
+  assert.deepEqual(typed, ["(si:gc-on)"]);
+});
+
+test("the sampler reads the message's parts once, at the tail call's boundary, and carries a part over when absent", () => {
+  let clock = 0;
+  const asked = [];
+  let parts = {};
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const core = {
+    memory, lm_alloc: () => 64, lm_micro_pc: () => 0o166,
+    lm_observe(want, selected, out) {
+      asked.push(want);
+      const bytes = record(Object.fromEntries(Object.entries(parts).filter(([p]) => want & (1 << Number(p)))));
+      new Uint8Array(memory.buffer, out, bytes.length).set(bytes);
+      return bytes.length;
+    },
+  };
+  const posted = [];
+  const sampler = new InsideSampler(core, () => clock, (m) => posted.push(m), (t) => assert.fail(t));
+  parts = { 0: functionBody(), 1: countsBody(), 2: collectorBody({ regions: [{ bits: regionBits(2), free: 4 }, { bits: regionBits(0) }] }),
+    3: macroBody(), 4: processorBody() };
+  sampler.setWatch({ tab: "memory", selected: null, slow: false });
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].collector.state, "off");
+  assert.deepEqual(posted[0].regions.map((r) => r.space), ["new"], "free slots are not drawn");
+  clock = 300;
+  asked.length = 0;
+  sampler.tailEnded("boundary");
+  sampler.sliceEnded(10);
+  assert.deepEqual(asked, [Part.FUNCTION | Part.COUNTS | Part.COLLECTOR], "one reading at the boundary, none at the slice's end");
+  assert.equal(posted.length, 2);
+  /* A missed slice: the parts that need a boundary are absent where the machine stands, and carry over. */
+  clock = 600;
+  parts = { 1: countsBody() };
+  sampler.tailEnded("budget");
+  sampler.sliceEnded(10);
+  assert.equal(posted[2].collector.state, "off");
+  assert.equal(posted[2].collector.at, 300, "the collector's reading carried over with its time");
+  /* The Registers tab: the processor's registers at a chunk's BUDGET stop, the macro machine's at the boundary. */
+  parts = { 0: functionBody(), 1: countsBody(), 2: collectorBody(), 3: macroBody(), 4: processorBody() };
+  sampler.setWatch({ tab: "registers", selected: null, slow: false });
+  clock = 900;
+  asked.length = 0;
+  sampler.chunkEnded();
+  sampler.tailEnded("boundary");
+  sampler.sliceEnded(10);
+  assert.deepEqual(asked, [Part.PROCESSOR_REGISTERS, Part.FUNCTION | Part.COUNTS | Part.COLLECTOR | Part.MACRO_REGISTERS]);
+  const last = posted.at(-1);
+  assert.equal(last.registers.macro.rows[0].name, "LC");
+  assert.equal(last.registers.processor.rows[0].name, "upc");
+  assert.equal(last.regions, undefined);
+});

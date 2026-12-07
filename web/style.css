@@ -1201,3 +1201,115 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
   #inside [role="tab"][data-short] { font-size: 0; }
   #inside [role="tab"][data-short]::after { content: attr(data-short); font-size: 12px; }
 }
+
+/* ---- The flips on every graph (docs/inside-view.md 4.4) and a second series, dashed ---- */
+.graph .flips { fill: none; stroke: var(--failed); stroke-width: 1px; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.graph .second { fill: none; stroke: var(--ink); stroke-width: 1px; stroke-dasharray: 4 3; opacity: 0.7; vector-effect: non-scaling-stroke; }
+
+/* ---- A lamp, drawn as the run light's lens: dark, or lit amber (the collector) or by --lit (a register's bit) ---- */
+.lamp {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6d6a62, #2c2b27 70%);
+  box-shadow: 0 0 0 1px #3a3833, inset 0 1px 1px rgba(0, 0, 0, 0.6);
+  flex: none;
+}
+.lamp.on, .lamp-line.on .lamp {
+  background: radial-gradient(circle at 35% 30%, #fff1c9, #e7a92b 45%, #a8700f);
+  box-shadow: 0 0 0 1px #3a3833, 0 0 6px 2px rgba(230, 170, 40, 0.45);
+}
+#rail .lamp-line { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+#rail .lamp-line[hidden] { display: none; }
+
+/* ---- The Registers tab: two boards in the case's colours, the bits as lamps ---- */
+#inside .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25em), 1fr)); gap: 14px; }
+#inside .board { background: var(--case-face); border: 1px solid var(--case-rule); border-radius: 3px; padding: 10px 12px 8px; }
+#inside .board h3, #inside .board h4 { margin: 0 0 8px; font-size: 11px; font-weight: 600; }
+#inside .board h4 { margin-top: 12px; }
+#inside .board .engraved { letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-badge); }
+#inside .board small, #inside #inside-memory h3 small { font-weight: 400; color: #55524a; }
+#inside .registers { display: grid; gap: 3px; }
+#inside .register {
+  display: grid;
+  grid-template-columns: 11em minmax(0, 1fr) 7.5em;
+  align-items: center;
+  column-gap: 10px;
+  padding: 1px 4px;
+  font-size: 12px;
+}
+#inside .register .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#inside .register .value { text-align: right; font-variant-numeric: tabular-nums; }
+#inside .register.changed .value { background: var(--ink); color: var(--paper); }
+#inside .register .lamps { display: flex; justify-content: flex-end; gap: 1px; }
+#inside .register .lamp { width: 5px; height: 5px; }
+#inside .register .lamp.group { margin-right: 3px; }
+#inside .register .lamp[style] {
+  background: radial-gradient(circle at 35% 30%, #fff1c9, #e7a92b 45%, #a8700f);
+  opacity: calc(0.25 + 0.75 * var(--lit));
+}
+#inside .stack { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 14px; font-size: 11px; }
+#inside .stack li { display: flex; gap: 10px; margin: 0; break-inside: avoid; }
+#inside .stack .value { font-variant-numeric: tabular-nums; }
+#inside .stack .name { color: #55524a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#inside .board .age { margin: 6px 0 0; font-size: 11px; color: var(--failed); }
+#inside .board .age:empty { display: none; }
+#inside #inside-registers > .note, #inside #inside-memory .note { font-size: 11px; color: #55524a; }
+
+/* ---- The Memory tab: the collector's line, the region map, the space types, the graphs ---- */
+#inside .gc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 4px 0 8px; }
+#inside .gc-line .typed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#inside .gc-line .typed[hidden] { display: none; }
+#inside .gc-line code { background: var(--case-face); padding: 1px 5px; border: 1px solid var(--case-rule); }
+#inside .gc-line button { font: 12px/1.4 var(--mono); color: var(--paper); background: var(--ink); border: 1px solid var(--ink); padding: 2px 10px; cursor: pointer; }
+#inside .gc-line button:disabled { color: var(--dim); background: transparent; border-color: var(--case-rule); cursor: default; }
+#inside .progress { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 12px; }
+#inside .progress[hidden] { display: none; }
+#inside .progress .track { flex: 1; height: 8px; border: 1px solid var(--ink); }
+#inside .progress .track span { display: block; height: 100%; background: var(--latch); }
+#inside #inside-memory h3 { margin: 14px 0 6px; font-size: 12px; }
+#inside .regions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17em, 1fr));
+  gap: 1px 14px;
+  max-height: 22em;
+  overflow-y: auto;
+  font-size: 10px;
+}
+#inside .region { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 4.5em; align-items: center; column-gap: 6px; }
+#inside .region .name { white-space: nowrap; color: #55524a; }
+#inside .region .space { white-space: nowrap; color: #55524a; }
+#inside .region .bar { position: relative; display: block; height: 7px; border: 1px solid var(--case-rule); background: var(--paper); }
+#inside .region .fill { display: block; height: 100%; background: var(--space); }
+#inside .region .tick { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--ink); }
+#inside .new { --space: #3b6f9a; }
+#inside .old { --space: #b3121a; }
+#inside .copy { --space: #e7a92b; }
+#inside .static { --space: #6f7662; }
+#inside .fixed { --space: #141414; }
+#inside .extra-pdl { --space: #8a5a9a; }
+#inside .other { --space: #9b978c; }
+#inside .swatch { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: var(--space); vertical-align: -1px; }
+#inside .spaces, #inside .counters table { border-collapse: collapse; font-size: 11px; margin: 8px 0 4px; }
+#inside .spaces th { text-align: left; font-weight: 600; padding: 2px 14px 3px 0; border-bottom: 1px solid var(--ink); }
+#inside .spaces td, #inside .counters td { padding: 1px 14px 1px 0; }
+#inside td.number { text-align: right; font-variant-numeric: tabular-nums; }
+#inside .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24em), 1fr)); column-gap: 18px; }
+#inside .charts .chart .graph { height: 70px; }
+#inside .counters summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 560px) {
+  #inside .register { grid-template-columns: 7.5em minmax(0, 1fr) 6.5em; column-gap: 6px; }
+  #inside .register .lamp { width: 4px; height: 4px; }
+  #inside .register .lamp.group { margin-right: 2px; }
+}
+/* A phone: five tabs share one row, each label on one line. */
+@media (max-width: 560px) {
+  #inside .tabs { gap: 4px; }
+  #inside [role="tab"] { flex: 1 1 0; min-width: 0; padding-inline: 4px; white-space: nowrap; }
+}
+/* A phone: the registers' values as text alone, without their lamps. */
+@media (max-width: 560px) {
+  #inside .register { grid-template-columns: minmax(0, 1fr) auto; }
+  #inside .register .lamps { display: none; }
+}

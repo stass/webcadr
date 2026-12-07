@@ -459,9 +459,9 @@ type InsideMessage = {
   countsAt: number | null;    /* the worker's clock at the counters' reading, null before one */
   collector: Collector;
   listing?: Listing;
-  registers?: RegisterRow[];
+  registers?: Registers;      /* Registers open */
   frames?: Uint8Array;        /* one state per physical frame */
-  regions?: Region[];
+  regions?: Region[];         /* Memory open: the regions that are not free slots */
 };
 type FunctionRow = { address: number; kind: string; name: string | null; weight: number };
 type Count = { name: string; value: number };
@@ -470,17 +470,25 @@ type Collector = {
   progress: number | null;    /* 0 to 1 while a collection is in progress */
   flipped: boolean;           /* a flip was first seen in this message */
   consed: number;             /* words allocated since the last message */
+  at: number | null;          /* the worker's clock at the Collector reading, null before one */
 };
 type Listing = { address: number; name: string | null; lines: { pc: number; text: string; weight: number }[] };
-type RegisterRow = { group: "macro" | "processor"; name: string; bits: number; value: bigint; text: string };
-type Region = { origin: number; length: number; free: number; scavenged: number; space: string; area: string | null };
+type Register = { name: string; bits: number; value: number };
+type Board = { at: number; rows: Register[] };   /* the latest valid reading and the worker's clock at it */
+type Registers = { macro: Board | null; processor: (Board & { stack: number[] }) | null };
+type Region = { number: number; origin: number; length: number; free: number; scavenged: number; space: string; area: string | null };
 ```
 
 A message is posted every 250 ms while the watch is not null, or every
 1,000 ms when it is `slow`. It falls due at a slice's end, and its parts
-are read there, at the stop the tail call left: a boundary when the call
-reached one, so a part that needs a boundary is absent after a missed
-slice and its latest reading carries over. It is at most about 100 KB: the weights are
+are read once, at the stop the tail call left: when the call reached a
+boundary, the Function sample and the message's parts come from one
+reading there; after a missed slice they are read where the machine
+stands, so a part that needs a boundary is absent and its latest reading
+carries over. While Registers is open, the processor's registers are read
+at the `BUDGET` stop of each chunk that ends once the message is due.
+The page places a reading on its own clock as far before the message's
+arrival as the worker read it before posting. It is at most about 100 KB: the weights are
 64 KB, a listing is capped at 512 lines and the regions at 256. The page
 checks the message's shape and bounds as it checks a frame, and drops one
 that fails with a notice.

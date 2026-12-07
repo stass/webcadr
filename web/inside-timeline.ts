@@ -8,8 +8,9 @@
 // difference of two readings modulo 2^32 over the time between them. A
 // series is broken, never joined, across a time with no readings (a hold, a
 // hidden document, nothing watched): gap() says so, and the first reading
-// after it gives a level to difference from and no point. The timeline is
-// cleared only when a new machine starts.
+// after it gives a level to difference from and no point. The flips seen are
+// kept as times on the same axis, so every graph can mark them. The timeline
+// is cleared only when a new machine starts.
 
 /* How far back the timeline keeps points. */
 export const TIMELINE_MS = 5 * 60_000;
@@ -28,6 +29,8 @@ export interface CounterReading {
 
 export class Timeline {
   readonly series = new Map<string, TimelinePoint[]>();
+  /* The times of the flips seen (ms), oldest first. */
+  readonly flips: number[] = [];
   /* When the machine's first reading or point came (ms): the one start every graph's time axis shares. */
   began: number | null = null;
   private last: { at: number; values: Map<string, number> } | null = null;
@@ -59,20 +62,32 @@ export class Timeline {
     this.prune(at);
   }
 
-  /* A new machine: every point and the level go. */
+  /* A flip was first seen at `at` (ms). */
+  flip(at: number): void {
+    this.began ??= at;
+    this.flips.push(at);
+    this.prune(at);
+  }
+
+  /* A new machine: every point, flip and the level go. */
   clear(): void {
     this.series.clear();
+    this.flips.length = 0;
     this.epochs.clear();
     this.began = null;
     this.last = null;
     this.broken = false;
   }
 
-  /* The counters as read at `at` (ms): a point for each counter read at the last reading too. */
-  reading(at: number, counts: readonly CounterReading[]): void {
+  /*
+   * The counters as read at `at` (ms, the clock that read them): a point for
+   * each counter read at the last reading too, its rate over the readings'
+   * own interval, drawn at `drawAt` on the timeline's axis.
+   */
+  reading(at: number, counts: readonly CounterReading[], drawAt = at): void {
     const last = this.last;
     if (last !== null && at <= last.at) return;
-    this.began ??= at;
+    this.began ??= drawAt;
     const values = new Map(counts.map((c) => [c.name, c.value >>> 0]));
     if (last !== null) {
       const seconds = (at - last.at) / 1000;
@@ -80,12 +95,12 @@ export class Timeline {
         const before = last.values.get(name);
         if (before === undefined) continue;
         const points = this.pointsOf(name);
-        points.push({ at, rate: ((value - before) >>> 0) / seconds, joined: !this.broken && points.length > 0 });
+        points.push({ at: drawAt, rate: ((value - before) >>> 0) / seconds, joined: !this.broken && points.length > 0 });
       }
       this.broken = false;
     }
     this.last = { at, values };
-    this.prune(at);
+    this.prune(drawAt);
   }
 
   private pointsOf(name: string): TimelinePoint[] {
@@ -93,6 +108,8 @@ export class Timeline {
   }
 
   private prune(now: number): void {
+    const keepFlips = this.flips.findIndex((at) => at >= now - TIMELINE_MS);
+    this.flips.splice(0, keepFlips < 0 ? this.flips.length : keepFlips);
     for (const points of this.series.values()) {
       const keep = points.findIndex((p) => p.at >= now - TIMELINE_MS);
       points.splice(0, keep < 0 ? points.length : keep);

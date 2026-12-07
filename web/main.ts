@@ -28,6 +28,7 @@ import { type DownloadAnswer, type InsideTab, SCREEN_HEIGHT, SCREEN_WIDTH } from
 import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
 import { renderDemos, renderHelp } from "./help.ts";
 import { runNotice } from "./demos.ts";
+import { GC_ON_FORM } from "./inside-memory.ts";
 import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
 import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
@@ -150,6 +151,8 @@ const typeButtons = [
     const stop = runNotice(demo);
     if (stop !== undefined) page.notice(stop);
   }, typeAndShow),
+  /* The Inside view's Type it for (si:gc-on) (web/inside-memory.ts), which the view wires to typeAndShow. */
+  byId<HTMLButtonElement>("gc-type"),
 ];
 
 /* Suspend when hidden, the Settings switch: its stored choice, once the user set it, wins over the device's default. */
@@ -158,7 +161,7 @@ const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userA
 let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
 /* The Inside view's rail and view (web/inside-view.ts); web/page.ts feeds it, and the code by fit() below lays it out. */
-const insideView = new InsideView(document, loadLabels);
+const insideView = new InsideView(document, loadLabels, () => typeAndShow(GC_ON_FORM));
 
 /*
  * The microcode's routine names, page material beside the page (web/micro-labels.ts), fetched the first time the

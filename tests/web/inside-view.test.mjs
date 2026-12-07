@@ -65,7 +65,7 @@ test("the watch names the rail while it is shown and the machine runs, the open 
   assert.equal(watchFor(view, false, "running"), null, "a hidden document watches nothing, whatever is shown");
   assert.ok(sameWatch(watchFor(rail, true, "running"), { tab: null, selected: null, slow: false }));
   assert.ok(!sameWatch(watchFor(rail, true, "running"), null) && sameWatch(null, null));
-  assert.deepEqual([storedTab("speed"), storedTab("memory"), storedTab(null)], ["speed", "lisp", "lisp"]);
+  assert.deepEqual([storedTab("speed"), storedTab("memory"), storedTab("pages"), storedTab(null)], ["speed", "memory", "lisp", "lisp"]);
 });
 
 const FIXTURE = {

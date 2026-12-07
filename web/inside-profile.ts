@@ -99,6 +99,14 @@ export class InsideProfile {
     this.nowAddress = reading.address;
   }
 
+  /* A flip: a collection can move a function, so every kept name goes. */
+  flipped(): void {
+    for (const entry of this.functions.values()) {
+      entry.name = null;
+      entry.paged = false;
+    }
+  }
+
   /* A tail call that worked past its steps without reaching a boundary. */
   missedSample(): void {
     this.samples += 1;
