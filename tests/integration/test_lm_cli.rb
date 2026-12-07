@@ -89,6 +89,55 @@ class TestLmCli < Minitest::Test
     assert_equal "usage: lm dev cut [OPTIONS] --steps N PROM DISK\nRun 'lm help dev cut' for the options.\n", err
   end
 
+  def test_an_unknown_option_is_named_before_the_synopsis
+    _, err, status = lm("dev", "trace", "--bogus", "1", PROM, PROM, "out")
+    assert_equal 2, status.exitstatus
+    assert_match(/\Alm dev trace: unknown option --bogus\nusage: lm dev trace /, err)
+  end
+
+  def test_an_option_missing_its_value_is_named_with_the_value_it_needs
+    _, err, status = lm("dev", "cut", PROM, PROM, "--steps")
+    assert_equal 2, status.exitstatus
+    assert_match(/\Alm dev cut: --steps needs a value \(N\)\nusage: lm dev cut /, err)
+  end
+
+  def test_an_option_given_its_value_after_an_equals_sign_is_refused_by_name
+    [["--interactive=yes", "--interactive takes no value"],
+     ["--steps=5", "--steps takes its value as the next argument: --steps N"]].each do |option, message|
+      _, err, status = lm("boot", "--steps", "1", option, PROM, PROM)
+      assert_equal 2, status.exitstatus, option
+      assert_match(/\Alm boot: #{Regexp.escape(message)}\nusage: lm boot /, err)
+    end
+  end
+
+  # The options a command's help lists, each with the name of its value or nil.
+  def options_in_help(*command) =
+    lm("help", *command).first.lines.drop_while { _1 != "Options:\n" }.drop(1).take_while { _1 != "\n" }
+      .filter_map { _1.match(/\A  (-[-a-z]+)(?: ([A-Z][A-Z:]*))? /)&.captures }.to_h
+
+  # Every option name of every command is tried on every command, with its
+  # value when the command's help gives it one and with four operands, more
+  # than any command takes: main.c's parser takes the options the help
+  # lists, up to the operand count, and refuses every other name as unknown.
+  # The command itself is not reached; that it handles every id its row
+  # gives is checked by -Wswitch on its switch.
+  def test_the_parser_takes_exactly_the_options_each_command_help_lists
+    commands = listed.map { [_1] } + listed("dev").map { ["dev", _1] }
+    helps = commands.to_h { [_1, options_in_help(*_1)] }
+    names = helps.values.flat_map(&:keys).uniq
+    assert_operator names.size, :>, 30
+    helps.each do |command, options|
+      prefix = "lm #{command.join(" ")}: "
+      names.each do |name|
+        value = options[name] ? ["x"] : []
+        _, err, status = lm(*command, name, *value, "x", "x", "x", "x")
+        assert_equal 2, status.exitstatus, "#{command.join(" ")} #{name}"
+        expected = options.key?(name) ? "wrong number of arguments" : "unknown option #{name}"
+        assert_equal "#{prefix}#{expected}", err.lines.first.chomp, "#{command.join(" ")} #{name}"
+      end
+    end
+  end
+
   def test_license_prints_the_mit_licence_and_names_the_agpl_release
     out, _, status = lm("--license")
     assert_equal 0, status.exitstatus

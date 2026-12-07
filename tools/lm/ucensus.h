@@ -4,6 +4,8 @@
 #ifndef LM_TOOL_UCENSUS_H
 #define LM_TOOL_UCENSUS_H
 
+#include "cli.h"
+
 /*
  * lm ucensus prom PROM
  * lm ucensus imem IMEM [COUNT]
@@ -25,6 +27,6 @@
  *   error or a refused file.
  */
 
-int lm_ucensus_main(int argc, char **argv);
+int lm_ucensus_main(const lm_cli_args_t *args);
 
 #endif

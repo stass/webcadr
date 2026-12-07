@@ -37,42 +37,54 @@ typedef struct options {
 	uint64_t capacity;
 } options_t;
 
+/* A path, given once. */
 static bool
-parse(int argc, char **argv, options_t *o)
+take_path(const char **slot, const char *value)
+{
+	if (*slot != NULL)
+		return false;
+	*slot = value;
+	return true;
+}
+
+/* Every option at most once, but --capacity, of which the last counts. */
+static bool
+take_option(options_t *o, const lm_cli_option_t *option)
+{
+	const char *value = option->value;
+
+	switch ((lm_compile_option_t)option->id) {
+	case LM_COMPILE_OPT_PROM:
+		return take_path(&o->prom, value);
+	case LM_COMPILE_OPT_DISK:
+		return take_path(&o->disk, value);
+	case LM_COMPILE_OPT_CONTROL_STORE:
+		return take_path(&o->control_store, value);
+	case LM_COMPILE_OPT_OUT:
+		return take_path(&o->out, value);
+	case LM_COMPILE_OPT_REPORT:
+		return take_path(&o->report, value);
+	case LM_COMPILE_OPT_NO_INLINE_FORMS:
+		if (o->no_inline_forms)
+			return false;
+		o->no_inline_forms = true;
+		return true;
+	case LM_COMPILE_OPT_CAPACITY:
+		/* A test lowers the bound to reach the refusal; nothing raises it (6.3). */
+		return lm_parse_count(value, &o->capacity) && o->capacity <= LM_T1_MODULE_BYTES;
+	}
+	return false;
+}
+
+static bool
+parse(const lm_cli_args_t *args, options_t *o)
 {
 	*o = (options_t){ .capacity = LM_T1_MODULE_BYTES };
-	for (int i = 0; i < argc; i++) {
-		const char **slot = NULL;
-
-		if (strcmp(argv[i], "--no-inline-forms") == 0) {
-			if (o->no_inline_forms)
-				return false;
-			o->no_inline_forms = true;
-			continue;
-		}
-		if (i + 1 >= argc)
+	if (args->noperands != 0)
+		return false;
+	for (size_t i = 0; i < args->noptions; i++)
+		if (!take_option(o, &args->options[i]))
 			return false;
-		if (strcmp(argv[i], "--prom") == 0)
-			slot = &o->prom;
-		else if (strcmp(argv[i], "--disk") == 0)
-			slot = &o->disk;
-		else if (strcmp(argv[i], "--control-store") == 0)
-			slot = &o->control_store;
-		else if (strcmp(argv[i], "-o") == 0)
-			slot = &o->out;
-		else if (strcmp(argv[i], "--report") == 0)
-			slot = &o->report;
-		else if (strcmp(argv[i], "--capacity") == 0) {
-			/* A test lowers the bound to reach the refusal; nothing raises it (6.3). */
-			if (!lm_parse_count(argv[++i], &o->capacity) || o->capacity > LM_T1_MODULE_BYTES)
-				return false;
-			continue;
-		} else
-			return false;
-		if (*slot != NULL)
-			return false;
-		*slot = argv[++i];
-	}
 	if (o->out == NULL)
 		return false;
 	if (o->control_store != NULL)
@@ -236,7 +248,7 @@ compiled_words(const lm_aot_report_t *report)
 }
 
 int
-lm_compile_main(int argc, char **argv)
+lm_compile_main(const lm_cli_args_t *args)
 {
 	options_t o;
 	lm_micro_machine_t *vm = NULL;
@@ -248,7 +260,7 @@ lm_compile_main(int argc, char **argv)
 	lm_aot_status_t status;
 	int rc = 1;
 
-	if (!parse(argc, argv, &o))
+	if (!parse(args, &o))
 		return LM_EXIT_USAGE;
 	if (o.control_store != NULL)
 		fetch = load_control_store(o.control_store, &storage);

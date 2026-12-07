@@ -9,11 +9,21 @@
 #include "file.h"
 #include "lm/state_image.h"
 
-/* lm state IMAGE, lm dev state --rewrite IN OUT (state.c). */
-int lm_state_main(int argc, char **argv);
+#include "cli.h"
+
+/* lm state IMAGE (state.c): checks the state image at path and summarises it. */
+int lm_state_show(const char *path);
+
+/* lm dev state --rewrite IN OUT (state.c): writes the state image in again to the new file out. */
+int lm_state_rewrite(const char *in, const char *out);
+
+/* The option of lm state-diff, named by main.c's row. */
+typedef enum lm_state_diff_option {
+	LM_STATE_DIFF_OPT_MAX,
+} lm_state_diff_option_t;
 
 /* lm state-diff [--max N] A B (state_diff.c). */
-int lm_state_diff_main(int argc, char **argv);
+int lm_state_diff_main(const lm_cli_args_t *args);
 
 /*
  * Reads the untrusted image at path whole into *file and checks every

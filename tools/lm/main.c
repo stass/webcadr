@@ -7,13 +7,16 @@
  * Every command is one row of the command table below: its name, whether
  * it is a developer command (lm dev NAME), its entry, its synopsis, the
  * options it takes and the text of its help. The usage lines, `lm help`
- * and each command's help are printed from the table, and main checks a
- * command's options against its row before the command runs, so a
- * command cannot take an option its help does not show.
+ * and each command's help are printed from the table, and main parses a
+ * command's arguments against its row: the command gets its options by
+ * the ids its row gives them, with their values, and its operands
+ * (cli.h). An option's name and whether it takes a value are written
+ * only in its row, so the help and the parser cannot differ.
  */
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "band.h"
@@ -30,8 +33,12 @@
 #include "ucensus.h"
 #include "lm/core.h"
 
-/* An option: its name, the name of its value (NULL for a switch) and what it does. */
+/*
+ * An option: its id in the command's own enum (cli.h), its name, the name
+ * of its value (NULL for a switch) and what it does.
+ */
 typedef struct option {
+	int id;
 	const char *name;
 	const char *value;
 	const char *help;
@@ -42,74 +49,94 @@ typedef struct option {
 typedef struct command {
 	const char *name;
 	bool dev;                     /* run as lm dev NAME, listed by lm help dev */
-	int (*run)(int argc, char **argv); /* the arguments after the name */
+	int (*run)(const lm_cli_args_t *args);
 	const char *summary;          /* one line, for the command lists */
 	const char *forms[MAX_FORMS]; /* what follows "lm NAME" in the synopsis */
-	int min_args, max_args;       /* arguments other than options and their values */
+	size_t min_args, max_args;    /* operands: arguments other than options and their values */
 	const char *about;            /* what it does, and its arguments */
 	const option_t *options;      /* ends at a NULL name */
 	const char *example;
 } command_t;
 
 static int
-run_label(int argc, char **argv)
+run_label(const lm_cli_args_t *args)
 {
-	return argc == 1 ? lm_label_main(argv[0]) : LM_EXIT_USAGE;
+	char *const *operand = args->operands;
+
+	return args->noperands == 1 ? lm_label_main(operand[0]) : LM_EXIT_USAGE;
 }
 
 static int
-run_band(int argc, char **argv)
+run_band(const lm_cli_args_t *args)
 {
-	return argc == 2 || argc == 3 ? lm_band_main(argv[0], argv[1], argc == 3 ? argv[2] : NULL) : LM_EXIT_USAGE;
+	size_t n = args->noperands;
+	char *const *operand = args->operands;
+
+	return n == 2 || n == 3 ? lm_band_main(operand[0], operand[1], n == 3 ? operand[2] : NULL) : LM_EXIT_USAGE;
 }
 
 static int
-run_census(int argc, char **argv)
+run_census(const lm_cli_args_t *args)
 {
-	return argc == 2 ? lm_census_main(argv[0], argv[1]) : LM_EXIT_USAGE;
+	char *const *operand = args->operands;
+
+	return args->noperands == 2 ? lm_census_main(operand[0], operand[1]) : LM_EXIT_USAGE;
+}
+
+/*
+ * The options of the commands whose entry is here. Each is the only option
+ * of its row, so the entries take it without reading its id.
+ */
+enum {
+	DISASM_OPT_BAND,
+	STATE_OPT_REWRITE,
+};
+
+static int
+run_disasm(const lm_cli_args_t *args)
+{
+	char *const *operand = args->operands;
+
+	if (args->noperands != 2 || args->noptions > 1)
+		return LM_EXIT_USAGE;
+	if (args->noptions == 0)
+		return lm_disasm_main(operand[0], operand[1]);
+	return lm_disasm_band_main(args->options[0].value, operand[0], operand[1]);
 }
 
 static int
-run_disasm(int argc, char **argv)
+run_state(const lm_cli_args_t *args)
 {
-	if (argc == 2 && strcmp(argv[0], "--band") != 0)
-		return lm_disasm_main(argv[0], argv[1]);
-	if (argc == 4 && strcmp(argv[0], "--band") == 0)
-		return lm_disasm_band_main(argv[1], argv[2], argv[3]);
-	return LM_EXIT_USAGE;
+	return args->noperands == 1 ? lm_state_show(args->operands[0]) : LM_EXIT_USAGE;
 }
 
 static int
-run_state(int argc, char **argv)
+run_state_rewrite(const lm_cli_args_t *args)
 {
-	return argc == 1 ? lm_state_main(argc, argv) : LM_EXIT_USAGE;
-}
-
-static int
-run_state_rewrite(int argc, char **argv)
-{
-	return argc == 3 && strcmp(argv[0], "--rewrite") == 0 ? lm_state_main(argc, argv) : LM_EXIT_USAGE;
+	if (args->noperands != 1 || args->noptions != 1)
+		return LM_EXIT_USAGE;
+	return lm_state_rewrite(args->options[0].value, args->operands[0]);
 }
 
 #define NO_OPTIONS ((const option_t[]){{0}})
 
 /* The options of lm boot; lm dev boot takes these and the developer ones. */
 #define BOOT_OPTIONS \
-	{"--steps", "N", "stop after N microinstruction steps of this run"}, \
-	{"--boundaries", "B", "stop when the machine stands at boundary B, counted from power-on"}, \
-	{"--screen", "OUT", "write the screen at the stop to OUT as a PBM image"}, \
-	{"--events", "LOG", "replay the inputs (keys, mouse, packets) of an event log, as recorded by --record"}, \
-	{"--interactive", NULL, "run on the host's clock instead of the deterministic one (not with --events, --record or --start-time)"}, \
-	{"--load-state", "IN", "start from a saved state image instead of power-on"}, \
-	{"--save-state", "OUT", "save the machine's state to OUT at the stop"}, \
-	{"--save-disk", "OUT", "write the disk, with the run's writes, to OUT at the stop"}, \
-	{"--record", "LOG", "record the inputs delivered as an event log (not with --load-state)"}, \
-	{"--peer-pack", "PACK", "attach the Chaosnet file server, serving the pack PACK (make pack builds one)"}, \
-	{"--start-time", "TIME", "the file server's clock at the start, 'YYYY-MM-DD HH:MM:SS'; needed with --upload or --download-dir unless --interactive"}, \
-	{"--upload", "FILE", "offer the host file FILE to the guest through the file server (repeatable)"}, \
-	{"--download-dir", "DIR", "keep the files the guest writes through the file server in the host directory DIR"}, \
-	{"--download-limit", "BYTES", "the largest file the guest may write to DIR (at most 16 MiB)"}, \
-	{"--peer-trace", NULL, "print the file server's packets on stderr"}
+	{LM_BOOT_OPT_STEPS, "--steps", "N", "stop after N microinstruction steps of this run"}, \
+	{LM_BOOT_OPT_BOUNDARIES, "--boundaries", "B", "stop when the machine stands at boundary B, counted from power-on"}, \
+	{LM_BOOT_OPT_SCREEN, "--screen", "OUT", "write the screen at the stop to OUT as a PBM image"}, \
+	{LM_BOOT_OPT_EVENTS, "--events", "LOG", "replay the inputs (keys, mouse, packets) of an event log, as recorded by --record"}, \
+	{LM_BOOT_OPT_INTERACTIVE, "--interactive", NULL, "run on the host's clock instead of the deterministic one (not with --events, --record or --start-time)"}, \
+	{LM_BOOT_OPT_LOAD_STATE, "--load-state", "IN", "start from a saved state image instead of power-on"}, \
+	{LM_BOOT_OPT_SAVE_STATE, "--save-state", "OUT", "save the machine's state to OUT at the stop"}, \
+	{LM_BOOT_OPT_SAVE_DISK, "--save-disk", "OUT", "write the disk, with the run's writes, to OUT at the stop"}, \
+	{LM_BOOT_OPT_RECORD, "--record", "LOG", "record the inputs delivered as an event log (not with --load-state)"}, \
+	{LM_BOOT_OPT_PEER_PACK, "--peer-pack", "PACK", "attach the Chaosnet file server, serving the pack PACK (make pack builds one)"}, \
+	{LM_BOOT_OPT_START_TIME, "--start-time", "TIME", "the file server's clock at the start, 'YYYY-MM-DD HH:MM:SS'; needed with --upload or --download-dir unless --interactive"}, \
+	{LM_BOOT_OPT_UPLOAD, "--upload", "FILE", "offer the host file FILE to the guest through the file server (repeatable)"}, \
+	{LM_BOOT_OPT_DOWNLOAD_DIR, "--download-dir", "DIR", "keep the files the guest writes through the file server in the host directory DIR"}, \
+	{LM_BOOT_OPT_DOWNLOAD_LIMIT, "--download-limit", "BYTES", "the largest file the guest may write to DIR (at most 16 MiB)"}, \
+	{LM_BOOT_OPT_PEER_TRACE, "--peer-trace", NULL, "print the file server's packets on stderr"}
 
 static const char boot_about[] =
     "Runs the machine from power-on (or from a state image) with no display,\n"
@@ -187,7 +214,7 @@ static const command_t commands[] = {
               "  IMAGE    a raw disk image, uncompressed\n"
               "  BAND     a partition name as lm label lists them, such as LOD2\n",
      .options = (const option_t[]){
-         {"--band", "IMAGE", "read the words from band BAND of the disk image IMAGE"},
+         {DISASM_OPT_BAND, "--band", "IMAGE", "read the words from band BAND of the disk image IMAGE"},
          {0}},
      .example = "lm disasm --band disk-sys-100-0.img LOD2 1234567"},
     {.name = "boot",
@@ -224,7 +251,7 @@ static const command_t commands[] = {
               "Arguments:\n"
               "  A, B  the state images\n",
      .options = (const option_t[]){
-         {"--max", "N", "print at most N differences (default 50)"},
+         {LM_STATE_DIFF_OPT_MAX, "--max", "N", "print at most N differences (default 50)"},
          {0}},
      .example = "lm state-diff before.lmstate after.lmstate"},
     {.name = "peer",
@@ -236,13 +263,13 @@ static const command_t commands[] = {
               "its CHUDP bridge on 127.0.0.1, until interrupted or --seconds pass.\n"
               "--chudp and --peer-pack are needed.\n",
      .options = (const option_t[]){
-         {"--chudp", NULL, "talk CHUDP over UDP on 127.0.0.1"},
-         {"--peer-pack", "PACK", "the pack of files to serve (make pack builds one)"},
-         {"--start-time", "TIME", "the server's clock at the start, 'YYYY-MM-DD HH:MM:SS' (default: the host's)"},
-         {"--bridgeport", "N", "usim's CHUDP port (default 42042)"},
-         {"--bridgeport-local", "N", "this server's CHUDP port (default 42043)"},
-         {"--seconds", "N", "stop after N seconds"},
-         {"--peer-trace", NULL, "print the packets on stderr"},
+         {LM_PEER_OPT_CHUDP, "--chudp", NULL, "talk CHUDP over UDP on 127.0.0.1"},
+         {LM_PEER_OPT_PEER_PACK, "--peer-pack", "PACK", "the pack of files to serve (make pack builds one)"},
+         {LM_PEER_OPT_START_TIME, "--start-time", "TIME", "the server's clock at the start, 'YYYY-MM-DD HH:MM:SS' (default: the host's)"},
+         {LM_PEER_OPT_BRIDGEPORT, "--bridgeport", "N", "usim's CHUDP port (default 42042)"},
+         {LM_PEER_OPT_BRIDGEPORT_LOCAL, "--bridgeport-local", "N", "this server's CHUDP port (default 42043)"},
+         {LM_PEER_OPT_SECONDS, "--seconds", "N", "stop after N seconds"},
+         {LM_PEER_OPT_PEER_TRACE, "--peer-trace", NULL, "print the packets on stderr"},
          {0}},
      .example = "lm peer --chudp --peer-pack build/pack/sys.pack"},
 
@@ -255,8 +282,8 @@ static const command_t commands[] = {
      .about = boot_about,
      .options = (const option_t[]){
          BOOT_OPTIONS,
-         {"--measure", "OUT", "write the run's measurement (docs/lockstep.md) to OUT"},
-         {"--save-state-at", "B:OUT", "save the state at boundary B to OUT (repeatable, B increasing)"},
+         {LM_BOOT_OPT_MEASURE, "--measure", "OUT", "write the run's measurement (docs/lockstep.md) to OUT"},
+         {LM_BOOT_OPT_SAVE_STATE_AT, "--save-state-at", "B:OUT", "save the state at boundary B to OUT (repeatable, B increasing)"},
          {0}},
      .example = "lm dev boot --boundaries 3000 --save-state-at 1000:a.lmstate PROM DISK"},
     {.name = "state",
@@ -267,7 +294,7 @@ static const command_t commands[] = {
      .min_args = 1, .max_args = 1,
      .about = "Reads the state image IN and writes it again to the new file OUT.\n",
      .options = (const option_t[]){
-         {"--rewrite", "IN", "the state image to rewrite"},
+         {STATE_OPT_REWRITE, "--rewrite", "IN", "the state image to rewrite"},
          {0}},
      .example = "lm dev state --rewrite old.lmstate new.lmstate"},
     {.name = "trace",
@@ -280,10 +307,10 @@ static const command_t commands[] = {
               "file OUT (docs/microcode-engine.md 7.1). Exits 0 when boundary N was\n"
               "reached, 1 when the run stopped first.\n",
      .options = (const option_t[]){
-         {"--count", "N", "end at boundary N (needed)"},
-         {"--full", "N", "write an I line for the first N boundaries only (default all)"},
-         {"--interval", "K", "write a D line every K boundaries (default 1000000)"},
-         {"--events", "LOG", "replay an event log"},
+         {LM_TRACE_OPT_COUNT, "--count", "N", "end at boundary N (needed)"},
+         {LM_TRACE_OPT_FULL, "--full", "N", "write an I line for the first N boundaries only (default all)"},
+         {LM_TRACE_OPT_INTERVAL, "--interval", "K", "write a D line every K boundaries (default 1000000)"},
+         {LM_TRACE_OPT_EVENTS, "--events", "LOG", "replay an event log"},
          {0}},
      .example = "lm dev trace --count 100000 PROM DISK t0.trace"},
     {.name = "trace-compare",
@@ -306,10 +333,10 @@ static const command_t commands[] = {
               "START to the new file OUT. Exits 0 when the window is complete, 1 when\n"
               "the machine stopped first.\n",
      .options = (const option_t[]){
-         {"--steps", "N", "the window's length (needed)"},
-         {"--start", "START", "the window's first step (default 0)"},
-         {"--digest", "K", "write a D line every K steps"},
-         {"--events", "LOG", "replay an event log"},
+         {LM_MICRO_OPT_STEPS, "--steps", "N", "the window's length (needed)"},
+         {LM_MICRO_OPT_START, "--start", "START", "the window's first step (default 0)"},
+         {LM_MICRO_OPT_DIGEST, "--digest", "K", "write a D line every K steps"},
+         {LM_MICRO_OPT_EVENTS, "--events", "LOG", "replay an event log"},
          {0}},
      .example = "lm dev micro-record --steps 100000 PROM DISK t0.micro"},
     {.name = "micro-compare",
@@ -322,7 +349,7 @@ static const command_t commands[] = {
               "are the same, 1 when they differ or one is incomplete, 2 when one is\n"
               "refused.\n",
      .options = (const option_t[]){
-         {"--start", "START", "the window's first step"},
+         {LM_MICRO_OPT_START, "--start", "START", "the window's first step"},
          {0}},
      .example = "lm dev micro-compare usim.micro t0.micro"},
     {.name = "cut",
@@ -335,10 +362,10 @@ static const command_t commands[] = {
               "there, and checks that the continued run matches the uncut one\n"
               "(docs/state-contract.md 7).\n",
      .options = (const option_t[]){
-         {"--steps", "N", "the window's length (needed)"},
-         {"--start", "START", "the window's first step (default 0)"},
-         {"--events", "LOG", "replay an event log"},
-         {"--load-state", "IN", "start from a state image"},
+         {LM_CUT_OPT_STEPS, "--steps", "N", "the window's length (needed)"},
+         {LM_CUT_OPT_START, "--start", "START", "the window's first step (default 0)"},
+         {LM_CUT_OPT_EVENTS, "--events", "LOG", "replay an event log"},
+         {LM_CUT_OPT_LOAD_STATE, "--load-state", "IN", "start from a state image"},
          {0}},
      .example = "lm dev cut --steps 1000 PROM DISK"},
     {.name = "ucensus",
@@ -362,13 +389,13 @@ static const command_t commands[] = {
               "microload, read from the disk the PROM boots or from a control-store\n"
               "file, to the WebAssembly module MODULE.\n",
      .options = (const option_t[]){
-         {"--prom", "PROM", "the boot PROM image"},
-         {"--disk", "DISK", "the disk whose microload is compiled"},
-         {"--control-store", "FILE", "compile this control-store file instead"},
-         {"-o", "MODULE", "the module to write"},
-         {"--capacity", "BYTES", "refuse a module larger than BYTES"},
-         {"--report", "FILE", "write the compile report to FILE"},
-         {"--no-inline-forms", NULL, "compile no form inline (tests only)"},
+         {LM_COMPILE_OPT_PROM, "--prom", "PROM", "the boot PROM image"},
+         {LM_COMPILE_OPT_DISK, "--disk", "DISK", "the disk whose microload is compiled"},
+         {LM_COMPILE_OPT_CONTROL_STORE, "--control-store", "FILE", "compile this control-store file instead"},
+         {LM_COMPILE_OPT_OUT, "-o", "MODULE", "the module to write"},
+         {LM_COMPILE_OPT_CAPACITY, "--capacity", "BYTES", "refuse a module larger than BYTES"},
+         {LM_COMPILE_OPT_REPORT, "--report", "FILE", "write the compile report to FILE"},
+         {LM_COMPILE_OPT_NO_INLINE_FORMS, "--no-inline-forms", NULL, "compile no form inline (tests only)"},
          {0}},
      .example = "lm dev compile --control-store \\\n"
                 "      tests/fixtures/100/microload/mcr1.imem -o t1.wasm"},
@@ -417,11 +444,12 @@ find_command(const char *name, bool dev)
 	return NULL;
 }
 
+/* The option of c called by the first length characters of name, or NULL. */
 static const option_t *
-find_option(const command_t *c, const char *name)
+find_option(const command_t *c, const char *name, size_t length)
 {
 	for (const option_t *o = c->options; o->name != NULL; o++)
-		if (strcmp(o->name, name) == 0)
+		if (strncmp(o->name, name, length) == 0 && o->name[length] == '\0')
 			return o;
 	return NULL;
 }
@@ -514,45 +542,64 @@ print_dev_usage(FILE *f)
 	fputs("\n  lm help dev COMMAND  the command's arguments and options\n", f);
 }
 
-typedef enum check {
-	CHECK_RUN,
-	CHECK_HELP,
-	CHECK_REFUSED,
-} check_t;
+typedef enum parse {
+	PARSE_RUN,
+	PARSE_HELP,
+	PARSE_REFUSED,
+} parse_t;
 
 /*
- * Checks the arguments after a command's name against its row: every
- * option is one of its own and has its value, and the other arguments
- * are as many as it takes. --help or -h as an option asks for the help.
+ * Parses the argc arguments after a command's name against its row into
+ * args, whose arrays options and operands have room for argc entries
+ * each. An argument that starts with '-', "-" alone aside, is an option:
+ * --help or -h asks for the help, and any other must be one of the row's.
+ * An option the row gives a value takes the next argument, whatever it
+ * is, as its value; NAME=VALUE is refused for every option, so a value is
+ * never split off a name. Every other argument is an operand, and the
+ * operands must be as many as the row allows. A refusal names what was
+ * wrong on stderr.
  */
-static check_t
-check_arguments(const command_t *c, int argc, char **argv)
+static parse_t
+parse_arguments(const command_t *c, int argc, char **argv, lm_cli_option_t *options, char **operands,
+                lm_cli_args_t *args)
 {
-	int args = 0;
+	const char *dev = c->dev ? "dev " : "";
 
+	*args = (lm_cli_args_t){.options = options, .operands = operands};
 	for (int i = 0; i < argc; i++) {
+		const char *arg = argv[i];
+		size_t length = strcspn(arg, "=");
 		const option_t *o;
 
-		if (argv[i][0] != '-' || argv[i][1] == '\0') {
-			args++;
+		if (arg[0] != '-' || arg[1] == '\0') {
+			operands[args->noperands++] = argv[i];
 			continue;
 		}
-		if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0)
-			return CHECK_HELP;
-		if ((o = find_option(c, argv[i])) == NULL) {
-			fprintf(stderr, "lm %s%s: unknown option %s\n", c->dev ? "dev " : "", c->name, argv[i]);
-			return CHECK_REFUSED;
+		if (strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0)
+			return PARSE_HELP;
+		if ((o = find_option(c, arg, length)) == NULL) {
+			fprintf(stderr, "lm %s%s: unknown option %s\n", dev, c->name, arg);
+			return PARSE_REFUSED;
 		}
-		if (o->value != NULL && ++i == argc) {
-			fprintf(stderr, "lm %s%s: %s needs a value (%s)\n", c->dev ? "dev " : "", c->name, o->name, o->value);
-			return CHECK_REFUSED;
+		if (arg[length] == '=') {
+			if (o->value == NULL)
+				fprintf(stderr, "lm %s%s: %s takes no value\n", dev, c->name, o->name);
+			else
+				fprintf(stderr, "lm %s%s: %s takes its value as the next argument: %s %s\n", dev,
+				        c->name, o->name, o->name, o->value);
+			return PARSE_REFUSED;
 		}
+		if (o->value != NULL && i + 1 == argc) {
+			fprintf(stderr, "lm %s%s: %s needs a value (%s)\n", dev, c->name, o->name, o->value);
+			return PARSE_REFUSED;
+		}
+		options[args->noptions++] = (lm_cli_option_t){.id = o->id, .value = o->value != NULL ? argv[++i] : NULL};
 	}
-	if (args < c->min_args || args > c->max_args) {
-		fprintf(stderr, "lm %s%s: wrong number of arguments\n", c->dev ? "dev " : "", c->name);
-		return CHECK_REFUSED;
+	if (args->noperands < c->min_args || args->noperands > c->max_args) {
+		fprintf(stderr, "lm %s%s: wrong number of arguments\n", dev, c->name);
+		return PARSE_REFUSED;
 	}
-	return CHECK_RUN;
+	return PARSE_RUN;
 }
 
 static int
@@ -592,12 +639,43 @@ help(int argc, char **argv)
 	return 2;
 }
 
+/* Parses the arguments after a command's name against its row and runs the command with them. */
+static int
+run_command(const command_t *c, int argc, char **argv)
+{
+	/* Each argument is at most one option or one operand; +1 keeps the sizes above 0. */
+	lm_cli_option_t *options = calloc((size_t)argc + 1, sizeof *options);
+	char **operands = calloc((size_t)argc + 1, sizeof *operands);
+	lm_cli_args_t args;
+	int status = 2;
+
+	if (options == NULL || operands == NULL)
+		fputs("lm: out of memory\n", stderr);
+	else
+		switch (parse_arguments(c, argc, argv, options, operands, &args)) {
+		case PARSE_HELP:
+			print_help(c);
+			status = 0;
+			break;
+		case PARSE_REFUSED:
+			status = refuse_usage(c);
+			break;
+		case PARSE_RUN:
+			status = c->run(&args);
+			if (status == LM_EXIT_USAGE)
+				status = refuse_usage(c);
+			break;
+		}
+	free(options);
+	free(operands);
+	return status;
+}
+
 static int
 run(int argc, char **argv)
 {
 	const command_t *c;
 	bool dev;
-	int status;
 
 	if (argc == 2 && strcmp(argv[1], "--version") == 0) {
 		puts(lm_version());
@@ -623,19 +701,7 @@ run(int argc, char **argv)
 		        dev ? " dev" : "");
 		return 2;
 	}
-	argc -= 2 + dev;
-	argv += 2 + dev;
-	switch (check_arguments(c, argc, argv)) {
-	case CHECK_HELP:
-		print_help(c);
-		return 0;
-	case CHECK_REFUSED:
-		return refuse_usage(c);
-	case CHECK_RUN:
-		break;
-	}
-	status = c->run(argc, argv);
-	return status == LM_EXIT_USAGE ? refuse_usage(c) : status;
+	return run_command(c, argc - 2 - dev, argv + 2 + dev);
 }
 
 /*

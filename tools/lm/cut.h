@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cli.h"
 #include "micro_machine.h"
 
 typedef enum lm_cut_result {
@@ -40,7 +41,15 @@ typedef enum lm_cut_result {
 lm_cut_result_t lm_cut_check(lm_micro_machine_t *vm, uint64_t steps, uint64_t *checked, char *error,
                              size_t size);
 
+/* The options of lm dev cut, named by main.c's row. */
+typedef enum lm_cut_option {
+	LM_CUT_OPT_STEPS,
+	LM_CUT_OPT_START,
+	LM_CUT_OPT_EVENTS,
+	LM_CUT_OPT_LOAD_STATE,
+} lm_cut_option_t;
+
 /* lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK */
-int lm_cut_main(int argc, char **argv);
+int lm_cut_main(const lm_cli_args_t *args);
 
 #endif

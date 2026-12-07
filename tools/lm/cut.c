@@ -211,7 +211,7 @@ parse_count(const char *text, uint64_t *value)
 }
 
 int
-lm_cut_main(int argc, char **argv)
+lm_cut_main(const lm_cli_args_t *args)
 {
 	const char *events = NULL, *load = NULL;
 	uint64_t start = 0, steps = 0, checked = 0;
@@ -220,28 +220,36 @@ lm_cut_main(int argc, char **argv)
 	lm_micro_machine_t *vm;
 	lm_cut_result_t result;
 	lm_cadr_stop_t stop;
-	int i = 0;
 
-	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
-		if (strcmp(argv[i], "--start") == 0 && parse_count(argv[i + 1], &start))
-			continue;
-		if (strcmp(argv[i], "--steps") == 0 && !have_steps && parse_count(argv[i + 1], &steps)) {
+	/* --start given twice takes the last; the others are refused twice. */
+	for (size_t i = 0; i < args->noptions; i++) {
+		const char *value = args->options[i].value;
+
+		switch ((lm_cut_option_t)args->options[i].id) {
+		case LM_CUT_OPT_START:
+			if (!parse_count(value, &start))
+				return LM_EXIT_USAGE;
+			break;
+		case LM_CUT_OPT_STEPS:
+			if (have_steps || !parse_count(value, &steps))
+				return LM_EXIT_USAGE;
 			have_steps = true;
-			continue;
+			break;
+		case LM_CUT_OPT_EVENTS:
+			if (events != NULL)
+				return LM_EXIT_USAGE;
+			events = value;
+			break;
+		case LM_CUT_OPT_LOAD_STATE:
+			if (load != NULL)
+				return LM_EXIT_USAGE;
+			load = value;
+			break;
 		}
-		if (strcmp(argv[i], "--events") == 0 && events == NULL) {
-			events = argv[i + 1];
-			continue;
-		}
-		if (strcmp(argv[i], "--load-state") == 0 && load == NULL) {
-			load = argv[i + 1];
-			continue;
-		}
-		break;
 	}
-	if (argc - i != 2 || !have_steps)
+	if (args->noperands != 2 || !have_steps)
 		return LM_EXIT_USAGE;
-	vm = lm_micro_machine_power_on(argv[i], argv[i + 1], error, sizeof error);
+	vm = lm_micro_machine_power_on(args->operands[0], args->operands[1], error, sizeof error);
 	if (vm == NULL || (events != NULL && !lm_micro_machine_replay(vm, events, error, sizeof error)) ||
 	    (load != NULL && !load_and_check(vm, load, error, sizeof error))) {
 		fprintf(stderr, "lm cut: %s\n", error);

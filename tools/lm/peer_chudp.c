@@ -156,21 +156,31 @@ typedef struct peer_values {
 	const char *pack, *start_time, *bridgeport, *bridgeport_local, *seconds;
 } peer_values_t;
 
-/* Where the value of the option called name goes; NULL for a name that takes no value. */
-static const char **
-value_slot(peer_values_t *v, const char *name)
+/* Takes one option into o (a switch) or v (a value), refusing one given before. */
+static bool
+take_option(peer_options_t *o, peer_values_t *v, const lm_cli_option_t *option)
 {
-	if (strcmp(name, "--peer-pack") == 0)
-		return &v->pack;
-	if (strcmp(name, "--start-time") == 0)
-		return &v->start_time;
-	if (strcmp(name, "--bridgeport") == 0)
-		return &v->bridgeport;
-	if (strcmp(name, "--bridgeport-local") == 0)
-		return &v->bridgeport_local;
-	if (strcmp(name, "--seconds") == 0)
-		return &v->seconds;
-	return NULL;
+	bool *on = NULL;
+	const char **slot = NULL;
+
+	switch ((lm_peer_option_t)option->id) {
+	case LM_PEER_OPT_CHUDP: on = &o->chudp; break;
+	case LM_PEER_OPT_PEER_TRACE: on = &o->trace; break;
+	case LM_PEER_OPT_PEER_PACK: slot = &v->pack; break;
+	case LM_PEER_OPT_START_TIME: slot = &v->start_time; break;
+	case LM_PEER_OPT_BRIDGEPORT: slot = &v->bridgeport; break;
+	case LM_PEER_OPT_BRIDGEPORT_LOCAL: slot = &v->bridgeport_local; break;
+	case LM_PEER_OPT_SECONDS: slot = &v->seconds; break;
+	}
+	if (on != NULL && !*on) {
+		*on = true;
+		return true;
+	}
+	if (slot != NULL && *slot == NULL) {
+		*slot = option->value;
+		return true;
+	}
+	return false;
 }
 
 /*
@@ -179,23 +189,16 @@ value_slot(peer_values_t *v, const char *name)
  * ports differ, as usim requires.
  */
 static bool
-parse_peer_options(int argc, char **argv, peer_options_t *o)
+parse_peer_options(const lm_cli_args_t *args, peer_options_t *o)
 {
 	peer_values_t v = {0};
 
 	*o = (peer_options_t){.bridgeport = DEFAULT_BRIDGEPORT, .bridgeport_local = DEFAULT_BRIDGEPORT_LOCAL};
-	for (int i = 0; i < argc; i++) {
-		const char **slot = value_slot(&v, argv[i]);
-
-		if (strcmp(argv[i], "--chudp") == 0 && !o->chudp)
-			o->chudp = true;
-		else if (strcmp(argv[i], "--peer-trace") == 0 && !o->trace)
-			o->trace = true;
-		else if (slot != NULL && *slot == NULL && i + 1 < argc)
-			*slot = argv[++i];
-		else
+	if (args->noperands != 0)
+		return false;
+	for (size_t i = 0; i < args->noptions; i++)
+		if (!take_option(o, &v, &args->options[i]))
 			return false;
-	}
 	o->pack = v.pack;
 	o->has_start_time = v.start_time != NULL;
 	return o->chudp && o->pack != NULL &&
@@ -263,7 +266,7 @@ report_counts(const lm_chudp_counts_t *c)
 }
 
 int
-lm_peer_main(int argc, char **argv)
+lm_peer_main(const lm_cli_args_t *args)
 {
 	peer_options_t o;
 	static lm_pack_t store; /* about 20 KiB; its store points at it */
@@ -276,7 +279,7 @@ lm_peer_main(int argc, char **argv)
 	char error[512];
 	bool served;
 
-	if (!parse_peer_options(argc, argv, &o))
+	if (!parse_peer_options(args, &o))
 		return LM_EXIT_USAGE;
 	if (o.has_start_time) {
 		config.time_mode = LM_PEER_TIME_DETERMINISTIC;

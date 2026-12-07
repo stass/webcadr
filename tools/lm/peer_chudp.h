@@ -22,6 +22,7 @@
 #include <stdio.h>
 
 #include "../../src/host/chudp_socket.h"
+#include "cli.h"
 #include "lm/chudp.h"
 #include "lm/peer.h"
 
@@ -51,7 +52,18 @@ typedef struct lm_chudp_front {
  */
 bool lm_chudp_front_round(lm_chudp_front_t *front, uint64_t vtime);
 
-/* `lm peer ARGS`: argv[0] is the first argument after "peer". */
-int lm_peer_main(int argc, char **argv);
+/* The options of lm peer, named by main.c's row. */
+typedef enum lm_peer_option {
+	LM_PEER_OPT_CHUDP,
+	LM_PEER_OPT_PEER_PACK,
+	LM_PEER_OPT_START_TIME,
+	LM_PEER_OPT_BRIDGEPORT,
+	LM_PEER_OPT_BRIDGEPORT_LOCAL,
+	LM_PEER_OPT_SECONDS,
+	LM_PEER_OPT_PEER_TRACE,
+} lm_peer_option_t;
+
+/* lm peer --chudp --peer-pack PACK [OPTIONS] */
+int lm_peer_main(const lm_cli_args_t *args);
 
 #endif

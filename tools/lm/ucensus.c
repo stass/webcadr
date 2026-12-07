@@ -148,11 +148,14 @@ census_imem(const char *path, const char *count_text)
 }
 
 int
-lm_ucensus_main(int argc, char **argv)
+lm_ucensus_main(const lm_cli_args_t *args)
 {
-	if (argc == 2 && strcmp(argv[0], "prom") == 0)
-		return census_prom(argv[1]);
-	if ((argc == 2 || argc == 3) && strcmp(argv[0], "imem") == 0)
-		return census_imem(argv[1], argc == 3 ? argv[2] : NULL);
+	size_t n = args->noperands;
+	char *const *operand = args->operands;
+
+	if (n == 2 && strcmp(operand[0], "prom") == 0)
+		return census_prom(operand[1]);
+	if ((n == 2 || n == 3) && strcmp(operand[0], "imem") == 0)
+		return census_imem(operand[1], n == 3 ? operand[2] : NULL);
 	return LM_EXIT_USAGE;
 }

@@ -341,7 +341,10 @@ LM_TEST(micro_machine_refuses_a_log_that_does_not_fit_the_loaded_image)
 		return;
 	}
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-		char *cut[] = {"--steps", "1", "--events", log, "--load-state", image, PROM, disk};
+		const lm_cli_option_t options[] = {
+		    {LM_CUT_OPT_STEPS, "1"}, {LM_CUT_OPT_EVENTS, log}, {LM_CUT_OPT_LOAD_STATE, image}};
+		char *operands[] = {PROM, disk};
+		const lm_cli_args_t cut = {.options = options, .noptions = 3, .operands = operands, .noperands = 2};
 
 		error[0] = '\0';
 		LM_CHECK(make_text(log, sizeof log, cases[i].log));
@@ -352,7 +355,7 @@ LM_TEST(micro_machine_refuses_a_log_that_does_not_fit_the_loaded_image)
 		LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 3);
 		lm_micro_machine_free(vm);
 		if (!cases[i].fits)
-			LM_CHECK(lm_cut_main((int)(sizeof cut / sizeof cut[0]), cut) == 2);
+			LM_CHECK(lm_cut_main(&cut) == 2);
 		unlink(log);
 	}
 	unlink(image);

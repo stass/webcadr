@@ -59,33 +59,38 @@ parse_count(const char *text, uint64_t *value)
 	return true;
 }
 
+/* A count given twice takes the last; --events is refused twice. */
 static bool
-parse_options(int argc, char **argv, options_t *o)
+take_option(options_t *o, const lm_cli_option_t *option)
 {
-	int i = 0;
-
-	*o = (options_t){.full = UINT64_MAX, .interval = LM_TRACE_INTERVAL};
-	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
-		if (strcmp(argv[i], "--events") == 0) {
-			if (o->events != NULL)
-				return false;
-			o->events = argv[i + 1];
-			continue;
-		}
-
-		uint64_t *field = strcmp(argv[i], "--full") == 0       ? &o->full
-		                  : strcmp(argv[i], "--interval") == 0 ? &o->interval
-		                  : strcmp(argv[i], "--count") == 0    ? &o->count
-		                                                       : NULL;
-
-		if (field == NULL || !parse_count(argv[i + 1], field))
+	switch ((lm_trace_option_t)option->id) {
+	case LM_TRACE_OPT_EVENTS:
+		if (o->events != NULL)
 			return false;
+		o->events = option->value;
+		return true;
+	case LM_TRACE_OPT_FULL:
+		return parse_count(option->value, &o->full);
+	case LM_TRACE_OPT_INTERVAL:
+		return parse_count(option->value, &o->interval);
+	case LM_TRACE_OPT_COUNT:
+		return parse_count(option->value, &o->count);
 	}
-	if (argc - i != 3 || o->count == 0 || o->interval == 0)
+	return false;
+}
+
+static bool
+parse_options(const lm_cli_args_t *args, options_t *o)
+{
+	*o = (options_t){.full = UINT64_MAX, .interval = LM_TRACE_INTERVAL};
+	for (size_t i = 0; i < args->noptions; i++)
+		if (!take_option(o, &args->options[i]))
+			return false;
+	if (args->noperands != 3 || o->count == 0 || o->interval == 0)
 		return false;
-	o->prom = argv[i];
-	o->disk = argv[i + 1];
-	o->out = argv[i + 2];
+	o->prom = args->operands[0];
+	o->disk = args->operands[1];
+	o->out = args->operands[2];
 	return true;
 }
 
@@ -153,7 +158,7 @@ trace_run(lm_micro_machine_t *vm, const options_t *o, writer_t *w)
 }
 
 int
-lm_trace_main(int argc, char **argv)
+lm_trace_main(const lm_cli_args_t *args)
 {
 	options_t o;
 	char error[256];
@@ -161,7 +166,7 @@ lm_trace_main(int argc, char **argv)
 	writer_t w = {.digest = LM_CADR_RECORD_DIGEST_BASIS, .last_d = UINT64_MAX};
 	bool reached;
 
-	if (!parse_options(argc, argv, &o)) {
+	if (!parse_options(args, &o)) {
 		return LM_EXIT_USAGE;
 	}
 	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof(error))) == NULL ||
@@ -213,14 +218,14 @@ report_line(const char *who, const lm_trace_line_t *l)
 }
 
 int
-lm_trace_compare_main(int argc, char **argv)
+lm_trace_compare_main(const lm_cli_args_t *args)
 {
-	lm_trace_reader_t ref = {.path = argc == 2 ? argv[0] : NULL};
-	lm_trace_reader_t t0 = {.path = argc == 2 ? argv[1] : NULL};
+	lm_trace_reader_t ref = {.path = args->noperands == 2 ? args->operands[0] : NULL};
+	lm_trace_reader_t t0 = {.path = args->noperands == 2 ? args->operands[1] : NULL};
 	lm_trace_diff_t d;
 	int status = 2;
 
-	if (argc != 2)
+	if (args->noperands != 2)
 		return LM_EXIT_USAGE;
 	ref.f = fopen(ref.path, "r");
 	t0.f = fopen(t0.path, "r");

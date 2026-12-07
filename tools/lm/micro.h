@@ -41,8 +41,39 @@
  *   or file, or a failed write.
  */
 
-int lm_micro_record_main(int argc, char **argv);
-int lm_micro_compare_main(int argc, char **argv);
-int lm_boot_main(int argc, char **argv);
+#include "cli.h"
+
+/* The options of lm dev micro-record and lm dev micro-compare, named by main.c's rows. */
+typedef enum lm_micro_option {
+	LM_MICRO_OPT_START,
+	LM_MICRO_OPT_STEPS,
+	LM_MICRO_OPT_DIGEST,
+	LM_MICRO_OPT_EVENTS,
+} lm_micro_option_t;
+
+/* The options of lm boot and lm dev boot, named by main.c's rows. */
+typedef enum lm_boot_option {
+	LM_BOOT_OPT_STEPS,
+	LM_BOOT_OPT_BOUNDARIES,
+	LM_BOOT_OPT_SCREEN,
+	LM_BOOT_OPT_EVENTS,
+	LM_BOOT_OPT_INTERACTIVE,
+	LM_BOOT_OPT_LOAD_STATE,
+	LM_BOOT_OPT_SAVE_STATE,
+	LM_BOOT_OPT_SAVE_DISK,
+	LM_BOOT_OPT_RECORD,
+	LM_BOOT_OPT_PEER_PACK,
+	LM_BOOT_OPT_START_TIME,
+	LM_BOOT_OPT_UPLOAD,
+	LM_BOOT_OPT_DOWNLOAD_DIR,
+	LM_BOOT_OPT_DOWNLOAD_LIMIT,
+	LM_BOOT_OPT_PEER_TRACE,
+	LM_BOOT_OPT_MEASURE,
+	LM_BOOT_OPT_SAVE_STATE_AT,
+} lm_boot_option_t;
+
+int lm_micro_record_main(const lm_cli_args_t *args);
+int lm_micro_compare_main(const lm_cli_args_t *args);
+int lm_boot_main(const lm_cli_args_t *args);
 
 #endif

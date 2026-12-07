@@ -124,8 +124,8 @@ print_partition(const char *label, const lm_state_partition_t *p)
 	print_hex("  sha256", p->sha256, sizeof p->sha256);
 }
 
-static int
-show(const char *path)
+int
+lm_state_show(const char *path)
 {
 	state_t s;
 	lm_state_disk_t disk;
@@ -166,8 +166,8 @@ view_block(const void *context, uint32_t i, uint32_t *number)
 	return lm_state_view_block(context, i, number);
 }
 
-static int
-rewrite(const char *in, const char *out)
+int
+lm_state_rewrite(const char *in, const char *out)
 {
 	state_t s;
 	lm_state_source_t source;
@@ -210,14 +210,4 @@ out:
 	free(image);
 	state_free(&s);
 	return status;
-}
-
-int
-lm_state_main(int argc, char **argv)
-{
-	if (argc == 1 && strncmp(argv[0], "--", 2) != 0)
-		return show(argv[0]);
-	if (argc == 3 && strcmp(argv[0], "--rewrite") == 0)
-		return rewrite(argv[1], argv[2]);
-	return LM_EXIT_USAGE;
 }

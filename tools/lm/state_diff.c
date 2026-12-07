@@ -281,25 +281,31 @@ diff_images(diff_t *d, const lm_file_bytes_t *fa, const lm_state_view_t *a, cons
 }
 
 int
-lm_state_diff_main(int argc, char **argv)
+lm_state_diff_main(const lm_cli_args_t *args)
 {
 	diff_t d = {.max = DEFAULT_MAX};
 	lm_file_bytes_t fa = {0}, fb = {0};
 	lm_state_view_t a, b;
-	int i = 0, status = 2;
+	int status = 2;
 
-	if (argc == 4 && strcmp(argv[0], "--max") == 0 && lm_parse_count(argv[1], &d.max))
-		i = 2;
-	if (argc - i != 2 || strncmp(argv[i], "--", 2) == 0 || strncmp(argv[i + 1], "--", 2) == 0) {
+	/* --max, the one option, at most once. */
+	if (args->noperands != 2 || args->noptions > 1)
 		return LM_EXIT_USAGE;
+	for (size_t i = 0; i < args->noptions; i++) {
+		switch ((lm_state_diff_option_t)args->options[i].id) {
+		case LM_STATE_DIFF_OPT_MAX:
+			if (!lm_parse_count(args->options[i].value, &d.max))
+				return LM_EXIT_USAGE;
+			break;
+		}
 	}
 	/* A build defect, refused before anything is read by the tables. */
 	if (!devs_layout_covers_record()) {
 		fputs("lm state-diff: the device record layout does not cover DEVS\n", stderr);
 		return 2;
 	}
-	if (!lm_state_read_view("lm state-diff", argv[i], &fa, &a) ||
-	    !lm_state_read_view("lm state-diff", argv[i + 1], &fb, &b))
+	if (!lm_state_read_view("lm state-diff", args->operands[0], &fa, &a) ||
+	    !lm_state_read_view("lm state-diff", args->operands[1], &fb, &b))
 		goto out;
 	diff_images(&d, &fa, &a, &fb, &b);
 	printf("differences %" PRIu64 "\n", d.count);

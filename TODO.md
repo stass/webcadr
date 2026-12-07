@@ -648,11 +648,11 @@ that falls outside or between its packages.
 
 ### Build
 
-- [Medium] tools/lm/main.c: each option's name and whether it takes a
-  value are written in the command table and again in the command's own
-  parser, so a disagreement refuses a valid invocation with only the
-  synopsis. Have the table drive option parsing and hand each command its
-  parsed options, so the help and the parser cannot differ.
+- [Low] tools/lm/main.c: a command row pairs each option name with an id
+  from the command's enum by hand, and every enum starts at 0, so an id
+  taken from another command's enum is read as a different option. Declare
+  each command's options once, name and id together, in its header, and
+  build the row from that declaration.
 - [Low] .github/workflows/ci.yml: `cargo install` compiles wasm-tools from
   source on every run. Download the release binary instead and check it
   against a SHA-256 recorded in the workflow.
