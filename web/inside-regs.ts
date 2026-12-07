@@ -40,7 +40,7 @@ export function bitDuty(weights: ArrayLike<number>, bits = UPC_BITS): number[] {
 export const stackTopFirst = (stack: readonly number[], pointer: number): number[] =>
   stack.map((_, n) => stack[(((pointer - n) % stack.length) + stack.length) % stack.length]!);
 
-/* "read 3 s ago" for a board read more than STALE_MS before the message; else "". */
+/* "Read 3 s ago." for a reading made more than STALE_MS before the message; else "". */
 export const ageText = (at: number, messageAt: number): string =>
   messageAt - at > STALE_MS ? `Read ${Math.round((messageAt - at) / 1000)} s ago.` : "";
 

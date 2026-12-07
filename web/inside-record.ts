@@ -71,6 +71,8 @@ const LISTING_HEAD_BYTES = 8 * 4 + NAME_BYTES;
 const LISTING_NAME_CUT = 1 << 0;
 export const LISTING_LINES = 512;
 const LINE_BYTES = 256;
+/* An instruction is one halfword or two (lm_insn_length, include/lm/decode.h; LM_FEF_ETRUNCATED in include/lm/fef.h is the two-halfword form cut at the limit PC). */
+const INSN_HALFWORDS_MAX = 2;
 /* A PC counts halfwords from the FEF's first word; FEF-LENGTH is a 25-bit field. */
 const PC_LIMIT = 2 ** 26;
 /* How the walk ended (include/lm/observe.h lm_observe_listing_end_t). */
@@ -326,8 +328,12 @@ function decodeAreas(body: DataView): AreasReading {
   return { regions, names, cut: false };
 }
 
-/* The Listing part: a row per instruction from the start PC, each where the last ended and within [start PC, limit PC), each printable text. */
-function decodeListing(body: DataView): ListingReading {
+/*
+ * The Listing part: a row per instruction from the start PC, each where the
+ * last ended, within [start PC, limit PC), of one or two halfwords, each
+ * printable text. A walk that ended complete and was not cut reaches the limit PC.
+ */
+function decodeListing(body: DataView, cut: boolean): ListingReading {
   const word = (at: number) => body.getUint32(at, true);
   if (body.byteLength < LISTING_HEAD_BYTES) throw new InsideRecordError(`the Listing part holds ${body.byteLength} bytes, fewer than its head`);
   const [address, flags, endCode, startPc, limitPc] = [0, 4, 8, 12, 16].map(word) as [number, number, number, number, number];
@@ -348,13 +354,17 @@ function decodeListing(body: DataView): ListingReading {
     if (length === 0 || length > LINE_BYTES || after > body.byteLength) throw new InsideRecordError(`row ${k}'s length ${length} does not fit`);
     if (pc !== (lines[k - 1]?.next ?? startPc) || pc >= limitPc) throw new InsideRecordError(`row ${k}'s PC ${pc} is out of order or outside the code`);
     if (next <= pc || next > limitPc) throw new InsideRecordError(`row ${k}'s next PC ${next} is not past its PC within the code`);
+    if (next - pc > INSN_HALFWORDS_MAX) throw new InsideRecordError(`row ${k}'s extent ${next - pc} halfwords is more than ${INSN_HALFWORDS_MAX}`);
     const bytes = new Uint8Array(body.buffer, body.byteOffset + at + 12, length);
     if (bytes.some((c) => c < 0x20 || c > 0x7e)) throw new InsideRecordError(`row ${k}'s text is not printable`);
     lines.push({ pc, next, text: String.fromCharCode(...bytes) });
     at = after;
   }
   if (at !== body.byteLength) throw new InsideRecordError(`the Listing part holds ${body.byteLength - at} bytes past its rows`);
-  return { address, name, end, startPc, limitPc, lines, cut: false };
+  const reached = lines.at(-1)?.next ?? startPc;
+  if (end === "complete" && !cut && reached !== limitPc)
+    throw new InsideRecordError(`a complete listing ends at PC ${reached}, not at its limit PC ${limitPc}`);
+  return { address, name, end, startPc, limitPc, lines, cut };
 }
 
 /*
@@ -388,13 +398,12 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     else if (part === 4) snapshot.processor = decodeProcessor(body);
     else if (part === 5) snapshot.frames = decodeFrames(body);
     else if (part === 6) snapshot.areas = decodeAreas(body);
-    else snapshot.listing = decodeListing(body);
+    else snapshot.listing = decodeListing(body, (cut & Part.LISTING) !== 0);
     at += SECTION_BYTES + size;
   }
   if (snapshot.collector !== null) snapshot.collector.cut = (cut & Part.COLLECTOR) !== 0;
   if (snapshot.frames !== null) snapshot.frames.cut = (cut & Part.FRAMES) !== 0;
   if (snapshot.areas !== null) snapshot.areas.cut = (cut & Part.AREAS) !== 0;
-  if (snapshot.listing !== null) snapshot.listing.cut = (cut & Part.LISTING) !== 0;
   if (at !== length) throw new InsideRecordError(`the record's ${length} bytes hold ${length - at} bytes past its last section`);
   return snapshot;
 }

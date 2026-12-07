@@ -199,7 +199,7 @@ export class InsideSampler implements Sampler {
   /* The function the Lisp tab lists: the watch's selection, else the heaviest FEF; null when there is none. */
   private listed(): number | null {
     if (this.watch?.selected != null) return this.watch.selected;
-    return this.profile.top(INSIDE_ROWS_MAX).find((row) => row.kind === FEF_KIND)?.address ?? null;
+    return this.profile.heaviestOfKind(FEF_KIND)?.address ?? null;
   }
 
   /* The Frames and Areas parts while the Memory tab is open, each when a second has passed since a reading returned it. */
@@ -271,10 +271,12 @@ export class InsideSampler implements Sampler {
    * falls on. A reading of another address is not shown.
    */
   private listingMessage(): { listing?: InsideListing } {
-    const reading = this.listing?.value;
+    const kept = this.listing;
+    if (kept === null) return {};
+    const reading = kept.value;
     /* Without a selection the reading's own address: the heaviest FEF when it was read, which one sample since may have changed. */
-    const address = this.watch?.selected ?? reading?.address;
-    if (reading === undefined || reading.address !== address) return {};
+    const address = this.watch?.selected ?? reading.address;
+    if (reading.address !== address) return {};
     const weights = this.profile.pcWeights(address);
     const lines = reading.lines.map((line) => {
       let weight = 0;
@@ -283,11 +285,11 @@ export class InsideSampler implements Sampler {
     });
     const now = this.profile.nowAt;
     const pc = now?.address === address ? now.pc : null;
-    const at = pc === null ? undefined : reading.lines.find((line) => pc >= line.pc && pc < line.next);
+    const current = pc === null ? undefined : reading.lines.find((line) => pc >= line.pc && pc < line.next);
     const name = reading.name.status === "text" ? reading.name.text :
       reading.name.status === "not resident" ? this.profile.names?.find(address) ?? null : null;
     const end = reading.cut ? "cut" : reading.end === "complete" ? null : reading.end;
-    return { listing: { address, name, weight: this.profile.weightOf(address), lines, at: at?.pc ?? null, end } };
+    return { listing: { address, name, weight: this.profile.weightOf(address), lines, currentPc: current?.pc ?? null, readAt: kept.at, end } };
   }
 
   private registers(): InsideRegisters {

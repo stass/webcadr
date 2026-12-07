@@ -166,6 +166,14 @@ export class InsideProfile {
     return [...this.functions].sort((a, b) => b[1].weight - a[1].weight).slice(0, n).map(([address, e]) => this.row(address, e));
   }
 
+  /* The heaviest function of the kind (as `typeName` says it), whatever its rank in the table; null when there is none. */
+  heaviestOfKind(kind: string): FunctionRow | null {
+    let best: [number, FunctionEntry] | null = null;
+    for (const item of this.functions)
+      if (typeName(item[1].kind) === kind && (best === null || item[1].weight > best[1].weight)) best = item;
+    return best === null ? null : this.row(best[0], best[1]);
+  }
+
   /* The function of the latest sample with its weight now, null after a miss, a run that was not sampled, or once it is dropped. */
   get now(): FunctionRow | null {
     const entry = this.nowAddress === null ? undefined : this.functions.get(this.nowAddress);

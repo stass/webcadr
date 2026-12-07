@@ -603,7 +603,7 @@ export class InsideView implements InsideSink {
         `Shares of the host's time over the last few seconds of running, from ${m.samples.toLocaleString("en-US")} ` +
         "slices sampled since the machine started.";
       renderTable(this.document, this.viewRows, m === null ? [] : shareRows(m));
-      this.listing.draw(m?.listing);
+      this.listing.draw(m?.listing, m?.at ?? 0);
     }
   }
 }

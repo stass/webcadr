@@ -86,7 +86,7 @@ export function areasBody({ regions = [0, 1, null, 0], areas = [{ area: 0, name:
  * row's PC, next PC, length and text padded with zeros to a whole word. `end` is
  * the walk's code (0 complete, 1 not read, 2 not a FEF, 3 truncated).
  */
-export function listingBody({ address = 0o12330075, end = 0, startPc = 0o20, limitPc = 0o30, name = "LISTENER-LOOP", nameCut = false,
+export function listingBody({ address = 0o12330075, end = 0, startPc = 0o20, limitPc = 0o24, name = "LISTENER-LOOP", nameCut = false,
   lines = [[0o20, 0o21, "20  PUSH FEF|6"], [0o21, 0o23, "21  CALL D-PDL FEF|7"], [0o23, 0o24, "23  RETURN"]] } = {}) {
   const text = typeof name === "string" && name !== "not resident" ? name : "";
   const status = text !== "" ? 1 : name === "not resident" ? 2 : 0;

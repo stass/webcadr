@@ -11,6 +11,7 @@
 // The pin is the view's alone, cleared with each new machine; the page reads
 // it whenever it makes the watch (web/page.ts sendWatch).
 
+import { ageText } from "./inside-regs.ts";
 import type { InsideListing } from "./protocol.ts";
 
 /* What a listing ending short says (web/protocol.ts InsideListing.end). */
@@ -29,7 +30,7 @@ export interface ListingRow {
   /* The bar's length, 0 to 1 of the heaviest line's. */
   bar: number;
   /* The latest sample's line. */
-  at: boolean;
+  current: boolean;
 }
 
 /* The listing's lines, each with its share of the function's whole weight, and the latest sample's line marked. */
@@ -37,7 +38,7 @@ export function listingRows(listing: InsideListing, shareText: (weight: number, 
   const heaviest = listing.lines.reduce((most, line) => Math.max(most, line.weight), 0);
   return listing.lines.map((line) => ({
     pc: line.pc, text: line.text, share: line.weight > 0 ? shareText(line.weight, listing.weight) : "",
-    bar: heaviest > 0 ? line.weight / heaviest : 0, at: line.pc === listing.at,
+    bar: heaviest > 0 ? line.weight / heaviest : 0, current: line.pc === listing.currentPc,
   }));
 }
 
@@ -101,22 +102,26 @@ export class ListingView {
     this.released = null;
   }
 
-  /* Draws the message's listing, after releasing a pin whose address now holds another function. */
-  draw(listing: InsideListing | undefined): void {
+  /*
+   * Draws the message's listing, after releasing a pin whose address now
+   * holds another function; `messageAt` is the message's time, for the age of
+   * a reading that is not new.
+   */
+  draw(listing: InsideListing | undefined, messageAt: number): void {
     if (this.pin !== null && pinMoved(this.pin, listing))
       this.release(`The pinned function was replaced at its address by ${listing!.name}; the pin is released.`);
     const { title, pin, note, rows } = this.elements;
     title.textContent = listing === undefined ? "Listing" :
       `Listing of ${listing.name ?? `#<function ${listing.address.toString(8)}>`}`;
     pin.hidden = this.pin === null;
-    note.textContent = [this.released, listing === undefined ? "No function to list yet." : END_NOTES[listing.end ?? ""]]
-      .filter((text) => text != null).join(" ");
+    note.textContent = [this.released, listing === undefined ? "No function to list yet." : END_NOTES[listing.end ?? ""],
+      listing === undefined ? "" : ageText(listing.readAt, messageAt)].filter((text) => text != null && text !== "").join(" ");
     rows.replaceChildren(...(listing === undefined ? [] : listingRows(listing, this.shareText)).map((row) => this.row(row)));
   }
 
   private row(row: ListingRow): HTMLElement {
     const tr = this.document.createElement("tr");
-    if (row.at) {
+    if (row.current) {
       tr.className = "at";
       tr.setAttribute("aria-current", "true");
     }

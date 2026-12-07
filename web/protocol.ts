@@ -183,15 +183,18 @@ export type InsideMessage = {
  * function's whole weight (what a line's share is of, its samples outside
  * the lines included), a line per instruction as the core's disassembler
  * prints it with the weight of the samples at its PCs, the PC of the latest
- * watched sample when it falls on a line, and why the lines stop short: null when they reach the
- * limit PC, else "cut", "not read", "not a FEF" or "truncated".
+ * watched sample (`currentPc`) when it falls on a line, the time the lines
+ * were read (`readAt`, which the page shows as an age once it is old), and
+ * why the lines stop short: null when they reach the limit PC, else "cut",
+ * "not read", "not a FEF" or "truncated".
  */
 export type InsideListing = {
   address: number;
   name: string | null;
   weight: number;
   lines: { pc: number; text: string; weight: number }[];
-  at: number | null;
+  currentPc: number | null;
+  readAt: number;
   end: string | null;
 };
 export const INSIDE_LISTING_LINES = 512;
@@ -200,7 +203,7 @@ const LINE_TEXT = /^[\x20-\x7e]{1,256}$/;
 
 const isListing = (v: unknown): v is InsideListing =>
   isRecord(v) && intIn(v.address, 0, 0xffff_ffff) && (v.name === null || (typeof v.name === "string" && v.name.length <= 64)) &&
-  isWeight(v.weight) && (v.at === null || intIn(v.at, 0, 2 ** 26)) && (v.end === null || LISTING_ENDS.has(v.end as string)) &&
+  isWeight(v.weight) && (v.currentPc === null || intIn(v.currentPc, 0, 2 ** 26)) && isTime(v.readAt) && (v.end === null || LISTING_ENDS.has(v.end as string)) &&
   Array.isArray(v.lines) && v.lines.length <= INSIDE_LISTING_LINES &&
   v.lines.every((line: unknown) => isRecord(line) && intIn(line.pc, 0, 2 ** 26) && typeof line.text === "string" &&
     LINE_TEXT.test(line.text) && isWeight(line.weight));
