@@ -1231,6 +1231,16 @@ test("the licences page gives the microcode routine names' AGPL notice and corre
   assert.match(notice, /tools\/extract-ucode-labels/);
 });
 
+test("the licences page gives the compiled-word set's AGPL notice and corresponding source as page material", () => {
+  const html = readFileSync(new URL("../../web/licenses.html", import.meta.url), "utf8");
+  const notice = /<p id="ucode-compiled">([\s\S]*?)<\/p>/.exec(html)?.[1];
+  assert.ok(notice, "the licences page has the compiled-word set's notice");
+  const hrefs = [...notice.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, ["ucode-compiled-323.bin", SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.path]);
+  assert.match(notice, /GNU Affero General Public License,\s+version 3 or later/);
+  assert.match(notice, /lm dev compile and tools\/gen-t1-words/);
+});
+
 test("the page's export button, a hidden page and pagehide reach the worker, and Reset and Cold boot start new ones", async () => {
   const { elements, window, workers } = await loadMain();
   await settle();

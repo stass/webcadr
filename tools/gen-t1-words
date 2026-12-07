@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the set of control-store words T1's module compiles (LM::T1Words)
+# from the module and the emitter's report of it (lm dev compile --report),
+# page material for the Inside view's list of the words the emulator runs (docs/inside-view.md 7.2).
+#
+#   tools/gen-t1-words MODULE REPORT OUT
+
+require_relative "lib/lm/sources"
+require_relative "lib/lm/t1_words"
+
+begin
+  abort "usage: tools/gen-t1-words MODULE REPORT OUT" unless ARGV.size == 3
+  module_path, report_path, out = ARGV
+  bytes = LM::T1Words.bytes(wasm: File.binread(module_path), report: File.binread(report_path))
+  LM::Sources.staged(out) { _1.write(bytes) }
+rescue LM::Error, SystemCallError => e
+  abort "gen-t1-words: #{e.message}"
+end

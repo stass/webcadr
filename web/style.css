@@ -1134,6 +1134,17 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
 }
 #inside .map { grid-column: 2; grid-row: 2; position: relative; box-shadow: 0 0 0 1px var(--ink); }
 #inside .map canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/*
+ * A word the emulator runs (docs/inside-view.md 7.2): a ring one CSS
+ * pixel wide just outside its cell, so its heat stays visible inside.
+ */
+#inside .map .marks span {
+  position: absolute;
+  width: calc(100% / 128);
+  height: calc(100% / 128);
+  outline: 1px solid #1f64c8;
+  pointer-events: none;
+}
 /* The word under the pointer or the keyboard's cursor: a cell's box in ink, with a paper ring so it reads on dark heat. */
 #inside .map .cursor {
   position: absolute;
@@ -1165,6 +1176,7 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
   font-variant-numeric: tabular-nums;
 }
 #inside .micro-map .note { margin: 6px 0 0 4.2em; font-size: 11px; color: #55524a; max-width: var(--map); }
+#inside .micro-map .note[hidden] { display: none; }
 
 #inside .routines td.name button {
   font: inherit;
@@ -1195,7 +1207,7 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
   #inside .micro-map { --map: 256px; width: auto; }
   #inside .frame { grid-template-columns: 3.6em var(--map); }
   #inside .prom { grid-template-columns: 3.6em minmax(0, 1fr) auto; }
-  #inside .legend, #inside .readout, #inside .micro-map .note { margin-left: 3.6em; }
+  #inside .legend, #inside .tier, #inside .readout, #inside .micro-map .note { margin-left: 3.6em; }
   #inside .legend .scale { display: none; }
   /* The tabs' short labels; the full name stays their accessible name. */
   #inside [role="tab"][data-short] { font-size: 0; }

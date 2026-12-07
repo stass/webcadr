@@ -9,9 +9,13 @@
 // belong to. The map is one canvas pixel a cell, scaled by the stylesheet
 // with image-rendering: pixelated. The parts with no DOM (binning, the
 // heat scale and its colours, the routines' weights, the cell under a
-// point) are exported for the unit tests; MicroView draws.
+// point, the words T1 leaves to the emulator) are exported for the unit
+// tests; MicroView draws. Under T1, the words T1's module does not compile
+// (web/t1-words.ts) are outlined on the map and listed under it, so the
+// map shows whether the hot words are the compiled ones.
 
 import { CONTROL_WORDS, type MicroLabels, octal } from "./micro-labels.ts";
+import type { T1Words } from "./t1-words.ts";
 
 /* The tab's map: 0200 words a row, so a row's first address is a round octal number; labelled every 16 rows. */
 export const MAP_SIDE = 128;
@@ -63,7 +67,7 @@ const RAMP_STOPS: readonly (readonly [number, number, number, number])[] = [
 const CASE: readonly [number, number, number] = [0xdc, 0xd8, 0xcd];
 const FADE = 0.72;
 
-/* The ramp's colour at a level, 0 to 1, as red, green and blue. */
+/* The heat ramp's colour at a level, 0 to 1, as red, green and blue. */
 export function heatColour(level: number): [number, number, number] {
   const above = RAMP_STOPS.findIndex(([at]) => at >= level);
   if (above <= 0) return [RAMP_STOPS[0]![1], RAMP_STOPS[0]![2], RAMP_STOPS[0]![3]];
@@ -86,6 +90,32 @@ export function heatImage(cells: ArrayLike<number>, out: Uint8ClampedArray, rang
     for (let c = 0; c < 3; c++) out[4 * n + c] = faded ? colour[c]! + (CASE[c]! - colour[c]!) * FADE : colour[c]!;
     out[4 * n + 3] = 255;
   }
+}
+
+/* The most words the map outlines and the list under it names; the rest are counted. */
+export const DECLINED_SHOWN = 32;
+
+/* The control-store words T1's module does not compile, in address order: the emulator runs them. */
+export const declinedWords = (words: T1Words): number[] =>
+  Array.from({ length: CONTROL_WORDS }, (_, word) => word).filter((word) => !words.has(word));
+
+/* A word's cell on the map as the percentages of the map's width and height at its top-left corner, for the cursor and the outlines. */
+export const cellOrigin = (word: number): { left: number; top: number } =>
+  ({ left: ((word % MAP_SIDE) / MAP_SIDE) * 100, top: (Math.floor(word / MAP_SIDE) / MAP_SIDE) * 100 });
+
+/* What the readout says of a word's tier, with the compiled set loaded. */
+export const tierText = (words: T1Words, word: number): string =>
+  words.has(word) ? "compiled by T1" : "run by the emulator";
+
+/* The count line under the map's legend. */
+export const tierCount = (words: T1Words): string => `T1 compiles ${words.count} of ${CONTROL_WORDS} words.`;
+
+/* The words the emulator runs as text, each with its address and, when the labels are loaded, its routine and offset. */
+export function declinedList(declined: readonly number[], labels: MicroLabels | null): string {
+  if (declined.length === 0) return "Run by the emulator: no words.";
+  const shown = declined.slice(0, DECLINED_SHOWN).map((word) => labels === null ? octal(word) : `${octal(word)} ${labels.nameOf(word)}`);
+  const more = declined.length > shown.length ? `, and ${declined.length - shown.length} more` : "";
+  return `Run by the emulator: ${declined.length} ${declined.length === 1 ? "word" : "words"}: ${shown.join(", ")}${more}`;
 }
 
 /* A routine's row in the top routines: its name (or a run of words), its words and its summed weight. */
@@ -159,6 +189,20 @@ type ShareText = (weight: number, total: number) => string;
  */
 type Names = { state: "absent" } | { state: "wanted" } | { state: "loading" } | { state: "ready"; labels: MicroLabels } | { state: "failed"; reason: string };
 
+/*
+ * Where the compiled words stand: no step yet run in compiled microcode
+ * (the marks, the count line and the list are absent); some run, but the words not yet fetched;
+ * fetching; loaded; or failed with a reason.
+ */
+type Compiled = { state: "absent" } | { state: "wanted" } | { state: "loading" } |
+  { state: "ready"; words: T1Words; declined: readonly number[] } | { state: "failed"; reason: string };
+
+/* How the view fetches and checks its page material: the routine names, and the words T1's module compiles. */
+export interface MicroLoads {
+  labels: () => Promise<MicroLabels>;
+  t1Words: () => Promise<T1Words>;
+}
+
 /* A row of the top routines' table, by its cells' parts. */
 interface RoutineRow {
   tr: HTMLTableRowElement;
@@ -182,6 +226,9 @@ export interface MicroElements {
   routines: HTMLElement;
   railMap: HTMLCanvasElement;
   railCaption: HTMLElement;
+  marks: HTMLElement;
+  tierNote: HTMLElement;
+  tierList: HTMLElement;
 }
 
 /*
@@ -194,10 +241,13 @@ export class MicroView {
   private readonly document: Document;
   private readonly e: MicroElements;
   private readonly shareText: ShareText;
-  private readonly load: () => Promise<MicroLabels>;
+  private readonly loads: MicroLoads;
   private weights: Float32Array | null = null;
   private prom = 0;
   private names: Names = { state: "absent" };
+  private compiled: Compiled = { state: "absent" };
+  /* The list text last written, so an unchanged list is not rewritten and a selection in it survives each message. */
+  private listed = "";
   private selected: { start: number; end: number } | null = null;
   /* The word the keyboard's cursor is on, null until the map is focused; the pointer's word while it is over the map. */
   private cursor: number | null = null;
@@ -209,11 +259,11 @@ export class MicroView {
   private readonly rows: RoutineRow[];
   private hot: readonly HotRoutine[] = [];
 
-  constructor(document: Document, elements: MicroElements, shareText: ShareText, load: () => Promise<MicroLabels>) {
+  constructor(document: Document, elements: MicroElements, shareText: ShareText, loads: MicroLoads) {
     this.document = document;
     this.e = elements;
     this.shareText = shareText;
-    this.load = load;
+    this.loads = loads;
     const place = (box: HTMLElement, labels: { text: string; at: number }[], edge: "top" | "left") =>
       box.replaceChildren(...labels.map(({ text, at }) => {
         const label = document.createElement("span");
@@ -236,11 +286,23 @@ export class MicroView {
     this.draw();
   }
 
+  /*
+   * The machine runs steps in T1's compiled microcode, so the core holds
+   * the module for the loaded control store; its words are fetched when
+   * the tab is first shown.
+   */
+  compiledRuns(): void {
+    if (this.compiled.state !== "absent") return;
+    this.compiled = { state: "wanted" };
+    this.draw();
+  }
+
   /* A new machine: its weights are not yet read; drawn at the next show. */
   machine(): void {
     this.weights = null;
     this.prom = 0;
     this.selected = null;
+    this.compiled = { state: "absent" };
   }
 
   /* The latest weights; drawn at the next show. */
@@ -270,6 +332,7 @@ export class MicroView {
   private draw(): void {
     if (this.document.visibilityState === "hidden") return;
     if (this.names.state === "wanted" && (this.tabShown || this.railShown)) this.fetchNames();
+    if (this.compiled.state === "wanted" && this.tabShown) this.fetchCompiled();
     if (this.tabShown) this.drawTab();
     if (this.railShown) this.drawRail();
   }
@@ -278,12 +341,26 @@ export class MicroView {
   private fetchNames(): void {
     const fetching: Names = { state: "loading" };
     this.names = fetching;
-    void this.load().then(
+    void this.loads.labels().then(
       (labels): Names => ({ state: "ready", labels }),
       (error: unknown): Names => ({ state: "failed", reason: error instanceof Error ? error.message : String(error) }),
     ).then((names) => {
       if (this.names !== fetching) return;
       this.names = names;
+      this.draw();
+    });
+  }
+
+  /* Fetches the compiled words once; an answer that comes after the machine changed is dropped. */
+  private fetchCompiled(): void {
+    const fetching: Compiled = { state: "loading" };
+    this.compiled = fetching;
+    void this.loads.t1Words().then(
+      (words): Compiled => ({ state: "ready", words, declined: declinedWords(words) }),
+      (error: unknown): Compiled => ({ state: "failed", reason: error instanceof Error ? error.message : String(error) }),
+    ).then((compiled) => {
+      if (this.compiled !== fetching) return;
+      this.compiled = compiled;
       this.draw();
     });
   }
@@ -305,9 +382,11 @@ export class MicroView {
     this.drawRoutines(hot, total);
     const heaviest = hot.slice(0, 3).map((r) => `${r.label} ${this.shareText(r.weight, total)}`).join(", ");
     this.e.map.setAttribute("aria-label", `The control store's 16,384 words by their share of samples` +
-      (heaviest === "" ? "; no samples yet" : `; heaviest ${heaviest}`));
+      (heaviest === "" ? "; no samples yet" : `; heaviest ${heaviest}`) +
+      (this.compiled.state === "ready" ? `; ${this.compiled.declined.length > DECLINED_SHOWN ? `the first ${DECLINED_SHOWN} of ` : ""}the ${this.compiled.declined.length} words the emulator runs are outlined` : ""));
     this.e.caption.textContent = this.caption;
     this.e.names.textContent = this.namesNote();
+    this.drawTier();
     this.drawReadout(weights, total);
   }
 
@@ -358,6 +437,40 @@ export class MicroView {
     return { tr, share, fill, button, words };
   }
   
+  /*
+   * The count line, the list and the outlines of the words the emulator
+   * runs: absent until compiled microcode runs, shown once the compiled
+   * words are loaded.
+   */
+  private drawTier(): void {
+    const compiled = this.compiled;
+    this.e.tierNote.hidden = compiled.state === "absent";
+    this.e.tierNote.textContent = this.tierNote();
+    this.e.tierList.hidden = compiled.state !== "ready";
+    const declined = compiled.state === "ready" ? compiled.declined : [];
+    const list = compiled.state === "ready" ? declinedList(declined, this.labels) : "";
+    if (list === this.listed) return;
+    this.listed = list;
+    this.e.tierList.textContent = list;
+    this.e.marks.replaceChildren(...declined.slice(0, DECLINED_SHOWN).map((word) => {
+      const mark = this.document.createElement("span");
+      const { left, top } = cellOrigin(word);
+      mark.style.left = `${left}%`;
+      mark.style.top = `${top}%`;
+      return mark;
+    }));
+  }
+
+  private tierNote(): string {
+    switch (this.compiled.state) {
+      case "absent": return "";
+      case "wanted":
+      case "loading": return "Loading the compiled words.";
+      case "failed": return `The compiled words are not shown: ${this.compiled.reason}.`;
+      case "ready": return tierCount(this.compiled.words);
+    }
+  }
+
   private namesNote(): string {
     switch (this.names.state) {
       case "absent": return "This machine is not on the release disk, whose microcode 323 the routine names belong to, so its words are shown by address.";
@@ -374,8 +487,9 @@ export class MicroView {
     const box = this.e.cursor;
     box.hidden = word === null;
     if (word !== null) {
-      box.style.left = `${((word % MAP_SIDE) / MAP_SIDE) * 100}%`;
-      box.style.top = `${(Math.floor(word / MAP_SIDE) / MAP_SIDE) * 100}%`;
+      const { left, top } = cellOrigin(word);
+      box.style.left = `${left}%`;
+      box.style.top = `${top}%`;
     }
     if (word === null) {
       this.e.readout.textContent = "Point at a word or tab to the map.";
@@ -383,7 +497,8 @@ export class MicroView {
     }
     const name = this.labels?.nameOf(word) ?? "no routine name";
     const share = total > 0 && weights[word]! > 0 ? `${this.shareText(weights[word]!, total)} of samples` : "no samples";
-    this.e.readout.textContent = `${octal(word)}  ${name}  ${share}`;
+    const tier = this.compiled.state === "ready" ? `  ${tierText(this.compiled.words, word)}` : "";
+    this.e.readout.textContent = `${octal(word)}  ${name}  ${share}${tier}`;
   }
 
   private drawRail(): void {

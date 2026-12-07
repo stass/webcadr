@@ -156,6 +156,9 @@ module GenAssetManifest
       export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:, checkpoint:, pack:, t1:})};
 
       export const SOURCE_ARCHIVE: SourceArchive = #{JSON.pretty_generate(archive)};
+
+      /* T1's module's SHA-256 alone, which the page checks the compiled-word set against (web/t1-words.ts) without bundling the manifest. */
+      export const T1_SHA256 = #{JSON.generate(t1.fetch(:sha256))};
     TS
   end
 end

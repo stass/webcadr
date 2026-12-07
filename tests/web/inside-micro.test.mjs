@@ -12,8 +12,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { binWords, cellAt, columnLabels, cursorAfter, heatColour, heatImage, heatLevel, hotRoutines, MAP_SIDE,
-  rowLabels } from "../../web/inside-micro.ts";
+import { binWords, cellAt, cellOrigin, columnLabels, cursorAfter, declinedList, declinedWords, DECLINED_SHOWN, heatColour, heatImage, heatLevel, hotRoutines,
+  MAP_SIDE, rowLabels, tierCount, tierText } from "../../web/inside-micro.ts";
+import { T1_WORDS_BYTES, T1_WORDS_MAGIC, T1Words } from "../../web/t1-words.ts";
 import { tabAfter, VIEW_TABS } from "../../web/inside-view.ts";
 import { CONTROL_WORDS, LABELS_IDENTITY, MicroLabels } from "../../web/micro-labels.ts";
 
@@ -130,4 +131,46 @@ test("the tab row's keys: Left and Right move and wrap, Home and End go to the e
   assert.equal(tabAfter("microcode", "Home"), "lisp");
   assert.equal(tabAfter("lisp", "End"), "speed");
   assert.equal(tabAfter("lisp", "Enter"), null);
+});
+
+/* A compiled-word set for an all-zero digest with the given words compiled. */
+function compiledSet(words) {
+  const bytes = new Uint8Array(T1_WORDS_BYTES);
+  bytes.set(Array.from(T1_WORDS_MAGIC, (c) => c.charCodeAt(0)));
+  for (const word of words) bytes[T1_WORDS_MAGIC.length + 32 + (word >>> 3)] |= 1 << (word & 7);
+  return T1Words.parse(bytes, "0".repeat(64));
+}
+
+/* A compiled-word set with every word compiled but the given ones. */
+const allBut = (declined) =>
+  compiledSet(Array.from({ length: 16384 }, (_, word) => word).filter((word) => !declined.includes(word)));
+
+test("the declined words are those the set does not hold, in address order", () => {
+  assert.deepEqual(declinedWords(allBut([0o37777, 5, 0o1234])), [5, 0o1234, 0o37777]);
+  assert.deepEqual(declinedWords(allBut([])), []);
+  assert.equal(declinedWords(compiledSet([])).length, 16384);
+});
+
+test("a word's outline stands at its cell's corner as percentages of the map", () => {
+  assert.deepEqual(cellOrigin(0), { left: 0, top: 0 });
+  assert.deepEqual(cellOrigin(0o200 * 3 + 0o17), { left: (15 / 128) * 100, top: (3 / 128) * 100 });
+  assert.deepEqual(cellOrigin(0o37777), { left: (127 / 128) * 100, top: (127 / 128) * 100 });
+});
+
+test("the list names the declined words with their routines when the labels are loaded, and caps its length", () => {
+  const labels = MicroLabels.parse(new TextEncoder().encode([LABELS_IDENTITY, "00000 START", "00010 NEXT", ""].join("\n")));
+  assert.equal(declinedList([], null), "Run by the emulator: no words.");
+  assert.equal(declinedList([0o5], null), "Run by the emulator: 1 word: 00005");
+  assert.equal(declinedList([0o5, 0o13], labels), "Run by the emulator: 2 words: 00005 START+5, 00013 NEXT+3");
+  const many = Array.from({ length: DECLINED_SHOWN + 3 }, (_, n) => n);
+  const text = declinedList(many, null);
+  assert.match(text, new RegExp(`^Run by the emulator: ${many.length} words: `));
+  assert.ok(text.endsWith(", and 3 more"), text);
+});
+
+test("the readout names a word's tier and the count line counts the compiled words", () => {
+  const words = compiledSet([3, 4, 0o37777]);
+  assert.equal(tierText(words, 3), "compiled by T1");
+  assert.equal(tierText(words, 5), "run by the emulator");
+  assert.equal(tierCount(words), "T1 compiles 3 of 16384 words.");
 });

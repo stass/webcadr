@@ -83,3 +83,6 @@ export const SOURCE_ARCHIVE: SourceArchive = {
   "licenseText": "assets/COPYING.AGPL-3.0.txt",
   "upstream": "https://tumbleweed.nu/system-100-0-release/sys-100-0.tar.gz"
 };
+
+/* T1's module's SHA-256 alone, which the page checks the compiled-word set against (web/t1-words.ts) without bundling the manifest. */
+export const T1_SHA256 = "99d9486f7bdb3879138af72f80c75c7b6aec8135bd00de87d0b1ac2d5523bba5";

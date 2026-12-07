@@ -12,12 +12,11 @@
 // are exported for the unit tests.
 
 import { MemoryView } from "./inside-memory.ts";
-import { MicroView } from "./inside-micro.ts";
+import { type MicroLoads, MicroView } from "./inside-micro.ts";
 import { RegistersView } from "./inside-regs.ts";
 import type { FunctionRow } from "./inside-profile.ts";
 import { GC_WORK, Timeline, type TimelinePoint } from "./inside-timeline.ts";
 import type { RunStatus } from "./machine.ts";
-import type { MicroLabels } from "./micro-labels.ts";
 import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
 import { CADR_STEPS_PER_SECOND, speedText } from "./speed.ts";
 
@@ -278,11 +277,12 @@ export class InsideView implements InsideSink {
   private collectorAt: number | null = null;
 
   /*
-   * loadLabels fetches and checks the microcode's routine names
-   * (web/micro-labels.ts); typeGcOn types the Memory tab's form into the
+   * loads fetches and checks the Microcode tab's page material, the
+   * routine names (web/micro-labels.ts) and the compiled words
+   * (web/t1-words.ts); typeGcOn types the Memory tab's form into the
    * machine and is called only from its Type it button.
    */
-  constructor(document: Document, loadLabels: () => Promise<MicroLabels>, typeGcOn: () => void) {
+  constructor(document: Document, loads: MicroLoads, typeGcOn: () => void) {
     this.document = document;
     const graph = (id: string): Graph => {
       const svg = find<SVGSVGElement>(document, id);
@@ -305,7 +305,8 @@ export class InsideView implements InsideSink {
       columns: find(document, "micro-columns"), promBar: find(document, "micro-prom-bar"), prom: find(document, "micro-prom"),
       readout: find(document, "micro-readout"), caption: find(document, "micro-caption"), names: find(document, "micro-names"),
       routines: find(document, "micro-routines"), railMap: find(document, "rail-micro"), railCaption: find(document, "rail-micro-top"),
-    }, shareText, loadLabels);
+      marks: find(document, "micro-marks"), tierNote: find(document, "micro-tier-note"), tierList: find(document, "micro-tier-list"),
+    }, shareText, loads);
     this.registers = new RegistersView(document, {
       macro: find(document, "regs-macro"), macroAge: find(document, "regs-macro-age"),
       processor: find(document, "regs-processor"), processorAge: find(document, "regs-processor-age"), stack: find(document, "regs-stack"),
@@ -348,6 +349,8 @@ export class InsideView implements InsideSink {
   }
 
   status(status: RunStatus, at: number): void {
+    /* Steps run in compiled microcode show that the core holds T1's module for the loaded control store. */
+    if (status.tier === 1 && status.compiledSteps > 0n) this.micro.compiledRuns();
     this.run = status;
     const last = this.last;
     this.last = { at, steps: status.steps, icount: status.icount, compiled: status.compiledSteps };

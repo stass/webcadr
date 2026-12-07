@@ -31,6 +31,8 @@ import { runNotice } from "./demos.ts";
 import { GC_ON_FORM } from "./inside-memory.ts";
 import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
 import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
+import { T1_SHA256 } from "./asset-manifest.ts";
+import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { railFits, screenScale, storedRendering } from "./screen.ts";
 
@@ -161,7 +163,7 @@ const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userA
 let suspendChoice = autoSuspendChoice(readSetting(SUSPEND_KEY));
 
 /* The Inside view's rail and view (web/inside-view.ts); web/page.ts feeds it, and the code by fit() below lays it out. */
-const insideView = new InsideView(document, loadLabels, () => typeAndShow(GC_ON_FORM));
+const insideView = new InsideView(document, { labels: loadLabels, t1Words: loadT1Words }, () => typeAndShow(GC_ON_FORM));
 
 /*
  * The microcode's routine names, page material beside the page (web/micro-labels.ts), fetched the first time the
@@ -171,6 +173,13 @@ async function loadLabels(): Promise<MicroLabels> {
   const response = await fetch(new URL(LABELS_FILE, location.href), { mode: "same-origin", cache: "no-cache" });
   if (!response.ok) throw new Error(`${LABELS_FILE}: ${response.status} ${response.statusText}`);
   return MicroLabels.parse(new Uint8Array(await response.arrayBuffer()));
+}
+
+/* The words T1's module compiles (docs/inside-view.md 7.2), checked against the module's pinned SHA-256. */
+async function loadT1Words(): Promise<T1Words> {
+  const response = await fetch(new URL(T1_WORDS_FILE, location.href), { mode: "same-origin", cache: "no-cache" });
+  if (!response.ok) throw new Error(`${T1_WORDS_FILE}: ${response.status} ${response.statusText}`);
+  return T1Words.parse(new Uint8Array(await response.arrayBuffer()), T1_SHA256);
 }
 
 const page = new Page({

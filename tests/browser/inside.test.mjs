@@ -217,6 +217,37 @@ for (const name of ["1600x900", "1920x1080"]) {
       assert.ok(drawn.names.slice(0, 3).every((name) => /^[\x21-\x7e]+$/.test(name)), JSON.stringify(drawn));
       assert.match(drawn.label, /heaviest /);
       assert.match(drawn.note, /microcode 323/);
+
+      /*
+       * The words T1 leaves to the emulator (docs/inside-view.md 7.2): once T1's module is offered and its compiled words
+       * are checked, the caption counts the compiled words, the list names the rest, and the map outlines them.
+       */
+      const [count, list] = await waitFor("the compiled words", () => page.evaluate(() => {
+        const note = document.getElementById("micro-tier-note");
+        const names = document.getElementById("micro-tier-list");
+        return note.hidden || names.hidden ? undefined : [note.textContent, names.textContent];
+      }), { timeout: 60_000 });
+      const compiled = Number(/^T1 compiles (\d+) of 16384 words\.$/.exec(count)?.[1]);
+      const declined = Number(/^Run by the emulator: (\d+) words?: /.exec(list)?.[1]);
+      assert.ok(compiled > 0 && declined > 0, `${count} / ${list}`);
+      assert.equal(compiled + declined, 16384, "the compiled and the declined words are the whole control store");
+      const outlined = await page.evaluate(() => {
+        const map = document.getElementById("micro-map").getBoundingClientRect();
+        return Array.from(document.querySelectorAll("#micro-marks span"), (mark) => {
+          const box = mark.getBoundingClientRect();
+          return { inside: box.left >= map.left - 1 && box.right <= map.right + 1 && box.top >= map.top - 1 && box.bottom <= map.bottom + 1,
+            width: box.width, outline: getComputedStyle(mark).outlineWidth };
+        });
+      });
+      assert.equal(outlined.length, Math.min(declined, 32), "the map outlines each listed word");
+      assert.ok(outlined.every((m) => m.inside && m.width > 0 && m.outline === "1px"), JSON.stringify(outlined));
+      assert.match(await page.getAttribute("#micro-map", "aria-label"), new RegExp(`the ${declined} words the emulator runs are outlined`));
+      await page.hover("#micro-map", { position: { x: 120, y: 60 } });
+      assert.match(await page.textContent("#micro-readout"), /^[0-7]{5} .*(compiled by T1|run by the emulator)$/);
+      if (process.env.SCREENSHOTS !== undefined && name === "1920x1080") {
+        await page.waitForTimeout(1_000);
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-micro-declined-${name}.png`) });
+      }
       if (process.env.SCREENSHOTS !== undefined) {
         await page.hover("#micro-map", { position: { x: 120, y: 60 } });
         await page.waitForTimeout(1_000);

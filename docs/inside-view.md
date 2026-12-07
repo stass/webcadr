@@ -700,14 +700,42 @@ the listing is under the table.
 * **Top routines.** Beside the map, the 16 heaviest routines by summed
   weight, as a table. A click on a routine selects it and the rest of the
   map fades; a click on a cell selects its routine in the table.
-* **Tiers.** A switch draws the words T1 compiled with a blue-grey mark,
-  so the map shows whether the hot words are the compiled ones. The set of
-  compiled addresses comes from the module's build: the module's element
-  segment has one slot a control-store word, a compiled word's holding
-  its block and any other word's the declining function, and
-  `lm dev compile --report` writes the set as a file. The caption under
-  the map names the tier and, under T1, the share of steps run in
-  compiled microcode.
+* **Tiers.** Under T1, the words T1's module does not compile, which
+  the emulator runs, are outlined on the map: each has a ring one CSS
+  pixel wide just outside its cell, in blue, so the word's own heat stays
+  visible inside it and the ring reads on the paper, the amber and the
+  dark end of the ramp alike. Almost every word is compiled, so a tint
+  for the compiled words would show nothing; the words left over are the
+  few that carry information. Under the map, a count line counts the
+  set ("T1 compiles N of 16384 words.") and a line lists the others
+  ("Run by the emulator: 5 words: 01234 NAME+3, ..."), each with its
+  address and, when the routine names are loaded, its routine and offset;
+  the map outlines and the list names at most 32 of them, and the list
+  counts the rest. The readout ends each word with "compiled by T1" or
+  "run by the emulator", which with the list and the map's label is the
+  text alternative. The marks are always drawn once the set is loaded, they
+  change at once, with no transition, so reduced motion changes nothing. The caption under the map names the tier and, under T1, the
+  share of steps run in compiled microcode.
+
+The compiled set comes from the module's build. `lm dev compile
+--report` writes a line for each compiled word (the module's element
+segment has one slot a control-store word, a compiled word's holding its
+block), and `tools/gen-t1-words` turns the report of the control-store
+compile, whose module is byte for byte the one served, into
+`ucode-compiled-323.bin`, page material beside `ucode-labels-323.txt`:
+the magic `LMT1SET1`, the module's SHA-256, then one bit a word, word a
+at byte a / 8, bit a % 8, 2,088 bytes in all. The page asks for the set
+once the machine has run steps in compiled microcode, which the core
+does only when it holds the module for the loaded control store, and, as
+untrusted input, uses it only when it is exactly that long, starts with
+the magic and names the SHA-256 the asset manifest pins for the module,
+the bytes the worker checked and loaded. Under T0 (a failed load,
+`?tier=0`, a control store the module was not compiled for), and for a
+new machine until it runs compiled microcode, the marks, the count
+line and the list are absent; a set that fails its checks leaves them
+absent, and the count line says why. The file is derived from the
+release's microcode, so the licences page gives it the release's
+notice and corresponding source beside the routine names'.
 
 A micro-PC is named by the label with the greatest address not above it
 in `ucode-labels.txt`, which the page serves beside itself as
@@ -824,7 +852,7 @@ Colour carries two things and nothing else.
 * **Heat** runs from `--paper` (no samples) through `--latch`, the amber
   of a latched key, to `--latch-ink`, in luminance order, so it reads
   without colour vision. Amber is also the lit lamp.
-* **Kind** (a frame's status, a region's space type, a compiled word) uses
+* **Kind** (a frame's status, a region's space type) uses
   the keycaps' families, which the stylesheet holds: putty, charcoal,
   brick and blue-grey, with paper for free. Each kind also has its name in
   the legend and in the hover, so colour is never the only carrier.
@@ -916,7 +944,7 @@ built page, and the bound is 4 ms.
 | A new machine starts (Reset, Cold boot, Boot image) | The profile and the timeline are cleared; the page sends its watch to the new worker once it reports started |
 | The PROM is running | No Lisp rows; the PROM bar is full; the processor's board as usual |
 | The control store has no microload record | Every slice is missed; the Lisp, Registers and Memory tabs say the microcode is not one the profile knows; the map shows addresses without names |
-| T1's module is absent | The tier switch is absent; the Speed tab says the machine runs T0 |
+| T1's module is absent | The marks, the count line and the list of words the emulator runs are absent; the Speed tab says the machine runs T0 |
 | A word is not resident, unavailable or fails a check | The function-name table's name for a not-resident FEF on the release disk (section 3.4), else the kind and address for a name, "not in memory" for a listing line, the part without that row |
 | A part is absent from a snapshot | Its latest valid reading, marked with its age once two seconds old |
 | The probe budget of a call is spent | What was read; the rest absent |
@@ -1025,7 +1053,7 @@ order follows what each part depends on.
    three graphs; the Lisp tab's table; the rail's Speed and Now running.
    I1, I3 and I5 run here.
 2. **Microcode.** The map, the rail's small map, the top routines and the
-   tier switch, with `ucode-labels.txt`. I2 and I7 run here.
+   words the emulator runs, with `ucode-labels.txt`. I2 and I7 run here.
 3. **Registers and Memory.** The two boards; the Counts, Collector, Frames
    and Areas parts; the page map, the region map, the collector's line and
    Type it, the graphs and counters; the rail's lamp; the flips on every
@@ -1048,7 +1076,6 @@ Parts 2 to 4 do not depend on each other.
 | `BUDGET`-stop samples under T1 | Stand for the steps taken | I7: section 13's comparison with T0's exact counts | The map carries the caption of section 3.2 |
 | The collector at a flip | Confirmed by I8 (the note, 4a), with the flip taken from the generation number and the work counters' resets (section 3.5) | I8: the note's run, `(si:gc-on)` and a consing loop from the checkpoint | Closed |
 | Decay | Halves in 4 seconds of running time | By eye, on the page | 4 seconds stands |
-| T1's build records the set of compiled addresses | It does: the module's element segment, and `lm dev compile --report` | Reading the module's build output | The tier switch is absent; the caption gives the tier's share |
 
 ## 16. Open decisions
 

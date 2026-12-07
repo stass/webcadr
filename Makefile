@@ -537,11 +537,15 @@ web-release: web web-checkpoint web-t1
 # and checked against its pin, web/t1-module.json, whose size and SHA-256
 # the manifest gives the page. pin-t1-module pins a module an emitter
 # change has changed, from MCR1's control-store form, which needs no disk
-# and gives the same bytes (t1-module checks that they are).
+# and gives the same bytes (t1-module checks that they are). Beside the page
+# goes the set of words the module compiles (tools/gen-t1-words,
+# docs/inside-view.md 7.2), from the emitter report of the control-store
+# compile, whose module is the one served.
 web-t1: t1-module
 	$(RUBY) tools/check-t1-pin web/t1-module.json $(T1_MODULE)
 	@mkdir -p $(WEB_DIR)/assets
 	cp $(T1_MODULE) $(WEB_DIR)/assets/lm-t1.wasm
+	$(RUBY) tools/gen-t1-words $(T1_MODULE) $(T1_REPORT) $(WEB_DIR)/ucode-compiled-323.bin
 
 pin-t1-module: $(LM_BIN)
 	@mkdir -p $(T1_WORK)
@@ -600,10 +604,12 @@ listener-checkpoint-build:
 # T1's module (docs/design-ucode-compiler.md 6.5): emitted by two boots of
 # the release disk, which must give the same bytes, the same as the
 # control-store form gives for MCR1's committed contents, and validated
-# against WebAssembly 1.0. lm dev compile refuses a module over the bound,
-# which fails the build.
+# against WebAssembly 1.0; the control-store compile also writes its
+# report (T1_REPORT), the compiled words web-t1 serves. lm dev compile
+# refuses a module over the bound, which fails the build.
 T1_WORK   := $(BUILD)/t1
 T1_MODULE := $(T1_WORK)/lm-t1.wasm
+T1_REPORT := $(T1_WORK)/report.txt
 T1_COMPILE = $(LM_BIN) dev compile --prom tests/fixtures/100/microload/promh.mcr
 
 # The release disk is decompressed into a private directory that mktemp
@@ -613,14 +619,14 @@ t1-module: $(LM_BIN)
 	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
 		echo "t1-module: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
 	@mkdir -p $(T1_WORK)
-	rm -f $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm $(T1_WORK)/mcr1.wasm $(T1_MODULE)
+	rm -f $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm $(T1_WORK)/mcr1.wasm $(T1_MODULE) $(T1_REPORT)
 	disk=$$(mktemp -d "$(T1_WORK)/disk.XXXXXX") || exit 1; \
 	trap 'rm -f "$$disk/disk.img"; rmdir "$$disk"' EXIT; \
 	trap 'exit 1' HUP INT TERM; \
 	gzip -dc "$(LM_SOURCES)/disk-sys-100-0.img.gz" > "$$disk/disk.img" && \
 	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/first.wasm && \
 	$(T1_COMPILE) --disk "$$disk/disk.img" -o $(T1_WORK)/second.wasm
-	$(LM_BIN) dev compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/mcr1.wasm
+	$(LM_BIN) dev compile --control-store tests/fixtures/100/microload/mcr1.imem -o $(T1_WORK)/mcr1.wasm --report $(T1_REPORT)
 	cmp $(T1_WORK)/first.wasm $(T1_WORK)/second.wasm
 	cmp $(T1_WORK)/first.wasm $(T1_WORK)/mcr1.wasm
 	$(WASM_TOOLS) validate --features=-all,wasm1 $(T1_WORK)/first.wasm
