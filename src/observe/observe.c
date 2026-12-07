@@ -16,6 +16,7 @@
 #include "lm/fef.h"
 #include "lm/fef_layout.h"
 #include "lm/objects.h"
+#include "lm/objects_table.h"
 #include "lm/word.h"
 
 /* A word's pointer as a virtual address: its low LM_MAPPED_BITS bits. */
@@ -107,6 +108,7 @@ typedef struct reader {
 	bool pht_usable;
 	uint32_t pht_base, pht_limit, pht_mask;
 	uint32_t probes;
+	uint32_t limit; /* searches stop at this many probes: the call's budget, or a reading's own bound below it */
 	seen_t seen[SEEN_PAGES];
 	uint32_t seen_count;
 	uint32_t seen_next;
@@ -176,7 +178,8 @@ check_page_hash_table(reader_t *r)
  * The page hash table's search (note section 1): from the hash, every
  * second word, wrapping at the length, until an entry that is not valid
  * (not resident) or one for the page. Each probe is charged to the
- * call's budget, and one search makes at most LM_OBSERVE_PROBE_CAP.
+ * call's budget, no probe is made past the reader's limit, and one search
+ * makes at most LM_OBSERVE_PROBE_CAP.
  */
 static where_t
 search_page_hash_table(reader_t *r, uint32_t v, uint32_t *frame)
@@ -190,7 +193,7 @@ search_page_hash_table(reader_t *r, uint32_t v, uint32_t *frame)
 	for (uint32_t n = 0; n < LM_OBSERVE_PROBE_CAP; n++) {
 		uint32_t w1, w2;
 
-		if (r->probes >= LM_OBSERVE_PROBE_BUDGET)
+		if (r->probes >= r->limit)
 			return WHERE_UNAVAILABLE;
 		r->probes++;
 		if (physical_word(r, r->pht_base + h, &w1) != WHERE_OK)
@@ -749,12 +752,60 @@ processor_part(const reader_t *r, writer_t *w)
 		put32(w, m->spc[i]);
 }
 
-/* One walk of the Listing part: where the rows go, how many there are, whether one did not fit. */
+/*
+ * One walk of the Listing part: where the rows go, how many there are and
+ * whether one did not fit; the call's reader, and the reader the callee
+ * names use, a copy of it with its own remembered pages and limit, with the
+ * probes the names have spent.
+ */
 typedef struct listing_walk {
 	writer_t *w;
 	uint32_t rows;
 	bool cut;
+	reader_t *r;
+	reader_t names;
+	uint32_t name_probes;
 } listing_walk_t;
+
+/*
+ * The Listing part's namer (lm_fef_namer_t; 3.3). It names an operand
+ * whose word is an external-value-cell pointer to a symbol's function
+ * cell, word 2: the symbol is two words before it, and symbol_name reads
+ * its print name, refusing a word 0 that is not a symbol header. Any other
+ * word, a name not read and one longer than `size` get no name (0).
+ *
+ * The names read through their own copy of the reader, so they never
+ * disturb the pages the rows remember or the rows' limit. Its probes are
+ * charged to the call, and its limit is the call's budget or the names'
+ * own, LM_OBSERVE_LISTING_NAME_PROBES for the listing, whichever is less.
+ */
+static size_t
+callee_name(void *ctx, lm_q_t word, char *name, size_t size)
+{
+	listing_walk_t *l = ctx;
+	reader_t *n = &l->names;
+	const uint32_t cell = WORD_ADDRESS(word);
+	const uint32_t start = l->r->probes;
+	const uint32_t room = start < l->r->limit ? l->r->limit - start : 0;
+	const uint32_t left =
+	    l->name_probes < LM_OBSERVE_LISTING_NAME_PROBES ? LM_OBSERVE_LISTING_NAME_PROBES - l->name_probes : 0;
+	text_t t = {.length = 0};
+	where_t where;
+
+	if (lm_q_data_type(word) != LM_DTP_EXTERNAL_VALUE_CELL_POINTER || cell < LM_OBJ_SYMBOL_FUNCTION_WORD ||
+	    left == 0)
+		return 0;
+	n->probes = start;
+	n->limit = start + (left < room ? left : room);
+	where = symbol_name(n, lm_q_make(LM_CDR_NORMAL, LM_DTP_SYMBOL, cell - LM_OBJ_SYMBOL_FUNCTION_WORD), &t);
+	l->name_probes += n->probes - start;
+	l->r->probes = n->probes;
+	if (where != WHERE_OK || t.cut || t.length > size)
+		return 0;
+	for (uint32_t i = 0; i < t.length; i++)
+		name[i] = t.bytes[i];
+	return t.length;
+}
 
 /*
  * A Listing row: the PC, the PC after the instruction, the line's length,
@@ -812,10 +863,10 @@ listing_end(lm_fef_error_t error, bool opened)
  * the walk ended (lm_observe_listing_end_t), the start and limit PCs, the
  * FEF's name status, length and bytes, the number of rows, then a row per
  * instruction from the start PC (listing_row), each line as
- * lm_fef_format_line writes it. Every word is read through this call's
- * budgeted reader, so the rows of a FEF partly paged out end where its
- * first unreadable halfword lies, and nothing is fetched. Returns whether
- * the rows were cut.
+ * lm_fef_format_line writes it with callee_name. Every word is read through
+ * this call's budgeted reader, so the rows of a FEF partly paged out end
+ * where its first unreadable halfword lies, and nothing is fetched. Returns
+ * whether the rows were cut.
  */
 static bool
 listing_part(reader_t *r, uint32_t selected, writer_t *w)
@@ -825,14 +876,15 @@ listing_part(reader_t *r, uint32_t selected, writer_t *w)
 	lm_fef_error_t error = lm_fef_open((lm_word_reader_t){.read = name_read, .ctx = &n}, selected, &fef);
 	const bool opened = error == LM_FEF_OK;
 	writer_t head = *w;
-	listing_walk_t walk = {.w = w};
+	listing_walk_t walk = {.w = w, .r = r, .names = *r};
+	const lm_fef_namer_t namer = {.name = callee_name, .ctx = &walk};
 	lm_observe_name_t status = LM_OBSERVE_NAME_ABSENT;
 	text_t t = {.length = 0};
 
 	w->used += LISTING_BYTES; /* the head is written once the rows are known */
 	if (opened) {
 		status = name_status(name_of(r, fef.name, 0, &t), &t);
-		error = lm_fef_disassemble(&fef, listing_row, &walk);
+		error = lm_fef_disassemble(&fef, &namer, listing_row, &walk);
 	}
 
 	put32(&head, selected);
@@ -861,7 +913,10 @@ lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t part
 	/* Macro-level parts need a boundary; the A-memory addresses need the record. */
 	const lm_cadr_microload_t *boundary = lm_cadr_boundary_held(m);
 	const lm_cadr_microload_t *held = lm_cadr_fetch_held(m->fetch);
-	reader_t r = {.m = m, .physical = physical, .memory_words = physical->frames * LM_CADR_PAGE_WORDS};
+	reader_t r = {.m = m,
+	              .physical = physical,
+	              .memory_words = physical->frames * LM_CADR_PAGE_WORDS,
+	              .limit = LM_OBSERVE_PROBE_BUDGET};
 	writer_t w = {.out = out, .capacity = capacity, .used = LM_OBSERVE_HEAD_BYTES};
 	uint32_t present = 0, cut = 0;
 	check_page_hash_table(&r);

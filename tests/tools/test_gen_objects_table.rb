@@ -28,6 +28,7 @@ class TestGenObjectsTable < Minitest::Test
      "#define LM_AREA_MACRO_COMPILED_PROGRAM 38", "#define LM_OBJ_AREA_TABLE_AREA 14",
      "#define LM_OBJ_THREAD_TABLE_AREA 12", "#define LM_OBJ_CHAIN_END_POS 24",
      "#define LM_OBJ_REPRESENTATION_POS 16", "#define LM_OBJ_FEF_LENGTH_WORD 1",
+     "#define LM_OBJ_SYMBOL_PRINT_NAME_WORD 0", "#define LM_OBJ_SYMBOL_FUNCTION_WORD 2",
      "#define LM_OBJ_STRING_ARRAY_TYPE 9"].each { assert_includes out, _1 }
     first_word = rules(out, "first_word")
     assert_equal "{ LM_OBJ_SYMBOL, 5, 0, true },", first_word[4]

@@ -172,9 +172,25 @@ lm_fef_error_t lm_fef_fetch(const lm_fef_t *fef, uint32_t pc, uint16_t *out);
  */
 lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op);
 
+/* The longest name a namer gives an operand's word. */
+#define LM_FEF_NAME_MAX 64
+
+/*
+ * Names the word a FEF operand addresses (docs/inside-view.md 3.3): writes
+ * at most `size` (LM_FEF_NAME_MAX) printable ASCII characters to `name` and
+ * returns how many, or 0 for no name. A count above `size` is no name.
+ */
+typedef struct lm_fef_namer {
+	size_t (*name)(void *ctx, lm_q_t word, char *name, size_t size);
+	void *ctx;
+} lm_fef_namer_t;
+
 /*
  * Enough for any line lm_fef_format_line writes: at most 9 PC digits, an
- * instruction under 128 bytes (decode tests) and one annotation.
+ * instruction under 128 bytes (decode tests) and one annotation: a fixed
+ * header word's 1-digit index and name of at most 21 characters, or an
+ * index of at most 4 digits, then an operand's name of at most
+ * LM_FEF_NAME_MAX: 234 bytes at most.
  */
 #define LM_FEF_LINE_MAX 256
 
@@ -182,10 +198,12 @@ lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op);
  * Formats the instruction at `pc` as one disassembly line without a
  * newline: the PC in octal, two spaces, the instruction as lm_insn_format
  * prints it, then the FEF's annotations, each after " ; ": the word a FEF
- * operand addresses (the header word's name for a fixed header word, its
- * data type and pointer, or that it is outside the FEF or unreadable), and a
- * branch target outside the code. A truncated instruction prints its first
- * halfword and " ; truncated".
+ * operand addresses (the header word's name for a fixed header word, then
+ * the name `namer` gives the word or else its data type and pointer, or
+ * that it is outside the FEF or unreadable), and a branch target outside
+ * the code. A truncated instruction prints its first halfword and
+ * " ; truncated". `namer` may be NULL: every operand then shows its data
+ * type and pointer, and no word but the FEF's is read.
  *
  * Writes into `buf` as lm_insn_format does, stores the line's full length
  * in *len and the PC of the next instruction in *next. Returns LM_FEF_OK,
@@ -193,7 +211,8 @@ lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op);
  * LM_FEF_EPC or LM_FEF_EREAD (the line is empty; *len is 0).
  */
 lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
-    char *buf, size_t size, size_t *len, uint32_t *next);
+    const lm_fef_namer_t *namer, char *buf, size_t size, size_t *len,
+    uint32_t *next);
 
 /*
  * Called with each line, NUL-terminated and without a newline, its
@@ -205,13 +224,14 @@ typedef int (*lm_fef_line_t)(void *ctx, uint32_t pc, uint32_t next, const char *
 /*
  * Disassembles the FEF from the start PC to the limit PC, one line per
  * instruction, every halfword accounted for: an undefined or invalid
- * encoding is printed with its mark like any other. Returns LM_FEF_OK
- * after the last line, LM_FEF_ETRUNCATED after the line of a truncated
- * last instruction, LM_FEF_ESTOPPED when `emit` stopped it, or
- * LM_FEF_EREAD when a halfword could not be read.
+ * encoding is printed with its mark like any other, and each line is
+ * formatted with `namer` (NULL for none) as lm_fef_format_line does.
+ * Returns LM_FEF_OK after the last line, LM_FEF_ETRUNCATED after the line
+ * of a truncated last instruction, LM_FEF_ESTOPPED when `emit` stopped it,
+ * or LM_FEF_EREAD when a halfword could not be read.
  */
-lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef, lm_fef_line_t emit,
-    void *ctx);
+lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef,
+    const lm_fef_namer_t *namer, lm_fef_line_t emit, void *ctx);
 
 /* A short English description of an error. */
 const char *lm_fef_strerror(lm_fef_error_t error);

@@ -93,6 +93,7 @@ typedef enum lm_observe_listing_end {
 #define LM_OBSERVE_PROBE_CAP    16384u /* probes for one search */
 #define LM_OBSERVE_REGIONS      256u   /* the image's region tables */
 #define LM_OBSERVE_LISTING_LINES 512u  /* the Listing part's rows (docs/inside-view.md 4.3) */
+#define LM_OBSERVE_LISTING_NAME_PROBES 4096u /* probes for one listing's callee names (3.3); provisional (I6) */
 
 /*
  * Fills out[0, capacity) with the snapshot of the parts asked for and

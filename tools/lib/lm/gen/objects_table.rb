@@ -131,15 +131,17 @@ module LM
          define("BIGNUM_PLUS", bignum["plus"])]
       end
 
-      # The symbol's print-name word, and the strings' array type: the value
-      # of the array_types entry they name, which packs four characters a
-      # word, since print names are read a byte at a time.
+      # The symbol's print-name and function-cell words, and the strings'
+      # array type: the value of the array_types entry they name, which
+      # packs four characters a word, since print names are read a byte at
+      # a time.
       def symbol_and_strings(table)
         strings = table["strings"]
-        print_name = table.dig("symbol", "cells").find { _1["name"] == "print_name" }
+        cell = ->(name) { table.dig("symbol", "cells").find { _1["name"] == name }.fetch("word") }
         type = table.dig("array_types", "entries").find { _1["name"] == strings["array_type"] }
         ["/* The symbol layout and string packing (strata/objects.dl objects_symbol_words, objects_cell, objects_strings) */",
-         define("SYMBOL_PRINT_NAME_WORD", print_name["word"]),
+         define("SYMBOL_PRINT_NAME_WORD", cell.("print_name")),
+         define("SYMBOL_FUNCTION_WORD", cell.("function")),
          define("STRING_ARRAY_TYPE", type["value"]), define("STRING_CHARS_PER_WORD", strings["elements_per_q"])]
       end
 

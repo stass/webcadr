@@ -11,7 +11,10 @@
  * read, and with no data no address can. So a few hundred bytes describe
  * a FEF of up to MAX_WORDS words, and a walk stays short. Every FEF the
  * reader accepts is disassembled to the end, each line checked to be
- * whole and each PC to be inside the code and increasing.
+ * whole and each PC to be inside the code and increasing. Every operand
+ * word with an even pointer is named with a name of LM_FEF_NAME_MAX
+ * characters, so the length check covers the longest annotation; the
+ * others keep the data type and pointer form.
  */
 
 #include <stddef.h>
@@ -45,6 +48,22 @@ fuzz_read(void *ctx, uint32_t vaddr, lm_q_t *out)
 	return 0;
 }
 
+/*
+ * A namer that names an operand word with an even pointer with the longest
+ * name a namer may give, and gives the others no name.
+ */
+static size_t
+longest_name(void *ctx, lm_q_t word, char *name, size_t size)
+{
+	(void)ctx;
+	if ((lm_q_pointer(word) & 1u) != 0 || size < LM_FEF_NAME_MAX)
+		return 0;
+	memset(name, 'N', LM_FEF_NAME_MAX);
+	return LM_FEF_NAME_MAX;
+}
+
+static const lm_fef_namer_t namer = {longest_name, NULL};
+
 /* The walk so far: the FEF and the PC of the last line, or none yet. */
 typedef struct walk {
 	const lm_fef_t *fef;
@@ -67,7 +86,7 @@ check_line(void *ctx, uint32_t pc, uint32_t next, const char *line)
 	if (pc < w->fef->start_pc || pc >= w->fef->limit_pc ||
 	    (w->started && pc <= w->last_pc) || next <= pc || next > w->fef->limit_pc)
 		__builtin_trap();
-	(void)lm_fef_format_line(w->fef, pc, NULL, 0, &len, &formatted);
+	(void)lm_fef_format_line(w->fef, pc, &namer, NULL, 0, &len, &formatted);
 	if (len >= LM_FEF_LINE_MAX || strlen(line) != len || formatted != next)
 		__builtin_trap();
 	w->last_pc = pc;
@@ -93,7 +112,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (lm_fef_open((lm_word_reader_t){fuzz_read, &f}, f.base, &fef) == LM_FEF_OK) {
 		walk_t w = {&fef, 0, 0};
 
-		(void)lm_fef_disassemble(&fef, check_line, &w);
+		(void)lm_fef_disassemble(&fef, &namer, check_line, &w);
 	}
 	return 0;
 }

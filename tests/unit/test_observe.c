@@ -928,6 +928,215 @@ LM_TEST(observe_listing_says_why_it_has_no_rows_or_stops_short)
 	LM_CHECK(l.rows == 100u && get32(record + 8) == 0);
 }
 
+/* CALL D-PDL FEF|i (lm disasm prints 040061 as CALL D-PDL FEF|61). */
+#define CALL_PDL_FEF(i) ((1u << 14) | (i))
+/* A callee symbol on SYM's page, its print name on NAME's. */
+#define CALLEE      02105700u
+#define CALLEE_NAME 01700600u
+/* An external-value-cell pointer to a symbol's function cell, word 2. */
+#define FUNCTION_CELL(symbol) lisp(LM_DTP_EXTERNAL_VALUE_CELL_POINTER, (symbol) + 2u)
+
+/*
+ * put_fef's FEF with a call at PC 15 whose operand, the header word
+ * %FEFHI-SV-BITMAP (FEF|4, not read by the FEF reader), holds `operand`,
+ * and the callee CALLEE named "CALLEE-FUNCTION".
+ */
+static void
+put_call(uint32_t operand)
+{
+	put_fef();
+	poke(FEF_FRAME, FEF + 7u, HALVES(MOVE_PDL_FEF(LM_FEFHI_FCTN_NAME), CALL_PDL_FEF(LM_FEFHI_SV_BITMAP)));
+	poke(FEF_FRAME, FEF + LM_FEFHI_SV_BITMAP, operand);
+	poke(SYM_FRAME, CALLEE, lisp(LM_DTP_SYMBOL_HEADER, CALLEE_NAME));
+	poke(SYM_FRAME, CALLEE + 2u, lisp(LM_DTP_FEF_POINTER, FEF));
+	poke_string(NAME_FRAME, CALLEE_NAME, "CALLEE-FUNCTION");
+}
+
+/* Row 1's text, the call, of a listing of FEF in a whole record. */
+static bool
+call_line(char text[LM_FEF_LINE_MAX])
+{
+	listing_t l;
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	return observe_listing(FEF, sizeof(record), &l) && l.rows == 8u &&
+	       listing_line(l.row, 1, &next_pc, text, &next) == FEF_START_PC + 1u;
+}
+
+LM_TEST(observe_listing_names_a_resident_callee)
+{
+	char text[LM_FEF_LINE_MAX];
+
+	LM_CHECK(rig() != NULL);
+	put_call(FUNCTION_CELL(CALLEE));
+	save_all();
+	LM_CHECK(call_line(text));
+	LM_CHECK(unchanged());
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: CALLEE-FUNCTION") == 0);
+	LM_CHECK(get32(record + 8) == 0);
+
+	/* The FEF's own name word, a symbol and not a function cell, keeps the slot form. */
+	listing_t l;
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(listing_line(l.row, 0, &next_pc, text, &next) == FEF_START_PC);
+	LM_CHECK(strcmp(text, "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 2105571") == 0);
+}
+
+LM_TEST(observe_listing_keeps_the_slot_form_for_a_callee_it_cannot_name)
+{
+	char text[LM_FEF_LINE_MAX];
+
+	/* The symbol's page is in neither the map nor the page hash table. */
+	LM_CHECK(rig() != NULL);
+	put_call(FUNCTION_CELL(AWAY_SYM));
+	LM_CHECK(call_line(text));
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 140002") == 0);
+
+	/* A pointer to the value cell, word 1: the word two before it is not a symbol header. */
+	put_call(lisp(LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CALLEE + 1u));
+	LM_CHECK(call_line(text));
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 2105701") == 0);
+
+	/* A name past LM_FEF_NAME_MAX characters. */
+	put_call(FUNCTION_CELL(CALLEE));
+	poke_string(NAME_FRAME, CALLEE_NAME, "C1234567890123456789012345678901234567890123456789012345678901234");
+	LM_CHECK(call_line(text));
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 2105702") == 0);
+}
+
+/*
+ * Every empty entry of the page hash table holds the dummy page, so a
+ * search for a page not entered never ends early. Call it after the last
+ * enter_page: in a full table enter_page would search forever.
+ */
+static void
+fill_page_hash_table(void)
+{
+	for (uint32_t h = 0; h < PHT_LIMIT; h += 2u)
+		if ((memory_words[PHT_BASE + h] & 0100u) == 0)
+			memory_words[PHT_BASE + h] = 0177777u << 8 | 0100u;
+}
+
+LM_TEST(observe_listing_keeps_the_slot_form_once_the_names_budget_is_spent)
+{
+	char text[LM_FEF_LINE_MAX];
+	listing_t l;
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	/*
+	 * With the table filled, a search for AWAY_SYM's page runs until a bound
+	 * stops it. The first call spends the names' budget; the second, CALLEE,
+	 * is then not named either.
+	 * The names' reader has not read CALLEE's page (it was copied before the
+	 * FEF's name was read), so this case alone does not show the budget
+	 * refuses a name that would cost no probe: the next test does.
+	 */
+	LM_CHECK(rig() != NULL);
+	put_call(FUNCTION_CELL(AWAY_SYM));
+	fill_page_hash_table();
+	poke(FEF_FRAME, FEF + 8u, HALVES(CALL_PDL_FEF(LM_FEFHI_FAST_ARG_OPT), 0)); /* in place of the long branch */
+	poke(FEF_FRAME, FEF + LM_FEFHI_FAST_ARG_OPT, FUNCTION_CELL(CALLEE));
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(l.rows == 9u && l.end == LM_OBSERVE_LISTING_COMPLETE && get32(record + 8) == 0);
+	LM_CHECK(listing_line(l.row, 1, &next_pc, text, &next) == FEF_START_PC + 1u);
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 140002") == 0);
+	LM_CHECK(listing_line(l.row, 2, &next_pc, text, &next) == FEF_START_PC + 2u);
+	LM_CHECK(strcmp(text, "20  040003        CALL D-PDL FEF|3 ; FEF|3 %FEFHI-FAST-ARG-OPT: dtp 11 pointer 2105702") == 0);
+	/* The names stopped at their own bound, below one search's cap. */
+	LM_CHECK(get32(record + 12) >= LM_OBSERVE_LISTING_NAME_PROBES && get32(record + 12) < LM_OBSERVE_PROBE_CAP);
+}
+
+LM_TEST(observe_listing_refuses_a_name_on_a_remembered_page_once_the_names_budget_is_spent)
+{
+	char text[LM_FEF_LINE_MAX];
+	listing_t l;
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	/*
+	 * CALLEE is named first, so the names' reader remembers its pages; the
+	 * call at PC 15 spends the names' budget on AWAY_SYM's; CALLEE at PC 16
+	 * would then cost no probe, and still keeps the slot form.
+	 */
+	LM_CHECK(rig() != NULL);
+	put_call(FUNCTION_CELL(CALLEE));
+	fill_page_hash_table();
+	poke(FEF_FRAME, FEF + 7u, HALVES(CALL_PDL_FEF(LM_FEFHI_SV_BITMAP), CALL_PDL_FEF(LM_FEFHI_FAST_ARG_OPT)));
+	poke(FEF_FRAME, FEF + 8u, HALVES(CALL_PDL_FEF(LM_FEFHI_SV_BITMAP), 0)); /* in place of the long branch */
+	poke(FEF_FRAME, FEF + LM_FEFHI_FAST_ARG_OPT, FUNCTION_CELL(AWAY_SYM));
+	LM_CHECK(observe_listing(FEF, sizeof(record), &l));
+	LM_CHECK(l.rows == 9u && l.end == LM_OBSERVE_LISTING_COMPLETE && get32(record + 8) == 0);
+	LM_CHECK(listing_line(l.row, 0, &next_pc, text, &next) == FEF_START_PC);
+	LM_CHECK(strcmp(text, "16  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: CALLEE-FUNCTION") == 0);
+	LM_CHECK(listing_line(l.row, 1, &next_pc, text, &next) == FEF_START_PC + 1u);
+	LM_CHECK(strcmp(text, "17  040003        CALL D-PDL FEF|3 ; FEF|3 %FEFHI-FAST-ARG-OPT: dtp 11 pointer 140002") == 0);
+	LM_CHECK(listing_line(l.row, 2, &next_pc, text, &next) == FEF_START_PC + 2u);
+	LM_CHECK(strcmp(text, "20  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 2105702") == 0);
+}
+
+/*
+ * A FEF over three pages: put_call's header and its code to PC 17 (words
+ * 0 to 8) end FEF's page, long branches fill the next page (frame 15),
+ * and one more ends the FEF on the page after (frame 0). lm_fef_open
+ * reads the FEF's last word, and decoding PC 16 reads PC 17, so the middle
+ * page is first read for PC 18's row.
+ */
+#define SPLIT_FEF       012330367u
+#define SPLIT_WORDS     (9u + LM_CADR_PAGE_WORDS + 1u)
+#define SPLIT_MID_FRAME 15u
+#define SPLIT_END_FRAME 0u
+
+static uint32_t
+split_frame(uint32_t i)
+{
+	if (i < 9u)
+		return FEF_FRAME;
+	if (i < 9u + LM_CADR_PAGE_WORDS)
+		return SPLIT_MID_FRAME;
+	return SPLIT_END_FRAME;
+}
+
+LM_TEST(observe_listing_reads_rows_past_a_spent_names_budget_with_the_calls_budget)
+{
+	char text[LM_FEF_LINE_MAX];
+	listing_t l;
+	const uint8_t *next;
+	uint32_t next_pc;
+
+	/*
+	 * The call at PC 15 spends the names' budget. The rows from PC 18 lie
+	 * on a page neither reader has read, found by a page hash table search
+	 * that the call's budget, not the names' spent one, still allows.
+	 */
+	LM_CHECK(((SPLIT_FEF + 9u) & 0377u) == 0 && ((SPLIT_FEF + SPLIT_WORDS - 1u) & 0377u) == 0);
+	LM_CHECK(rig() != NULL);
+	put_call(FUNCTION_CELL(AWAY_SYM));
+	enter_page(SPLIT_FEF + 9u, SPLIT_MID_FRAME);
+	enter_page(SPLIT_FEF + SPLIT_WORDS - 1u, SPLIT_END_FRAME);
+	fill_page_hash_table();
+	for (uint32_t i = 0; i < SPLIT_WORDS; i++) /* put_call's words 0 to 8, then long branches */
+		poke(split_frame(i), SPLIT_FEF + i,
+		     i < 9u ? memory_words[FEF_FRAME * LM_CADR_PAGE_WORDS + ((FEF + i) & 0377u)] : HALVES(LONG_BR, 0177776u));
+	poke(FEF_FRAME, SPLIT_FEF + LM_FEFHI_STORAGE_LENGTH, lisp(LM_DTP_FIX, SPLIT_WORDS));
+	LM_CHECK(observe_listing(SPLIT_FEF, sizeof(record), &l));
+	LM_CHECK(l.end == LM_OBSERVE_LISTING_COMPLETE && get32(record + 8) == 0);
+	/* PC 14, PC 15 and the long branch at PC 16 on FEF's page, one long branch a word of the middle page, one on the last. */
+	LM_CHECK(l.limit_pc == 2u * SPLIT_WORDS && l.rows == 3u + LM_CADR_PAGE_WORDS + 1u);
+	LM_CHECK(listing_line(l.row, 1, &next_pc, text, &next) == FEF_START_PC + 1u);
+	LM_CHECK(strcmp(text, "17  040004        CALL D-PDL FEF|4 ; FEF|4 %FEFHI-SV-BITMAP: dtp 11 pointer 140002") == 0);
+	LM_CHECK(listing_line(l.row, 3, &next_pc, text, &next) == 18u && next_pc == 20u); /* the middle page's first row */
+	LM_CHECK(strcmp(text, "22  014777 177776 BR 22") == 0);
+	LM_CHECK(listing_line(l.row, l.rows - 1u, &next_pc, text, &next) == 2u * SPLIT_WORDS - 2u);
+	LM_CHECK(next == record + get32(record)); /* the rows end the record */
+	/* At least the names' bound, spent at PC 15, and under one search's cap. */
+	LM_CHECK(get32(record + 12) > LM_OBSERVE_LISTING_NAME_PROBES && get32(record + 12) < LM_OBSERVE_PROBE_CAP);
+}
+
 LM_TEST(observe_listing_is_absent_off_a_boundary)
 {
 	LM_CHECK(rig() != NULL);

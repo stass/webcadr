@@ -245,7 +245,7 @@ disassemble(lm_word_reader_t reader, uint32_t addr)
 	if (error == LM_FEF_OK)
 		error = print_header(&fef);
 	if (error == LM_FEF_OK)
-		error = lm_fef_disassemble(&fef, print_line, NULL);
+		error = lm_fef_disassemble(&fef, NULL, print_line, NULL);
 	if (error != LM_FEF_OK) {
 		fprintf(stderr, "lm disasm: FEF at %" PRIo32 ": %s\n", addr,
 		    lm_fef_strerror(error));

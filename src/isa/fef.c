@@ -266,9 +266,15 @@ lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op)
 	return LM_FEF_OK;
 }
 
-/* The word a FEF operand addresses, after " ; FEF|index". */
-static void put_fef_operand(lm_out_t *out, const lm_fef_t *fef, uint32_t index)
+/*
+ * The word a FEF operand addresses, after " ; FEF|index": the name `namer`
+ * gives it when there is one, else its data type and pointer.
+ */
+static void put_fef_operand(lm_out_t *out, const lm_fef_t *fef,
+    const lm_fef_namer_t *namer, uint32_t index)
 {
+	char name[LM_FEF_NAME_MAX];
+	size_t named = 0;
 	lm_q_t word;
 
 	put_str(out, " ; FEF|");
@@ -279,10 +285,18 @@ static void put_fef_operand(lm_out_t *out, const lm_fef_t *fef, uint32_t index)
 			put_char(out, ' ');
 			put_str(out, lm_fef_header_word_names[index]);
 		}
-		put_str(out, ": dtp ");
-		put_octal(out, lm_q_data_type(word), 1);
-		put_str(out, " pointer ");
-		put_octal(out, lm_q_pointer(word), 1);
+		if (namer != NULL)
+			named = namer->name(namer->ctx, word, name, sizeof(name));
+		put_str(out, ": ");
+		if (named > 0 && named <= sizeof(name)) {
+			for (size_t i = 0; i < named; i++)
+				put_char(out, name[i]);
+		} else {
+			put_str(out, "dtp ");
+			put_octal(out, lm_q_data_type(word), 1);
+			put_str(out, " pointer ");
+			put_octal(out, lm_q_pointer(word), 1);
+		}
 		break;
 	case LM_FEF_EINDEX:
 		put_str(out, " is outside the FEF");
@@ -294,7 +308,8 @@ static void put_fef_operand(lm_out_t *out, const lm_fef_t *fef, uint32_t index)
 }
 
 lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
-    char *buf, size_t size, size_t *len, uint32_t *next)
+    const lm_fef_namer_t *namer, char *buf, size_t size, size_t *len,
+    uint32_t *next)
 {
 	lm_out_t out = {buf, size, 0};
 	char insn[LM_FEF_LINE_MAX];
@@ -319,7 +334,7 @@ lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
 		lm_insn_format(insn, sizeof(insn), &op, pc);
 		put_str(&out, insn);
 		if (op.mode == LM_AMODE_FEF)
-			put_fef_operand(&out, fef, op.index);
+			put_fef_operand(&out, fef, namer, op.index);
 		target = (int64_t)pc + op.branch_target;
 		if (op.form == LM_FORM_BRANCH && op.status != LM_OP_INVALID &&
 		    (target < fef->start_pc || target >= fef->limit_pc))
@@ -331,7 +346,8 @@ lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
 	return error;
 }
 
-lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef, lm_fef_line_t emit, void *ctx)
+lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef,
+    const lm_fef_namer_t *namer, lm_fef_line_t emit, void *ctx)
 {
 	char line[LM_FEF_LINE_MAX];
 	uint32_t pc = fef->start_pc, next;
@@ -339,7 +355,7 @@ lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef, lm_fef_line_t emit, void 
 	lm_fef_error_t error;
 
 	while (pc < fef->limit_pc) {
-		error = lm_fef_format_line(fef, pc, line, sizeof(line), &len, &next);
+		error = lm_fef_format_line(fef, pc, namer, line, sizeof(line), &len, &next);
 		if (error != LM_FEF_OK && error != LM_FEF_ETRUNCATED)
 			return error;
 		if (emit(ctx, pc, next, line) != 0)

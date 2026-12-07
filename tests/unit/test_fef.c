@@ -459,7 +459,7 @@ LM_TEST(fef_disassemble_prints_every_instruction)
 	listing_t l = {0};
 
 	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
-	LM_CHECK(lm_fef_disassemble(&fef, collect, &l) == LM_FEF_OK);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &l) == LM_FEF_OK);
 	LM_CHECK(strcmp(l.text,
 	    "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 1234\n"
 	    "17  042776 012574 MOVE D-PDL LOCAL|1274\n"
@@ -478,7 +478,7 @@ LM_TEST(fef_disassemble_marks_a_truncated_last_instruction)
 
 	im.words[11] = halves(MOVE_PDL_EXT, 0);
 	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
-	LM_CHECK(lm_fef_disassemble(&fef, collect, &l) == LM_FEF_ETRUNCATED);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &l) == LM_FEF_ETRUNCATED);
 	LM_CHECK(l.lines == 7);
 	LM_CHECK(strstr(l.text, "\n26  042776 ; truncated\n") != NULL);
 }
@@ -490,19 +490,19 @@ LM_TEST(fef_disassemble_stops_on_request_and_on_read_failure)
 	listing_t l = {.stop_after = 2};
 
 	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
-	LM_CHECK(lm_fef_disassemble(&fef, collect, &l) == LM_FEF_ESTOPPED);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &l) == LM_FEF_ESTOPPED);
 	LM_CHECK(l.lines == 2);
 
 	l = (listing_t){0};
 	im.fails = true;
 	im.fail = 01000 + 9;
-	LM_CHECK(lm_fef_disassemble(&fef, collect, &l) == LM_FEF_EREAD);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &l) == LM_FEF_EREAD);
 	LM_CHECK(l.lines == 2);
 
 	/* An unreadable operand word is annotated, not fatal. */
 	l = (listing_t){0};
 	im.fail = 01000 + LM_FEFHI_FCTN_NAME;
-	LM_CHECK(lm_fef_disassemble(&fef, collect, &l) == LM_FEF_OK);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &l) == LM_FEF_OK);
 	LM_CHECK(strstr(l.text, "FEF|2 is unreadable\n") != NULL);
 }
 
@@ -516,19 +516,85 @@ LM_TEST(fef_format_line_truncates_within_the_buffer)
 	uint32_t next;
 
 	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
-	LM_CHECK(lm_fef_format_line(&fef, 14, NULL, 0, &len, &next) == LM_FEF_OK);
+	LM_CHECK(lm_fef_format_line(&fef, 14, NULL, NULL, 0, &len, &next) == LM_FEF_OK);
 	LM_CHECK(len == strlen(full) && next == 15);
 	for (size = 1; size <= sizeof(buf); size++) {
 		memset(buf, 'X', sizeof(buf));
-		LM_CHECK(lm_fef_format_line(&fef, 14, buf, size, &len, &next) == LM_FEF_OK);
+		LM_CHECK(lm_fef_format_line(&fef, 14, NULL, buf, size, &len, &next) == LM_FEF_OK);
 		LM_CHECK(len == strlen(full));
 		LM_CHECK(strlen(buf) == (size - 1 < len ? size - 1 : len));
 		LM_CHECK(strncmp(buf, full, strlen(buf)) == 0);
 		if (size < sizeof(buf))
 			LM_CHECK(buf[size] == 'X');
 	}
-	LM_CHECK(lm_fef_format_line(&fef, 13, buf, sizeof(buf), &len, &next) == LM_FEF_EPC);
+	LM_CHECK(lm_fef_format_line(&fef, 13, NULL, buf, sizeof(buf), &len, &next) == LM_FEF_EPC);
 	LM_CHECK(len == 0 && buf[0] == '\0');
+}
+
+/* A namer that gives every word the same name, `count` characters of `text` (count may exceed size). */
+typedef struct fixed_name {
+	const char *text;
+	size_t count;
+	lm_q_t seen;
+} fixed_name_t;
+
+static size_t name_fixed(void *ctx, lm_q_t word, char *name, size_t size)
+{
+	fixed_name_t *f = ctx;
+	size_t n = strlen(f->text);
+
+	LM_CHECK(size == LM_FEF_NAME_MAX);
+	memcpy(name, f->text, n < size ? n : size);
+	f->seen = word;
+	return f->count;
+}
+
+LM_TEST(fef_format_line_names_an_operand_through_the_namer)
+{
+	image_t im = sample();
+	char buf[LM_FEF_LINE_MAX], longest[LM_FEF_NAME_MAX + 1];
+	fixed_name_t f = {.text = "PRINT-NAME", .count = 10};
+	lm_fef_namer_t namer = {name_fixed, &f};
+	lm_fef_t fef;
+	size_t len;
+	uint32_t next;
+
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
+	LM_CHECK(lm_fef_format_line(&fef, 14, &namer, buf, sizeof(buf), &len, &next) == LM_FEF_OK);
+	LM_CHECK(strcmp(buf, "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: PRINT-NAME") == 0);
+	LM_CHECK(len == strlen(buf) && next == 15);
+	LM_CHECK(f.seen == im.words[LM_FEFHI_FCTN_NAME]); /* the namer is given the operand's word */
+
+	/* A name of LM_FEF_NAME_MAX characters is printed whole. */
+	memset(longest, 'N', LM_FEF_NAME_MAX);
+	longest[LM_FEF_NAME_MAX] = '\0';
+	f = (fixed_name_t){.text = longest, .count = LM_FEF_NAME_MAX};
+	LM_CHECK(lm_fef_format_line(&fef, 14, &namer, buf, sizeof(buf), &len, &next) == LM_FEF_OK);
+	LM_CHECK(len < LM_FEF_LINE_MAX && strstr(buf, longest) != NULL && strlen(strstr(buf, longest)) == LM_FEF_NAME_MAX);
+
+	/* No name, or a count past the buffer, keeps the slot form. */
+	f.count = LM_FEF_NAME_MAX + 1;
+	LM_CHECK(lm_fef_format_line(&fef, 14, &namer, buf, sizeof(buf), &len, &next) == LM_FEF_OK);
+	LM_CHECK(strcmp(buf, "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 1234") == 0);
+	f.count = 0;
+	LM_CHECK(lm_fef_format_line(&fef, 14, &namer, buf, sizeof(buf), &len, &next) == LM_FEF_OK);
+	LM_CHECK(strcmp(buf, "16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 1234") == 0);
+}
+
+LM_TEST(fef_format_line_without_a_namer_reads_only_the_fef)
+{
+	image_t im = sample();
+	listing_t with_null = {0}, with_none = {0};
+	fixed_name_t f = {.text = "", .count = 0};
+	lm_fef_namer_t none = {name_fixed, &f};
+	lm_fef_t fef;
+
+	/* NULL and a namer that names nothing print the same text, byte for byte. */
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
+	LM_CHECK(lm_fef_disassemble(&fef, NULL, collect, &with_null) == LM_FEF_OK);
+	LM_CHECK(lm_fef_disassemble(&fef, &none, collect, &with_none) == LM_FEF_OK);
+	LM_CHECK(with_null.len == with_none.len && memcmp(with_null.text, with_none.text, with_null.len + 1) == 0);
+	LM_CHECK(strstr(with_null.text, "FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 1234\n") != NULL);
 }
 
 LM_TEST(fef_strerror_names_every_error)

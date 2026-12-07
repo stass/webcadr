@@ -221,7 +221,48 @@ where they name guest addresses.
 | Processor registers (4) | `upc`, LC, interrupt control, PDL pointer, PDL index, SPC pointer, VMA, MD, Q, then the 32 words of the SPC stack |
 | Frames (5) | the number of rows; then a row per physical frame from frame 0: word 1 of the page hash table entry that names the frame, its bits 23-8 (the virtual page, 177777 a free frame), 6 (valid) and 4-0 (age, swap status), with bit 5 the frame's dirty mark, the entry's modified bit or its map status 4. A frame no entry names has the row 0. The rows come from one pass over the table, a probe an entry, charged before it begins; an entry naming a frame past the rows is skipped. The rows end, and the part is marked cut, at what fits; the part is also cut when an entry lies in a frame a partial image does not record |
 | Areas (6) | the number of region rows; a row per region from region 0, the area its `REGION-LIST-THREAD` chain ends in (the chain's end is a negative fixnum, the area its pointer's low 24 bits; the note, 4a), or all ones where the chain cannot be followed (a word that cannot be read or is not a fixnum, a free region slot, a region past the tables, an area past the 256 the tables hold, a loop); then the number of area rows and, for each area the region rows name, in the order they first name it: its number, flags (bit 0: the name was cut), name status and length as in the Function part, and 64 bytes of name, read from the `AREA-NAME` word at the area's number. The rows end, and the part is marked cut, at what fits; where a read fails with the budget spent, what it would have given is unknown or absent and the part is marked cut |
-| Listing (7) | the selected address; flags (bit 0: the name was cut); how the walk ended (0 every instruction to the limit PC, or the rows that fit; 1 a halfword could not be read; 2 the address is not a FEF that passes the FEF reader's checks, with no rows and both PCs 0; 3 the last instruction is truncated); the start PC; the limit PC; name status and length as in the Function part, and 64 bytes of the FEF's name; the number of rows; then a row per instruction from the start PC: its PC, the PC after the instruction (the limit PC for a truncated last instruction), the line's length in bytes, and the line as `lm_fef_format_line` prints it, printable ASCII padded with zeros to a whole word. A row spans one or two halfwords, and a walk that ends complete and is not cut reaches the limit PC; the page refuses a record that does neither. Every word is read through the call's budgeted reader, so nothing is fetched from the disk. The rows end, and the part is marked cut, at a row that does not fit or after 512 rows |
+| Listing (7) | the selected address; flags (bit 0: the name was cut); how the walk ended (0 every instruction to the limit PC, or the rows that fit; 1 a halfword could not be read; 2 the address is not a FEF that passes the FEF reader's checks, with no rows and both PCs 0; 3 the last instruction is truncated); the start PC; the limit PC; name status and length as in the Function part, and 64 bytes of the FEF's name; the number of rows; then a row per instruction from the start PC: its PC, the PC after the instruction (the limit PC for a truncated last instruction), the line's length in bytes, and the line as `lm_fef_format_line` prints it with the Listing part's namer (below), printable ASCII padded with zeros to a whole word. A row spans one or two halfwords, and a walk that ends complete and is not cut reaches the limit PC; the page refuses a record that does neither. Every word is read through the call's budgeted reader, so nothing is fetched from the disk. The rows end, and the part is marked cut, at a row that does not fit or after 512 rows |
+
+**Callee names in the listing.** `lm_fef_format_line` and
+`lm_fef_disassemble` take an optional namer (`lm_fef_namer_t`: a
+callback and its context). For each FEF operand whose word it reads,
+the formatter passes the namer that word and a buffer of 64 bytes
+(`LM_FEF_NAME_MAX`); the namer writes at most that many printable ASCII
+characters and returns how many, or 0 for no name, and a count above
+the buffer's size is also no name. With a name the annotation reads
+`FEF|61: NAME`, the name in place of the word's data type and pointer;
+without one it keeps the slot form, `FEF|61: dtp 11 pointer 2016220`.
+A namer of NULL, as `lm disasm` passes, gives the slot form for every
+operand, so the disassembler by itself reads no word but the FEF's. A
+named line stays below `LM_FEF_LINE_MAX` (256): at most 9 PC digits,
+two spaces, an instruction under 128 bytes, ` ; FEF|`, then either a
+fixed header word's index (1 digit) and name (at most 21 characters
+with its space) or an index of at most 4 digits, then `: ` and the name
+come to at most 234 bytes; a line longer than its buffer would be cut
+there, as every line is.
+
+The Listing part's namer names an operand whose word is a
+`DTP-EXTERNAL-VALUE-CELL-POINTER` to a symbol's function cell, word 2
+of the symbol (`objects.dl` `objects_symbol_cells_function`), as a
+call's operand is, and no other word. It reads the print name of the
+symbol two words before the cell with the Function part's name reader
+(3.4's rules), which refuses a word 0 that is not a
+`DTP-SYMBOL-HEADER`, and gives no name where a word is not resident, a
+check fails or the name is longer than 64 characters. In the release
+band (`LOD2`) every `CALL` operand of
+`MAKE-COLOR-FONT` (FEF 27500000, `lm disasm`) is such a pointer, with a
+symbol header two words before it; a pointer to word 1, the value
+cell, as a `MOVE` of a special variable has, is not named.
+
+The namer's searches are charged to the call's probe budget like every
+other, and also to a budget of their own: 4,096 probes for one listing
+(`LM_OBSERVE_LISTING_NAME_PROBES`; provisional, I6), so callees whose
+pages must be searched for cannot spend the probes the rows need. The
+names read through their own copy of the call's reader, made when the
+listing starts: they remember their own pages (3.4) and never displace
+the rows'. A name's search stops at whichever bound it meets first, and
+the operand keeps the slot form; once the names' budget is spent, every
+later operand of the listing keeps it.
 
 The Function, Collector, Macro registers, Frames, Areas and Listing parts need
 the next step to be a boundary, and the Frames part a page hash table
@@ -1040,6 +1081,7 @@ must catch, so that a pass means the code ran.
 | The Function, Collector, Frames, Areas and Listing parts are absent at a stop that is not a boundary, with no microload record, and in the PROM | A snapshot forced to read there returns a row |
 | The reader answers "not resident" for a page in neither place, and unavailable for an address beyond memory, for a frame a partial image does not record, and for guest table bounds that fail the note's checks | Each check removed in turn reads outside the array under AddressSanitizer |
 | A page hash table with no empty slot ends the search at the cap, and a call whose searches exceed the probe budget returns what it read | With the cap removed the case exceeds its step limit |
+| A listing names a call's operand whose symbol is resident, keeps the slot form for one not resident, for a value cell and for a name past 64 characters, and keeps it for every operand once the names' budget is spent; a NULL namer prints the slot form byte for byte | A namer without its own bound spends the probes in the search's cap, past the names' budget |
 | Names: a name over the bound is cut, a list over the bound is cut, a pointer chain that returns to itself ends, a word that is not a string header is absent | Each bound removed in turn runs past a guard page or exceeds the case's step limit |
 | The Collector and Frames parts against the Listener checkpoint: the region counts by type and the page counts by swap status the note's experiment records | A fixture with one region's type altered fails |
 | The record is cut at a whole row and marked when the buffer is short, and a buffer filled with a pattern beforehand shows none of it in the record | A writer that copies a structure leaves pattern bytes in its padding |
@@ -1112,7 +1154,7 @@ Parts 2 to 4 do not depend on each other.
 | Names | Enough of the top functions are named, with names kept once read | I3: the share of the top 32 functions named, idle and compiling, after one minute | Kind and address are shown; a table of the shipped world's function names is the next step and is not designed here |
 | Rail width, and the windows that get a rail | 248 px; about 16:9 and wider | I4: the built page at the sizes of section 5.2, with the longest draw recorded | The spare-room rule holds whatever the width; the rail is narrowed to 220 px |
 | The tail call's steps | 4,096; few slices missed | I5: the distribution of steps to the next boundary and the missed share, idle and compiling | 4,096 stands and the "(microcode)" row shows the share |
-| The probe budget and the parts' rates | 32,768 probes a call; Collector every message; frames and areas once a second | I6: the time of each part on the checkpoint and under a compilation | Frames and areas are read every four seconds |
+| The probe budget and the parts' rates | 32,768 probes a call, of them at most 4,096 for one listing's callee names; Collector every message; frames and areas once a second | I6: the time of each part on the checkpoint and under a compilation | Frames and areas are read every four seconds |
 | `BUDGET`-stop samples under T1 | Stand for the steps taken | I7: section 13's comparison with T0's exact counts | The map carries the caption of section 3.2 |
 | The collector at a flip | Confirmed by I8 (the note, 4a), with the flip taken from the generation number and the work counters' resets (section 3.5) | I8: the note's run, `(si:gc-on)` and a consing loop from the checkpoint | Closed |
 | Decay | Halves in 4 seconds of running time | By eye, on the page | 4 seconds stands |

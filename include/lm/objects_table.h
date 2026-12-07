@@ -114,6 +114,7 @@ typedef struct lm_obj_rule {
 #define LM_OBJ_BIGNUM_PLUS 1
 /* The symbol layout and string packing (strata/objects.dl objects_symbol_words, objects_cell, objects_strings) */
 #define LM_OBJ_SYMBOL_PRINT_NAME_WORD 0
+#define LM_OBJ_SYMBOL_FUNCTION_WORD 2
 #define LM_OBJ_STRING_ARRAY_TYPE 9
 #define LM_OBJ_STRING_CHARS_PER_WORD 4
 /* Number fields and constants (strata/objects.dl objects_number_field, objects_number_constant) */
