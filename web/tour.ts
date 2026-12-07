@@ -116,7 +116,9 @@ export const TOUR: readonly TourSection[] = [
           "TERMINAL G shows the garbage collector. ", k("Space"), " puts it away."] },
       { title: "Peek at the running system",
         steps: ["Press ", k("system"), ", then ", k("P"), "; then ", k("Space"), " and ", k("P"), "."],
-        see: ["A live table of every process, its state, priority and how recently it ran. ", k("Q"), " quits."] },
+        see: ["A live table of every process, its state, priority and how recently it ran. Peek opens on its " +
+          "help, which takes no clicks: press ", k("Space"), " first, and then a click on a mode at the top " +
+          "selects it. ", k("Q"), " quits."] },
       { title: "Open the System menu",
         steps: ["Click the right button twice, quickly. After a cold boot, type ", t("(si:setup-cpt)"), " once first."],
         see: ["The System menu: Windows, This window and Programs. After a cold boot the mouse does nothing at an " +
