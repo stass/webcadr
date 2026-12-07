@@ -40,12 +40,12 @@ const RECORD_CAPACITY = 8192;
 
 /*
  * Whether the note's flip-time findings are confirmed (I8,
- * docs/inside-view.md 3.5, 15). Until they are, the view shows the
- * collector's state, the regions and the rates, and no flip marks and no
- * progress figure; the worker still derives both, and a flip still clears
- * the kept names.
+ * docs/inside-view.md 3.5, 15). They are: the view shows the flip marks
+ * and the progress figure. When false, it shows the collector's state, the
+ * regions and the rates only; the worker still derives both, and a flip
+ * still clears the kept names.
  */
-export const FLIP_CONFIRMED = false;
+export const FLIP_CONFIRMED = true;
 
 /* A part's latest valid reading and the worker's clock when it was read. */
 type Kept<T> = { value: T; at: number };

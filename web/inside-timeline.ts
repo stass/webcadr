@@ -5,12 +5,26 @@
 // rates of the guest's own counters, and the values the page reads from the
 // run statuses (point), over the last five minutes, on one time axis. The
 // counters are raw 32-bit words that wrap, so a rate is the
-// difference of two readings modulo 2^32 over the time between them. A
+// difference of two readings modulo 2^32 over the time between them; the
+// collector's two work counters do not wrap: some intervals give them no rate (noGcWorkRate). A
 // series is broken, never joined, across a time with no readings (a hold, a
 // hidden document, nothing watched): gap() says so, and the first reading
 // after it gives a level to difference from and no point. The flips seen are
 // kept as times on the same axis, so every graph can mark them. The timeline
 // is cleared only when a new machine starts.
+
+/*
+ * The collector's work counters, A 166 and A 167 (docs/inside-view.md 3.5;
+ * profiles/100/evidence/machine-observe.md 4a): a flip sets both to 0, and
+ * the scavenger sets its own to 2^31 - 1 when it has nothing left. Across a
+ * fall, or with that value at either end, the difference is no rate.
+ */
+export const GC_WORK = ["%COUNT-CONS-WORK", "%COUNT-SCAVENGER-WORK"] as const;
+const [CONS_WORK, SCAVENGER_WORK] = GC_WORK;
+const SCAVENGER_DONE = 2 ** 31 - 1;
+const noGcWorkRate = (name: string, before: number, value: number): boolean =>
+  ((name === CONS_WORK || name === SCAVENGER_WORK) && value < before) ||
+  (name === SCAVENGER_WORK && (before === SCAVENGER_DONE || value === SCAVENGER_DONE));
 
 /* How far back the timeline keeps points. */
 export const TIMELINE_MS = 5 * 60_000;
@@ -35,6 +49,8 @@ export class Timeline {
   began: number | null = null;
   private last: { at: number; values: Map<string, number> } | null = null;
   private broken = false;
+  /* The counters whose last interval drew no point (noGcWorkRate): their next point is not joined. */
+  private readonly holes = new Set<string>();
   /* Counts the gaps; a point joins the point before it only when no gap came between them. */
   private epoch = 0;
   private readonly epochs = new Map<string, number>();
@@ -74,6 +90,7 @@ export class Timeline {
     this.series.clear();
     this.flips.length = 0;
     this.epochs.clear();
+    this.holes.clear();
     this.began = null;
     this.last = null;
     this.broken = false;
@@ -94,8 +111,13 @@ export class Timeline {
       for (const [name, value] of values) {
         const before = last.values.get(name);
         if (before === undefined) continue;
+        if (noGcWorkRate(name, before, value)) {
+          this.holes.add(name);
+          continue;
+        }
+        const afterHole = this.holes.delete(name);
         const points = this.pointsOf(name);
-        points.push({ at: drawAt, rate: ((value - before) >>> 0) / seconds, joined: !this.broken && points.length > 0 });
+        points.push({ at: drawAt, rate: ((value - before) >>> 0) / seconds, joined: !this.broken && !afterHole && points.length > 0 });
       }
       this.broken = false;
     }

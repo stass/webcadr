@@ -11,13 +11,15 @@
 //   node --test tests/web/
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { collectorView, spaceName } from "../../web/inside-collector.ts";
 import { collectorText, GC_ON_FORM, MemoryView, spaceTotals } from "../../web/inside-memory.ts";
 import { MICRO_WORDS } from "../../web/inside-profile.ts";
 import { decodeSnapshot, InsideRecordError, Part } from "../../web/inside-record.ts";
 import { bitDuty, octalOf, stackTopFirst } from "../../web/inside-regs.ts";
-import { Timeline, TIMELINE_MS } from "../../web/inside-timeline.ts";
+import { GC_WORK, Timeline, TIMELINE_MS } from "../../web/inside-timeline.ts";
+import { COUNTER_LABELS } from "../../web/inside.ts";
 import { flipsPath } from "../../web/inside-view.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { checkInside } from "../../web/protocol.ts";
@@ -86,7 +88,7 @@ test("the collector's state is unknown with no reading, else off, idle or scaven
   assert.equal(collectorView(null, reading({ regions: [{ type: 1 }] })).state, "scavenging", "an old region is a collection in progress");
 });
 
-test("a flip is marked once when a collection comes to be in progress, once when only the generation changes, never on consing", () => {
+test("a flip is marked once when the generation changes, also with no change of state, never on consing", () => {
   const idle = reading({ regions: [{ type: 2, free: 10 }] });
   const busy = reading({ flipReady: false, generation: 1, regions: [{ type: 1, free: 10 }] });
   assert.equal(collectorView(idle, busy).flipped, true, "A 73 falls and an old region appears");
@@ -107,6 +109,56 @@ test("progress counts the scavenge-enabled regions only, and consing ignores a f
   const before = reading({ regions: [{ free: 10 }, { free: 50 }] });
   assert.equal(collectorView(before, reading({ regions: [{ free: 30 }, { free: 0 }] })).consed, 20);
   assert.equal(collectorView({ ...before, cut: true }, reading({ regions: [{ free: 30 }] })).consed, 0, "a cut reading conses nothing");
+});
+
+// Readings from the collector's flip run, I8 (profiles/100/evidence/
+// machine-observe.md 4a), cut to the fields the flip and counter rules use:
+// the flags, the generation number, the number of old-space regions and
+// A 166/167. `from` names the run's file and line.
+const I8 = new Map(JSON.parse(readFileSync(new URL("./i8-collector.json", import.meta.url), "utf8")).map((r) => [r.from, r]));
+const i8 = (from, { generation = I8.get(from).generation, regions = [] } = {}) => {
+  const r = I8.get(from);
+  return reading({ inhibited: r.inhibited, flipReady: r.flipReady, generation,
+    regions: [...Array.from({ length: r.old }, () => ({ type: 1 })), ...regions] });
+};
+const flipsOver = (readings) => readings.slice(1).filter((after, i) => collectorView(readings[i], after).flipped).length;
+
+test("I8's flips are each marked once, the second also after a reading with a flip ready and old space remaining", () => {
+  assert.equal(flipsOver(["p3.jsonl:2", "p3.jsonl:3", "p3.jsonl:4"].map((f) => i8(f))), 1);
+  const second = ["p4.jsonl:16", "p4.jsonl:17", "p4.jsonl:18", "p4.jsonl:19"].map((f) => i8(f));
+  assert.equal(second[1].flipReady && second[1].regions.length > 0, true, "A 73 is T and old space remains before the flip");
+  assert.deepEqual(second.slice(1).map((after, i) => collectorView(second[i], after).flipped), [false, true, false]);
+});
+
+test("a reading between %GC-FLIP and the generation's increment does not mark the flip twice", () => {
+  const window = i8("p3.jsonl:3", { generation: 0 });
+  assert.equal(flipsOver([i8("p3.jsonl:2"), window, i8("p3.jsonl:3")]), 1);
+  const unnumbered = (f) => i8(f, { generation: null });
+  assert.equal(flipsOver([unnumbered("p3.jsonl:2"), unnumbered("p3.jsonl:3"), unnumbered("p3.jsonl:4")]), 1,
+    "without a generation number, a collection coming to be in progress stands in");
+  assert.equal(flipsOver([i8("p3.jsonl:2"), unnumbered("p3.jsonl:3")]), 1, "nor when one reading has none");
+});
+
+test("I8's free region becoming new between two readings of one generation is not a flip", () => {
+  assert.deepEqual(I8.get("p4.jsonl:24").changes, ["107:free->new"]);
+  assert.equal(collectorView(i8("p4.jsonl:23", { regions: [{ type: 0 }] }), i8("p4.jsonl:24", { regions: [{ type: 2, free: 4 }] })).flipped,
+    false);
+});
+
+test("the GC work counters draw no point across I8's flip reset or the scavenger's 2^31 - 1, and none is joined over the hole", () => {
+  const run = ["p4.jsonl:16", "p4.jsonl:17", "p4.jsonl:18", "p4.jsonl:19"].map((f) => I8.get(f));
+  const t = new Timeline();
+  for (const r of run) t.reading(r.ms, [{ name: "%COUNT-CONS-WORK", value: r.a166 }, { name: "%COUNT-SCAVENGER-WORK", value: r.a167 }]);
+  const [p16, p17, p18, p19] = run;
+  const rate = (a, b, key) => (b[key] - a[key]) / ((b.ms - a.ms) / 1000);
+  assert.deepEqual(t.series.get("%COUNT-CONS-WORK"),
+    [{ at: p17.ms, rate: rate(p16, p17, "a166"), joined: false }, { at: p19.ms, rate: rate(p18, p19, "a166"), joined: false }]);
+  assert.deepEqual(t.series.get("%COUNT-SCAVENGER-WORK"), [{ at: p19.ms, rate: rate(p18, p19, "a167"), joined: false }]);
+  const done = new Timeline();
+  for (const [at, value] of [[0, 10], [1000, 20], [2000, 2 ** 31 - 1], [3000, 2 ** 31 + 5], [4000, 2 ** 31 + 15]]) done.reading(at, [{ name: "%COUNT-SCAVENGER-WORK", value }]);
+  assert.deepEqual(done.series.get("%COUNT-SCAVENGER-WORK"), [{ at: 1000, rate: 10, joined: false }, { at: 4000, rate: 10, joined: false }],
+    "2^31 - 1 at either end gives no point, and the point after the hole is not joined");
+  assert.deepEqual(GC_WORK.filter((name) => ![...COUNTER_LABELS.values()].includes(name)), [], "the counters as the page names them");
 });
 
 test("the timeline keeps the flips on its axis, prunes old ones and clears them for a new machine", () => {

@@ -58,21 +58,23 @@ function consedBetween(before: CollectorReading, after: CollectorReading): numbe
 /*
  * The collector as the view shows it, from the latest valid reading
  * `after` and the one before it, `before` (null when there was none; the
- * same object when no new reading came). A flip is a collection coming to
- * be in progress between the two, or else the generation number changing;
- * a region's type changing in any other way, such as a free slot becoming
- * new on ordinary consing, is not one.
+ * same object when no new reading came). A flip is the generation number
+ * changing between the two; only when either reading has no generation
+ * number does a collection coming to be in progress stand in for it. The
+ * number alone marks each flip once: a reading can still show the last
+ * flip's old space with the next flip ready, or fall between `%GC-FLIP` and
+ * the increment, already in progress. A region's type changing, such as a
+ * free slot becoming new on ordinary consing, is not a flip.
  */
 export function collectorView(before: CollectorReading | null, after: CollectorReading | null): CollectorView {
   if (after === null) return { state: "unknown", progress: null, flipped: false, consed: 0 };
   const busy = inProgress(after);
-  const began = before !== null && !inProgress(before) && busy;
-  const generationChanged = before !== null && before.generation !== null && after.generation !== null &&
-    before.generation !== after.generation;
+  const numbered = before !== null && before.generation !== null && after.generation !== null;
+  const flipped = numbered ? before.generation !== after.generation : before !== null && !inProgress(before) && busy;
   return {
     state: after.inhibited ? "off" : busy ? "scavenging" : "idle",
     progress: busy ? progressOf(after) : null,
-    flipped: began || generationChanged,
+    flipped,
     consed: before === null ? 0 : consedBetween(before, after),
   };
 }

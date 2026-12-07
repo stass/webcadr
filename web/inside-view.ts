@@ -15,7 +15,7 @@ import { MemoryView } from "./inside-memory.ts";
 import { MicroView } from "./inside-micro.ts";
 import { RegistersView } from "./inside-regs.ts";
 import type { FunctionRow } from "./inside-profile.ts";
-import { Timeline, type TimelinePoint } from "./inside-timeline.ts";
+import { GC_WORK, Timeline, type TimelinePoint } from "./inside-timeline.ts";
 import type { RunStatus } from "./machine.ts";
 import type { MicroLabels } from "./micro-labels.ts";
 import type { InsideMessage, InsideTab, Watch } from "./protocol.ts";
@@ -226,7 +226,6 @@ export function flipsPath(flips: readonly number[], from: number, to: number, wi
 export const MAP_RELOADS = ["%COUNT-FIRST-LEVEL-MAP-RELOADS", "%COUNT-SECOND-LEVEL-MAP-RELOADS"] as const;
 export const DISK_PAGES = ["%COUNT-DISK-PAGE-READS", "%COUNT-DISK-PAGE-WRITES"] as const;
 export const DISK_OPERATIONS = ["%COUNT-DISK-PAGE-READ-OPERATIONS", "%COUNT-DISK-PAGE-WRITE-OPERATIONS"] as const;
-export const GC_WORK = ["%COUNT-CONS-WORK", "%COUNT-SCAVENGER-WORK"] as const;
 export const CONSED = "consed";
 const GRAPHED_COUNTERS: ReadonlySet<string> = new Set([...MAP_RELOADS, ...DISK_PAGES, ...DISK_OPERATIONS, ...GC_WORK]);
 

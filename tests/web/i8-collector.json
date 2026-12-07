@@ -1,0 +1,11 @@
+[
+  {"from":"p3.jsonl:2","ms":2777,"inhibited":true,"flipReady":true,"generation":0,"old":0,"a166":5641,"a167":0},
+  {"from":"p3.jsonl:3","ms":5132,"inhibited":false,"flipReady":false,"generation":1,"old":40,"a166":70926,"a167":75516},
+  {"from":"p3.jsonl:4","ms":7610,"inhibited":false,"flipReady":false,"generation":1,"old":40,"a166":70926,"a167":91000},
+  {"from":"p4.jsonl:16","ms":116456,"inhibited":false,"flipReady":false,"generation":1,"old":40,"a166":4779862,"a167":4796923},
+  {"from":"p4.jsonl:17","ms":123080,"inhibited":false,"flipReady":true,"generation":1,"old":40,"a166":5105734,"a167":2147483647},
+  {"from":"p4.jsonl:18","ms":130343,"inhibited":false,"flipReady":false,"generation":2,"old":31,"a166":262656,"a167":262680},
+  {"from":"p4.jsonl:19","ms":137436,"inhibited":false,"flipReady":false,"generation":2,"old":31,"a166":589008,"a167":589012},
+  {"from":"p4.jsonl:23","ms":165308,"inhibited":false,"flipReady":false,"generation":2,"old":31,"a166":1891680,"a167":1912470},
+  {"from":"p4.jsonl:24","ms":172189,"inhibited":false,"flipReady":false,"generation":2,"old":31,"a166":2217928,"a167":2217997,"changes":["107:free->new"]}
+]
