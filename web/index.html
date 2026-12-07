@@ -260,7 +260,7 @@
         changed since the last reading is shown inverse; the micro-PC's lamps glow by how often each bit was set.</p>
     </div>
     <!--
-      The Memory tab (docs/inside-view.md 7.4): the collector's line, the region map, the graphs and the counters;
+      The Memory tab (docs/inside-view.md 7.4): the collector's line, the page map, the region map, the graphs and the counters;
       web/inside-memory.ts fills them and web/inside-view.ts draws the graphs. Type it is enabled while the machine
       runs, as Help's buttons are (web/main.ts).
     -->
@@ -273,7 +273,11 @@
       </div>
       <div id="gc-progress" class="progress" hidden><span class="track"><span id="gc-progress-bar"></span></span>
         <span id="gc-progress-text"></span></div>
-      <h3>Regions <small>each bar as long as its region, filled to its free pointer</small></h3>
+      <h3>Physical memory <small>a cell a 256-word frame, by swap status; a dark corner marks a dirty frame</small></h3>
+      <canvas id="memory-page-map" class="page-map" width="0" height="0" role="img"
+        aria-label="Physical memory, a cell a frame, coloured by swap status; the legend gives the counts"></canvas>
+      <ul id="memory-page-legend" class="page-legend"></ul>
+      <h3>Regions <small>by area, each bar as long as its region, filled to its free pointer</small></h3>
       <div id="memory-regions" class="regions"></div>
       <table class="spaces">
         <thead><tr><th>Space</th><th>Regions</th><th>Words used</th><th>Words free</th></tr></thead>

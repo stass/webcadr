@@ -9,7 +9,8 @@ require_relative "../../tools/lib/lm/objects_table"
 require_relative "../../tools/lib/lm/word"
 
 # FEF names as the Inside view's reading gives them (src/observe/observe.c),
-# read from a hand-built world of symbols, lists and FEF name words.
+# read from a hand-built world of symbols, lists and FEF name words, and the
+# area names read from a hand-built AREA-NAME table.
 class TestFunctionNames < Minitest::Test
   N = LM::FunctionNames
   PROFILE = File.expand_path("../../profiles/100", __dir__)
@@ -85,5 +86,31 @@ class TestFunctionNames < Minitest::Test
     words = world.merge(7000 + NAME_WORD => sym("WINDOW"), 5000 + NAME_WORD => sym("FROB"), 8000 + NAME_WORD => word("DTP-FIX"))
     entries = N.table(memory(words), LAYOUT, addresses: [7000, 8000, 5000])
     assert_equal [[5000, "FROB"], [7000, "WINDOW"]], entries.map { [_1.address, _1.name] }
+  end
+
+  # An AREA-NAME table at 2000 whose entries are `entries` by area number, NIL for the rest.
+  def area_names(entries, extra = {})
+    table = at(2000, Array.new(N::AREAS) { entries.fetch(_1) { sym("NIL") } })
+    N.area_names(memory(world.merge(extra).merge(table)), LAYOUT, table: 2000)
+  end
+
+  def test_the_area_names_are_the_in_use_areas_by_number_with_nil_entries_skipped
+    entries = { 0 => sym("FROB", cdr: "CDR-NIL"), 1 => sym("NIL"), 2 => sym("WINDOW"), 0377 => sym("METHOD") }
+    assert_equal [[0, "FROB"], [2, "WINDOW"], [0377, "METHOD"]], area_names(entries)
+  end
+
+  def test_an_area_name_shows_unprintable_characters_as_question_marks_cut_to_64_bytes
+    assert_equal [[3, "A?B#{"C" * 61}"]], area_names({ 3 => word("DTP-SYMBOL", 1400) }, symbol(1400, "A\eB#{"C" * 80}"))
+  end
+
+  def test_an_area_entry_that_is_no_symbol_or_whose_name_cannot_be_read_refuses_the_table
+    assert_raises(LM::Objects::ObjectError) { area_names({ 5 => word("DTP-FIX", 5) }) }
+    assert_raises(LM::Objects::ObjectError) { area_names({ 5 => word("DTP-SYMBOL", 9000) }) }
+    assert_raises(LM::Objects::ObjectError) { area_names({ 5 => word("DTP-SYMBOL", 1400) }, symbol(1400, "")) }
+  end
+
+  def test_an_area_table_entry_no_page_holds_refuses_the_table
+    words = world.merge(at(2000, Array.new(N::AREAS - 1) { sym("NIL") }))
+    assert_raises(LM::Objects::ObjectError) { N.area_names(memory(words), LAYOUT, table: 2000) }
   end
 end

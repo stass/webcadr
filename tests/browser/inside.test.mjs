@@ -286,11 +286,23 @@ for (const name of ["1280x900", "1920x1080", "375x667"]) {
           spaces: [...document.querySelectorAll("#memory-spaces tr")].map((tr) => tr.textContent),
           rail: document.getElementById("rail-gc-text").textContent,
           scrollWidth: document.documentElement.scrollWidth,
+          areas: [...document.querySelectorAll("#memory-regions .area-name")].map((e) => e.textContent),
+          legend: [...document.querySelectorAll("#memory-page-legend li")].map((li) => li.textContent),
+          map: [document.getElementById("memory-page-map").width, document.getElementById("memory-page-map").height],
         }));
-        return state.state === "GC off" && state.regions > 0 ? state : undefined;
+        return state.state === "GC off" && state.regions > 0 && state.legend.length > 0 ? state : undefined;
       }, { timeout: 15_000 });
       assert.ok(memory.offered && memory.enabled, "Type it is offered while the collector is off");
       assert.ok(memory.regions > 100, `${memory.regions} regions drawn`);
+      /* The checkpoint's area names are not resident: the release band's table names them (the note, 4a). */
+      assert.ok(memory.areas.includes("WORKING-STORAGE-AREA") && memory.areas.includes("RESIDENT-SYMBOL-AREA"), JSON.stringify(memory.areas));
+      assert.ok(memory.areas.every((a) => /^[\x20-\x7e]{1,64}$/.test(a)), JSON.stringify(memory.areas));
+      /* The legend counts every frame of the checkpoint's 8,192 once, dirty ones apart; the map has a cell for each. */
+      const frames = memory.legend.filter((t) => /^[a-z ]+ [\d,]+$/.test(t) && !t.startsWith("dirty"))
+        .reduce((sum, t) => sum + Number(t.replace(/^.* /, "").replaceAll(",", "")), 0);
+      assert.equal(frames, 8192, JSON.stringify(memory.legend));
+      assert.ok(memory.legend.some((t) => /^normal \d/.test(t)) && memory.legend.some((t) => /^flushable \d/.test(t)), JSON.stringify(memory.legend));
+      assert.deepEqual(memory.map, [256, 128]);
       assert.ok(memory.spaces.some((s) => s.startsWith("static")), JSON.stringify(memory.spaces));
       assert.equal(memory.rail, rail ? "GC off" : memory.rail);
       assert.ok(memory.scrollWidth <= width, "the Memory tab does not widen the page");

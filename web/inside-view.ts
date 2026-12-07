@@ -315,6 +315,7 @@ export class InsideView implements InsideSink {
       typeIt: find<HTMLButtonElement>(document, "gc-type"), progress: find(document, "gc-progress"), progressBar: find(document, "gc-progress-bar"),
       progressText: find(document, "gc-progress-text"), regions: find(document, "memory-regions"),
       spaces: find(document, "memory-spaces"), counters: find(document, "memory-counters"),
+      pageMap: find<HTMLCanvasElement>(document, "memory-page-map"), pageLegend: find(document, "memory-page-legend"),
       railLine: find(document, "rail-gc"), railText: find(document, "rail-gc-text"),
     }, typeGcOn);
     this.memoryGraphs = {
@@ -385,7 +386,10 @@ export class InsideView implements InsideSink {
     const shift = performance.now() - message.at;
     if (message.countsAt !== null && message.countsAt !== this.countsAt) {
       this.countsAt = message.countsAt;
-      this.timeline.reading(message.countsAt, message.counts.filter((c) => GRAPHED_COUNTERS.has(c.name)), message.countsAt + shift);
+      /* The collector's generation goes with the counters only when both came from the same reading. */
+      const generation = message.collector.at === message.countsAt ? message.collector.generation : null;
+      this.timeline.reading(message.countsAt, message.counts.filter((c) => GRAPHED_COUNTERS.has(c.name)),
+        { drawAt: message.countsAt + shift, generation });
     }
     const collector = message.collector;
     if (collector.at !== null && collector.at !== this.collectorAt) {

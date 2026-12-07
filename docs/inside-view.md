@@ -218,15 +218,17 @@ where they name guest addresses.
 | Collector (2) | flags (bit 0: A 64 is not NIL, scavenging inhibited; bit 1: A 73 is not NIL, a flip is ready; bit 2: the generation word is a fixnum); the generation number; the number of rows; then a row per region from region 0: origin, length, bits, free pointer, GC pointer, each the word's 25-bit pointer field. The rows end, and the part is marked cut, at the first region not all of whose words can be read or that does not fit |
 | Macro registers (3) | LC, interrupt control, PDL pointer, M-AP, M-INST-BUFFER, M-FLAGS, A-QCSTKG, and the frame's virtual address from M-AP |
 | Processor registers (4) | `upc`, LC, interrupt control, PDL pointer, PDL index, SPC pointer, VMA, MD, Q, then the 32 words of the SPC stack |
+| Frames (5) | the number of rows; then a row per physical frame from frame 0: word 1 of the page hash table entry that names the frame, its bits 23-8 (the virtual page, 177777 a free frame), 6 (valid) and 4-0 (age, swap status), with bit 5 the frame's dirty mark, the entry's modified bit or its map status 4. A frame no entry names has the row 0. The rows come from one pass over the table, a probe an entry, charged before it begins; an entry naming a frame past the rows is skipped. The rows end, and the part is marked cut, at what fits; the part is also cut when an entry lies in a frame a partial image does not record |
+| Areas (6) | the number of region rows; a row per region from region 0, the area its `REGION-LIST-THREAD` chain ends in (the chain's end is a negative fixnum, the area its pointer's low 24 bits; the note, 4a), or all ones where the chain cannot be followed (a word that cannot be read or is not a fixnum, a free region slot, a region past the tables, an area past the 256 the tables hold, a loop); then the number of area rows and, for each area the region rows name, in the order they first name it: its number, flags (bit 0: the name was cut), name status and length as in the Function part, and 64 bytes of name, read from the `AREA-NAME` word at the area's number. The rows end, and the part is marked cut, at what fits; where a read fails with the budget spent, what it would have given is unknown or absent and the part is marked cut |
 
-The Function, Collector and Macro registers parts need the next step to
-be a boundary; the Counts part needs a microload record; the Processor
+The Function, Collector, Macro registers, Frames and Areas parts need
+the next step to be a boundary, and the Frames part a page hash table
+that passes the checks of 3.4; the Counts part needs a microload record; the Processor
 registers part is valid at any stop. The core decides both with the
 lookup's held answer: it never computes the control-store digest, so a
 control store changed since the run loop's last lookup has no record for
 the reader. A fixed-size part that does not fit is absent and marked cut.
-The Frames, Areas and Listing parts take the next bits when they are
-built.
+The Listing part takes the next bit when it is built.
 
 A part that is absent from a snapshot does not blank the view: the latest
 valid reading of each part carries over, and a part more than two seconds
@@ -298,13 +300,20 @@ each FEF's name by its address, formatted by the rules above (list bounds,
 `?` for unprintable characters, 64 bytes). It is JSON: the format, the
 AGPL notice, the SHA-256 of the release disk's file it was made from,
 the band's name, the addresses ascending and one name each (about
-18 000 entries, 690 KB, 150 KB gzipped). The same disk gives the same
+18 000 entries, 690 KB, 150 KB gzipped), and the band's area names: a
+pair of the area number and the name of the `AREA-NAME` entry's symbol
+for each area in use (the note, 4a; 56 in the release band), which the
+Memory tab uses for an area whose name the reading finds not resident,
+as the checkpoint's are (an area the guest makes later under a freed
+number below the band's last shows the band's name, as a function the
+guest redefines in place would). The same disk gives the same
 bytes; the release-build test walks the disk a second time and compares.
 The worker fetches it the first time the view is watched, only when the
 machine boots the release disk, and checks it whole as untrusted input
 (`web/function-names.ts`: at most 16 MiB, the format, the recorded disk
 digest against the manifest's release disk, ascending 25-bit addresses,
-1 to 64 printable characters per name, at most 65 536 entries); a table
+1 to 64 printable characters per name, at most 65 536 entries, area
+numbers ascending below 256); a table
 that is missing or fails is said once and not used. It is not kept in
 the asset cache, so with the network gone the view shows the kind and
 address for a paged-out name, as on any other disk. A function whose
@@ -352,8 +361,10 @@ the note does not cover), off, idle, scavenging. Scavenger work and cons
 work are the guest's counters and are graphed as rates. They are not
 wrapping counters: a flip sets both to 0, and the scavenger sets
 scavenger work to 2^31 - 1 when it has nothing left (the note, 4a). An
-interval over which either decreases, or at either end of which
-scavenger work reads 2^31 - 1, draws no point for that counter.
+interval over which either decreases, over which the generation number
+read with the counters changed (a flip reset them, though they may have
+climbed past where they were), or at either end of which scavenger work
+reads 2^31 - 1, draws no point for that counter.
 
 The note's flip-time behaviour is confirmed by its run (I8): the view
 shows the flip marks and the progress figure.
@@ -468,8 +479,11 @@ type InsideMessage = {
   collector: Collector;
   listing?: Listing;
   registers?: Registers;      /* Registers open */
-  frames?: Uint8Array;        /* one state per physical frame */
-  regions?: Region[];         /* Memory open: the regions that are not free slots */
+  frames?: Uint32Array;       /* Memory open: the Frames part's row for each physical frame */
+  framesAt?: number;          /* the worker's clock at the Frames reading */
+  framesCut?: boolean;        /* the core cut the Frames part */
+  regions?: Region[];         /* Memory open: the regions that are not free slots, with their areas from the Areas part */
+  areasAt?: number;           /* the worker's clock at the Areas reading, absent before one */
 };
 type FunctionRow = { address: number; kind: string; name: string | null; weight: number };
 type Count = { name: string; value: number };
@@ -479,12 +493,14 @@ type Collector = {
   flipped: boolean;           /* a flip was first seen in this message */
   consed: number;             /* words allocated since the last message */
   at: number | null;          /* the worker's clock at the Collector reading, null before one */
+  generation: number | null;  /* that reading's generation number, null when not read */
 };
 type Listing = { address: number; name: string | null; lines: { pc: number; text: string; weight: number }[] };
 type Register = { name: string; bits: number; value: number };
 type Board = { at: number; rows: Register[] };   /* the latest valid reading and the worker's clock at it */
 type Registers = { macro: Board | null; processor: (Board & { stack: number[] }) | null };
-type Region = { number: number; origin: number; length: number; free: number; scavenged: number; space: string; area: string | null };
+type Region = { number: number; origin: number; length: number; free: number; scavenged: number; space: string;
+  area: number | null; areaName: string | null };
 ```
 
 A message is posted every 250 ms while the watch is not null, or every
@@ -496,8 +512,8 @@ stands, so a part that needs a boundary is absent and its latest reading
 carries over. While Registers is open, the processor's registers are read
 at the `BUDGET` stop of each chunk that ends once the message is due.
 The page places a reading on its own clock as far before the message's
-arrival as the worker read it before posting. It is at most about 100 KB: the weights are
-64 KB, a listing is capped at 512 lines and the regions at 256. The page
+arrival as the worker read it before posting. It is at most about 140 KB: the weights are
+64 KB, the page map's rows 32 KB at 8,192 frames, a listing is capped at 512 lines and the regions at 256. The page
 checks the message's shape and bounds as it checks a frame, and drops one
 that fails with a notice.
 
@@ -747,14 +763,17 @@ collector between them.
   prepaged, age trap, wired, or free), with a mark on a frame that is
   dirty. Hover names the frame: its number, its status, its age and the
   virtual page it holds. A legend lists the statuses with their counts,
-  as text.
+  as text, and says when the reading was cut: its frames with no entry
+  then include any whose entry the core did not read. A new machine
+  clears the map.
 * **The collector.** A line of state, as on the rail, and while a
   collection is in progress a bar of the scavenger's progress with its
   figure. While the collector is off, the line says so and Type it stands
   beside the form it types (section 3.5).
 * **The region map.** Every region that is not a free slot as a bar, in
-  address order, grouped under its area's name where the name is
-  resident: the bar's length is the region's length (with a floor, so the
+  address order, grouped by area number under the area's name (the
+  reading's, else the function-name table's on the release disk, else
+  the number), with the Areas reading's age when it is stale: the bar's length is the region's length (with a floor, so the
   smallest is visible), it is filled to the region's free pointer, a tick
   marks how far the scavenger has got, and it is coloured by space type:
   new, old, copy and static, with the other types the note lists (the
@@ -814,7 +833,7 @@ Colour carries two things and nothing else.
 
 | Drawn with | What | Why |
 |---|---|---|
-| Canvas | The microcode map, the rail's small map, the page map, the region map | Thousands of cells or bars: each grid is written into an image of one pixel a cell and scaled with `image-rendering: pixelated`, as the screen is |
+| Canvas | The microcode map, the rail's small map, the page map, the region map | Thousands of cells or bars: each grid is written into an image of one pixel a cell (the page map two by two, its corner the dirty mark) and scaled with `image-rendering: pixelated`, as the screen is |
 | SVG | Sparkline and graphs | A few hundred points, crisp at any scale, styled by the stylesheet |
 | DOM | Tables, bars, the boards, the listing | Text the user can select and a screen reader can read; a bar is a styled element whose width is its share |
 
@@ -969,7 +988,7 @@ must catch, so that a pass means the code ran.
 | The tail call: `BOUNDARY` adds a sample, `BUDGET` adds to `missed` and to no function, any other status ends the run with its report; its steps are in the slice's count; a step limit with fewer steps left shortens it and one with none skips it | A tail call outside the loop's handling runs past the limit and swallows a `FAULT` |
 | The watch is null when the document is hidden, whatever is shown; otherwise it names the rail or the open tab | A watch computed without the visibility input fails the hidden case |
 | A flip is marked once when the generation number changes, also when the reading before it already showed the flip's oldspace or showed a collection in progress; when the generation word is absent, once when a collection comes to be in progress; not when a free region becomes new or copy | A rule that marks any change of space type marks the consing case; a rule taking either change marks a reading between `%GC-FLIP` and the increment twice |
-| `%COUNT-CONS-WORK` and `%COUNT-SCAVENGER-WORK` draw no point over an interval in which they decrease or scavenger work reads 2^31 - 1 | The wrapping rule draws a rate of about 4 x 10^9 at every flip |
+| `%COUNT-CONS-WORK` and `%COUNT-SCAVENGER-WORK` draw no point over an interval in which they decrease, the generation number changes, or scavenger work reads 2^31 - 1 | The wrapping rule draws a rate of about 4 x 10^9 at every flip |
 | The collector's state: unknown, off, idle, scavenging; progress from the scavenge-enabled regions only; consing ignores a free pointer that falls | A mapping that defaults to idle fails the unknown case |
 | A counter that wraps between two readings gives the small positive rate | A plain subtraction gives a negative rate |
 | The timeline keeps its points across a hold and draws no segment over it; the first reading after a break gives no point | A timeline that joins points draws the segment |

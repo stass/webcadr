@@ -55,3 +55,27 @@ export function collectorBody({ inhibited = true, flipReady = true, generation =
 export const macroBody = (values = [0o1002, 0o4000000000, 0o17, 0o123, 0o4567, 0o10, 0o3000400, 0o7000]) => words(values);
 export const processorBody = (values = [0o166, 0o1002, 0, 0o17, 0o20, 3, 0o1000, 0o2000, 0o3000],
   stack = Array.from({ length: 32 }, (_, n) => n)) => words([...values, ...stack]);
+
+/* The Frames part's body: the number of rows, then the rows. */
+export const framesBody = (rows) => words([rows.length, ...rows]);
+
+/*
+ * The Areas part's body: a row per region (an area number, or null for
+ * a chain not followed), then a row per area: its number, its name (text,
+ * "not resident" or null) and whether the core cut it.
+ */
+export function areasBody({ regions = [0, 1, null, 0], areas = [{ area: 0, name: "WORKING-STORAGE-AREA" }, { area: 1, name: null }] } = {}) {
+  const head = words([regions.length, ...regions.map((a) => a ?? 0xffff_ffff), areas.length]);
+  const rows = areas.map(({ area, name, cut = false }) => {
+    const text = typeof name === "string" && name !== "not resident" ? name : "";
+    const status = text !== "" ? 1 : name === "not resident" ? 2 : 0;
+    const row = new Uint8Array(16 + 64);
+    row.set(words([area, cut ? 1 : 0, status, text.length]));
+    row.set([...text].map((c) => c.charCodeAt(0)), 16);
+    return row;
+  });
+  const body = new Uint8Array(head.length + 80 * rows.length);
+  body.set(head);
+  rows.forEach((row, k) => body.set(row, head.length + 80 * k));
+  return body;
+}

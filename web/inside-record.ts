@@ -8,8 +8,8 @@
 // bits: the part's bit number, the body's length in bytes, the body. The
 // record comes from guest memory read by the core, so it is untrusted: every
 // length and field is checked, and a record that breaks the layout is
-// refused with an InsideRecordError. A part that is absent or cut is null,
-// never guessed.
+// refused with an InsideRecordError. A part that is absent is null, never
+// guessed; a part the core cut is kept with its `cut` set.
 
 /* The parts' bits (include/lm/observe.h LM_OBSERVE_*). */
 export const Part = {
@@ -18,9 +18,11 @@ export const Part = {
   COLLECTOR: 1 << 2,
   MACRO_REGISTERS: 1 << 3,
   PROCESSOR_REGISTERS: 1 << 4,
+  FRAMES: 1 << 5,
+  AREAS: 1 << 6,
 } as const;
 
-const PART_COUNT = 5;
+const PART_COUNT = 7;
 const HEAD_BYTES = 16;
 const SECTION_BYTES = 8;
 const NAME_BYTES = 64;
@@ -39,6 +41,25 @@ const COLLECTOR_GENERATION = 1 << 2;
 /* The image's region tables, which the reader takes as a host constant (docs/inside-view.md 3.6). */
 export const REGIONS_MAX = 256;
 const POINTER_LIMIT = 2 ** 25;
+/*
+ * A Frames row (include/lm/observe.h LM_OBSERVE_FRAME_*): word 1 of the
+ * page hash table entry that names the frame, bits 23-8 the virtual page
+ * (177777 a free frame), 6 valid, 5 the dirty mark, 4-3 the age, 2-0 the
+ * swap status; 0 for a frame no entry names. At most the frames below
+ * Xbus I/O (LM_CADR_FRAMES_MAX).
+ */
+export const FRAMES_MAX = 0o170000;
+const FRAME_ROW_BITS = 0x00ff_ff7f;
+export const FRAME_LISTED = 1 << 6;
+export const FRAME_DIRTY = 1 << 5;
+export const frameRowValid = (row: number): boolean =>
+  Number.isInteger(row) && row >= 0 && (row & ~FRAME_ROW_BITS) === 0 && (row === 0 || (row & FRAME_LISTED) !== 0);
+/* The Areas part: a region row for a chain that could not be followed, and an area row (number, flags, name). */
+const AREA_UNKNOWN = 0xffff_ffff;
+/* The area tables have 256 entries (profiles/100/evidence/machine-observe.md 4a); the core gives no larger number. */
+export const AREA_LIMIT = 256;
+const AREA_ROW_BYTES = 4 * 4 + NAME_BYTES;
+const AREA_NAME_CUT = 1 << 0;
 
 /*
  * The registers' names and widths, in the order of their parts' bodies
@@ -75,7 +96,7 @@ export const TYPE_NAMES: readonly string[] = Object.freeze([
 /* A type's name, or its number for one the table does not name. */
 export const typeName = (type: number): string => TYPE_NAMES[type] ?? `type ${type}`;
 
-/* The function's name: text (cut at the core's bound when `cut`), "not resident", or absent. */
+/* A function's or an area's name: text (cut at the core's bound when `cut`), "not resident", or absent. */
 export type FunctionName =
   | { status: "text"; text: string; cut: boolean }
   | { status: "not resident" }
@@ -109,6 +130,21 @@ export interface CollectorReading {
   cut: boolean;
 }
 
+/* The Frames part: a row per physical frame from frame 0. */
+export interface FramesReading {
+  rows: Uint32Array<ArrayBuffer>;
+  /* The core stopped the rows at what fit, or an entry could not be read. */
+  cut: boolean;
+}
+
+/* The Areas part: each region's area from region 0, and the names of those areas. */
+export interface AreasReading {
+  /* The area number each region's chain ends in, null where the chain could not be followed. */
+  regions: (number | null)[];
+  names: Map<number, FunctionName>;
+  cut: boolean;
+}
+
 export interface RegisterName {
   name: string;
   bits: number;
@@ -134,6 +170,8 @@ export interface Snapshot {
   collector: CollectorReading | null;
   macro: Register[] | null;
   processor: ProcessorReading | null;
+  frames: FramesReading | null;
+  areas: AreasReading | null;
 }
 
 export class InsideRecordError extends Error {
@@ -142,21 +180,25 @@ export class InsideRecordError extends Error {
 
 const NAME_STATUSES: readonly FunctionName["status"][] = ["absent", "text", "not resident"];
 
-function decodeFunction(body: DataView): FunctionReading {
-  if (body.byteLength !== FUNCTION_BYTES) throw new InsideRecordError(`the Function part holds ${body.byteLength} bytes, not ${FUNCTION_BYTES}`);
-  const word = (n: number) => body.getUint32(4 * n, true);
-  const [kind, address, flags, pc, status, length] = [0, 1, 2, 3, 4, 5].map(word);
-  if (kind >= 32) throw new InsideRecordError(`the function's data type ${kind} is not a 5-bit type`);
-  if (address >= 2 ** 24) throw new InsideRecordError(`the function's address ${address} is not a 24-bit address`);
-  if (flags & ~(FUNCTION_PC | FUNCTION_NAME_CUT)) throw new InsideRecordError(`the function's flags ${flags} are not known`);
+/* A name's fields at `at`: its status, its length, then NAME_BYTES bytes; `cut` says the core cut the text. */
+function decodeName(body: DataView, at: number, cut: boolean): FunctionName {
+  const [status, length] = [body.getUint32(at, true), body.getUint32(at + 4, true)];
   const nameStatus = NAME_STATUSES[status];
   if (nameStatus === undefined) throw new InsideRecordError(`the name status ${status} is not known`);
   if (length > NAME_BYTES || (nameStatus !== "text" && length !== 0))
     throw new InsideRecordError(`the name's length ${length} does not fit its status`);
-  const bytes = new Uint8Array(body.buffer, body.byteOffset + 24, length);
-  const name: FunctionName = nameStatus === "text"
-    ? { status: "text", text: String.fromCharCode(...bytes), cut: (flags & FUNCTION_NAME_CUT) !== 0 }
-    : { status: nameStatus };
+  const bytes = new Uint8Array(body.buffer, body.byteOffset + at + 8, length);
+  return nameStatus === "text" ? { status: "text", text: String.fromCharCode(...bytes), cut } : { status: nameStatus };
+}
+
+function decodeFunction(body: DataView): FunctionReading {
+  if (body.byteLength !== FUNCTION_BYTES) throw new InsideRecordError(`the Function part holds ${body.byteLength} bytes, not ${FUNCTION_BYTES}`);
+  const word = (n: number) => body.getUint32(4 * n, true);
+  const [kind, address, flags, pc] = [0, 1, 2, 3].map(word);
+  if (kind >= 32) throw new InsideRecordError(`the function's data type ${kind} is not a 5-bit type`);
+  if (address >= 2 ** 24) throw new InsideRecordError(`the function's address ${address} is not a 24-bit address`);
+  if (flags & ~(FUNCTION_PC | FUNCTION_NAME_CUT)) throw new InsideRecordError(`the function's flags ${flags} are not known`);
+  const name = decodeName(body, 16, (flags & FUNCTION_NAME_CUT) !== 0);
   return { kind, address, pc: flags & FUNCTION_PC ? pc : null, name };
 }
 
@@ -211,6 +253,49 @@ function decodeProcessor(body: DataView): ProcessorReading {
   return { registers, stack };
 }
 
+function decodeFrames(body: DataView): FramesReading {
+  if (body.byteLength < 4) throw new InsideRecordError(`the Frames part holds ${body.byteLength} bytes, fewer than its head`);
+  const count = body.getUint32(0, true);
+  if (count > FRAMES_MAX) throw new InsideRecordError(`the Frames part names ${count} frames, more than ${FRAMES_MAX}`);
+  if (body.byteLength !== 4 * (1 + count)) throw new InsideRecordError(`the Frames part holds ${body.byteLength} bytes, not its ${count} rows`);
+  const rows = Uint32Array.from({ length: count }, (_, n) => body.getUint32(4 * (1 + n), true));
+  const bad = rows.findIndex((row) => !frameRowValid(row));
+  if (bad >= 0) throw new InsideRecordError(`frame ${bad}'s row ${rows[bad]} holds bits a page hash table entry does not`);
+  return { rows, cut: false };
+}
+
+/*
+ * The Areas part: the region rows, then the area rows, each naming an area
+ * a region row names, once.
+ */
+function decodeAreas(body: DataView): AreasReading {
+  const word = (n: number) => body.getUint32(4 * n, true);
+  if (body.byteLength < 8) throw new InsideRecordError(`the Areas part holds ${body.byteLength} bytes, fewer than its head`);
+  const count = word(0);
+  if (count > REGIONS_MAX) throw new InsideRecordError(`the Areas part names ${count} regions, more than ${REGIONS_MAX}`);
+  const rowsEnd = 4 * (count + 2);
+  if (body.byteLength < rowsEnd) throw new InsideRecordError(`the Areas part holds ${body.byteLength} bytes, fewer than its ${count} rows`);
+  const regions = Array.from({ length: count }, (_, n) => {
+    const area = word(1 + n);
+    if (area === AREA_UNKNOWN) return null;
+    if (area >= AREA_LIMIT) throw new InsideRecordError(`region ${n}'s area ${area} is past the 256 areas`);
+    return area;
+  });
+  const named = word(1 + count);
+  if (body.byteLength !== rowsEnd + named * AREA_ROW_BYTES)
+    throw new InsideRecordError(`the Areas part holds ${body.byteLength} bytes, not its ${named} area rows`);
+  const names = new Map<number, FunctionName>();
+  for (let k = 0; k < named; k++) {
+    const at = rowsEnd + k * AREA_ROW_BYTES;
+    const [area, flags] = [body.getUint32(at, true), body.getUint32(at + 4, true)];
+    if (!regions.includes(area) || names.has(area))
+      throw new InsideRecordError(`area row ${k} names area ${area}, which no region row names or another row did`);
+    if (flags & ~AREA_NAME_CUT) throw new InsideRecordError(`area ${area}'s flags ${flags} are not known`);
+    names.set(area, decodeName(body, at + 8, (flags & AREA_NAME_CUT) !== 0));
+  }
+  return { regions, names, cut: false };
+}
+
 /*
  * The record in bytes, decoded. The record's own length must lie within
  * the bytes; the sections must tile it exactly, one for each present part
@@ -224,7 +309,9 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     throw new InsideRecordError(`the record's length ${length} is not whole words within its ${bytes.byteLength} bytes`);
   const known = (1 << PART_COUNT) - 1;
   if (present & ~known || cut & ~known) throw new InsideRecordError(`the record names parts that do not exist (${present}, ${cut})`);
-  const snapshot: Snapshot = { present, cut, probes, function: null, counts: null, collector: null, macro: null, processor: null };
+  const snapshot: Snapshot = {
+    present, cut, probes, function: null, counts: null, collector: null, macro: null, processor: null, frames: null, areas: null,
+  };
   let at = HEAD_BYTES;
   for (let part = 0; part < PART_COUNT; part++) {
     if (!(present & (1 << part))) continue;
@@ -237,10 +324,14 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
     else if (part === 1) snapshot.counts = decodeCounts(body);
     else if (part === 2) snapshot.collector = decodeCollector(body);
     else if (part === 3) snapshot.macro = decodeMacro(body);
-    else snapshot.processor = decodeProcessor(body);
+    else if (part === 4) snapshot.processor = decodeProcessor(body);
+    else if (part === 5) snapshot.frames = decodeFrames(body);
+    else snapshot.areas = decodeAreas(body);
     at += SECTION_BYTES + size;
   }
   if (snapshot.collector !== null) snapshot.collector.cut = (cut & Part.COLLECTOR) !== 0;
+  if (snapshot.frames !== null) snapshot.frames.cut = (cut & Part.FRAMES) !== 0;
+  if (snapshot.areas !== null) snapshot.areas.cut = (cut & Part.AREAS) !== 0;
   if (at !== length) throw new InsideRecordError(`the record's ${length} bytes hold ${length - at} bytes past its last section`);
   return snapshot;
 }

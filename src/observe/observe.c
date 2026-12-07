@@ -34,6 +34,8 @@
 #define A_REGION_BITS        0374u
 #define A_REGION_FREE        0375u
 #define A_REGION_GC          0401u
+#define A_REGION_LIST_THREAD 0402u
+#define A_AREA_NAME          0403u
 #define GENERATION_INDEX     9u /* %GC-GENERATION-NUMBER in the communication area; provisional (I8) */
 #define M_FLAGS              026u
 #define COUNTER_WORDS        (A_COUNTER_LAST - A_COUNTER_FIRST + 1u)
@@ -43,6 +45,22 @@
 #define PHT_VPAGE(w1)  (((w1) >> 8) & 0177777u)
 #define PHT_FRAME(w2)  ((w2) & 037777u)
 #define PHT_DUMMY      0177777u
+/* Note section 4: word 1 bit 5 modified; word 2 bits 22-20 the map status, 4 read/write modified. */
+#define PHT_MODIFIED(w1)    (((w1) >> 5) & 1u)
+#define PHT_MAP_STATUS(w2)  (((w2) >> 20) & 07u)
+#define MAP_STATUS_MODIFIED 4u
+/* A Frames row keeps word 1's bits 23-8, 6 and 4-0 (lm/observe.h). */
+#define FRAME_ROW_BITS UINT32_C(0x00ffff5f)
+/*
+ * Note section 4a: a region chain ends at a negative fixnum whose
+ * pointer's low 24 bits are the area number; the area tables have 400
+ * (256 decimal) entries; REGION-BITS bits 12-9 are the space type, 0 a
+ * free region slot.
+ */
+#define CHAIN_AREA(p)    ((p) & 077777777u)
+#define AREAS            0400u
+#define SPACE_TYPE(bits) (((bits) >> 9) & 017u)
+#define SPACE_FREE       0u
 /* A level-2 map entry: read access 23, frame 13-0. */
 #define MAP_READ(e)    (((e) >> 23) & 1u)
 #define MAP_FRAME(e)   ((e) & 037777u)
@@ -58,6 +76,9 @@
 #define REGION_ROW_BYTES (5u * 4u)
 #define MACRO_BYTES      (8u * 4u)
 #define PROCESSOR_BYTES  ((9u + LM_CADR_SPC_STACK_WORDS) * 4u)
+#define FRAMES_BYTES     4u
+#define AREAS_BYTES      (2u * 4u)
+#define AREA_ROW_BYTES   (4u * 4u + LM_OBSERVE_NAME_BYTES)
 
 /* Pages resolved in one call (3.4), so a walk that returns costs one search. */
 #define SEEN_PAGES 16u
@@ -185,6 +206,13 @@ search_page_hash_table(reader_t *r, uint32_t v, uint32_t *frame)
 			h = 0;
 	}
 	return WHERE_UNAVAILABLE;
+}
+
+/* Whether the call's probes are spent, so a read that failed may have failed for want of them. */
+static bool
+budget_spent(const reader_t *r)
+{
+	return r->probes >= LM_OBSERVE_PROBE_BUDGET;
 }
 
 /* The frame of the page holding virtual address v: the map, else the page hash table. */
@@ -398,6 +426,27 @@ room(const writer_t *w)
 	return w->capacity - w->used;
 }
 
+/* A name's status for a reading that ended at where; a text that is not the name is cleared. */
+static lm_observe_name_t
+name_status(where_t where, text_t *t)
+{
+	if (where == WHERE_OK)
+		return LM_OBSERVE_NAME_TEXT;
+	*t = (text_t){.length = 0};
+	return where == WHERE_NOT_RESIDENT ? LM_OBSERVE_NAME_NOT_RESIDENT : LM_OBSERVE_NAME_ABSENT;
+}
+
+/* A name's fields: its status, its length, then its LM_OBSERVE_NAME_BYTES bytes, the unused ones clear. */
+static void
+put_name(writer_t *w, lm_observe_name_t status, const text_t *t)
+{
+	put32(w, status);
+	put32(w, t->length);
+	for (uint32_t i = 0; i < t->length; i++)
+		w->out[w->used + i] = (uint8_t)t->bytes[i];
+	w->used += LM_OBSERVE_NAME_BYTES; /* the rest of the name field stays clear */
+}
+
 /*
  * Function: kind, address, flags, pc (halfwords from the FEF), name
  * status (lm_observe_name_t), name length, then the name's bytes.
@@ -424,13 +473,8 @@ function_part(reader_t *r, const lm_cadr_microload_t *record, writer_t *w)
 		where = virtual_word(r, address + LM_FEFHI_FCTN_NAME, &name);
 		if (where == WHERE_OK)
 			where = name_of(r, name, 0, &t);
-		if (where == WHERE_OK)
-			status = LM_OBSERVE_NAME_TEXT;
-		else if (where == WHERE_NOT_RESIDENT)
-			status = LM_OBSERVE_NAME_NOT_RESIDENT;
+		status = name_status(where, &t);
 	}
-	if (status != LM_OBSERVE_NAME_TEXT)
-		t = (text_t){.length = 0};
 	if (t.cut)
 		flags |= LM_OBSERVE_FUNCTION_NAME_CUT;
 
@@ -438,11 +482,7 @@ function_part(reader_t *r, const lm_cadr_microload_t *record, writer_t *w)
 	put32(w, address);
 	put32(w, flags);
 	put32(w, pc);
-	put32(w, status);
-	put32(w, t.length);
-	for (uint32_t i = 0; i < t.length; i++)
-		w->out[w->used + i] = (uint8_t)t.bytes[i];
-	w->used += LM_OBSERVE_NAME_BYTES; /* the rest of the name field stays clear */
+	put_name(w, status, &t);
 }
 
 /* Counts: the counter block's words, raw, A 146 to A 214. */
@@ -507,6 +547,162 @@ collector_part(reader_t *r, writer_t *w)
 }
 
 /*
+ * Frames: rows, then a row per physical frame from frame 0 (lm/observe.h
+ * LM_OBSERVE_FRAME_*), from one pass over the page hash table rather than
+ * a search per frame (the frame's own table word is provisional, 3.6).
+ * lm_observe charges the pass to the budget, a probe an entry, before it
+ * begins. An entry naming a frame past the rows is skipped; of two naming
+ * one frame, the later stands. The rows end at what fits, and the part is
+ * cut there, or where an entry lies in a frame a partial image does not
+ * record.
+ */
+static bool
+frames_part(reader_t *r, writer_t *w)
+{
+	size_t fit = (room(w) - FRAMES_BYTES) / 4u;
+	uint32_t frames = r->physical->frames;
+	uint32_t rows = frames <= fit ? frames : (uint32_t)fit;
+	bool cut = rows < frames;
+	size_t at;
+
+	put32(w, rows);
+	at = w->used;
+	w->used += (size_t)rows * 4u; /* cleared: a frame no entry names */
+	r->probes += r->pht_limit / 2u;
+	for (uint32_t i = 0; i < r->pht_limit; i += 2u) {
+		uint32_t w1, w2 = 0;
+
+		if (physical_word(r, r->pht_base + i, &w1) != WHERE_OK ||
+		    (PHT_VALID(w1) && physical_word(r, r->pht_base + i + 1u, &w2) != WHERE_OK)) {
+			cut = true;
+			continue;
+		}
+		if (!PHT_VALID(w1) || PHT_FRAME(w2) >= rows)
+			continue;
+
+		bool dirty = PHT_MODIFIED(w1) || PHT_MAP_STATUS(w2) == MAP_STATUS_MODIFIED;
+
+		put32_at(w->out, at + 4u * PHT_FRAME(w2), (w1 & FRAME_ROW_BITS) | (dirty ? LM_OBSERVE_FRAME_DIRTY : 0));
+	}
+	return cut;
+}
+
+/*
+ * The area each region's chain ends in (note section 4a), into area_of
+ * for the regions below rows and those their chains pass. A live
+ * region's REGION-LIST-THREAD word (A 402) is a fixnum: the next region
+ * of its area's chain, or at the chain's end a negative fixnum, the most
+ * negative + the area number. Each region is walked once: a walk that
+ * reaches a resolved region takes its answer. A walk ends unknown at a
+ * word that cannot be read or is not a fixnum, a free region (whose word
+ * threads the free list, not an area), a region number past the tables,
+ * an area number past them, or a region it has passed (a loop), and
+ * every region it passed takes its answer. Returns whether a read failed
+ * with the budget spent.
+ */
+static bool
+region_areas(reader_t *r, uint32_t rows, uint32_t area_of[LM_OBSERVE_REGIONS])
+{
+	enum { UNSEEN, WALKING, RESOLVED } state[LM_OBSERVE_REGIONS] = {UNSEEN};
+	uint32_t path[LM_OBSERVE_REGIONS];
+	uint32_t thread = a_word(r, A_REGION_LIST_THREAD), bits = a_word(r, A_REGION_BITS);
+	bool spent = false;
+
+	for (uint32_t first = 0; first < rows; first++) {
+		uint32_t n = 0, region = first, area = LM_OBSERVE_AREA_UNKNOWN;
+
+		while (state[region] == UNSEEN) {
+			uint32_t word, kind;
+
+			state[region] = WALKING;
+			path[n++] = region;
+			if (virtual_word(r, bits + region, &kind) != WHERE_OK ||
+			    virtual_word(r, thread + region, &word) != WHERE_OK) {
+				spent |= budget_spent(r);
+				break;
+			}
+			if (SPACE_TYPE(lm_q_pointer(kind)) == SPACE_FREE || lm_q_data_type(word) != LM_DTP_FIX)
+				break;
+			if (lm_q_fixnum_value(word) < 0) {
+				if (CHAIN_AREA(lm_q_pointer(word)) < AREAS)
+					area = CHAIN_AREA(lm_q_pointer(word));
+				break;
+			}
+			if (lm_q_pointer(word) >= LM_OBSERVE_REGIONS)
+				break;
+			region = lm_q_pointer(word);
+		}
+		/* Every break leaves region WALKING; the loop ends otherwise only at a region walked before. */
+		if (state[region] == RESOLVED)
+			area = area_of[region];
+		for (uint32_t i = 0; i < n; i++) {
+			state[path[i]] = RESOLVED;
+			area_of[path[i]] = area;
+		}
+	}
+	return spent;
+}
+
+/*
+ * Areas: rows, then each region's area number from region 0
+ * (LM_OBSERVE_AREA_UNKNOWN where its chain could not be followed); then
+ * the number of area rows, then for each area the rows name, in the order
+ * they first name it, its number, flags (LM_OBSERVE_AREA_NAME_CUT), name
+ * status, name length and the name's bytes. The name is the AREA-NAME
+ * word (A 403) at the area's number, a symbol; region_areas gives only
+ * numbers below AREAS, so the word is within the table. The rows end at what fits;
+ * the part is cut there, at an area row that does not fit, or where a
+ * read failed with the budget spent.
+ */
+static bool
+areas_part(reader_t *r, writer_t *w)
+{
+	uint32_t area_of[LM_OBSERVE_REGIONS], areas[LM_OBSERVE_REGIONS];
+	size_t fit = (room(w) - AREAS_BYTES) / 4u;
+	uint32_t rows = fit < LM_OBSERVE_REGIONS ? (uint32_t)fit : LM_OBSERVE_REGIONS;
+	uint32_t count = 0, named = 0;
+	bool cut = rows < LM_OBSERVE_REGIONS;
+	size_t named_at;
+
+	cut |= region_areas(r, rows, area_of);
+	put32(w, rows);
+	for (uint32_t i = 0; i < rows; i++) {
+		uint32_t k = 0;
+
+		put32(w, area_of[i]);
+		while (k < count && areas[k] != area_of[i])
+			k++;
+		if (k == count && area_of[i] != LM_OBSERVE_AREA_UNKNOWN)
+			areas[count++] = area_of[i];
+	}
+	named_at = w->used;
+	put32(w, 0);
+	for (; named < count; named++) {
+		text_t t = {.length = 0};
+		uint32_t word;
+		where_t where;
+
+		if (room(w) < AREA_ROW_BYTES) {
+			cut = true;
+			break;
+		}
+		where = virtual_word(r, a_word(r, A_AREA_NAME) + areas[named], &word);
+		if (where == WHERE_OK)
+			where = lm_q_data_type(word) == LM_DTP_SYMBOL ? symbol_name(r, word, &t) : WHERE_UNAVAILABLE;
+		if (where != WHERE_OK && budget_spent(r))
+			cut = true;
+
+		lm_observe_name_t status = name_status(where, &t);
+
+		put32(w, areas[named]);
+		put32(w, t.cut ? LM_OBSERVE_AREA_NAME_CUT : 0);
+		put_name(w, status, &t);
+	}
+	put32_at(w->out, named_at, named);
+	return cut;
+}
+
+/*
  * Macro registers, facts of the macro machine at a boundary (note
  * section 3): LC, interrupt control, PDL pointer, M-AP, M-INST-BUFFER,
  * M-FLAGS, A-QCSTKG, and the frame's virtual address from M-AP.
@@ -550,9 +746,9 @@ processor_part(const reader_t *r, writer_t *w)
 		put32(w, m->spc[i]);
 }
 
-/* The body sizes a part needs before it is begun: the whole body, or the Collector's head. */
-static const uint32_t part_bytes[LM_OBSERVE_PART_COUNT] = {FUNCTION_BYTES, COUNTS_BYTES, COLLECTOR_BYTES,
-                                                           MACRO_BYTES, PROCESSOR_BYTES};
+/* The body sizes a part needs before it is begun: the whole body, or the head of one with rows. */
+static const uint32_t part_bytes[LM_OBSERVE_PART_COUNT] = {
+	FUNCTION_BYTES, COUNTS_BYTES, COLLECTOR_BYTES, MACRO_BYTES, PROCESSOR_BYTES, FRAMES_BYTES, AREAS_BYTES};
 
 size_t
 lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t parts, uint8_t *out,
@@ -569,16 +765,27 @@ lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t part
 	reader_t r = {.m = m, .physical = physical, .memory_words = physical->frames * LM_CADR_PAGE_WORDS};
 	writer_t w = {.out = out, .capacity = capacity, .used = LM_OBSERVE_HEAD_BYTES};
 	uint32_t present = 0, cut = 0;
-	const bool valid[LM_OBSERVE_PART_COUNT] = {boundary != NULL, held != NULL, boundary != NULL,
-	                                           boundary != NULL, true};
-
 	check_page_hash_table(&r);
+
+	/* The Frames part also needs a page hash table that passes its checks, since it reads it whole. */
+	const bool valid[LM_OBSERVE_PART_COUNT] = {
+		[0] = boundary != NULL,                 /* Function */
+		[1] = held != NULL,                     /* Counts */
+		[2] = boundary != NULL,                 /* Collector */
+		[3] = boundary != NULL,                 /* Macro registers */
+		[4] = true,                             /* Processor registers */
+		[5] = boundary != NULL && r.pht_usable, /* Frames */
+		[6] = boundary != NULL,                 /* Areas */
+	};
+
 	for (uint32_t part = 0; part < LM_OBSERVE_PART_COUNT; part++) {
 		uint32_t bit = UINT32_C(1) << part;
 
 		if ((parts & bit) == 0 || !valid[part])
 			continue;
-		if (room(&w) < LM_OBSERVE_SECTION_BYTES + part_bytes[part]) {
+		/* Not begun when it does not fit, or for the Frames part when the budget cannot pay its pass. */
+		if (room(&w) < LM_OBSERVE_SECTION_BYTES + part_bytes[part] ||
+		    (bit == LM_OBSERVE_FRAMES && LM_OBSERVE_PROBE_BUDGET - r.probes < r.pht_limit / 2u)) {
 			cut |= bit;
 			continue;
 		}
@@ -603,6 +810,14 @@ lm_observe(const lm_cadr_t *m, const lm_cadr_physical_t *physical, uint32_t part
 			break;
 		case LM_OBSERVE_PROCESSOR_REGISTERS:
 			processor_part(&r, &w);
+			break;
+		case LM_OBSERVE_FRAMES:
+			if (frames_part(&r, &w))
+				cut |= bit;
+			break;
+		case LM_OBSERVE_AREAS:
+			if (areas_part(&r, &w))
+				cut |= bit;
 			break;
 		default:
 			break;

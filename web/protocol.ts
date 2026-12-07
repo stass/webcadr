@@ -10,7 +10,7 @@ import type { StartPoint } from "./checkpoint.ts";
 import type { InputEvent, RunStatus, StopReport } from "./machine.ts";
 import { SHEET_HEIGHT, SHEET_WIDTH } from "./pointer.ts";
 import { MICRO_WORDS, type FunctionRow } from "./inside-profile.ts";
-import { COUNT_WORDS } from "./inside-record.ts";
+import { AREA_LIMIT, COUNT_WORDS, FRAMES_MAX, frameRowValid } from "./inside-record.ts";
 
 /* The bounds of what the page may hand the worker. */
 /* What Reset does to a resumed session: the start notice says it, and the status line's tooltip (web/checkpoint.ts startedText, web/page.ts). */
@@ -110,7 +110,8 @@ export const INSIDE_ROWS_MAX = 32;
 /*
  * The collector as the view reads it (docs/inside-view.md 3.5); "unknown"
  * until its part is read. `at` is the worker's clock at the reading it
- * comes from, null before one.
+ * comes from, null before one; `generation` is that reading's
+ * %GC-GENERATION-NUMBER, null when it was not read.
  */
 export type InsideCollector = {
   state: "unknown" | "off" | "idle" | "scavenging";
@@ -118,6 +119,7 @@ export type InsideCollector = {
   flipped: boolean;
   consed: number;
   at: number | null;
+  generation: number | null;
 };
 
 /* A register as a board shows it: its name, its width and its value. */
@@ -126,9 +128,14 @@ export type InsideRegister = { name: string; bits: number; value: number };
 export type InsideBoard = { at: number; rows: InsideRegister[] };
 export type InsideProcessorBoard = InsideBoard & { stack: number[] };
 export type InsideRegisters = { macro: InsideBoard | null; processor: InsideProcessorBoard | null };
-/* A region of the latest Collector reading: its number, extent, fill, the scavenger's offset, space type and area name. */
+/*
+ * A region of the latest Collector reading: its number, extent, fill, the
+ * scavenger's offset, space type, and its area's number and name (null
+ * where the Areas part could not follow its chain, or no name is known).
+ */
 export type InsideRegion = {
-  number: number; origin: number; length: number; free: number; scavenged: number; space: string; area: string | null;
+  number: number; origin: number; length: number; free: number; scavenged: number; space: string;
+  area: number | null; areaName: string | null;
 };
 export const INSIDE_REGIONS_MAX = 256;
 const REGISTERS_MAX = 16;
@@ -156,8 +163,17 @@ export type InsideMessage = {
   collector: InsideCollector;
   /* While the Registers tab is open. */
   registers?: InsideRegisters;
-  /* While the Memory tab is open. */
+  /*
+   * While the Memory tab is open: the Frames part's row for each physical
+   * frame, its time and whether the core cut it (rows past the cut, or an
+   * entry it could not read, are missing); the regions, and the time of
+   * the Areas reading that gave their areas, absent before one.
+   */
+  frames?: Uint32Array<ArrayBuffer>;
+  framesAt?: number;
+  framesCut?: boolean;
   regions?: InsideRegion[];
+  areasAt?: number;
 };
 
 /* Worker to page. */
@@ -289,7 +305,8 @@ const isTime = (value: unknown): value is number => typeof value === "number" &&
 function isCollector(value: unknown): value is InsideCollector {
   return isRecord(value) && COLLECTOR_STATES.includes(value.state as InsideCollector["state"]) &&
     (value.progress === null || (isWeight(value.progress) && value.progress <= 1)) &&
-    typeof value.flipped === "boolean" && isWeight(value.consed) && (value.at === null || isTime(value.at));
+    typeof value.flipped === "boolean" && isWeight(value.consed) && (value.at === null || isTime(value.at)) &&
+    (value.generation === null || intIn(value.generation, 0, POINTER_MAX));
 }
 
 const isRegister = (value: unknown): value is InsideRegister =>
@@ -312,7 +329,8 @@ const isRegion = (value: unknown): value is InsideRegion =>
   isRecord(value) && intIn(value.number, 0, INSIDE_REGIONS_MAX - 1) && intIn(value.origin, 0, POINTER_MAX) &&
   intIn(value.length, 0, POINTER_MAX) && intIn(value.free, 0, POINTER_MAX) && intIn(value.scavenged, 0, POINTER_MAX) &&
   typeof value.space === "string" && value.space.length <= 16 &&
-  (value.area === null || (typeof value.area === "string" && value.area.length <= 64));
+  (value.area === null || intIn(value.area, 0, AREA_LIMIT - 1)) &&
+  (value.areaName === null || (typeof value.areaName === "string" && value.areaName.length <= 64));
 
 /*
  * The page's check of an inside message before any of it is kept: its
@@ -338,8 +356,15 @@ export function checkInside(data: unknown): string | null {
     return "its counters' time is not a number";
   if (!isCollector(data.collector)) return "its collector is malformed";
   if (data.registers !== undefined && !isRegisters(data.registers)) return "its registers are malformed";
+  if (data.frames !== undefined && !(data.frames instanceof Uint32Array && data.frames.length <= FRAMES_MAX && data.frames.every(frameRowValid)))
+    return `its frames are not at most ${FRAMES_MAX} page hash table rows`;
+  if ((data.frames === undefined) !== (data.framesAt === undefined) || (data.framesAt !== undefined && !isTime(data.framesAt)))
+    return "its frames' time is not a number";
+  if ((data.frames === undefined) !== (data.framesCut === undefined) || (data.framesCut !== undefined && typeof data.framesCut !== "boolean"))
+    return "its frames' cut is not a boolean";
   if (data.regions !== undefined && !(Array.isArray(data.regions) && data.regions.length <= INSIDE_REGIONS_MAX && data.regions.every(isRegion)))
     return `its regions are not at most ${INSIDE_REGIONS_MAX} well-formed rows`;
+  if (data.areasAt !== undefined && !(data.regions !== undefined && isTime(data.areasAt))) return "its areas' time is not a number";
   return null;
 }
 

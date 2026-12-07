@@ -11,6 +11,9 @@
 # record's NAME_BYTES. The page's function-name table
 # (tools/gen-function-names) holds these names for the FEFs of the shipped
 # band, so a name the reading finds paged out reads as it would resident.
+# It also holds the band's area names, read from the AREA-NAME table
+# (profiles/100/evidence/machine-observe.md 4a) with the same printable
+# rule, for an area whose AREA-NAME page is not resident.
 
 require_relative "objects"
 
@@ -20,6 +23,9 @@ module LM
     NAME_BYTES = 64
     LIST_DEPTH = 3
     LIST_ELEMENTS = 8
+    # The area tables' entries, area numbers 0 to SIZE-OF-AREA-ARRAYS 0377
+    # (profiles/100/evidence/machine-observe.md 4a).
+    AREAS = 256
 
     Entry = Data.define(:address, :name)
 
@@ -34,8 +40,32 @@ module LM
     def name(memory, layout, fef:) =
       read(memory, fef + layout.fef_name_word)
       &.then { name_of(memory, layout, word: _1, depth: 0) }
-      &.then { _1.b.gsub(/[^\x20-\x7e]/n, "?")[0, NAME_BYTES] }
+      &.then { printable(_1) }
       &.then { _1.empty? ? nil : _1 }
+
+    # [number, name] for each in-use area, ascending, from the AREA-NAME
+    # table at origin `table`: entry n, at table + n with no header, is a
+    # DTP-SYMBOL word naming area n (cdr code ignored) or NIL for a free
+    # area number. Raises Objects::ObjectError for an entry no page holds,
+    # one that is no symbol, or a name that cannot be read or is empty.
+    def area_names(memory, layout, table:) =
+      (0...AREAS).filter_map { |area| area_name(memory, layout, area:, word: memory.call(table + area))&.then { [area, _1] } }
+
+    # Area area's name from its AREA-NAME word, or nil for NIL.
+    def area_name(memory, layout, area:, word:)
+      unless layout.data_type.of(word) == layout.type("DTP-SYMBOL")
+        raise Objects::ObjectError, "AREA-NAME entry #{area.to_s(8)} is no symbol"
+      end
+
+      name = Objects.print_name(memory, layout, symbol: layout.pointer.of(word))
+      return nil if name == "NIL"
+      raise Objects::ObjectError, "AREA-NAME entry #{area.to_s(8)} has an empty name" if name.empty?
+
+      printable(name)
+    end
+
+    # Characters outside space to tilde as "?", cut to NAME_BYTES.
+    def printable(name) = name.b.gsub(/[^\x20-\x7e]/n, "?")[0, NAME_BYTES]
 
     # The name a word stands for, or nil when it is neither a readable symbol nor a list within the depth.
     def name_of(memory, layout, word:, depth:)
@@ -99,6 +129,6 @@ module LM
       nil
     end
 
-    private_class_method :name_of, :items, :rest, :cdr, :print_name, :read
+    private_class_method :area_name, :printable, :name_of, :items, :rest, :cdr, :print_name, :read
   end
 end

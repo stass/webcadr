@@ -21,7 +21,8 @@ import type { CoreExports } from "./core.ts";
 import { collectorView, spaceName, spaceType } from "./inside-collector.ts";
 import { InsideProfile, type NameTable } from "./inside-profile.ts";
 import {
-  COUNT_WORDS, type CollectorReading, decodeSnapshot, InsideRecordError, Part, type ProcessorReading, type Register, type Snapshot,
+  type AreasReading, COUNT_WORDS, type FramesReading, type CollectorReading, decodeSnapshot, InsideRecordError, Part, type ProcessorReading, type Register,
+  type Snapshot,
 } from "./inside-record.ts";
 import type { Sampler, TailStatus } from "./machine.ts";
 import {
@@ -34,9 +35,17 @@ export const SLOW_MESSAGE_MS = 1_000;
 /*
  * The record's room (include/lm/observe.h): its head, the Function and
  * Counts sections, a Collector section of all 256 regions (3 + 256 * 5
- * words) and both register parts, about 5.6 KB, with spare.
+ * words) and both register parts, about 5.6 KB, with spare. A reading
+ * with the Frames and Areas parts has room besides for a row a frame of up
+ * to 16,384 frames (64 KB) and the areas of all 256 regions (about 21 KB);
+ * a larger memory's rows are cut.
  */
 const RECORD_CAPACITY = 8192;
+const MEMORY_RECORD_CAPACITY = 96 * 1024;
+const MEMORY_PARTS = Part.FRAMES | Part.AREAS;
+
+/* The Frames and Areas parts are read at most this often while the Memory tab is open (docs/inside-view.md 3.3). */
+export const MEMORY_READ_MS = 1_000;
 
 /*
  * Whether the note's flip-time findings are confirmed (I8,
@@ -87,6 +96,15 @@ export class InsideSampler implements Sampler {
   private derivedFrom: CollectorReading | null = null;
   private macro: Kept<Register[]> | null = null;
   private processor: Kept<ProcessorReading> | null = null;
+  private frames: Kept<FramesReading> | null = null;
+  private areas: Kept<AreasReading> | null = null;
+  /*
+   * The worker's clock when a reading last returned the Frames part and
+   * the Areas part, each throttled on its own; off a boundary a part is
+   * absent and asked for again at the next message.
+   */
+  private framesRead = -Infinity;
+  private areasRead = -Infinity;
   /* The reading taken at the tail call's boundary for the message falling due. */
   private pending: Snapshot | null = null;
   /* The record's buffer in the core's memory, made at the first reading. */
@@ -157,7 +175,14 @@ export class InsideSampler implements Sampler {
 
   /* The parts a message carries besides the Function part: the counters, the collector, and the open tab's. */
   private messageParts(): number {
-    return Part.COUNTS | Part.COLLECTOR | (this.watch?.tab === "registers" ? Part.MACRO_REGISTERS : 0);
+    return Part.COUNTS | Part.COLLECTOR | (this.watch?.tab === "registers" ? Part.MACRO_REGISTERS : 0) | this.memoryParts();
+  }
+
+  /* The Frames and Areas parts while the Memory tab is open, each when a second has passed since a reading returned it. */
+  private memoryParts(): number {
+    if (this.watch?.tab !== "memory") return 0;
+    const now = this.now();
+    return (now - this.framesRead >= MEMORY_READ_MS ? Part.FRAMES : 0) | (now - this.areasRead >= MEMORY_READ_MS ? Part.AREAS : 0);
   }
 
   /* The parts `snapshot` holds become their latest valid readings, read at `at`. */
@@ -166,6 +191,14 @@ export class InsideSampler implements Sampler {
     if (snapshot?.collector) this.collector = { value: snapshot.collector, at };
     if (snapshot?.macro) this.macro = { value: snapshot.macro, at };
     if (snapshot?.processor) this.processor = { value: snapshot.processor, at };
+    if (snapshot?.frames) {
+      this.frames = { value: snapshot.frames, at };
+      this.framesRead = at;
+    }
+    if (snapshot?.areas) {
+      this.areas = { value: snapshot.areas, at };
+      this.areasRead = at;
+    }
   }
 
   /*
@@ -194,10 +227,13 @@ export class InsideSampler implements Sampler {
       counts, countsAt: this.counts?.at ?? null,
       collector: {
         ...collector, progress: FLIP_CONFIRMED ? collector.progress : null, flipped: FLIP_CONFIRMED && collector.flipped,
-        at: this.collector?.at ?? null,
+        at: this.collector?.at ?? null, generation: after?.generation ?? null,
       },
       ...(tab === "registers" ? { registers: this.registers() } : {}),
-      ...(tab === "memory" && after !== null ? { regions: regionsOf(after) } : {}),
+      ...(tab === "memory" && this.frames !== null
+        ? { frames: this.frames.value.rows, framesAt: this.frames.at, framesCut: this.frames.value.cut } : {}),
+      ...(tab === "memory" && after !== null ? { regions: regionsOf(after, this.areas?.value ?? null, profile.names) } : {}),
+      ...(tab === "memory" && after !== null && this.areas !== null ? { areasAt: this.areas.at } : {}),
     });
     this.lastPost = at;
   }
@@ -213,11 +249,13 @@ export class InsideSampler implements Sampler {
 
   /* The snapshot of `parts` where the machine stands, or null when the core refuses it or the record is malformed (said once). */
   private read(parts: number): Snapshot | null {
-    if (this.out === 0) this.out = this.core.lm_alloc(RECORD_CAPACITY) >>> 0;
-    const length = this.out === 0 ? 0 : this.core.lm_observe(parts, 0, this.out, RECORD_CAPACITY) >>> 0;
+    if (this.out === 0) this.out = this.core.lm_alloc(MEMORY_RECORD_CAPACITY) >>> 0;
+    /* The core clears the room it is given, so a reading without the large parts is given less. */
+    const capacity = parts & MEMORY_PARTS ? MEMORY_RECORD_CAPACITY : RECORD_CAPACITY;
+    const length = this.out === 0 ? 0 : this.core.lm_observe(parts, 0, this.out, capacity) >>> 0;
     try {
       if (length === 0) throw new InsideRecordError("the core refused the reading");
-      return decodeSnapshot(new Uint8Array(this.core.memory.buffer, this.out, Math.min(length, RECORD_CAPACITY)).slice());
+      return decodeSnapshot(new Uint8Array(this.core.memory.buffer, this.out, Math.min(length, capacity)).slice());
     } catch (error) {
       if (!(error instanceof InsideRecordError)) throw error;
       if (!this.refused) this.notice(`the Inside view's reading is refused: ${error.message}`);
@@ -227,9 +265,23 @@ export class InsideSampler implements Sampler {
   }
 }
 
-/* The regions that are not free slots, as the Memory tab draws them; the Areas part, which would name them, is not read. */
-const regionsOf = (reading: CollectorReading): InsideRegion[] =>
-  reading.regions.filter((r) => spaceType(r.bits) !== 0).map((r) => ({
-    number: r.number, origin: r.origin, length: r.length, free: r.free, scavenged: Math.min(r.gcPointer, r.free),
-    space: spaceName(r.bits), area: null,
-  }));
+/*
+ * The regions that are not free slots, as the Memory tab draws them, each
+ * with the area its chain ends in where the Areas part read it, and the
+ * area's name: the reading's, else the names table's (whose band is the
+ * machine's, or the table is not fetched).
+ */
+const regionsOf = (reading: CollectorReading, areas: AreasReading | null, table: NameTable | null): InsideRegion[] =>
+  reading.regions.filter((r) => spaceType(r.bits) !== 0).map((r) => {
+    const area = areas?.regions[r.number] ?? null;
+    return {
+      number: r.number, origin: r.origin, length: r.length, free: r.free, scavenged: Math.min(r.gcPointer, r.free),
+      space: spaceName(r.bits), area, areaName: area === null ? null : readName(areas, area) ?? table?.area(area) ?? null,
+    };
+  });
+
+/* An area's name as the reading gave it, or null when it is not resident or could not be read. */
+function readName(areas: AreasReading | null, area: number): string | null {
+  const name = areas?.names.get(area);
+  return name?.status === "text" ? name.text : null;
+}

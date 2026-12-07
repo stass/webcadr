@@ -5,7 +5,8 @@
 # A band of a disk image as the object walker reads it (tools/object-walk,
 # tools/gen-function-names): the band's bytes by partition name, its words
 # by virtual address, its regions' extents through the band's region
-# tables, and the addresses of the FEFs its live structure regions hold.
+# tables and fixed area tables, and the addresses of the FEFs its live
+# structure regions hold.
 
 require_relative "band"
 require_relative "disk"
@@ -99,6 +100,15 @@ module LM
       rescue Objects::ObjectError => e
         [extent.number, e]
       end
+
+    # The origin of the table that fixed area name holds (fixed area n is
+    # region n, profiles/100/strata/layout.dl's layout_areas).
+    def fixed_area_table(world, name)
+      area = world.layout_table.areas.entries.find { _1.fixed && _1.name == name }
+      raise Layout::Error, "the layout has no fixed area #{name}" unless area
+
+      world.regions.table(area.number)
+    end
 
     # The addresses of the FEFs the walked regions hold, ascending.
     def fef_addresses(walks) =

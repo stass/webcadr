@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createInteractive, declareBase, loadState, place, saveState, Status } from "../../web/core.ts";
 import { collectorView, spaceName } from "../../web/inside-collector.ts";
+import { frameCounts } from "../../web/inside-memory.ts";
 import { decodeSnapshot } from "../../web/inside-record.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { checkInside } from "../../web/protocol.ts";
@@ -49,7 +50,7 @@ function sections(bytes) {
   return { present: view.getUint32(4, true), cut: view.getUint32(8, true), found };
 }
 
-test("lm_micro_pc varies across chunks and lm_observe reads the Listener without changing it", { skip }, async () => {
+test("lm_micro_pc varies across chunks and lm_observe reads the Listener without changing it", { skip }, async (t) => {
   const disk = readFileSync(diskPath);
   const core = await createInteractive(readFileSync(codeFile(web, "lm-core.wasm")), readFileSync(PROM), new Uint8Array(disk));
   declareBase(core, createHash("sha256").update(disk).digest());
@@ -114,6 +115,25 @@ test("lm_micro_pc varies across chunks and lm_observe reads the Listener without
   sampler.setWatch({ tab: "registers", selected: null, slow: false });
   assert.equal(posted[0].collector.state, "off");
   assert.equal(posted[0].regions.length, 256 - (types.get("free") ?? 0), "every region but the free slots");
+  /* The Frames and Areas parts with the Memory tab open: a row a frame, and the regions named by their areas. */
+  const frames = posted[0].frames;
+  assert.equal(frames.length, 8192, "a row for each of the checkpoint's frames");
+  const pages = frameCounts(frames).counts;
+  assert.equal(pages.reduce((sum, c) => sum + c.frames, 0), frames.length, "every frame is counted once");
+  const count = new Map(pages.map((c) => [c.state, c.frames]));
+  assert.ok(count.get("normal") > 0 && count.get("flushable") > 0 && count.get("wired") > 0, JSON.stringify(pages));
+  assert.ok(frames.length - count.get("no entry") > 4096, "most frames are listed (the note found 8,020 entries)");
+  /*
+   * The note's chains (section 4a): every live region's chain ends at its
+   * area, areas 0 to 67 in use, working storage (area 40) 14 regions. The
+   * AREA-NAME page is not resident in the checkpoint, so no name is read;
+   * the page names them from the build-time table, which this sampler lacks.
+   */
+  const regions = posted[0].regions;
+  assert.deepEqual(regions.filter((r) => r.area === null || r.area > 0o67).map((r) => r.number), [], "every live region resolves");
+  assert.equal(regions.filter((r) => r.area === 0o40).length, 14, "working storage's regions");
+  assert.ok(regions.filter((r) => r.area < 0o40).every((r) => r.area === r.number), "areas 0 to 37 each their one fixed region");
+  assert.deepEqual(regions.filter((r) => r.areaName !== null), [], "no area name is resident in the checkpoint");
   assert.equal(checkInside(posted[0]), null);
   assert.equal(posted[1].registers.macro.rows.length, 8);
   assert.equal(posted[1].registers.processor.stack.length, 32);

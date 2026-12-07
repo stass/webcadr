@@ -17,6 +17,8 @@
  *            part (its bit number), bytes (of the body), then the body
  *
  * The bodies are laid out in the table of docs/inside-view.md 3.3.
+ * Frames and Areas, whose fields this header defines, are read only at a
+ * boundary; Frames only when the page hash table passes its checks.
  */
 
 #ifndef LM_OBSERVE_H
@@ -34,7 +36,9 @@
 #define LM_OBSERVE_COLLECTOR           (UINT32_C(1) << 2)
 #define LM_OBSERVE_MACRO_REGISTERS     (UINT32_C(1) << 3)
 #define LM_OBSERVE_PROCESSOR_REGISTERS (UINT32_C(1) << 4)
-#define LM_OBSERVE_PART_COUNT          5u
+#define LM_OBSERVE_FRAMES              (UINT32_C(1) << 5)
+#define LM_OBSERVE_AREAS               (UINT32_C(1) << 6)
+#define LM_OBSERVE_PART_COUNT          7u
 
 #define LM_OBSERVE_HEAD_BYTES    16u
 #define LM_OBSERVE_SECTION_BYTES 8u
@@ -42,7 +46,7 @@
 /* The Function part's name: at most this many characters. */
 #define LM_OBSERVE_NAME_BYTES 64u
 
-/* What the Function part says of the name. */
+/* What the Function and Areas parts say of a name. */
 typedef enum lm_observe_name {
 	LM_OBSERVE_NAME_ABSENT,       /* no name: a type without one, or a reading failed a check */
 	LM_OBSERVE_NAME_TEXT,         /* the name, as text */
@@ -57,6 +61,20 @@ typedef enum lm_observe_name {
 #define LM_OBSERVE_COLLECTOR_INHIBITED  (UINT32_C(1) << 0) /* A 64 is not NIL: scavenging is off */
 #define LM_OBSERVE_COLLECTOR_FLIP_READY (UINT32_C(1) << 1) /* A 73 is not NIL */
 #define LM_OBSERVE_COLLECTOR_GENERATION (UINT32_C(1) << 2) /* generation holds the flip count */
+
+/*
+ * A Frames row: the word 1 of the page hash table entry that names the
+ * frame, its bits 23-8 (the virtual page; 177777 a free frame), 6 (valid,
+ * so a row that is 0 is a frame no entry names) and 4-0 (age, swap
+ * status), with bit 5 the frame's dirty mark: the entry's modified bit or
+ * its map status 4 (note section 4).
+ */
+#define LM_OBSERVE_FRAME_LISTED (UINT32_C(1) << 6)
+#define LM_OBSERVE_FRAME_DIRTY  (UINT32_C(1) << 5)
+
+/* An Areas row for a region whose area could not be read; an area row's flag for a name cut at its bound. */
+#define LM_OBSERVE_AREA_UNKNOWN  UINT32_MAX
+#define LM_OBSERVE_AREA_NAME_CUT (UINT32_C(1) << 0)
 
 /* Bounds (docs/inside-view.md 3.4). */
 #define LM_OBSERVE_PROBE_BUDGET 32768u /* probes for one call; provisional (I6) */

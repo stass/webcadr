@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { collectorView, spaceName } from "../../web/inside-collector.ts";
-import { collectorText, GC_ON_FORM, MemoryView, spaceTotals } from "../../web/inside-memory.ts";
+import { collectorText, frameCounts, frameText, GC_ON_FORM, MemoryView, regionGroups, spaceTotals } from "../../web/inside-memory.ts";
 import { MICRO_WORDS } from "../../web/inside-profile.ts";
 import { decodeSnapshot, InsideRecordError, Part } from "../../web/inside-record.ts";
 import { bitDuty, octalOf, stackTopFirst } from "../../web/inside-regs.ts";
@@ -23,7 +23,7 @@ import { COUNTER_LABELS } from "../../web/inside.ts";
 import { flipsPath } from "../../web/inside-view.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { checkInside } from "../../web/protocol.ts";
-import { collectorBody, countsBody, functionBody, macroBody, processorBody, record, regionBits } from "./inside-record.mjs";
+import { areasBody, collectorBody, countsBody, framesBody, functionBody, macroBody, processorBody, record, regionBits } from "./inside-record.mjs";
 
 const refused = (bytes, pattern) => assert.throws(() => decodeSnapshot(bytes), (e) => e instanceof InsideRecordError && pattern.test(e.message));
 
@@ -161,6 +161,21 @@ test("the GC work counters draw no point across I8's flip reset or the scavenger
   assert.deepEqual(GC_WORK.filter((name) => ![...COUNTER_LABELS.values()].includes(name)), [], "the counters as the page names them");
 });
 
+test("the GC work counters draw no point over an interval in which the generation number changed", () => {
+  const t = new Timeline();
+  const work = (value) => [{ name: "%COUNT-CONS-WORK", value }, { name: "%COUNT-SCAVENGER-WORK", value }, { name: "other", value }];
+  /* The flip reset both to 0 and they climbed past where they were within the interval: only the generation tells. */
+  t.reading(0, work(100), { generation: 1 });
+  t.reading(1000, work(200), { generation: 1 });
+  t.reading(2000, work(500), { generation: 2 });
+  t.reading(3000, work(600), { generation: 2 });
+  t.reading(4000, work(700), { generation: null });
+  for (const name of GC_WORK)
+    assert.deepEqual(t.series.get(name), [{ at: 1000, rate: 100, joined: false }, { at: 3000, rate: 100, joined: false },
+      { at: 4000, rate: 100, joined: true }], `${name}: no point at 2000, and an unread generation draws one`);
+  assert.equal(t.series.get("other").length, 4, "another counter is not affected");
+});
+
 test("the timeline keeps the flips on its axis, prunes old ones and clears them for a new machine", () => {
   const t = new Timeline();
   t.flip(1000);
@@ -187,9 +202,9 @@ test("the micro-PC's lamps glow by duty; the micro stack reads top first; values
 
 const base = (more = {}) => ({ type: "inside", at: 1, samples: 3, weight: 1, missed: 0, micro: new Float32Array(MICRO_WORDS), prom: 0,
   now: null, functions: [], counts: [], countsAt: null,
-  collector: { state: "off", progress: null, flipped: false, consed: 0, at: 1 }, ...more });
+  collector: { state: "off", progress: null, flipped: false, consed: 0, at: 1, generation: 0 }, ...more });
 const board = { at: 1, rows: [{ name: "LC", bits: 26, value: 0o1002 }] };
-const region = { number: 1, origin: 0o1000, length: 0o400, free: 0o12, scavenged: 0, space: "new", area: null };
+const region = { number: 1, origin: 0o1000, length: 0o400, free: 0o12, scavenged: 0, space: "new", area: null, areaName: null };
 
 test("the inside checker takes registers and regions and refuses malformed ones", () => {
   assert.equal(checkInside(base({ registers: { macro: board, processor: { ...board, stack: Array(32).fill(0) } }, regions: [region] })), null);
@@ -197,6 +212,11 @@ test("the inside checker takes registers and regions and refuses malformed ones"
   assert.match(checkInside(base({ registers: { macro: null, processor: { ...board, stack: Array(31).fill(0) } } })), /registers/);
   assert.match(checkInside(base({ regions: Array(257).fill(region) })), /regions/);
   assert.match(checkInside(base({ regions: [{ ...region, free: -1 }] })), /regions/);
+  assert.equal(checkInside(base({ regions: [{ ...region, area: 0o377, areaName: "WORKING-STORAGE-AREA" }], areasAt: 1 })), null);
+  assert.match(checkInside(base({ regions: [{ ...region, area: 0o400 }] })), /regions/, "an area number past the tables");
+  assert.match(checkInside(base({ regions: [{ ...region, area: "A" }] })), /regions/, "an area name where its number goes");
+  assert.match(checkInside(base({ areasAt: 1 })), /areas' time/, "an Areas time without regions");
+  assert.match(checkInside(base({ frames: new Uint32Array(1), framesAt: 1 })), /frames' cut/, "frames without their cut status");
   assert.match(checkInside(base({ collector: { state: "off", progress: null, flipped: false, consed: 0, at: "now" } })), /collector/);
 });
 
@@ -211,15 +231,36 @@ test("the space table sums words used and free by type, in the legend's order", 
 function fakeElements() {
   const element = () => ({ hidden: false, textContent: "", style: { width: "" }, classList: { toggle() {} }, replaceChildren() {} });
   return { state: element(), lamp: element(), offer: element(), typeIt: { onclick: null }, progress: element(), progressBar: element(),
-    progressText: element(), regions: element(), spaces: element(), counters: element(), railLine: element(), railText: element() };
+    progressText: element(), regions: element(), spaces: element(), counters: element(), railLine: element(), railText: element(),
+    pageMap: { width: 0, height: 0, title: "", addEventListener() {}, getContext: () => null }, pageLegend: element() };
 }
+
+test("regions group by area number under its name where their first region falls, an unread area alone", () => {
+  const region = (number, area, areaName = null) =>
+    ({ number, origin: number * 0o1000, length: 0o400, free: 0, scavenged: 0, space: "new", area, areaName });
+  const groups = regionGroups([region(0, 0, "A"), region(1, null), region(2, 2, "A"), region(3, 0, "A"), region(4, null), region(5, 0o47)]);
+  assert.deepEqual(groups.map((g) => [g.title, g.regions.map((r) => r.number)]),
+    [["A", [0, 3]], [null, [1]], ["A", [2]], [null, [4]], ["area 47", [5]]], "two areas of one name stay apart; a nameless area by number");
+});
+
+test("the page map counts each frame once by its state and names a frame's status, age and page", () => {
+  const rows = [0, (0o177777 << 8) | 0o100, (0o123 << 8) | 0o100 | 0o40 | 0o10 | 1, (0o124 << 8) | 0o100 | 2, (0o125 << 8) | 0o100 | 7];
+  const { counts, dirty } = frameCounts(rows);
+  assert.equal(counts.reduce((sum, c) => sum + c.frames, 0), rows.length);
+  assert.deepEqual(counts.filter((c) => c.frames > 0).map((c) => [c.state, c.frames]),
+    [["normal", 1], ["flushable", 1], ["free", 1], ["other", 1], ["no entry", 1]]);
+  assert.equal(dirty, 1);
+  assert.equal(frameText(2, rows[2]), "frame 2: normal, age 1, virtual page 123, dirty");
+  assert.equal(frameText(0o10, rows[1]), "frame 10: free");
+  assert.equal(frameText(0, 0), "frame 0: no entry");
+});
 
 test("Type it is shown only while the collector is off, types (si:gc-on) once when pressed, and drawing never types", () => {
   const typed = [];
   const elements = fakeElements();
   const view = new MemoryView({ createElement: () => ({}) }, elements, () => typed.push(GC_ON_FORM));
   for (const state of ["unknown", "off", "idle", "scavenging"]) {
-    view.update(base({ collector: { state, progress: null, flipped: false, consed: 0, at: 1 } }));
+    view.update(base({ collector: { state, progress: null, flipped: false, consed: 0, at: 1, generation: 0 } }));
     view.drawTab();
     view.drawRail();
     assert.equal(elements.offer.hidden, state !== "off", state);
@@ -229,7 +270,7 @@ test("Type it is shown only while the collector is off, types (si:gc-on) once wh
   assert.deepEqual(typed, ["(si:gc-on)"]);
 });
 
-test("the sampler reads the message's parts once, at the tail call's boundary, and carries a part over when absent", () => {
+test("the sampler reads the message's parts once, at the tail call's boundary, and carries a part over when absent", async () => {
   let clock = 0;
   const asked = [];
   let parts = {};
@@ -244,19 +285,28 @@ test("the sampler reads the message's parts once, at the tail call's boundary, a
     },
   };
   const posted = [];
-  const sampler = new InsideSampler(core, () => clock, (m) => posted.push(m), (t) => assert.fail(t));
-  parts = { 0: functionBody(), 1: countsBody(), 2: collectorBody({ regions: [{ bits: regionBits(2), free: 4 }, { bits: regionBits(0) }] }),
-    3: macroBody(), 4: processorBody() };
+  const table = { find: () => null, area: (n) => (n === 1 ? "TABLE-AREA" : n === 0 ? "NOT-USED" : null) };
+  const sampler = new InsideSampler(core, () => clock, (m) => posted.push(m), (t) => assert.fail(t), async () => table);
+  const collector = collectorBody({ regions: [{ bits: regionBits(2), free: 4 }, { bits: regionBits(0) }, { bits: regionBits(2) }] });
+  parts = { 0: functionBody(), 1: countsBody(), 2: collector, 3: macroBody(), 4: processorBody(), 5: framesBody([0, (1 << 6) | 1]),
+    6: areasBody({ regions: [0, 1, 1], areas: [{ area: 0, name: "WORKING-STORAGE-AREA" }, { area: 1, name: null }] }) };
   sampler.setWatch({ tab: "memory", selected: null, slow: false });
   assert.equal(posted.length, 1);
   assert.equal(posted[0].collector.state, "off");
-  assert.deepEqual(posted[0].regions.map((r) => r.space), ["new"], "free slots are not drawn");
+  assert.deepEqual(posted[0].regions.map((r) => [r.number, r.space, r.area, r.areaName]),
+    [[0, "new", 0, "WORKING-STORAGE-AREA"], [2, "new", 1, null]], "free slots are not drawn; the table is not fetched yet");
+  assert.deepEqual([[...posted[0].frames], posted[0].framesAt, posted[0].framesCut, posted[0].areasAt], [[0, (1 << 6) | 1], 0, false, 0],
+    "the Frames reading, its time and cut status, and the Areas reading's time");
+  await Promise.resolve();
+  assert.equal(checkInside(posted[0]), null);
   clock = 300;
   asked.length = 0;
   sampler.tailEnded("boundary");
   sampler.sliceEnded(10);
   assert.deepEqual(asked, [Part.FUNCTION | Part.COUNTS | Part.COLLECTOR], "one reading at the boundary, none at the slice's end");
   assert.equal(posted.length, 2);
+  assert.deepEqual(posted[1].regions.map((r) => r.areaName), ["WORKING-STORAGE-AREA", "TABLE-AREA"],
+    "the reading's name wins; the table names an area the reading could not");
   /* A missed slice: the parts that need a boundary are absent where the machine stands, and carry over. */
   clock = 600;
   parts = { 1: countsBody() };
@@ -264,10 +314,22 @@ test("the sampler reads the message's parts once, at the tail call's boundary, a
   sampler.sliceEnded(10);
   assert.equal(posted[2].collector.state, "off");
   assert.equal(posted[2].collector.at, 300, "the collector's reading carried over with its time");
+  /* Areas and Frames are throttled apart: an Areas reading without Frames is not asked for again within a second. */
+  clock = 1100;
+  asked.length = 0;
+  parts = { 0: functionBody(), 1: countsBody(), 2: collector, 6: areasBody({ regions: [0, 1, 1] }) };
+  sampler.tailEnded("boundary");
+  sampler.sliceEnded(10);
+  clock = 1400;
+  sampler.tailEnded("boundary");
+  sampler.sliceEnded(10);
+  const read = Part.FUNCTION | Part.COUNTS | Part.COLLECTOR;
+  assert.deepEqual(asked, [read | Part.FRAMES | Part.AREAS, read | Part.FRAMES]);
+  assert.equal(posted.at(-1).areasAt, 1100);
   /* The Registers tab: the processor's registers at a chunk's BUDGET stop, the macro machine's at the boundary. */
   parts = { 0: functionBody(), 1: countsBody(), 2: collectorBody(), 3: macroBody(), 4: processorBody() };
   sampler.setWatch({ tab: "registers", selected: null, slow: false });
-  clock = 900;
+  clock = 1700;
   asked.length = 0;
   sampler.chunkEnded();
   sampler.tailEnded("boundary");

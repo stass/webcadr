@@ -1277,6 +1277,10 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
   overflow-y: auto;
   font-size: 10px;
 }
+#inside .page-map { display: block; width: 100%; max-width: 768px; image-rendering: pixelated; border: 1px solid var(--case-rule); }
+#inside .page-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 10px; }
+#inside .area-name { grid-column: 1 / -1; margin-top: 4px; font-weight: bold; color: var(--ink); }
+#inside .area-age { grid-column: 1 / -1; font-size: 11px; color: var(--failed); }
 #inside .region { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 4.5em; align-items: center; column-gap: 6px; }
 #inside .region .name { white-space: nowrap; color: #55524a; }
 #inside .region .space { white-space: nowrap; color: #55524a; }

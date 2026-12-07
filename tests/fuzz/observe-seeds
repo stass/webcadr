@@ -30,7 +30,7 @@ module ObserveSeeds
   A_INHIBIT_SCAVENGING, A_FLIP_READY, A_COMMUNICATION = [0o64, 0o73, 0o367].freeze
   A_COUNTS = (0o146..0o214)
   M_AP = 0o21
-  PARTS = 0o37
+  PARTS = 0o177
   CAPACITY = 8192
   PHT_BASE, PHT_LIMIT, PHT_MASK = [0o400, 0o100, 0o176].freeze
   PAGE_WORDS = 256
@@ -39,13 +39,17 @@ module ObserveSeeds
   # the table. The second symbol and its name share the list's page.
   FEF, SYM, NAME, LIST, COMM = [0o12330075, 0o2105571, 0o1700506, 0o4400100, 0o400].freeze
   SYM2, NAME2 = [0o4400200, 0o4400300].freeze
-  FRAME = { FEF => 2, SYM => 3, NAME => 4, COMM => 10, LIST => 11 }.freeze
+  # The region chains (A 402), the area names (A 403) and area 0's name symbol.
+  THREAD, AREAS, AREA_SYM, AREA_NAME = [0o130000, 0o131000, 0o132000, 0o132100].freeze
+  A_REGION_LIST_THREAD, A_AREA_NAME = [0o402, 0o403].freeze
+  FRAME = { FEF => 2, SYM => 3, NAME => 4, COMM => 10, LIST => 11, THREAD => 12, AREAS => 13,
+            AREA_SYM => 14 }.freeze
   PC = 0o314
   REGION_TABLES = [0o3400, 0o4000, 0o4400, 0o5000, 0o126000].freeze
   REGION_A = [0o372, 0o373, 0o374, 0o375, 0o401].freeze
 
   Segment = Data.define(:target, :at, :words)
-  Seed = Data.define(:name, :name_word, :list, :via_map)
+  Seed = Data.define(:name, :name_word, :list, :via_map, :thread)
 
   module_function
 
@@ -91,6 +95,8 @@ module ObserveSeeds
     Segment.new(target: :a, at: A_COUNTS.first, words: A_COUNTS.map { 0x01000000 + _1 }),
     Segment.new(target: :a, at: A_COMMUNICATION, words: [COMM]),
     *REGION_A.zip(REGION_TABLES).map { Segment.new(target: :a, at: _1, words: [_2]) },
+    Segment.new(target: :a, at: A_REGION_LIST_THREAD, words: [THREAD]),
+    Segment.new(target: :a, at: A_AREA_NAME, words: [AREAS]),
     Segment.new(target: :m, at: M_AP, words: [3]),
     Segment.new(target: :pdl, at: 3, words: [q(:fef_pointer, FEF)]),
     Segment.new(target: :lc, at: 0, words: [(4 * FEF) + (2 * PC) + 2])
@@ -104,10 +110,24 @@ module ObserveSeeds
     poke(COMM + 9, [q(:fix, 7)]),
     *REGION_TABLES.each_with_index.map { |table, t|
       Segment.new(target: :physical, at: physical(table, 5 + t),
-                  words: Array.new(16) { q(:fix, t.zero? ? 0o1000 * _1 : (t * 0o100) + _1) })
+                  words: Array.new(16) { q(:fix, region_word(t, _1)) })
     },
+    poke(THREAD, seed.thread),
+    poke(AREAS, [q(:symbol, AREA_SYM), q(:fix, 1)]),
+    poke(AREA_SYM, [q(:symbol_header, AREA_NAME)]),
+    poke(AREA_NAME, string("WORKING-STORAGE-AREA")),
     *seed.list
   ]
+
+  # Region 2n's chain goes on to region 2n + 1, which ends it in area n % 2: a fixnum 2^23 + the area.
+  # Each pair of regions chains to an area's end: the most negative fixnum + the area (note 4a).
+  def chains = Array.new(16) { _1.even? ? q(:fix, _1 + 1) : q(:fix, (1 << 24) + (_1 / 2 % 2)) }
+
+  # Region n's word in region table t: origin 1000 * n, bits a new region's (space type 2, note 4a).
+  def region_word(t, n) = { 0 => 0o1000 * n, 2 => 0o2000 + n }.fetch(t) { (t * 0o100) + n }
+
+  # Regions 0 and 1 loop; region 2 names a region past the tables.
+  def broken_chains = [q(:fix, 1), q(:fix, 0), q(:fix, 0o400), *chains.drop(3)]
 
   def pages(seed) =
     [*FRAME.reject { |v, _| v == LIST && seed.list.empty? }, *REGION_TABLES.each_with_index.map { [_1, 5 + _2] }]
@@ -142,8 +162,9 @@ module ObserveSeeds
   ]
 
   def seeds
-    base = Seed.new(name: "page-hash-table", name_word: q(:symbol, SYM), list: [], via_map: false)
+    base = Seed.new(name: "page-hash-table", name_word: q(:symbol, SYM), list: [], via_map: false, thread: chains)
     [base,
+     base.with(name: "area-chain-loop", thread: broken_chains),
      base.with(name: "map", via_map: true),
      base.with(name: "list", name_word: q(:list, LIST), list: two_element_list),
      base.with(name: "list-loop", name_word: q(:list, LIST), list: looping_list)]

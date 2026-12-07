@@ -17,13 +17,16 @@
  * The collector's work counters, A 166 and A 167 (docs/inside-view.md 3.5;
  * profiles/100/evidence/machine-observe.md 4a): a flip sets both to 0, and
  * the scavenger sets its own to 2^31 - 1 when it has nothing left. Across a
- * fall, or with that value at either end, the difference is no rate.
+ * fall, across a flip (the generation number differs at the two ends, so
+ * the counters restarted even if they climbed past where they were), or
+ * with that value at either end, the difference is no rate.
  */
 export const GC_WORK = ["%COUNT-CONS-WORK", "%COUNT-SCAVENGER-WORK"] as const;
 const [CONS_WORK, SCAVENGER_WORK] = GC_WORK;
 const SCAVENGER_DONE = 2 ** 31 - 1;
-const noGcWorkRate = (name: string, before: number, value: number): boolean =>
-  ((name === CONS_WORK || name === SCAVENGER_WORK) && value < before) ||
+const isGcWork = (name: string): boolean => name === CONS_WORK || name === SCAVENGER_WORK;
+const noGcWorkRate = (name: string, before: number, value: number, flipped: boolean): boolean =>
+  (isGcWork(name) && (value < before || flipped)) ||
   (name === SCAVENGER_WORK && (before === SCAVENGER_DONE || value === SCAVENGER_DONE));
 
 /* How far back the timeline keeps points. */
@@ -47,7 +50,7 @@ export class Timeline {
   readonly flips: number[] = [];
   /* When the machine's first reading or point came (ms): the one start every graph's time axis shares. */
   began: number | null = null;
-  private last: { at: number; values: Map<string, number> } | null = null;
+  private last: { at: number; values: Map<string, number>; generation: number | null } | null = null;
   private broken = false;
   /* The counters whose last interval drew no point (noGcWorkRate): their next point is not joined. */
   private readonly holes = new Set<string>();
@@ -99,19 +102,21 @@ export class Timeline {
   /*
    * The counters as read at `at` (ms, the clock that read them): a point for
    * each counter read at the last reading too, its rate over the readings'
-   * own interval, drawn at `drawAt` on the timeline's axis.
+   * own interval, drawn at `drawAt` on the timeline's axis. `generation` is
+   * the collector's generation number read with them, null when not read.
    */
-  reading(at: number, counts: readonly CounterReading[], drawAt = at): void {
+  reading(at: number, counts: readonly CounterReading[], { drawAt = at, generation = null as number | null } = {}): void {
     const last = this.last;
     if (last !== null && at <= last.at) return;
     this.began ??= drawAt;
     const values = new Map(counts.map((c) => [c.name, c.value >>> 0]));
     if (last !== null) {
       const seconds = (at - last.at) / 1000;
+      const flipped = last.generation !== null && generation !== null && last.generation !== generation;
       for (const [name, value] of values) {
         const before = last.values.get(name);
         if (before === undefined) continue;
-        if (noGcWorkRate(name, before, value)) {
+        if (noGcWorkRate(name, before, value, flipped)) {
           this.holes.add(name);
           continue;
         }
@@ -121,7 +126,8 @@ export class Timeline {
       }
       this.broken = false;
     }
-    this.last = { at, values };
+    /* A reading without the generation keeps the last one read, so a flip across it still shows at the next. */
+    this.last = { at, values, generation: generation ?? last?.generation ?? null };
     this.prune(drawAt);
   }
 

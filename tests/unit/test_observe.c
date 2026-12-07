@@ -57,6 +57,15 @@
 #define COMM       0400u
 #define COMM_FRAME 10u
 #define PC         0314u /* halfwords from the FEF */
+#define THREAD       0130000u /* REGION-LIST-THREAD */
+#define THREAD_FRAME 12u
+#define AREAS        0131000u /* AREA-NAME */
+#define AREAS_FRAME  13u
+#define AREA_SYM     0132000u /* area 0's name symbol and its print name */
+#define AREA_NAME    0132100u
+#define AREA_FRAME   14u
+#define AWAY_SYM     0140000u /* area 1's name symbol, on a page not in core */
+#define CHAIN_END(area) lisp(LM_DTP_FIX, (UINT32_C(1) << 24) + (area)) /* the most negative fixnum + the area */
 
 static const uint32_t region_tables[5] = {03400u, 04000u, 04400u, 05000u, 0126000u};
 static const uint32_t region_a[5] = {0372u, 0373u, 0374u, 0375u, 0401u};
@@ -174,7 +183,10 @@ rig(void)
 	enter_page(NAME, NAME_FRAME);
 	poke_string(NAME_FRAME, NAME, "PRINT-NAME");
 
-	/* The collector's words and the region tables, region i of origin 1000 * i. */
+	/*
+	 * The collector's words and the region tables, region i of origin
+	 * 1000 * i and space type new (2) but region 10, a free slot.
+	 */
 	m->a_memory[064] = lisp(LM_DTP_SYMBOL, 5);
 	m->a_memory[073] = lisp(LM_DTP_SYMBOL, 0);
 	m->a_memory[0367] = COMM;
@@ -184,10 +196,45 @@ rig(void)
 		m->a_memory[region_a[t]] = region_tables[t];
 		enter_page(region_tables[t], 5u + t);
 		for (uint32_t i = 0; i < LM_OBSERVE_REGIONS; i++)
-			poke(5u + t, region_tables[t] + i, lisp(LM_DTP_FIX, t == 0 ? 01000u * i : t * 0100u + i));
+			poke(5u + t, region_tables[t] + i, lisp(LM_DTP_FIX, t == 0 ? 01000u * i : t == 2 ? 02000u + i : t * 0100u + i));
 	}
 	for (uint32_t a = 0146u; a <= 0214u; a++)
 		m->a_memory[a] = 0x01000000u + a;
+
+	/*
+	 * The region chains: area 0 holds regions 0 and 3, area 1 region 1,
+	 * area 2 regions 6 and up; region 2's word is not a fixnum, 4 and 5
+	 * loop, 7 names a region past the tables, 8's word (its pointer cut to
+	 * 25 bits) joins that loop, 10 is free and threads to region 0, 11 ends
+	 * at area 400, past the tables, 12 is the positive 2^23 + 1 the sources
+	 * describe and 13 ends at area 377, the last. Area 0 is named, area 1's name is not resident and area 2's word is
+	 * not a symbol.
+	 */
+	m->a_memory[0402] = THREAD;
+	m->a_memory[0403] = AREAS;
+	enter_page(THREAD, THREAD_FRAME);
+	enter_page(AREAS, AREAS_FRAME);
+	enter_page(AREA_SYM, AREA_FRAME);
+	for (uint32_t i = 0; i < LM_OBSERVE_REGIONS; i++)
+		poke(THREAD_FRAME, THREAD + i, CHAIN_END(2u));
+	poke(THREAD_FRAME, THREAD + 0u, lisp(LM_DTP_FIX, 3));
+	poke(THREAD_FRAME, THREAD + 1u, CHAIN_END(1u));
+	poke(THREAD_FRAME, THREAD + 2u, lisp(LM_DTP_SYMBOL, 5));
+	poke(THREAD_FRAME, THREAD + 3u, CHAIN_END(0u));
+	poke(THREAD_FRAME, THREAD + 4u, lisp(LM_DTP_FIX, 5));
+	poke(THREAD_FRAME, THREAD + 5u, lisp(LM_DTP_FIX, 4));
+	poke(THREAD_FRAME, THREAD + 7u, lisp(LM_DTP_FIX, 0400));
+	poke(THREAD_FRAME, THREAD + 8u, lisp(LM_DTP_FIX, 0140000005u));
+	poke(5u + 2u, region_tables[2] + 10u, lisp(LM_DTP_FIX, 0));
+	poke(THREAD_FRAME, THREAD + 10u, lisp(LM_DTP_FIX, 0));
+	poke(THREAD_FRAME, THREAD + 11u, CHAIN_END(0400u));
+	poke(THREAD_FRAME, THREAD + 12u, lisp(LM_DTP_FIX, (UINT32_C(1) << 23) + 1u));
+	poke(THREAD_FRAME, THREAD + 13u, CHAIN_END(0377u));
+	poke(AREAS_FRAME, AREAS + 0u, lisp(LM_DTP_SYMBOL, AREA_SYM));
+	poke(AREAS_FRAME, AREAS + 1u, lisp(LM_DTP_SYMBOL, AWAY_SYM));
+	poke(AREAS_FRAME, AREAS + 2u, lisp(LM_DTP_FIX, 2));
+	poke(AREA_FRAME, AREA_SYM, lisp(LM_DTP_SYMBOL_HEADER, AREA_NAME));
+	poke_string(AREA_FRAME, AREA_NAME, "WORKING-STORAGE-AREA");
 	return r;
 }
 
@@ -502,6 +549,165 @@ LM_TEST(observe_record_is_cleared_cut_at_a_whole_row_and_refused_below_its_head)
 	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == 037u);
 }
 
+/* The page hash table's first free slot gets the entry (w1, w2). */
+static void
+put_entry(uint32_t w1, uint32_t w2)
+{
+	uint32_t h = 0;
+
+	while (memory_words[PHT_BASE + h] & 0100u)
+		h += 2u;
+	LM_CHECK(h < PHT_LIMIT);
+	memory_words[PHT_BASE + h] = w1;
+	memory_words[PHT_BASE + h + 1u] = w2;
+}
+
+/* The page hash table entry for virtual page v becomes a dummy entry that matches no page. */
+static void
+drop_page(uint32_t v)
+{
+	for (uint32_t h = 0; h < PHT_LIMIT; h += 2u)
+		if ((memory_words[PHT_BASE + h] & 0100u) && (memory_words[PHT_BASE + h] >> 8) == ((v >> 8) & 0177777u))
+			memory_words[PHT_BASE + h] = 0177777u << 8 | 0100u;
+}
+
+/* The row the Frames part gives a frame that page v's normal entry names. */
+static uint32_t
+listed(uint32_t v)
+{
+	return ((v >> 8) & 0177777u) << 8 | LM_OBSERVE_FRAME_LISTED | 1u;
+}
+
+LM_TEST(observe_frames_gives_each_frame_its_page_hash_table_entry)
+{
+	uint32_t bytes;
+	const uint8_t *p;
+
+	LM_CHECK(rig() != NULL);
+	/* A free frame (a dummy entry) dirty by its map status, a modified page, and a frame past memory. */
+	put_entry(0177777u << 8 | 0100u, 4u << 20 | 0u);
+	put_entry(0777u << 8 | 0100u | 040u | 2u << 3 | 2u, 15u);
+	put_entry(0776u << 8 | 0100u | 1u, 037777u);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == get32(record));
+	LM_CHECK(get32(record + 4) == LM_OBSERVE_FRAMES && get32(record + 8) == 0);
+	LM_CHECK(get32(record + 12) == PHT_LIMIT / 2u); /* the pass costs a probe an entry */
+	p = section(record, 5, &bytes);
+	LM_CHECK(p != NULL && bytes == 4u + FRAMES * 4u && get32(p) == FRAMES);
+	if (p == NULL)
+		return;
+	LM_CHECK(get32(p + 4u * (1u + 0u)) == (0177777u << 8 | LM_OBSERVE_FRAME_LISTED | LM_OBSERVE_FRAME_DIRTY));
+	LM_CHECK(get32(p + 4u * (1u + 1u)) == 0); /* the table's own frame: no entry names it */
+	LM_CHECK(get32(p + 4u * (1u + FEF_FRAME)) == listed(FEF));
+	LM_CHECK(get32(p + 4u * (1u + THREAD_FRAME)) == listed(THREAD));
+	LM_CHECK(get32(p + 4u * (1u + 15u)) == (0777u << 8 | LM_OBSERVE_FRAME_LISTED | LM_OBSERVE_FRAME_DIRTY | 2u << 3 | 2u));
+}
+
+LM_TEST(observe_frames_is_cut_at_a_row_absent_for_a_bad_table_and_off_a_boundary)
+{
+	uint32_t bytes;
+	const uint8_t *p;
+
+	/* Room for the head, the section and 5 rows, and part of a sixth. */
+	LM_CHECK(rig() != NULL);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, 16u + 8u + 4u + 5u * 4u + 3u) ==
+	         16u + 8u + 4u + 5u * 4u);
+	LM_CHECK(get32(record + 4) == LM_OBSERVE_FRAMES && get32(record + 8) == LM_OBSERVE_FRAMES);
+	p = section(record, 5, &bytes);
+	LM_CHECK(p != NULL && get32(p) == 5u && bytes == 4u + 5u * 4u && get32(p + 4u * (1u + FEF_FRAME)) == listed(FEF));
+
+	/* A table that fails its checks is not read: absent, not cut. */
+	LM_CHECK(rig() != NULL);
+	machine.a_memory[LM_A_MEM_PHT_INDEX_LIMIT] = PHT_LIMIT + 1u;
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == 16u);
+	LM_CHECK(get32(record + 4) == 0 && get32(record + 8) == 0);
+	LM_CHECK(rig() != NULL);
+	machine.a_memory[LM_A_MEM_V_PAGE_TABLE_AREA] = FRAMES * LM_CADR_PAGE_WORDS - PHT_LIMIT + 2u;
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) == 16u);
+
+	/* An entry in a frame a partial image does not record: the part is cut. */
+	LM_CHECK(rig() != NULL);
+	lm_cadr_physical_reset_frame(&memory.physical, 1u, false);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES, record, sizeof(record)) > 16u);
+	LM_CHECK(get32(record + 8) == LM_OBSERVE_FRAMES);
+
+	LM_CHECK(rig() != NULL);
+	machine.pending.inhibit = true; /* not a boundary */
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS, record, sizeof(record)) == 16u);
+}
+
+/* The Areas part's area-name row for the k'th area: its number, flags, status and name. */
+static uint32_t
+area_row(const uint8_t *p, uint32_t k, uint32_t *area, char name[LM_OBSERVE_NAME_BYTES + 1u])
+{
+	const uint8_t *row = p + 4u + 4u * get32(p) + 4u + k * (16u + LM_OBSERVE_NAME_BYTES);
+
+	memset(name, 0, LM_OBSERVE_NAME_BYTES + 1u);
+	*area = get32(row);
+	memcpy(name, row + 16, get32(row + 12) <= LM_OBSERVE_NAME_BYTES ? get32(row + 12) : 0);
+	return get32(row + 8);
+}
+
+LM_TEST(observe_areas_follows_each_region_chain_to_its_area_and_names_it)
+{
+	static const uint32_t expect[15] = {0, 1, LM_OBSERVE_AREA_UNKNOWN, 0, LM_OBSERVE_AREA_UNKNOWN,
+	                                    LM_OBSERVE_AREA_UNKNOWN, 2, LM_OBSERVE_AREA_UNKNOWN,
+	                                    LM_OBSERVE_AREA_UNKNOWN, 2, LM_OBSERVE_AREA_UNKNOWN,
+	                                    LM_OBSERVE_AREA_UNKNOWN, LM_OBSERVE_AREA_UNKNOWN, 0377u, 2};
+	char name[LM_OBSERVE_NAME_BYTES + 1u];
+	uint32_t bytes, area;
+	const uint8_t *p;
+
+	LM_CHECK(rig() != NULL);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, record, sizeof(record)) == get32(record));
+	LM_CHECK(get32(record + 4) == LM_OBSERVE_AREAS && get32(record + 8) == 0);
+	p = section(record, 6, &bytes);
+	LM_CHECK(p != NULL && get32(p) == 256u && bytes == 4u + 256u * 4u + 4u + 4u * (16u + LM_OBSERVE_NAME_BYTES));
+	if (p == NULL)
+		return;
+	for (uint32_t i = 0; i < 15u; i++)
+		LM_CHECK(get32(p + 4u + 4u * i) == expect[i]);
+	LM_CHECK(get32(p + 4u + 4u * 255u) == 2u);
+	LM_CHECK(get32(p + 4u + 4u * 256u) == 4u);
+	LM_CHECK(area_row(p, 0, &area, name) == LM_OBSERVE_NAME_TEXT && area == 0 && strcmp(name, "WORKING-STORAGE-AREA") == 0);
+	LM_CHECK(area_row(p, 1, &area, name) == LM_OBSERVE_NAME_NOT_RESIDENT && area == 1 && name[0] == 0);
+	LM_CHECK(area_row(p, 2, &area, name) == LM_OBSERVE_NAME_ABSENT && area == 2 && name[0] == 0);
+	LM_CHECK(area_row(p, 3, &area, name) == LM_OBSERVE_NAME_ABSENT && area == 0377u && name[0] == 0);
+}
+
+LM_TEST(observe_areas_is_cut_at_a_row_and_when_the_budget_is_spent)
+{
+	uint32_t bytes;
+	const uint8_t *p;
+
+	/* Room for 10 region rows and the area count: no area row fits. */
+	LM_CHECK(rig() != NULL);
+	LM_CHECK(lm_observe(&machine, &memory.physical, LM_OBSERVE_AREAS, record, 16u + 8u + 8u + 10u * 4u) ==
+	         16u + 8u + 8u + 10u * 4u);
+	LM_CHECK(get32(record + 4) == LM_OBSERVE_AREAS && get32(record + 8) == LM_OBSERVE_AREAS);
+	p = section(record, 6, &bytes);
+	LM_CHECK(p != NULL && get32(p) == 10u && get32(p + 4u + 4u * 3u) == 0 && get32(p + 4u + 40u) == 0);
+
+	/*
+	 * A table with no free slot makes each failed search probe to its cap:
+	 * the Function part's print name and the Collector's generation spend
+	 * the budget, so the Frames pass is not begun and the region chains
+	 * are not read.
+	 */
+	LM_CHECK(rig() != NULL);
+	drop_page(NAME);
+	drop_page(COMM);
+	drop_page(THREAD);
+	for (uint32_t h = 0; h < PHT_LIMIT; h += 2u)
+		if (!(memory_words[PHT_BASE + h] & 0100u))
+			memory_words[PHT_BASE + h] = 0177777u << 8 | 0100u;
+	LM_CHECK(lm_observe(&machine, &memory.physical, 0177u, record, sizeof(record)) > 0);
+	LM_CHECK(get32(record + 12) == LM_OBSERVE_PROBE_BUDGET);
+	LM_CHECK((get32(record + 4) & (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS)) == LM_OBSERVE_AREAS);
+	LM_CHECK((get32(record + 8) & (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS)) == (LM_OBSERVE_FRAMES | LM_OBSERVE_AREAS));
+	p = section(record, 6, &bytes);
+	LM_CHECK(p != NULL && get32(p + 4u) == LM_OBSERVE_AREA_UNKNOWN && get32(p + 4u + 4u * 256u) == 0);
+}
+
 /* Every byte the machine, memory and fetch source hold, before and after a reading. */
 static uint8_t before_machine[sizeof(lm_cadr_t)];
 static uint8_t before_memory[sizeof(lm_cadr_memory_t)];
@@ -533,7 +739,7 @@ LM_TEST(observe_changes_no_byte_of_the_machine_for_any_part)
 		if (stale)
 			lm_cadr_fetch_store(machine.fetch, 0, mcr1[0]); /* a lookup now would compute the digest */
 		save_all();
-		for (uint32_t parts = 0; parts < 040u; parts++) {
+		for (uint32_t parts = 0; parts < 0200u; parts++) {
 			LM_CHECK(lm_observe(&machine, &memory.physical, parts, record, sizeof(record)) > 0);
 			LM_CHECK(unchanged());
 		}

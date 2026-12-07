@@ -4,8 +4,9 @@
 // The function-name table (web/function-names.ts) and its use by the
 // Inside view's profile and sampler (web/inside-profile.ts, web/inside.ts),
 // with no core: a table is checked whole and refused for another disk or
-// any malformed entry; a function whose name the reading finds not
-// resident is named from it, and nothing else is.
+// any malformed entry or area; a function whose name the reading finds not
+// resident is named from it, and nothing else is; it names the band's areas
+// by number.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -13,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ASSETS, SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
-import { BYTES_MAX, ENTRIES_MAX, FORMAT, FunctionNames, FunctionNamesError } from "../../web/function-names.ts";
+import { AREAS, BYTES_MAX, ENTRIES_MAX, FORMAT, FunctionNames, FunctionNamesError } from "../../web/function-names.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { InsideProfile } from "../../web/inside-profile.ts";
 
@@ -21,7 +22,8 @@ const WORLD = "ab".repeat(32);
 const bytes = (table) => new TextEncoder().encode(JSON.stringify(table));
 const table = (fields = {}) =>
   ({ format: FORMAT, notice: "AGPL", world: WORLD, band: "LOD2", addresses: [0o100, 0o2000, 0o12330075],
-     names: ["TIME", "(METHOD WINDOW :DRAW)", "LISTENER-LOOP"], ...fields });
+     names: ["TIME", "(METHOD WINDOW :DRAW)", "LISTENER-LOOP"],
+     areas: [[0, "RESIDENT-SYMBOL-AREA"], [0o40, "WORKING-STORAGE-AREA"], [0o377, "LAST-AREA"]], ...fields });
 
 const FEF = 16;
 const reading = (address, name) => ({ kind: FEF, address, pc: 0, name });
@@ -34,6 +36,15 @@ test("a well-formed table finds each address's name and null for any other", () 
   assert.equal(names.find(0o2000), "(METHOD WINDOW :DRAW)");
   assert.equal(names.find(0o12330075), "LISTENER-LOOP");
   for (const address of [0, 0o77, 0o101, 0o12330076, 2 ** 25]) assert.equal(names.find(address), null);
+});
+
+test("a well-formed table names each listed area and null for any other number", () => {
+  const names = FunctionNames.parse(bytes(table()), WORLD);
+  assert.equal(names.area(0), "RESIDENT-SYMBOL-AREA");
+  assert.equal(names.area(0o40), "WORKING-STORAGE-AREA");
+  assert.equal(names.area(0o377), "LAST-AREA");
+  for (const area of [1, 0o37, 0o41, 0o400, -1, 1.5]) assert.equal(names.area(area), null);
+  assert.equal(FunctionNames.parse(bytes(table({ areas: [] })), WORLD).area(0), null);
 });
 
 test("a table made for another disk is refused", () => {
@@ -58,6 +69,22 @@ test("a malformed table is refused whole", () => {
     bytes(table({ names: ["TIME", "\u00e9", "X"] })),
     bytes(table({ names: ["TIME", "X".repeat(65), "X"] })),
     bytes(table({ names: ["TIME", 7, "X"] })),
+    bytes(table({ areas: undefined })),
+    bytes(table({ areas: {} })),
+    bytes(table({ areas: [[0, "A"], "B"] })),
+    bytes(table({ areas: [[0, "A"], [1]] })),
+    bytes(table({ areas: [[0, "A"], [1, "B", 2]] })),
+    bytes(table({ areas: [[-1, "A"]] })),
+    bytes(table({ areas: [[AREAS, "A"]] })),
+    bytes(table({ areas: [[1.5, "A"]] })),
+    bytes(table({ areas: [["1", "A"]] })),
+    bytes(table({ areas: [[2, "A"], [1, "B"]] })),
+    bytes(table({ areas: [[1, "A"], [1, "B"]] })),
+    bytes(table({ areas: [[1, ""]] })),
+    bytes(table({ areas: [[1, "A\u001bB"]] })),
+    bytes(table({ areas: [[1, "X".repeat(65)]] })),
+    bytes(table({ areas: [[1, 7]] })),
+    bytes(table({ areas: Array.from({ length: AREAS + 1 }, (_, n) => [n, "A"]) })),
     bytes(table({ addresses: Array.from({ length: ENTRIES_MAX + 1 }, (_, n) => n),
       names: Array.from({ length: ENTRIES_MAX + 1 }, () => "F") })),
     (() => { const body = new Uint8Array(BYTES_MAX + 1).fill(0x20); body.set(bytes(table())); return body; })(),
@@ -134,7 +161,13 @@ const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => exi
 test("the release build serves the function-name table made from the release disk, reproducibly",
   { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
     const served = readFileSync(join(process.env.WEB_BUILD ?? "build/web", "function-names-sys-100-0.json"));
-    assert.ok(FunctionNames.parse(served, ASSETS.disk.sha256).size > 0);
+    const names = FunctionNames.parse(served, ASSETS.disk.sha256);
+    assert.ok(names.size > 0);
+    assert.equal(JSON.parse(served.toString()).areas.length, 0o70);
+    assert.equal(names.area(0), "RESIDENT-SYMBOL-AREA");
+    assert.equal(names.area(0o40), "WORKING-STORAGE-AREA");
+    assert.equal(names.area(0o67), "COMPILATION-AREA-1");
+    assert.equal(names.area(0o70), null);
     const again = execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-function-names", disk], { maxBuffer: 1 << 26 });
     assert.ok(again.equals(served), "a second walk of the release disk gives other bytes");
   });

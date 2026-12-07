@@ -16,7 +16,7 @@ import { decodeSnapshot, InsideRecordError, Part, TYPE_NAMES } from "../../web/i
 import { FUNCTIONS_MAX, HALF_LIFE_MS, InsideProfile, MICRO_WORDS } from "../../web/inside-profile.ts";
 import { Timeline } from "../../web/inside-timeline.ts";
 import { checkInside, checkPageMessage } from "../../web/protocol.ts";
-import { countsBody, functionBody, record } from "./inside-record.mjs";
+import { areasBody, countsBody, framesBody, functionBody, record } from "./inside-record.mjs";
 
 const refused = (bytes, pattern) => assert.throws(() => decodeSnapshot(bytes), (e) => e instanceof InsideRecordError && pattern.test(e.message));
 
@@ -58,7 +58,7 @@ test("a truncated record is refused", () => {
 
 test("malformed sections and fields are refused", () => {
   refused(record({ 0: functionBody() }, { present: Part.COUNTS }), /part 0's section stands where part 1's belongs/);
-  refused(record({ 0: functionBody() }, { present: 1 << 5 }), /parts that do not exist/);
+  refused(record({ 0: functionBody() }, { present: 1 << 7 }), /parts that do not exist/);
   refused(record({ 0: countsBody() }), /Function part holds 156 bytes/);
   refused(record({ 1: functionBody() }), /Counts part holds 88 bytes/);
   refused(record({ 1: countsBody() }, { present: Part.FUNCTION | Part.COUNTS }), /stands where part 0's belongs/);
@@ -76,6 +76,50 @@ test("malformed sections and fields are refused", () => {
   new DataView(trailing.buffer).setUint32(0, trailing.length, true);
   refused(trailing, /past its last section/);
   refused(record({ 0: functionBody({ kind: 32 }) }), /5-bit type/);
+});
+
+test("the Frames part decodes a row per frame, and a cut part says so", () => {
+  const rows = [0, 0o12330000 | 0o100 | 1, (0o177777 << 8) | 0o100 | 0o40, (0o777 << 8) | 0o100 | 0o20 | 5];
+  const s = decodeSnapshot(record({ 5: framesBody(rows) }));
+  assert.equal(s.present, Part.FRAMES);
+  assert.deepEqual([...s.frames.rows], rows);
+  assert.equal(s.frames.cut, false);
+  assert.equal(decodeSnapshot(record({ 5: framesBody([]) }, { cut: Part.FRAMES })).frames.cut, true);
+});
+
+test("a truncated or malformed Frames part is refused", () => {
+  refused(record({ 5: new Uint8Array(0) }), /fewer than its head/);
+  refused(record({ 5: framesBody([1 << 6, 1 << 6]).slice(0, 8) }), /not its 2 rows/);
+  refused(record({ 5: framesBody(Array(0o170001).fill(0)) }), /more than 61440/);
+  refused(record({ 5: framesBody([1 << 7 | 1 << 6]) }), /frame 0's row/);
+  refused(record({ 5: framesBody([1 << 24 | 1 << 6]) }), /frame 0's row/);
+  refused(record({ 5: framesBody([1]) }), /frame 0's row/); /* a status without the valid bit */
+});
+
+test("the Areas part decodes each region's area and the areas' names", () => {
+  const s = decodeSnapshot(record({ 6: areasBody({ regions: [0, 1, null, 0, 2],
+    areas: [{ area: 0, name: "WORKING-STORAGE-AREA" }, { area: 1, name: "not resident" }, { area: 2, name: "X".repeat(64), cut: true }] }) }));
+  assert.equal(s.present, Part.AREAS);
+  assert.deepEqual(s.areas.regions, [0, 1, null, 0, 2]);
+  assert.deepEqual([...s.areas.names], [[0, { status: "text", text: "WORKING-STORAGE-AREA", cut: false }],
+    [1, { status: "not resident" }], [2, { status: "text", text: "X".repeat(64), cut: true }]]);
+  assert.equal(decodeSnapshot(record({ 6: areasBody() }, { cut: Part.AREAS })).areas.cut, true);
+});
+
+test("a truncated or malformed Areas part is refused", () => {
+  refused(record({ 6: new Uint8Array(4) }), /fewer than its head/);
+  refused(record({ 6: areasBody().slice(0, 12) }), /fewer than its 4 rows/);
+  refused(record({ 6: areasBody().slice(0, areasBody().length - 80) }), /not its 2 area rows/);
+  refused(record({ 6: areasBody({ regions: Array(257).fill(null), areas: [] }) }), /more than 256/);
+  refused(record({ 6: areasBody({ regions: [256], areas: [] }) }), /past the 256 areas/);
+  refused(record({ 6: areasBody({ regions: [0], areas: [{ area: 1, name: null }] }) }), /area row 0 names area 1/);
+  refused(record({ 6: areasBody({ regions: [0], areas: [{ area: 0, name: null }, { area: 0, name: null }] }) }), /area row 1 names area 0/);
+  const flags = areasBody({ regions: [0], areas: [{ area: 0, name: null }] });
+  new DataView(flags.buffer).setUint32(12 + 4, 2, true);
+  refused(record({ 6: flags }), /flags 2 are not known/);
+  const length = areasBody({ regions: [0], areas: [{ area: 0, name: null }] });
+  new DataView(length.buffer).setUint32(12 + 12, 3, true);
+  refused(record({ 6: length }), /does not fit its status/);
 });
 
 test("the type names follow the generated word table", () => {
@@ -178,7 +222,7 @@ test("the watch checker takes a null watch and a whole one, and refuses an unkno
 
 const inside = (more = {}) => ({ type: "inside", at: 1, samples: 3, weight: 1.5, missed: 0.5, micro: new Float32Array(MICRO_WORDS), prom: 0,
   now: null, functions: [{ address: 7, kind: "fef-pointer", name: "F", weight: 1 }], counts: counts(5), countsAt: 1,
-  collector: { state: "unknown", progress: null, flipped: false, consed: 0, at: null }, ...more });
+  collector: { state: "unknown", progress: null, flipped: false, consed: 0, at: null, generation: null }, ...more });
 
 test("the inside checker takes a well-formed message and refuses wrong weights, too many rows and bad counters", () => {
   assert.equal(checkInside(inside()), null);

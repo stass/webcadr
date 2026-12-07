@@ -49,9 +49,10 @@ interface FunctionEntry {
   paged: boolean;
 }
 
-/* Names for the FEFs whose names the reading finds paged out (web/function-names.ts). */
+/* Names for the FEFs and the areas whose names the reading finds paged out (web/function-names.ts). */
 export interface NameTable {
   find(address: number): string | null;
+  area(number: number): string | null;
 }
 
 export class InsideProfile {
