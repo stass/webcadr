@@ -1211,6 +1211,16 @@ test("the licences page lists each asset's notice and corresponding source, and 
     "the upstream URL is shown as provenance");
 });
 
+test("the licences page gives the function-name table's AGPL notice and corresponding source as page material", () => {
+  const html = readFileSync(new URL("../../web/licenses.html", import.meta.url), "utf8");
+  const notice = /<p id="function-names">([\s\S]*?)<\/p>/.exec(html)?.[1];
+  assert.ok(notice, "the licences page has the function-name table's notice");
+  const hrefs = [...notice.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, ["function-names-sys-100-0.json", SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.path]);
+  assert.match(notice, /GNU Affero General Public\s+License, version 3 or later/);
+  assert.match(notice, /tools\/gen-function-names at the\s+commit that built it/);
+});
+
 test("the page's export button, a hidden page and pagehide reach the worker, and Reset and Cold boot start new ones", async () => {
   const { elements, window, workers } = await loadMain();
   await settle();

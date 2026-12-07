@@ -19,116 +19,41 @@
 # BAND defaults to the label's current band, AREA to
 # MACRO-COMPILED-PROGRAM, NAMES (how many FEF names to print) to 8. Reads
 # the profile's disk, word, objects, fef and layout tables with the vendored
-# Strata.
+# Strata (tools/lib/lm/band_world.rb).
 
-require_relative "lib/lm/band"
-require_relative "lib/lm/disk"
-require_relative "lib/lm/disk_label"
-require_relative "lib/lm/fef"
-require_relative "lib/lm/layout"
-require_relative "lib/lm/objects"
-require_relative "lib/lm/objects_table"
-require_relative "lib/lm/word"
-
-PROFILE = File.expand_path("../profiles/100", __dir__)
-
-# The partition named name's bytes, checked to lie in the image.
-def band_bytes(io, label, name, block_bytes:)
-  part = label.partitions.find { _1.name == name }
-  raise LM::Band::BandError, "no partition #{name.inspect}" unless part
-  raise LM::Band::BandError, "#{name.inspect} runs past the image" if part.start + part.size > label.image_blocks
-
-  io.seek(part.start * block_bytes)
-  bytes = io.read(part.size * block_bytes)
-  raise LM::Band::BandError, "short read of #{name.inspect}" unless bytes&.bytesize == part.size * block_bytes
-
-  bytes
-end
-
-# A region's place and kind: its origin, the end of its used words and its
-# representation code.
-Extent = Data.define(:number, :origin, :limit, :representation)
-
-# The band's region tables, read through memory: a table's address is the
-# pointer in its own region's REGION-ORIGIN entry (the disk table's band.areas).
-class Regions
-  def initialize(memory, disk:, layout:, bits:)
-    band = disk.fetch("band")
-    @memory, @layout, @bits = memory, layout, bits
-    origins = layout.pointer.of(memory.call(band.dig("system_communication_address", "value") +
-                                            band.dig("origin_pointer", "word")))
-    @origin_of = ->(region) { layout.pointer.of(memory.call(origins + region)) }
-    @tables = band.fetch("areas").to_h { [_1.fetch("role"), @origin_of.call(_1.fetch("region"))] }
-  end
-
-  # The address of fixed area area's table (its single region's origin).
-  def table(area) = @origin_of.call(area)
-
-  def extent(number)
-    origin = @origin_of.call(number)
-    used = @layout.pointer.of(@memory.call(@tables.fetch("free_pointer") + number))
-    Extent.new(number:, origin:, limit: origin + used,
-               representation: @bits.of(@memory.call(@tables.fetch("bits") + number)))
-  end
-end
+require_relative "lib/lm/band_world"
 
 # text with every byte outside printable ASCII written as \ooo, so a band
 # cannot send control sequences to the terminal.
 def printable(text) = text.b.gsub(/[^\x20-\x7e]/n) { format("\%03o", _1.ord) }
 
-def walk_region(memory, layout, extent) =
-  LM::Objects.walk(memory, layout, origin: extent.origin, limit: extent.limit, representation: extent.representation)
-
 begin
   abort "usage: tools/object-walk IMAGE [BAND [AREA [NAMES]]]" unless (1..4).cover?(ARGV.size)
-  disk = LM::Disk.load(PROFILE).table
-  layout = LM::Objects::Layout.new(objects: LM::ObjectsTable.load(PROFILE), word: LM::Word.load(PROFILE),
-                                   fef: LM::Fef.load(PROFILE).table)
-  layout_table = LM::Layout.load(PROFILE)
-  areas = layout_table.areas.entries.to_h { [_1.name, _1.number] }
-  bits = LM::Objects::Field.new(**layout_table.region_bits.entries
-                                              .find { _1.name == "%%REGION-REPRESENTATION-TYPE" }.byte.to_h)
+  world = File.open(ARGV.first, "rb") { LM::BandWorld.open(_1, band: ARGV[1]) }
+  memory, layout, regions = world.memory, world.layout, world.regions
+  areas = world.layout_table.areas.entries.to_h { [_1.name, _1.number] }
   area_name = ARGV[2] || "MACRO-COMPILED-PROGRAM"
   area = areas.fetch(area_name) { raise LM::Objects::ObjectError, "no area #{area_name}" }
   names = Integer(ARGV[3] || "8", 10)
-  image = File.open(ARGV.first, "rb") do |io|
-    label = LM::DiskLabel.read(io, size: io.size, table: disk)
-    LM::Band.decode(band_bytes(io, label, ARGV[1] || label.fields.fetch("current_band"),
-                               block_bytes: io.size / label.image_blocks), table: disk)
-  end
-  memory = lambda do |address|
-    word = image.find_address(address)
-    raise LM::Objects::ObjectError, "no page at #{address.to_s(8)}" unless word
-
-    word
-  end
-  regions = Regions.new(memory, disk:, layout:, bits:)
-  live = image.regions.map(&:number)
 
   chain = LM::Objects.regions_of(memory, layout, area:, area_table: regions.table(layout.area_table),
-                                                 thread_table: regions.table(layout.thread_table), regions: live)
+                                                 thread_table: regions.table(layout.thread_table), regions: world.live)
   puts "area #{area_name} (#{area}): regions #{chain.join(" ")}"
   items = chain.flat_map do |number|
     extent = regions.extent(number)
-    found = walk_region(memory, layout, extent)
+    found = LM::BandWorld.walk_region(world, extent)
     puts format("  region %d: origin %o, %d words, representation %d, %d objects",
                 number, extent.origin, extent.limit - extent.origin, extent.representation, found.size)
     found
   end
   items.map(&:kind).tally.sort.each { |kind, count| puts format("  %-28s %d", kind, count) }
-  items.select { _1.kind == "%HEADER-TYPE-FEF" }.first(names).each do |fef|
+  items.select { _1.kind == LM::BandWorld::FEF_KIND }.first(names).each do |fef|
     puts format("  FEF at %o: %s", fef.address, printable(LM::Objects.function_name(memory, layout, fef: fef.address)))
   end
 
-  structure = live.map { regions.extent(_1) }
-                   .select { layout.size_of("representation", _1.representation).fetch("kind") == "structure" }
-  walks = structure.to_h do |extent|
-    [extent.number, walk_region(memory, layout, extent)]
-  rescue LM::Objects::ObjectError => e
-    [extent.number, e]
-  end
+  walks = LM::BandWorld.structure_walks(world)
   refused, walked = walks.partition { _2.is_a?(LM::Objects::ObjectError) }
-  puts "#{walked.size} of #{structure.size} live structure regions walked to their free pointers:"
+  puts "#{walked.size} of #{walks.size} live structure regions walked to their free pointers:"
   walked.flat_map(&:last).map(&:kind).tally.sort.each { |kind, count| puts format("  %-28s %d", kind, count) }
   refused.each { |number, error| puts "  region #{number} refused: #{error.message}" }
 rescue LM::Error, Strata::Error, SystemCallError, ArgumentError, KeyError => e

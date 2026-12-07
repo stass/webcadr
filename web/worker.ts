@@ -53,6 +53,7 @@ import { type CheckpointResult, CheckpointSlots, Checkpointer, holdAndTake, resu
 import { attachPeer, type CoreExports, coreDisk, createInteractive, declareBase, loadState, saveState,
   setOverlay, upload } from "./core.ts";
 import { DownloadSink } from "./downloads.ts";
+import { FunctionNames } from "./function-names.ts";
 import { DEFAULT_OPTIONS, RunLoop, type RunHost } from "./machine.ts";
 import { opfsRoot } from "./opfs.ts";
 import { type FetchHost, openPackIndex, PackFetcher } from "./pack.ts";
@@ -103,6 +104,19 @@ const host: RunHost = {
 
 /* The core beside this worker, which the page never handles; its digest is not verified. */
 const MODULE_URL = new URL("lm-core.wasm", import.meta.url);
+
+/*
+ * The Inside view's function-name table (docs/inside-view.md 3.4), page
+ * material beside the page rather than a manifest asset: it is checked
+ * whole, against the release disk's digest it records, before any use.
+ */
+const NAMES_FILE = "function-names-sys-100-0.json";
+
+async function fetchNames(): Promise<FunctionNames> {
+  const response = await fetch(new URL(NAMES_FILE, scope.location.href), { mode: "same-origin", cache: "no-cache" });
+  if (!response.ok) throw new Error(`${NAMES_FILE}: ${response.status} ${response.statusText}`);
+  return FunctionNames.parse(new Uint8Array(await response.arrayBuffer()), ASSETS.disk.sha256);
+}
 
 async function fetchModule(): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(MODULE_URL, { mode: "same-origin" });
@@ -202,7 +216,9 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     notice(startedText(started ?? "power-on", resumed, shipped, date));
     const note = started === "checkpoint" ? resumedNote(resumed, shipped, date) : "";
     const source = coreDisk(core, images.disk);
-    sampler = new InsideSampler(core, () => performance.now(), (inside) => post(inside, [inside.micro.buffer]), notice);
+    /* The names table holds the release band's FEFs, so only the release disk's machine reads it. */
+    const names = images.release ? fetchNames : undefined;
+    sampler = new InsideSampler(core, () => performance.now(), (inside) => post(inside, [inside.micro.buffer]), notice, names);
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) }, sampler);
     machineDisk = source;
     if (store !== undefined) {

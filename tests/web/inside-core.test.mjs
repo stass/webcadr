@@ -5,7 +5,10 @@
 // (web/inside.ts) on the real core from the shipped Listener checkpoint
 // (docs/inside-view.md 3.2, 4): a watched run posts inside messages that
 // pass the page's check, with micro-PC samples and Lisp functions named or
-// not resident; an unwatched run calls neither lm_micro_pc nor lm_observe.
+// not resident; with the shipped function-name table (web/function-names.ts)
+// most of the functions a watched run samples are named, and every name
+// read resident agrees with the table; an unwatched run calls neither
+// lm_micro_pc nor lm_observe.
 // Skipped when LM_REF holds no release disk or the checkpoint is not built.
 
 import assert from "node:assert/strict";
@@ -13,7 +16,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { ASSETS } from "../../web/asset-manifest.ts";
 import { createInteractive, declareBase, loadState } from "../../web/core.ts";
+import { FunctionNames } from "../../web/function-names.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { DEFAULT_OPTIONS, RunLoop } from "../../web/machine.ts";
 import { checkInside } from "../../web/protocol.ts";
@@ -40,7 +45,7 @@ async function listener() {
 }
 
 /* Runs `slices` slices of the loop over core, the sampler watching `watch`; the inside messages posted. */
-async function run(core, watch, slices) {
+async function run(core, watch, slices, sampler = undefined) {
   const posted = [];
   const stops = [];
   let left = slices;
@@ -54,7 +59,7 @@ async function run(core, watch, slices) {
     stop: (report) => { stops.push(report); done(); },
     sliceEnded: () => { if (--left === 0) done(); },
   };
-  const sampler = new InsideSampler(core, host.now, (m) => posted.push(m), (text) => assert.fail(text));
+  sampler ??= new InsideSampler(core, host.now, (m) => posted.push(m), (text) => assert.fail(text));
   const loop = new RunLoop(core, host, DEFAULT_OPTIONS, sampler);
   sampler.setWatch(watch);
   loop.start();
@@ -81,4 +86,35 @@ test("an unwatched run calls neither lm_micro_pc nor lm_observe", { skip }, asyn
   const { core, counted } = await listener();
   const posted = await run(core, null, 50);
   assert.deepEqual([posted.length, counted.lm_micro_pc, counted.lm_observe], [0, 0, 0]);
+});
+
+const namesPath = join(web, "function-names-sys-100-0.json");
+
+test("with the shipped function-name table most sampled functions are named, and every resident name agrees with it",
+  { skip: skip || (existsSync(namesPath) ? false : `${namesPath} is not built (make web-release-files)`) }, async () => {
+  const table = FunctionNames.parse(readFileSync(namesPath), ASSETS.disk.sha256);
+  assert.ok(table.size > 10_000, `${table.size} names`);
+  const { core } = await listener();
+  const posted = [];
+  const sampler = new InsideSampler(core, () => performance.now(), (m) => posted.push(m), (text) => assert.fail(text),
+    async () => table);
+  const resident = new Map();
+  const sample = sampler.profile.functionSample.bind(sampler.profile);
+  sampler.profile.functionSample = (reading) => {
+    if (reading?.name.status === "text") resident.set(reading.address, reading.name.text);
+    sample(reading);
+  };
+  await run(core, { tab: "lisp", selected: null, slow: false }, 100, sampler);
+  const rows = sampler.profile.top(20);
+  const named = rows.filter((row) => row.name !== null).length;
+  sampler.profile.names = null;
+  const unnamed = sampler.profile.top(20).filter((row) => row.name !== null).length;
+  console.log(`named ${named} of ${rows.length} top functions with the table, ${unnamed} without`);
+  assert.ok(named >= rows.length * 0.8, `${named} of ${rows.length} named`);
+  assert.ok(resident.size > 0, "some name was read resident");
+  for (const [address, text] of resident) {
+    const listed = table.find(address);
+          if (listed !== null && !text.includes("...")) assert.equal(listed, text, `the FEF at ${address.toString(8)}`);
+  }
+  assert.ok([...resident.keys()].some((address) => table.find(address) !== null), "a resident name is in the table");
 });

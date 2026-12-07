@@ -27,7 +27,10 @@ export const FUNCTIONS_MAX = 4_096;
 const DROP_SHARE = 1 / 1_000;
 const DROP_WEIGHT = 1 / 1_000;
 
-/* One function's row as the page shows it: name null when absent or not resident. */
+/*
+ * One function's row as the page shows it: name null when absent, or when
+ * not resident and the names table, if any, has none for the address.
+ */
 export interface FunctionRow {
   address: number;
   kind: string;
@@ -35,11 +38,20 @@ export interface FunctionRow {
   weight: number;
 }
 
-/* A function's address keys its weight; its kind and the name kept from its samples. */
+/*
+ * A function's address keys its weight; its kind, the name kept from its
+ * samples, and whether a sample found its name not resident.
+ */
 interface FunctionEntry {
   weight: number;
   kind: number;
   name: string | null;
+  paged: boolean;
+}
+
+/* Names for the FEFs whose names the reading finds paged out (web/function-names.ts). */
+export interface NameTable {
+  find(address: number): string | null;
 }
 
 export class InsideProfile {
@@ -52,6 +64,8 @@ export class InsideProfile {
   private nowAddress: number | null = null;
   private readonly functions = new Map<number, FunctionEntry>();
   private pendingMs = 0;
+  /* Set once the worker has the release band's table; a row whose name is not resident is named from it. */
+  names: NameTable | null = null;
 
   /* Running time passed: a slice of ms host time. */
   ran(ms: number): void {
@@ -68,7 +82,9 @@ export class InsideProfile {
   /*
    * A tail call that reached a boundary: the Function part read there, or
    * null when it was absent, which counts as missed. A name read replaces
-   * the name kept for the address; a reading with no name keeps it.
+   * the name kept for the address; a reading with no name keeps it, and
+   * one whose name is not resident, or a list name with an element shown as
+   * "...", marks the address for the names table, whose name then wins.
    */
   functionSample(reading: FunctionReading | null): void {
     this.samples += 1;
@@ -78,6 +94,8 @@ export class InsideProfile {
     entry.weight += 1;
     entry.kind = reading.kind;
     if (read !== null) entry.name = read;
+    /* A list name read with an element it could not give ("..."), such as a paged-out symbol, is partial too. */
+    entry.paged ||= reading.name.status === "not resident" || (read?.includes("...") ?? false);
     this.nowAddress = reading.address;
   }
 
@@ -143,12 +161,13 @@ export class InsideProfile {
       for (const [a, e] of this.functions) if (e.weight < least) [lightest, least] = [a, e.weight];
       this.functions.delete(lightest!);
     }
-    const entry: FunctionEntry = { weight: 0, kind: 0, name: null };
+    const entry: FunctionEntry = { weight: 0, kind: 0, name: null, paged: false };
     this.functions.set(address, entry);
     return entry;
   }
 
   private row(address: number, entry: FunctionEntry): FunctionRow {
-    return { address, kind: typeName(entry.kind), name: entry.name, weight: entry.weight };
+    const name = (entry.paged ? this.names?.find(address) : null) ?? entry.name;
+    return { address, kind: typeName(entry.kind), name, weight: entry.weight };
   }
 }

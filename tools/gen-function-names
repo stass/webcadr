@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the page's function-name table (docs/inside-view.md 3.4): the
+# function name of every FEF in the gzipped release disk's current band, by
+# the FEF's address, as the Inside view's reading would give it with the
+# name resident (tools/lib/lm/function_names.rb). The worker shows a name
+# from it when the reading finds the name paged out and the machine runs
+# the band the table was made from (web/function-names.ts).
+#
+#   tools/gen-function-names DISK_GZ > function-names-sys-100-0.json
+#
+# The JSON object holds the format, the AGPL notice (the names are the
+# release's data), "world" (the SHA-256 of DISK_GZ, which the page's
+# manifest pins as the release disk), the band's partition name, then
+# "addresses", ascending, and "names", one per address. The same disk
+# gives the same bytes.
+
+require "digest"
+require "json"
+require "stringio"
+require "zlib"
+require_relative "lib/lm/band_world"
+require_relative "lib/lm/function_names"
+
+module GenFunctionNames
+  FORMAT = "webcadr-function-names-1"
+  NOTICE =
+    "Function names of the FEFs in the System 100.0 release disk's band, data from the System 100.0 " \
+    "release, not project code, under the GNU Affero General Public License, version 3 or later, the " \
+    "release's licence; the corresponding source is the release's source archive, with this " \
+    "emulator's tools/gen-function-names at the commit that built it."
+
+  module_function
+
+  def call(gz_bytes)
+    world = LM::BandWorld.open(StringIO.new(Zlib.gunzip(gz_bytes)))
+    walks = LM::BandWorld.structure_walks(world)
+    walks.each { |number, walk| warn "gen-function-names: region #{number} refused: #{walk.message}" if walk.is_a?(LM::Objects::ObjectError) }
+    entries = LM::FunctionNames.table(world.memory, world.layout, addresses: LM::BandWorld.fef_addresses(walks))
+    JSON.generate({ format: FORMAT, notice: NOTICE, world: Digest::SHA256.hexdigest(gz_bytes), band: world.band,
+                    addresses: entries.map(&:address), names: entries.map(&:name) }) + "\n"
+  end
+end
+
+begin
+  abort "usage: #{$PROGRAM_NAME} DISK_GZ" unless ARGV.length == 1
+  $stdout.write(GenFunctionNames.call(File.binread(ARGV.first)))
+rescue LM::Error, Strata::Error, Zlib::Error, SystemCallError, KeyError => e
+  abort "gen-function-names: #{e.message}"
+end

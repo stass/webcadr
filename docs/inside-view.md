@@ -289,6 +289,37 @@ in the idle Listener, so this case is common, not rare. The worker
 therefore keeps a name once it has been read for an address (section 4.2),
 and I3 measures how many of the top functions are named.
 
+For the release disk the page also ships a function-name table, page
+material beside the page (`function-names-sys-100-0.json`), not a
+manifest asset: `make web-release` walks every live
+structure region of the disk's current band with the object walker
+(`tools/gen-function-names`, `tools/lib/lm/function_names.rb`) and records
+each FEF's name by its address, formatted by the rules above (list bounds,
+`?` for unprintable characters, 64 bytes). It is JSON: the format, the
+AGPL notice, the SHA-256 of the release disk's file it was made from,
+the band's name, the addresses ascending and one name each (about
+18 000 entries, 690 KB, 150 KB gzipped). The same disk gives the same
+bytes; the release-build test walks the disk a second time and compares.
+The worker fetches it the first time the view is watched, only when the
+machine boots the release disk, and checks it whole as untrusted input
+(`web/function-names.ts`: at most 16 MiB, the format, the recorded disk
+digest against the manifest's release disk, ascending 25-bit addresses,
+1 to 64 printable characters per name, at most 65 536 entries); a table
+that is missing or fails is said once and not used. It is not kept in
+the asset cache, so with the network gone the view shows the kind and
+address for a paged-out name, as on any other disk. A function whose
+reading is "not resident" and has no name read before is then named
+from the table, shown like a read name; so is one whose list name was
+read with an element shown as "..." (an element not resident), since
+the table's name is the whole one. FEF addresses in the band are the
+addresses a cold boot or the shipped checkpoint runs them at. The table
+is keyed by the release disk, not by the band the machine runs: a band
+the user saves over the release band and boots, or a FEF the collector
+moves and another FEF later placed at a listed address, can be shown
+under the wrong name. Neither happens in the shipped Listener, which
+runs with the collector off; carrying the FEF's name word in the
+reading, and keeping it in the table, would rule it out.
+
 ### 3.5 The collector
 
 The shipped Listener runs with the collector off (the note, section 4a).
@@ -836,7 +867,7 @@ built page, and the bound is 4 ms.
 | The PROM is running | No Lisp rows; the PROM bar is full; the processor's board as usual |
 | The control store has no microload record | Every slice is missed; the Lisp, Registers and Memory tabs say the microcode is not one the profile knows; the map shows addresses without names |
 | T1's module is absent | The tier switch is absent; the Speed tab says the machine runs T0 |
-| A word is not resident, unavailable or fails a check | The kind and address for a name, "not in memory" for a listing line, the part without that row |
+| A word is not resident, unavailable or fails a check | The function-name table's name for a not-resident FEF on the release disk (section 3.4), else the kind and address for a name, "not in memory" for a listing line, the part without that row |
 | A part is absent from a snapshot | Its latest valid reading, marked with its age once two seconds old |
 | The probe budget of a call is spent | What was read; the rest absent |
 | The collector's state is unknown | No lamp on the rail and no state line |
@@ -869,6 +900,11 @@ specification role and carries its notice. The page ships it as page
 material: the machine does not run it, so it has no manifest entry, and
 the licences page, which links the source archive that holds the symbol
 file, gives its notice (the note, section 2).
+
+The function-name table (section 3.4) is System 100 data too, read from
+the release disk, and is page material on the same terms: the table
+carries its notice, and the licences page gives it with links to the
+source archive and the AGPL.
 
 ## 13. Tests
 

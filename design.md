@@ -782,7 +782,10 @@ framebuffer and the overlay and posts events only between slices.
 
 The page fetches five assets, each digest-verified against the page's
 manifest: the release disk, the boot PROM, the T1 module, the Listener
-checkpoint and the release pack (section 15). The worker fetches them
+checkpoint and the release pack (section 15). The Inside view's
+function-name table is page material beside them, not digest-verified:
+the worker checks it whole by structure and by the release disk's digest
+it records (docs/inside-view.md 3.4). The worker fetches the assets
 ([`web/assets.ts`](web/assets.ts)): an asset's bytes are bounded by the
 manifest's size and checked against its SHA-256 before any is used, then
 kept in the Cache API for offline use, which stores a whole response or

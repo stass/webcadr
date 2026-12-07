@@ -7,10 +7,13 @@
 // nothing in the machine; keeps the decayed counts (web/inside-profile.ts)
 // and the latest valid counter reading; and posts one inside message every
 // 250 ms, or every second when the watch is slow. With a null watch the run
-// loop calls none of it but sliceEnded, which only adds running time.
+// loop calls none of it but sliceEnded, which only adds running time. On
+// the release disk the first watch also starts fetching the function-name
+// table (web/function-names.ts), which names the functions whose names the
+// reading finds paged out.
 
 import type { CoreExports } from "./core.ts";
-import { InsideProfile } from "./inside-profile.ts";
+import { InsideProfile, type NameTable } from "./inside-profile.ts";
 import { COUNT_WORDS, decodeSnapshot, InsideRecordError, Part, type Snapshot } from "./inside-record.ts";
 import type { Sampler, TailStatus } from "./machine.ts";
 import { INSIDE_ROWS_MAX, INSIDE_ROWS_RAIL, type InsideMessage, type Watch } from "./protocol.ts";
@@ -56,12 +59,16 @@ export class InsideSampler implements Sampler {
   /* The record's buffer in the core's memory, made at the first reading. */
   private out = 0;
   private refused = false;
+  /* Fetches and checks the release band's names table; undefined for another disk, and once called. */
+  private names: (() => Promise<NameTable>) | undefined;
 
-  constructor(core: InsideCore, now: () => number, post: (message: InsideMessage) => void, notice: (text: string) => void) {
+  constructor(core: InsideCore, now: () => number, post: (message: InsideMessage) => void, notice: (text: string) => void,
+    names?: () => Promise<NameTable>) {
     this.core = core;
     this.now = now;
     this.post = post;
     this.notice = notice;
+    this.names = names;
   }
 
   get watching(): boolean {
@@ -72,11 +79,17 @@ export class InsideSampler implements Sampler {
    * The page's watch. One that is not null is answered with a message at
    * once, read where the machine stands, so a view opened on a held machine
    * is filled and the first message after a null watch carries the count
-   * the last one before it did.
+   * the last one before it did. The first starts fetching the names table;
+   * a table that fails to load or to pass its checks is said once and not used.
    */
   setWatch(watch: Watch | null): void {
     this.watch = watch;
-    if (watch !== null) this.postMessage();
+    if (watch === null) return;
+    const names = this.names;
+    this.names = undefined;
+    names?.().then((table) => { this.profile.names = table; },
+      (error: unknown) => this.notice(`the function-name table is not used: ${error instanceof Error ? error.message : String(error)}`));
+    this.postMessage();
   }
 
   /* A chunk's BUDGET stop: one sample of the micro-PC of the next step. */

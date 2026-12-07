@@ -511,11 +511,15 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 # manifest's sizes and digests, which the page shows, so a tree serving
 # another revision of any of them is refused here. (The worker checks the
 # disk, the checkpoint and the module again before use; nothing loads the
-# archive.) web-release-files copies and checks the release files alone,
-# and the checkpoint and the module only if they are built: check-web
-# runs it, so a check never starts the checkpoint's 9-minute build or
-# links lm beside check-native.
+# archive.) Beside them goes the Inside view's function-name table, page
+# material walked from the disk's band (tools/gen-function-names,
+# docs/inside-view.md 3.4, a few seconds); the same test walks the disk
+# again and requires the same bytes. web-release-files copies and checks
+# the release files alone, and the checkpoint and the module only if they
+# are built: check-web runs it, so a check never starts the checkpoint's
+# 9-minute build or links lm beside check-native.
 RELEASE_FILES := disk-sys-100-0.img.gz sys-100-0.tar.gz
+FUNCTION_NAMES := $(WEB_DIR)/function-names-sys-100-0.json
 
 web-release: web web-checkpoint web-t1
 	$(MAKE) --no-print-directory web-release-files
@@ -545,8 +549,10 @@ web-release-files: web
 	done
 	$(MAKE) --no-print-directory pack
 	cp "$(PACK)" $(WEB_DIR)/assets/
+	$(RUBY) tools/gen-function-names "$(LM_SOURCES)/disk-sys-100-0.img.gz" > $(FUNCTION_NAMES).tmp
+	mv $(FUNCTION_NAMES).tmp $(FUNCTION_NAMES)
 	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test \
-		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs
+		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs tests/web/function-names.test.mjs
 
 # The Listener checkpoint (design.md 11.2, decision O8), built headlessly:
 # lm boot runs the release disk from LM_SOURCES (decompressed under
