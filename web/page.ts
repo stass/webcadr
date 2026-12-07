@@ -486,7 +486,7 @@ export class Page {
           this.sendWatch();
         } else if (!this.insideDropped) {
           this.insideDropped = true;
-          this.notice(`an Inside view message is dropped: ${refused}`);
+          this.notice(`a Monitor message is dropped: ${refused}`);
         }
         return;
       }

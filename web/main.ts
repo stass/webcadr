@@ -309,8 +309,8 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="re
 }
 
 /*
- * The Inside view (docs/inside-view.md 5, 6, 9). The rail stands beside
- * the monitor when the window has spare room for it (web/screen.ts
+ * The Monitor (docs/inside-view.md 5, 6, 9). The rail stands left of
+ * the screen's housing when the window has spare room for it (web/screen.ts
  * railFits, measured from the window alone, so showing it cannot change
  * the answer) and the user has not hidden it; the view is the #inside
  * panel, open while the address names it. Whether the rail is hidden and
@@ -359,7 +359,7 @@ function placeRail(): void {
   const room = railFits({
     consoleWidth: consoleBox.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight),
     areaHeight: screenArea.clientHeight - parseFloat(area.paddingTop) - parseFloat(area.paddingBottom),
-    sideRoom: parseFloat(area.paddingLeft),
+    keyRoom: parseFloat(area.paddingLeft) + parseFloat(area.paddingRight),
     housingX: monitor.offsetWidth - canvas.offsetWidth,
     housingY: monitor.offsetHeight - canvas.offsetHeight,
     devicePixelRatio,

@@ -6,7 +6,8 @@
  * the console's putty plastic; in its middle, a monitor housing holds the
  * screen (the canvas, whose size web/main.ts sets) in a thin charcoal bezel, as large as the window allows, with
  * the Space Cadet keys a browser keyboard lacks in two clusters of
- * keycaps on either side (web/key-clusters.ts). Above it, the page's
+ * keycaps on either side (web/key-clusters.ts), or both on its right
+ * where the Monitor's front panel stands on its left. Above it, the page's
  * commands in one bar, as the Lisp Machine's own menus draw them: black
  * ink on paper, each item boxed, inverse while pressed. Below it, the
  * who-line: the run state, the latest notice and the disk's storage in
@@ -631,7 +632,8 @@ dialog button { margin-right: 6px; }
 
 /* With room beside the screen: the clusters stand on either side of the monitor, always shown, and Keys is not needed. */
 @media (min-width: 1180px) and (min-aspect-ratio: 4/3) {
-  #screen-area { padding: 0 var(--side-room); }
+  /* The room the two clusters take beside the monitor, split or on one side; web/main.ts placeRail reads the sum. */
+  #screen-area { --key-room: calc(2 * var(--side-room)); padding: 0 calc(var(--key-room) / 2); }
   /* The monitor, which the clusters are placed against. */
   #rig { position: relative; }
   #menu #keys { display: none; }
@@ -642,6 +644,25 @@ dialog button { margin-right: 6px; }
   .cluster { position: absolute; top: 50%; transform: translateY(-50%); }
   #keys-shift { right: calc(100% + var(--side-room) - var(--cluster-width)); }
   #keys-command { left: calc(100% + var(--side-room) - var(--cluster-width)); }
+  /*
+   * With the rail left of the screen: both clusters stand right of the
+   * monitor as one row, the shift keys nearer it, their tops level, in the
+   * same room the two sides kept, so the monitor keeps its size.
+   */
+  #console[data-rail] > #screen-area { padding: 0 var(--key-room) 0 0; }
+  #console[data-rail] #palette {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    width: max-content;
+    gap: calc(var(--side-room) - var(--cluster-width));
+    position: absolute;
+    top: 50%;
+    left: calc(100% + var(--side-room) - var(--cluster-width));
+    padding: 0;
+    transform: translateY(-50%);
+  }
+  #console[data-rail] .cluster { position: static; transform: none; }
 }
 
 /* ---- The who-line ---- */
@@ -886,23 +907,24 @@ dialog button { margin-right: 6px; }
 /* ---- The Inside view's rail: a front panel beside the monitor ---- */
 
 /*
- * The rail is a second column of the console, shown only while
- * web/main.ts placeRail sets data-rail: the window has spare room for it
- * beside the monitor and its clusters, which then stand as they do without
- * it, moved left by half its width. It is moulded in the housing's plastic
+ * The rail is the console's first column, left of the screen area, shown
+ * only while web/main.ts placeRail sets data-rail: the window has spare
+ * room for it beside the monitor and its clusters, which then both stand
+ * right of the monitor (above). It is moulded in the housing's plastic
  * with the same hard bevel; its labels are the maker strip's engraved
  * capitals, and each instrument is a small paper display in a charcoal
  * bezel, as the screen is in its own. main.ts sets its height to the
- * monitor's.
+ * monitor's, and each instrument keeps one height whatever it shows, so
+ * nothing in the rail moves as its readings come and go.
  */
 #rail { display: none; }
-#console[data-rail] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
+#console[data-rail] { grid-template-columns: var(--rail-width) minmax(0, 1fr); }
 #console[data-rail] > #menu { grid-row: 1; grid-column: 1 / -1; }
-#console[data-rail] > #screen-area { grid-row: 2; grid-column: 1; }
+#console[data-rail] > #screen-area { grid-row: 2; grid-column: 2; }
 #console[data-rail] > #wholine { grid-row: 3; grid-column: 1 / -1; }
 #console[data-rail] > #rail {
   grid-row: 2;
-  grid-column: 2;
+  grid-column: 1;
   align-self: center;
   display: flex;
   flex-direction: column;
@@ -937,7 +959,7 @@ dialog button { margin-right: 6px; }
   color: var(--label);
 }
 
-/* The rail's name plate: its name with the maker strip's short dark bar, and Hide. */
+/* The rail's name plate: its name with the maker strip's short dark bar, then Expand and Hide. */
 #rail .rail-label {
   display: flex;
   justify-content: space-between;
@@ -946,7 +968,8 @@ dialog button { margin-right: 6px; }
 }
 #rail .rail-label .engraved { display: flex; align-items: center; gap: 8px; color: var(--ink-badge); }
 #rail .rail-label .engraved::after { content: ""; width: 26px; height: 4px; background: var(--ink-badge); }
-#rail-hide {
+#rail .rail-buttons { display: flex; gap: 6px; }
+:is(#rail-expand, #rail-hide) {
   font: 600 8px/1 var(--mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -957,7 +980,9 @@ dialog button { margin-right: 6px; }
   padding: 4px 7px;
   cursor: pointer;
 }
-#rail-hide:hover { color: var(--ink); border-color: var(--ink); }
+:is(#rail-expand, #rail-hide):hover { color: var(--ink); border-color: var(--ink); }
+#rail-expand { text-decoration: none; }
+#rail-expand:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* An instrument: an engraved name over its display; the whole of it opens the view on its tab. */
 #rail .instrument {
@@ -988,6 +1013,9 @@ dialog button { margin-right: 6px; }
 #rail .graph { height: 44px; margin: 8px 0 5px; }
 #rail .caption {
   display: flex;
+  height: 15px;
+  line-height: 15px;
+  white-space: nowrap;
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
@@ -995,8 +1023,11 @@ dialog button { margin-right: 6px; }
   font-variant-numeric: tabular-nums;
 }
 
+#rail .caption > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #rail .now {
   display: block;
+  height: 17px;
+  line-height: 17px;
   padding-bottom: 6px;
   margin-bottom: 7px;
   border-bottom: 1px solid var(--ink);
@@ -1005,9 +1036,9 @@ dialog button { margin-right: 6px; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The five heaviest: a name and its share on a line, its bar under them. */
-#rail .bars { display: grid; gap: 5px; font-size: 11px; }
-#rail .bars .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; }
+/* The five heaviest: a name and its share on a line, its bar under them; five rows always, empty ones blank. */
+#rail .bars { display: grid; grid-template-rows: repeat(5, 20px); gap: 5px; font-size: 11px; line-height: 15px; }
+#rail .bars .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 15px 3px; column-gap: 8px; row-gap: 2px; }
 #rail .bars .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #rail .bars .share { grid-column: 2; grid-row: 1; font-variant-numeric: tabular-nums; }
 #rail .bars .bar { grid-column: 1 / -1; height: 3px; background: rgba(20, 20, 20, 0.1); }
@@ -1106,6 +1137,8 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
 #rail canvas.heat { width: 100%; height: auto; aspect-ratio: 1; outline: 1px solid var(--case-rule); }
 #rail .caption-line {
   display: block;
+  height: 15px;
+  line-height: 15px;
   margin-top: 6px;
   font-size: 11px;
   color: #55524a;
@@ -1251,8 +1284,11 @@ canvas.heat { display: block; width: 100%; height: 100%; image-rendering: pixela
   background: radial-gradient(circle at 35% 30%, #fff1c9, #e7a92b 45%, #a8700f);
   box-shadow: 0 0 0 1px #3a3833, 0 0 6px 2px rgba(230, 170, 40, 0.45);
 }
-#rail .lamp-line { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-#rail .lamp-line[hidden] { display: none; }
+/* The collector's line keeps its height while the state is unknown, blank, and a long state ends in an ellipsis. */
+#rail .lamp-line { display: flex; align-items: center; gap: 8px; height: 17px; font-size: 12px; white-space: nowrap; }
+#rail .lamp-line[hidden] { display: flex; visibility: hidden; }
+#rail .lamp-line .lamp { flex: none; }
+#rail-gc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- The Registers tab: two boards in the case's colours, the bits as lamps ---- */
 #inside .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25em), 1fr)); gap: 14px; }

@@ -1352,8 +1352,8 @@ test("each command-bar link opens one labelled panel whose Close closes it, How 
     assert.match(body, /<a class="close" href="#">Close<\/a>/, `#${id}'s Close clears the address`);
     return [id, body];
   }));
-  assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="inside-link"[^>]*>Inside<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
-    "Inside and How it works follow Help");
+  assert.match(menu, /<a id="help-link"[^>]*>Help<\/a>\s*<a id="inside-link"[^>]*>Monitor<\/a>\s*<a id="how-link" class="item" href="#how">How it works<\/a>/,
+    "Monitor and How it works follow Help");
   assert.match(menu, /<a id="demos-link" class="item" href="#demos">Demos<\/a>\s*<a id="help-link"/, "Demos sits beside Help");
   assert.match(panels.how, /<a href="https:\/\/github\.com\/stass\/webcadr">/, "the text links the source repository");
   assert.match(panels.how, /<a href="licenses\.html">Licences<\/a>/);

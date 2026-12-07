@@ -4,8 +4,10 @@
 // The Space Cadet key palette laid out as two clusters of keycaps, in
 // keyboard rows of four (web/style.css draws the rows): on the left the
 // shift keys, the Roman numeral keys and two braces; on the right the
-// command keys, the parentheses and the plus-minus sign. Each cluster
-// is whole rows of four, with no gaps. web/input.ts makes one button a
+// command keys, the parentheses and the plus-minus sign. Where the
+// Monitor's rail stands left of the screen, both clusters stand right of
+// it, the shift keys first. Each cluster is whole rows of four, with no
+// gaps. web/input.ts makes one button a
 // key, named by its text; arrangeKeys moves each into its cluster with a
 // short legend for its cap, keeping its full name as its accessible name.
 // The names are web/keymap.ts PALETTE_KEYS'; a key neither cluster names

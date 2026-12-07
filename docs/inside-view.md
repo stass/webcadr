@@ -5,9 +5,10 @@ speed. This document designs the Inside view, which shows what the machine
 is doing while it runs: the Lisp function running, where the microcode
 spends its steps, the processor's registers, physical memory and paging,
 the garbage collector at work, the disassembly of a function, and speed
-over time. On a wide window a slim front panel, the rail, stands beside
+over time. On a wide window a slim front panel, the rail, stands left of
 the monitor. The full view is a pop-up window over the console, as Help
-is.
+is. On the page the view is called the Monitor: the command bar's item,
+the view's title and the rail's name plate all read Monitor.
 
 [design.md](../design.md) section 10.3 describes the worker and the page
 the view belongs to. The machine facts the view reads are not designed
@@ -562,11 +563,11 @@ that span. Gaps break the line whether the axis is growing or sliding.
 
 | Presentation | When | What it is |
 |---|---|---|
-| The rail | The window has spare room for it (5.2) and the user has not hidden it | A column of the console's grid, 248 px wide (provisional; I4), to the right of the screen area, holding the front panel (section 6) |
+| The rail | The window has spare room for it (5.2) and the user has not hidden it | A column of the console's grid, 248 px wide (provisional; I4), to the left of the screen area, holding the front panel (section 6) |
 | The view | The address names it (`#inside`) | A pop-up window over the console, a `.window.panel` as Help and Settings are, `min(72em, 100vw - 48px)` wide, with the tab row under its label bar |
 
 The view opens and closes as the other panels do, so Back closes it and a
-link can open it. The command bar has an item, Inside, in the group with
+link can open it. The command bar has an item, Monitor, in the group with
 Help. On a phone the bar's rule puts it in the Menu sheet with the other
 commands, beside the bar's four (Keys, Demos, Help, Menu). The open tab
 and whether the rail is hidden are kept in the origin's local storage, as
@@ -586,8 +587,9 @@ pure function in `web/screen.ts` computes the spare room:
 > width gives it.
 
 The rail is shown when the spare room holds its width and the grid's gap.
-The monitor and the clusters then stand exactly as they do without it,
-moved left by half its width. Every input is a property of the window (its
+The rail then takes the console's first column, and both key clusters
+stand right of the monitor, the shift keys nearer it, in the same room
+the two sides kept, so the monitor keeps its size. Every input is a property of the window (its
 size, the housing, the stylesheet's side room, whether the clusters'
 rule applies) and none is a property of the rail, so showing the rail
 cannot change the answer and the layout cannot oscillate. The console
@@ -614,7 +616,7 @@ who-line, the gaps and the housing's top and foot:
 
 The 190 px is the estimate's weak term; I4 measures the built page. The
 rail appears on windows about 16:9 and wider. A narrower window has no
-rail and loses only the glance: Inside opens the view there as anywhere.
+rail and loses only the glance: Monitor opens the view there as anywhere.
 
 ### 5.3 Phone and narrow windows
 
@@ -639,18 +641,26 @@ that opens the view on its tab.
    always there.
 2. **Now running.** The name of the latest sample's function on one line,
    cut with an ellipsis; under it the five heaviest functions, each a
-   name, a bar and a percentage. Opens Lisp.
+   name, a bar and a percentage, in five rows whether or not five are
+   named. Opens Lisp.
 3. **Collector.** One line with a lamp, drawn as the run light is: "GC
    off" or "GC idle" with the lamp dark, "GC scavenging 42%" with it lit
-   amber. Absent while the state is unknown. Opens Memory.
+   amber. Blank while the state is unknown. Opens Memory.
 4. **Microcode.** The control store as a small map, 64 by 64 cells of four
    words each, about 3 px a cell, drawn as the full map is (section 7.2),
    with the heaviest routine and its share under it. Opens Microcode.
 
-A label bar at the top carries the word Inside and Hide. Hide removes the
-rail and gives the screen the focus; the view's label bar carries the
-switch that brings the rail back ("Front panel beside the screen"). A rail
+A label bar at the top carries the word Monitor, Expand and Hide. Expand
+opens the view, as the command bar's Monitor does. Hide removes the rail
+and gives the screen the focus; the view's label bar carries the switch
+that brings the rail back ("Front panel beside the screen"). A rail
 shorter than its instruments drops whole instruments from the bottom.
+
+The rail is as tall as the monitor, and each instrument keeps one height
+whatever it shows: every line has a fixed height and ends in an ellipsis,
+the five rows of Now running stand even when fewer functions are named,
+and the collector's line is blank rather than absent. Nothing in the rail,
+and nothing beside it, moves as readings come and go.
 
 Where it fits, the rail is shown by default, provided I1 finds its cost
 under 1%.
@@ -882,13 +892,15 @@ draws nothing while the document is hidden.
 
 ## 9. Focus, keys, accessibility and motion
 
-**Focus.** The machine takes keys while the screen has the focus. The rail
-never holds it: an instrument opens the view, and Hide gives the focus
-back to the screen. The view takes the focus when it opens, as the other
+**Focus.** The machine takes keys while the screen has the focus. The
+rail's instruments and Hide never hold it: an instrument opens the view,
+and Hide gives the focus back to the screen. Expand is a link in the tab
+order, named "Expand the monitor"; the rail comes before the screen in the
+document, as it stands left of it. The view takes the focus when it opens, as the other
 panels do, and Close gives it back to the screen. Text in the view's
 tables and listing can be selected and copied.
 
-**The keyboard's route.** Inside is an item of the command bar, which
+**The keyboard's route.** Monitor is an item of the command bar, which
 comes before the screen in the tab order, and is activated as its other
 items are. Opening the view puts the focus on the selected tab. Left and
 Right move between tabs, Home and End go to the ends, Tab moves into the
@@ -1043,9 +1055,10 @@ must catch, so that a pass means the code ran.
 
 | Case | Seeded failure |
 |---|---|
-| 1600 by 900: the rail is shown, the clusters stand, and the screen's size equals its size with the rail hidden; after Hide the screen has the focus and a typed key reaches the machine (the test hook reports it) | With the rail's width doubled by a test style, the screen shrinks |
-| 1280 by 900: no rail; Inside opens the view over the console, inside the window; the screen's size is the same before, during and after; Close gives the screen the focus | A view laid out as a grid column changes the screen's size |
-| 375 by 667: no rail; Menu holds Inside; the view opens; the five tabs are in one row with their short labels and full accessible names; the document does not scroll sideways | With the full labels forced, the row overflows |
+| 1600 by 900, 1920 by 1080 and 2560 by 1440: the rail is shown left of the screen, both clusters stand right of it, Expand opens the view from the keyboard, and the screen's size equals its size with the rail hidden; after Hide the screen has the focus and a typed key reaches the machine (the test hook reports it) | With the rail's width doubled by a test style, the screen shrinks |
+| 1280 by 900: no rail; Monitor opens the view over the console, inside the window; the screen's size is the same before, during and after; Close gives the screen the focus | A view laid out as a grid column changes the screen's size |
+| 375 by 667: no rail; Menu holds Monitor; the view opens; the five tabs are in one row with their short labels and full accessible names; the document does not scroll sideways | With the full labels forced, the row overflows |
+| While the machine runs, the rail, each instrument and the screen keep their place and size across several messages | An instrument sized by its content grows and shrinks as functions come and go |
 | Sampling stops when nothing is shown: with the view open, `samples` rises between two messages; after the view and the rail are closed no message arrives for two intervals; when the view reopens, the first message's `samples` equals the last before closing. The same with the document hidden | The first assertion proves the count is live; a page that never sends the null watch fails the equality |
 | Under reduced motion, messages arrive a second apart | With `slow` ignored they arrive four a second |
 | Tabs: roles and names are present; Left and Right move the selection; Escape closes the view; each canvas has a label; text in the functions table can be selected | A tab row built from plain links fails the role query |

@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
-// The Inside view in Chromium (docs/inside-view.md 5, 6, 9, 13). Layout:
-// at 1600 by 900 and 1920 by 1080 the rail stands beside the monitor,
-// overlapping neither the screen nor the key clusters, and the screen's
+// The Monitor (the Inside view) in Chromium (docs/inside-view.md 5, 6, 9,
+// 13). Layout: at 1600 by 900, 1920 by 1080 and 2560 by 1440 the rail
+// stands left of the screen and both key clusters right of it,
+// overlapping neither the screen nor the key clusters, Expand (by its
+// accessible name, from the keyboard) opens the view, and the screen's
 // size is the same with the rail hidden, after which the screen has the
 // focus, and a window resized across the threshold places it again
-// without failing the page; at 1280 by 900 and at 375 by 667 there is no rail, Inside (in
+// without failing the page; at 1280 by 900 and at 375 by 667 there is no rail, Monitor (in
 // the Menu sheet on the phone) opens the view over the console within the
 // window, its tabs one row with their names, the screen's size unchanged,
 // and Close gives the screen the focus. Running: the rail names a Lisp
 // function within seconds of the start, inside messages arrive while it
-// is shown, the Microcode tab's map draws heat and its top routines are
+// is shown and neither the rail, its instruments nor the screen moves as
+// they do, the Microcode tab's map draws heat and its top routines are
 // named from microcode 323's labels, the rail's map is whole or dropped
 // whole, and once the rail is hidden no more messages arrive. The tab row
 // moves with Home and Right through Microcode (Micro on a phone, its full
 // name its accessible name), whose map lies within the view. With
-// SCREENSHOTS set to a directory, the running rail and the view are saved
-// there as inside-*.png. The Lisp tab's listing follows a click on a
-// function's row and, paused, draws the held line inverse.
+// SCREENSHOTS set to a directory, the running page is saved there as
+// monitor-*.png and the view as inside-*.png. The Lisp tab's listing
+// follows a click on a function's row and, paused, draws the held line
+// inverse.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -28,6 +32,7 @@ import { hook, openPage, serve, skipReason, waitFor, whenRunning } from "./harne
 const WINDOWS = {
   "1600x900": { viewport: { width: 1600, height: 900 }, rail: true },
   "1920x1080": { viewport: { width: 1920, height: 1080 }, rail: true },
+  "2560x1440": { viewport: { width: 2560, height: 1440 }, rail: true },
   "1280x900": { viewport: { width: 1280, height: 900 }, rail: false },
   "375x667": { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, rail: false },
 };
@@ -66,12 +71,13 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
       if (rail) {
         assert.ok(shown.rail.left >= 0 && shown.rail.right <= width && shown.rail.top >= 0 && shown.rail.bottom <= height,
           `the rail ${JSON.stringify(shown.rail)} lies within the window`);
-        assert.ok(!overlap(shown.rail, shown.screen), "the rail does not overlap the screen");
+        assert.ok(shown.rail.right <= shown.screen.left, `the rail ${JSON.stringify(shown.rail)} stands left of the screen`);
         assert.equal(shown.clusters.length, 2, "the clusters stand");
         for (const cluster of shown.clusters) {
-          assert.ok(!overlap(shown.rail, cluster), "the rail does not overlap a cluster");
-          assert.ok(!overlap(shown.screen, cluster), "a cluster does not overlap the screen");
+          assert.ok(cluster.left >= shown.screen.right && cluster.right <= width,
+            `a cluster ${JSON.stringify(cluster)} stands right of the screen, within the window`);
         }
+        assert.ok(shown.clusters[0].right <= shown.clusters[1].left, "the shift keys stand nearer the screen than the command keys");
         /* A window resized across the threshold drops the rail and places it again, and the page does not fail. */
         const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.setViewportSize({ width: 1280, height: 900 });
@@ -94,6 +100,23 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
         await page.check("#rail-switch");
         await page.evaluate(() => { location.hash = ""; });
         assert.notEqual((await measure(page)).rail, null, "the view's switch brings the rail back");
+      } else if (!options.isMobile) {
+        /* Without the rail the clusters keep their sides: the shift keys left of the screen, the command keys right of it. */
+        assert.equal(shown.clusters.length, 2, "the clusters stand");
+        assert.ok(shown.clusters[0].right <= shown.screen.left && shown.clusters[1].left >= shown.screen.right,
+          "the shift keys stand left of the screen and the command keys right of it");
+      }
+      if (rail) {
+        /* Expand, reached from the keyboard by its name, opens the view as the command bar's Monitor does. */
+        const expand = page.getByRole("link", { name: "Expand the monitor" });
+        assert.ok(await expand.evaluate((link) => link.tabIndex >= 0), "Expand is in the tab order");
+        await expand.focus();
+        await page.keyboard.press("Enter");
+        await waitFor("Expand to open the view with the focus on its tab", async () =>
+          (await page.evaluate(() => location.hash === "#inside" && document.getElementById("inside").checkVisibility() &&
+            document.activeElement?.getAttribute("aria-selected") === "true")) || undefined, { timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        assert.equal(await page.evaluate(() => location.hash), "", "Escape closes the view Expand opened");
       }
 
       /* Inside, from the bar or the phone's Menu sheet, opens the view over the console within the window. */
@@ -153,12 +176,17 @@ for (const [name, { rail, ...options }] of Object.entries(WINDOWS)) {
     });
 }
 
-for (const name of ["1600x900", "1920x1080"]) {
+for (const name of ["1600x900", "1920x1080", "2560x1440"]) {
   const { rail: _, ...options } = WINDOWS[name];
   test(`chromium at ${name}: the rail names a running function within seconds, and hidden it stops the sampling`,
     { skip: skipReason("chromium"), timeout: 180_000 }, async (t) => {
       const { page, close } = await opened(options);
       t.after(close);
+      /* The rail, each instrument and the screen as they stand before the first reading: empty, which no reading may change. */
+      const geometry = () => page.evaluate(() => JSON.stringify(["rail", "screen", "rig"].map((id) => document.getElementById(id))
+        .concat([...document.querySelectorAll("#rail > *")])
+        .map((element) => { const { left, top, width, height } = element.getBoundingClientRect(); return [left, top, width, height]; })));
+      const still = await geometry();
       await whenRunning(page);
       const named = await waitFor("the rail to name a function", async () => {
         const text = await page.textContent("#rail-now");
@@ -169,13 +197,25 @@ for (const name of ["1600x900", "1920x1080"]) {
       await page.waitForTimeout(1_500);
       const during = (await hook(page, "status")).inside;
       assert.ok(during.messages > before.messages && during.samples > before.samples, "the count is live while the rail is shown");
+      /* The rail, each instrument and the screen hold still while messages redraw them. */
+      assert.equal(await geometry(), still, "nothing has moved since before the first reading");
+      const [, screen] = JSON.parse(still);
+      t.diagnostic(`the screen is ${screen[2].toFixed(1)} by ${screen[3].toFixed(1)} CSS px at ${name}`);
+      for (let n = 0, seen = during.messages; n < 6; n++) {
+        seen = await waitFor("another inside message", async () => {
+          const messages = (await hook(page, "status")).inside.messages;
+          return messages > seen ? messages : undefined;
+        }, { timeout: 5_000 });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert.equal(await geometry(), still, `nothing moves after message ${seen}`);
+      }
       /* Let the sparkline and the figure fill before the picture. */
       await waitFor("the speed figure", async () => ((await page.textContent("#rail-figure")).startsWith("--") ? undefined : true),
         { timeout: 15_000 });
       await waitFor("a segment of the sparkline", async () =>
         ((await page.getAttribute("#rail-spark .line", "d")) ?? "").includes("L") ? true : undefined, { timeout: 15_000 });
       if (process.env.SCREENSHOTS !== undefined) {
-        await page.screenshot({ path: join(process.env.SCREENSHOTS, `inside-rail-${name}.png`) });
+        await page.screenshot({ path: join(process.env.SCREENSHOTS, `monitor-${name}.png`) });
         for (const tab of ["lisp", "speed"]) {
           await page.click(`#rail button[data-tab="${tab}"]`);
           await page.waitForTimeout(1_000);

@@ -194,8 +194,8 @@ export function screenScale(cssWidth: number, cssHeight: number, devicePixelRati
  * What the spare room is measured from (docs/inside-view.md 5.2), all of
  * them properties of the window and the stylesheet, none of the rail, so
  * showing the rail cannot change the answer: the console's content width,
- * the screen area's content height, the room web/style.css keeps each side
- * of the monitor for a key cluster (0 when the clusters do not stand), the
+ * the screen area's content height, the room web/style.css keeps beside the
+ * monitor for the two key clusters together (0 when they do not stand), the
  * housing around the screen, the device pixel ratio and the rendering, and
  * the rail's width with the console's gap before it, and the least height
  * that holds its instruments.
@@ -203,7 +203,7 @@ export function screenScale(cssWidth: number, cssHeight: number, devicePixelRati
 export interface RailRoom {
   consoleWidth: number;
   areaHeight: number;
-  sideRoom: number;
+  keyRoom: number;
   housingX: number;
   housingY: number;
   devicePixelRatio: number;
@@ -222,7 +222,7 @@ export interface RailRoom {
  * area the rail leaves gives it the same size.
  */
 export function spareRoom(room: RailRoom): number {
-  const width = room.consoleWidth - 2 * room.sideRoom;
+  const width = room.consoleWidth - room.keyRoom;
   const screen = screenScale(width - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering);
   return width - (screen.cssWidth + room.housingX);
 }

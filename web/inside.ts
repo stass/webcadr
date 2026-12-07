@@ -311,7 +311,7 @@ export class InsideSampler implements Sampler {
       return decodeSnapshot(new Uint8Array(this.core.memory.buffer, this.out, Math.min(length, capacity)).slice());
     } catch (error) {
       if (!(error instanceof InsideRecordError)) throw error;
-      if (!this.refused) this.notice(`the Inside view's reading is refused: ${error.message}`);
+      if (!this.refused) this.notice(`the Monitor's reading is refused: ${error.message}`);
       this.refused = true;
       return null;
     }

@@ -139,7 +139,7 @@ for (const [name, options] of Object.entries(WINDOWS)) {
           return { name: element.textContent.trim(), reachable: hit !== null && element.contains(hit), height, bottom: top + height };
         }));
         assert.deepEqual(sheet.map((c) => c.name).sort(),
-          ["About", "Cold boot", "Demos", "Export", "Help", "How it works", "Inside", "Keys", "Menu", "Pause", "Reset", "Settings", "Upload"]);
+          ["About", "Cold boot", "Demos", "Export", "Help", "How it works", "Keys", "Menu", "Monitor", "Pause", "Reset", "Settings", "Upload"]);
         for (const command of sheet) {
           assert.ok(command.reachable && command.bottom <= height, `${command.name} is reachable in the sheet`);
           assert.ok(command.height >= 40, `${command.name} is ${command.height}px tall in the sheet`);

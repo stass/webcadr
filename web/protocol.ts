@@ -368,7 +368,7 @@ const isRegion = (value: unknown): value is InsideRegion =>
  * null.
  */
 export function checkInside(data: unknown): string | null {
-  if (!isRecord(data) || data.type !== "inside") return "it is not an inside message";
+  if (!isRecord(data) || data.type !== "inside") return "it is not a Monitor message";
   if (!(typeof data.at === "number" && Number.isFinite(data.at))) return "its time is not a number";
   if (!intIn(data.samples, 0, Number.MAX_SAFE_INTEGER)) return "its sample count is not a count";
   if (!isWeight(data.weight) || !isWeight(data.missed) || !isWeight(data.prom))

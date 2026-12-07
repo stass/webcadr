@@ -43,7 +43,7 @@
       <button id="keys" aria-expanded="false" aria-controls="keys-menu" title="The Space Cadet keys a browser keyboard lacks" aria-describedby="keys-latched">Keys<span id="keys-latched"></span></button>
       <a id="demos-link" class="item" href="#demos">Demos</a>
       <a id="help-link" class="item" href="#help">Help</a>
-      <a id="inside-link" class="item" href="#inside" title="What the machine is doing: the Lisp functions and microcode it runs, and its speed">Inside</a>
+      <a id="inside-link" class="item" href="#inside" title="What the machine is doing: the Lisp functions and microcode it runs, and its speed">Monitor</a>
       <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
@@ -55,6 +55,45 @@
   </nav>
   <div id="leave-offer" class="window" role="alert" hidden>Pause to save this session before closing?
     <button id="leave-pause">Pause</button></div>
+  <!--
+    The rail: the Monitor's front panel, left of the screen when the window has spare room for it
+    (web/main.ts placeRail). Each instrument opens the Monitor on its tab; web/inside-view.ts draws them.
+    Expand opens the whole Monitor, as the command bar's Monitor does; the instruments and Hide never
+    take the focus.
+  -->
+  <aside id="rail" aria-label="Monitor: the front panel">
+    <div class="rail-label"><span class="engraved" aria-hidden="true">Monitor</span>
+      <span class="rail-buttons"><a id="rail-expand" href="#inside" aria-label="Expand the monitor"
+        title="Open the whole Monitor over the screen">Expand</a>
+      <button id="rail-hide" tabindex="-1" title="Hide the front panel; the Monitor's switch brings it back">Hide</button></span></div>
+    <button class="instrument" data-tab="speed" tabindex="-1" aria-label="Speed: open the Monitor's Speed tab">
+      <span class="engraved">Speed</span>
+      <span class="display">
+        <span id="rail-figure" class="figure"></span>
+        <svg id="rail-spark" class="graph" viewBox="0 0 200 44" preserveAspectRatio="none" role="img">
+          <path class="flips" d=""/><path class="cadr" d=""/><path class="line" d=""/></svg>
+        <span class="caption"><span id="rail-tier"></span><span id="rail-spark-value"></span></span>
+      </span>
+    </button>
+    <button class="instrument" data-tab="lisp" tabindex="-1" aria-label="Now running: open the Monitor's Lisp tab">
+      <span class="engraved">Now running</span>
+      <span class="display">
+        <span id="rail-now" class="now"></span>
+        <span id="rail-top" class="bars"></span>
+      </span>
+    </button>
+    <button class="instrument" data-tab="memory" tabindex="-1" aria-label="Collector: open the Monitor's Memory tab">
+      <span class="engraved">Collector</span>
+      <span class="display"><span id="rail-gc" class="lamp-line" hidden><span class="lamp"></span><span id="rail-gc-text"></span></span></span>
+    </button>
+    <button class="instrument" data-tab="microcode" tabindex="-1" aria-label="Microcode: open the Monitor's Microcode tab">
+      <span class="engraved">Microcode</span>
+      <span class="display">
+        <canvas id="rail-micro" class="heat" width="64" height="64" role="img"></canvas>
+        <span id="rail-micro-top" class="caption-line"></span>
+      </span>
+    </button>
+  </aside>
   <div id="screen-area">
     <div id="rig">
       <div id="monitor">
@@ -81,42 +120,6 @@
       </div>
     </div>
   </div>
-  <!--
-    The rail: the Inside view's front panel, beside the monitor when the window has spare room for it
-    (web/main.ts placeRail). Each instrument opens the view on its tab; web/inside-view.ts draws them.
-    It never takes the focus: the command bar's Inside is the keyboard's way to the view.
-  -->
-  <aside id="rail" aria-label="Inside: the front panel">
-    <div class="rail-label"><span class="engraved" aria-hidden="true">Inside</span>
-      <button id="rail-hide" tabindex="-1" title="Hide the front panel; the Inside view's switch brings it back">Hide</button></div>
-    <button class="instrument" data-tab="speed" tabindex="-1" aria-label="Speed: open the Inside view's Speed tab">
-      <span class="engraved">Speed</span>
-      <span class="display">
-        <span id="rail-figure" class="figure"></span>
-        <svg id="rail-spark" class="graph" viewBox="0 0 200 44" preserveAspectRatio="none" role="img">
-          <path class="flips" d=""/><path class="cadr" d=""/><path class="line" d=""/></svg>
-        <span class="caption"><span id="rail-tier"></span><span id="rail-spark-value"></span></span>
-      </span>
-    </button>
-    <button class="instrument" data-tab="lisp" tabindex="-1" aria-label="Now running: open the Inside view's Lisp tab">
-      <span class="engraved">Now running</span>
-      <span class="display">
-        <span id="rail-now" class="now"></span>
-        <span id="rail-top" class="bars"></span>
-      </span>
-    </button>
-    <button class="instrument" data-tab="memory" tabindex="-1" aria-label="Collector: open the Inside view's Memory tab">
-      <span class="engraved">Collector</span>
-      <span class="display"><span id="rail-gc" class="lamp-line" hidden><span class="lamp"></span><span id="rail-gc-text"></span></span></span>
-    </button>
-    <button class="instrument" data-tab="microcode" tabindex="-1" aria-label="Microcode: open the Inside view's Microcode tab">
-      <span class="engraved">Microcode</span>
-      <span class="display">
-        <canvas id="rail-micro" class="heat" width="64" height="64" role="img"></canvas>
-        <span id="rail-micro-top" class="caption-line"></span>
-      </span>
-    </button>
-  </aside>
   <div id="wholine">
     <p id="status" role="status">loading the page</p>
     <!-- How fast the machine runs against a CADR, while it runs: web/page.ts showSpeed sets its text and title. -->
@@ -181,11 +184,11 @@
   </div>
 </section>
 <!--
-  The Inside view (docs/inside-view.md 5, 7): a pop-up window over the console, a tab row under its label
+  The Monitor (docs/inside-view.md 5, 7): a pop-up window over the console, a tab row under its label
   bar. web/main.ts selects the tab and web/inside-view.ts draws it.
 -->
 <section id="inside" class="window panel" aria-labelledby="inside-title">
-  <div class="label"><h2 id="inside-title">Inside the machine</h2>
+  <div class="label"><h2 id="inside-title">Monitor</h2>
     <label class="switch"><input id="rail-switch" type="checkbox"> Front panel beside the screen</label>
     <a class="close" href="#">Close</a></div>
   <div id="inside-tabs" class="tabs" role="tablist" aria-label="What the view shows">
