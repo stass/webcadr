@@ -30,11 +30,15 @@ for (const name of BROWSERS) {
       const arrow = async () => (await hook(page, "status")).run?.arrow ?? null;
 
       /*
-       * Inside the top-left pixel (1, 1), then past the sheet's bottom: the who-line's rows clamp to row 938. The
-       * last of that move's steps can miss the canvas's right column (Chromium was seen to hit-test it as its parent), so the
-       * screen's pointerleave brings the arrow the rest of the way.
+       * Into the screen's middle, then to the top-left pixel (1, 1), then past the sheet's bottom (the who-line's rows
+       * clamp to row 938), then back inside. A move's last step can miss the canvas at a corner or edge; the screen's
+       * pointerleave then brings the arrow the rest of the way, but it fires only for a pointer that was inside the
+       * screen, so each corner is approached from inside. Firefox and WebKit place a pointer at whole CSS pixels, and
+       * Firefox hit-tests (1.5, 1.5)'s whole-pixel place as the canvas's parent, past the screen's rounded corner
+       * (border-radius); Chromium was seen to hit-test the canvas's right column as its parent.
        */
-      for (const [x, y, to] of [[1.5, 1.5, [1, 1]], [767.5, 962, [767, 938]], [400.5, 300.5, [400, 300]]]) {
+      for (const [x, y, to] of [[400.5, 300.5, [400, 300]], [1.5, 1.5, [1, 1]], [767.5, 962, [767, 938]],
+        [200.5, 500.5, [200, 500]]]) {
         const started = Date.now();
         await page.mouse.move(box.x + x * per, box.y + y * per, { steps: 4 });
         /* waitFor ends on any value but undefined: the probe answers the arrow once near, so a null arrow times out. */

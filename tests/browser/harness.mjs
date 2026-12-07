@@ -22,8 +22,9 @@
 
 import { createServer as createTcpServer } from "node:net";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { serve as serveStatic } from "./static-server.mjs";
 
@@ -78,20 +79,41 @@ const LAUNCH = {
 
 /*
  * Launches the named browser headless with a clean profile and opens the
- * page with the test hook, in a context with contextOptions (Playwright's
- * newContext: a phone's viewport and touch, say), and the page's automatic
- * login only when autoLogin, and the query parameters query adds (such as
- * "&tier=0") after test-hook. offsite collects every request to another
- * origin, each aborted; errors collects the page's uncaught errors.
+ * page with the test hook, in a context with contextOptions (browser-context
+ * options of Playwright's launchPersistentContext: a phone's viewport and
+ * touch, say; the harness's own launch and confinement settings override
+ * any of them), and the page's automatic login only when autoLogin, and the
+ * query parameters query adds (such as "&tier=0") after test-hook. offsite
+ * collects every request to another origin, each aborted; errors collects
+ * the page's uncaught errors.
+ *
+ * The clean profile is a new, empty profile directory (a persistent
+ * context), removed at close, not Playwright's ephemeral context: the
+ * macOS build of Playwright's WebKit gives an ephemeral context no origin
+ * private file system (navigator.storage.getDirectory rejects with
+ * UnknownError on every call, retried or not, in the page and in a
+ * worker), so the page would keep its disk in memory only, as it does in
+ * a private window. A user's browser, like the persistent context, has
+ * one.
  */
 export async function openPage(name, origin, contextOptions = {}, { autoLogin = false, query = "" } = {}) {
-  const proxy = await blackHole();
-  let browser;
+  const profile = await mkdtemp(join(tmpdir(), `webcadr-${name}-`));
+  let proxy;
+  let context;
+  /* Ends the browser, the proxy and the profile, each even when one before it fails. */
+  const release = async () => {
+    try {
+      await context?.close();
+    } finally {
+      proxy?.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  };
   try {
-    browser = await playwright[name].launch({ headless: true, ...LAUNCH[name],
-      proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: "127.0.0.1" } });
-    const context = await browser.newContext({ viewport: { width: 1024, height: 1400 }, ...contextOptions,
-      serviceWorkers: "block" });
+    proxy = await blackHole();
+    context = await playwright[name].launchPersistentContext(profile, {
+      viewport: { width: 1024, height: 1400 }, ...contextOptions, headless: true, ...LAUNCH[name],
+      proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: "127.0.0.1" }, serviceWorkers: "block" });
     const offsite = [];
     await context.route("**/*", (route) => {
       const url = route.request().url();
@@ -117,18 +139,15 @@ export async function openPage(name, origin, contextOptions = {}, { autoLogin = 
         } catch {}
       });
     }
-    const page = await context.newPage();
+    /* A persistent context opens with one blank page: the test drives that one. */
+    const page = context.pages()[0] ?? await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     await page.goto(`${origin}/?test-hook${query}`);
-    const close = async () => {
-      await browser.close();
-      proxy.close();
-    };
-    return { page, offsite, errors, close };
+    return { page, offsite, errors, close: release };
   } catch (error) {
-    await browser?.close();
-    proxy.close();
+    /* The error that stopped the opening is the one reported, not a later one from releasing. */
+    await release().catch(() => {});
     throw error;
   }
 }
