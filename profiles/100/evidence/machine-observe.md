@@ -285,9 +285,21 @@ flip as A 73 going from T to NIL, and as oldspace regions appearing in
 the region tables. The flip count is `%GC-GENERATION-NUMBER`,
 "incremented at each flip" (`gc.lisp` 65-67), kept in the system
 communication area at index 9 (`qcom` 169), whose base is A 367
-(virtual 400): word 411. It reads fixnum 0 in the image. Provisional:
-that 411 is the counter (the index is counted from the list, and only
-a value of 0 was seen).
+(virtual 400): word 411. It reads fixnum 0 in the image. Verified
+(experiment, below): word 411 is the counter; it reads 0, 1 and 2
+across the run's two flips.
+
+`GC-FLIP-NOW` runs `%GC-FLIP` (`gc.lisp` 151), then deallocates the
+ends of the oldspace regions (152-156), and only then increments the
+generation number (157). A reading taken in that window sees the
+oldspace regions and A 73 NIL with the old generation number; the next
+reading sees the new one. Oldspace is reclaimed (its regions become
+free, or new or copy when reused) by `GC-RECLAIM-OLDSPACE` after A 73
+is T again (551-554), so a reading can see A 73 T with oldspace still
+present: the scavenger is done, the regions not yet freed. Only word
+411 changing marks every flip once whatever the interval between
+readings; A 73 and oldspace each miss or split a flip in one of these
+windows.
 
 **Scavenger.** A 262 `A-SCAV-PTR`, 263 `A-SCAV-COUNT`, 264
 `A-SCAV-SKIP`, 265 `A-SCAV-REGION`, 266 `A-SCAV-REGION-ORIGIN` and 267
@@ -304,6 +316,13 @@ writes there `A-SCAV-PTR` plus `A-SCAV-SKIP` less
 `A-SCAV-REGION-ORIGIN`, the offset past the object
 (`uc-storage-allocation` 425-432). A 166 and A 167 are
 `A-CONS-WORK-DONE` and `A-SCAV-WORK-DONE` in `ucadr.sym`.
+The total left is the guest's own measure (`GET-DIRECT-GC-WORK-REMAINING`,
+`gc.lisp` 214-224). A 166 and A 167 are raw 32-bit words, not fixnums
+(`uc-parameters` 818-819), and are not monotonic: `%GC-FLIP` sets both
+to 0 (`uc-storage-allocation` 1556-1557), and when the scavenger finds
+nothing left to scavenge it sets A 73 T and A 167 to 2^31 - 1, "maximum
+possible" (490-492), until the next flip. Between flips A 167 follows
+A 166 closely, since consing drives the scavenger (380-381).
 Provisional: the meaning of A 263 and 264 (named only).
 
 **Regions.** Five parallel tables, one word per region, indexed by
@@ -338,14 +357,40 @@ it runs, bit 16 of `M-FLAGS` (M 26) is set (`%%M-FLAGS-TRANSPORT`
 (`%%M-FLAGS-SCAVENGE` 1701, 493). At a `BOUNDARY` stop both are clear,
 so neither is a useful sample; a transport count is not observable.
 
-**Experiment not run.** The confirming run: from the Listener
-checkpoint, an events log typing `(si:gc-on)` and a consing loop such
-as `(dotimes (i 200000) (make-list 10))`, with state images saved
-before and at intervals after. Expected: A 64 NIL; A 166 and A 72
-rising; at a flip A 73 T to NIL, word 411 incremented, oldspace (1)
-and copyspace regions appearing; A 167 and GC pointers rising until
-A 73 is T again. It was not run because no tool types text into an
-events log; the log needs the keyboard's 24-bit words per character.
+**Experiment (I8).** Run with the page's wasm core in Node
+(`webcadr-results/i8/i8-run.mjs`, data `i8/p1.jsonl` to `p4.jsonl` and
+screen images `p1.png` to `p4.png`), from the shipped Listener
+checkpoint, wall-clock time, the Collector and Counts parts read at a
+macroinstruction boundary every 1 to 4 million boundaries. Typed:
+`(si:gc-on)`; it asked "Try garbage collecting after all?" (answered
+Y) and "Set SI:GC-RECLAIM-IMMEDIATELY to get a better chance?"
+(answered N, so the collection is incremental); then
+`(dotimes (i 200000) (make-list 10))`. Observed, boundaries counted
+from the checkpoint's 225,000,000:
+
+- Before the answers: A 64 T, A 73 T, word 411 fixnum 0, no oldspace;
+  fixed 31, static 39, new 39, free 145, copy 1, extra PDL 1; A 166
+  5,641, A 167 0; 55 regions scavenge-enabled, their GC pointers 0.
+- First flip, within 1 million boundaries of the N, before the loop
+  was typed (free space was already short, so the GC process flipped
+  at once): in one interval A 64 T to NIL, A 73 T to NIL, word 411 0
+  to 1, 39 regions new to old and the copy region old, 10 free regions
+  to copy and 5 free to new. A 166 and A 167 read 70,926 and 75,516.
+- While scavenging: progress (GC pointers over free pointers of the
+  scavenge-enabled regions) rose from 0.034 to 0.199 over 20 million
+  boundaries of idle Listener, and from 0.21 to 0.95 over the next
+  60 million with the loop consing; A 166 and A 167 rose together
+  (4,779,862 and 4,796,923 at the last such reading). Free regions
+  became new or copy 18 times between readings with no flip.
+- Scavenge done: one reading with A 73 T, A 167 2,147,483,647, every
+  scavenge-enabled region's GC pointer equal to its free pointer, and
+  the 40 oldspace regions still present.
+- Second flip, the next interval: word 411 1 to 2, A 73 NIL again, A
+  166 and A 167 reset (262,656 and 262,680); oldspace reclaimed (22
+  regions to free, 10 to copy, 5 to new) and 28 regions turned old (19
+  copy, 9 new).
+
+A 72 is not in the Counts part and was not read.
 
 ## 5. Disassembly of the current function
 
@@ -419,8 +464,12 @@ It found:
   U-entry by type and index.
 - Verified (experiment): the GC A-memory words of 4a hold T, T, 0
   in the checkpoint (GC off, no oldspace, scavenger idle); the region
-  tables' addresses, resident, and their space-type field. Provisional:
-  every flip-time behaviour of 4a, until the run it names.
+  tables' addresses, resident, and their space-type field.
+- Verified (experiment I8): 4a's flip-time behaviour: A 64 NIL after
+  `(si:gc-on)`; at a flip A 73 T to NIL, word 411 incremented, oldspace
+  appearing; GC pointers rising to the free pointers until A 73 is T;
+  A 166 and A 167 reset at a flip and A 167 set to 2^31 - 1 when the
+  scavenge completes.
 - Provisional: `BUDGET`-stop `upc` samples as a microcode profile
   (section 2).
 - Provisional: the per-frame physical page data word's low 16 bits as

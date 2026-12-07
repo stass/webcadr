@@ -330,11 +330,18 @@ From the Collector part the worker derives, in one pure function:
 
 * **Off**: scavenging is inhibited.
 * **In progress**: a flip is not ready, or a region is of old space.
-* **A flip**: a collection came to be in progress between two readings;
-  or the generation number differs between two readings and the first
-  clause did not fire. Each flip is marked once. A region's type changing
-  in any other way is not a flip: a free region becomes new on ordinary
-  consing.
+* **A flip**: the generation number differs between two readings. Only
+  where the generation word is not a fixnum (the part's flag bit 2
+  clear) does a collection coming to be in progress between two readings
+  stand in for it. Each flip is marked once. The generation number is
+  the test because it sees every flip however far apart the readings
+  are: a reading can fall after the scavenger is done but before
+  oldspace is reclaimed (A 73 T, oldspace present), so the next flip
+  does not show as a collection coming to be in progress; and a reading
+  can fall between `%GC-FLIP` and the increment, which a rule taking
+  either change would mark twice (the note, section 4a). A region's
+  type changing is not a flip: a free region becomes new or copy on
+  ordinary consing and scavenging.
 * **Progress**: over the regions whose scavenge-enable bit is set, the
   sum of their scavenger pointers over the sum of their free pointers.
 * **Consing**: the words allocated since the last reading, the sum of the
@@ -342,12 +349,14 @@ From the Collector part the worker derives, in one pure function:
 
 The state shown is one of four: unknown (no reading, or a control store
 the note does not cover), off, idle, scavenging. Scavenger work and cons
-work are the guest's counters and are graphed as rates.
+work are the guest's counters and are graphed as rates. They are not
+wrapping counters: a flip sets both to 0, and the scavenger sets
+scavenger work to 2^31 - 1 when it has nothing left (the note, 4a). An
+interval over which either decreases, or at either end of which
+scavenger work reads 2^31 - 1, draws no point for that counter.
 
-Everything that happens at a flip is provisional in the note, whose
-confirming run has not been made (I8). Until it has, the view shows the
-state off or on, the region map and the counters' rates, and shows no
-flip marks and no progress figure.
+The note's flip-time behaviour is confirmed by its run (I8): the view
+shows the flip marks and the progress figure.
 
 The view never turns the collector on. While it is off, the view offers a
 button, Type it, beside the form it will type, `(si:gc-on)`. Pressing it
@@ -364,7 +373,6 @@ enabled when Help's buttons are.
 | A page in neither the map nor the page hash table is on disk | provisional | Shows "not resident" either way |
 | The string decode and the long-length rule in this image | provisional | A name that fails its checks is absent |
 | The package prefix; a microcoded function's name | provisional | Omits the prefix; shows kind and index |
-| Flip-time behaviour of the collector; the generation number's address | provisional (I8) | Section 3.5's reduced display |
 | A frame's own table word as the offset of its page hash table entry | provisional | Not used: the Frames part scans the page hash table, whose format is verified |
 | `BUDGET`-stop micro-PCs as a profile | provisional (I2, I7) | Section 3.2's caption |
 
@@ -960,7 +968,8 @@ must catch, so that a pass means the code ran.
 | The run loop makes no added call with a null watch; with a watch it calls `lm_micro_pc` once per chunk and makes one tail call per slice; held, it makes none | A loop built with the sampler always on fails the first count |
 | The tail call: `BOUNDARY` adds a sample, `BUDGET` adds to `missed` and to no function, any other status ends the run with its report; its steps are in the slice's count; a step limit with fewer steps left shortens it and one with none skips it | A tail call outside the loop's handling runs past the limit and swallows a `FAULT` |
 | The watch is null when the document is hidden, whatever is shown; otherwise it names the rail or the open tab | A watch computed without the visibility input fails the hidden case |
-| A flip is marked once when a collection comes to be in progress, once when only the generation number changes, and not when a free region becomes new | A rule that marks any change of space type marks the consing case |
+| A flip is marked once when the generation number changes, also when the reading before it already showed the flip's oldspace or showed a collection in progress; when the generation word is absent, once when a collection comes to be in progress; not when a free region becomes new or copy | A rule that marks any change of space type marks the consing case; a rule taking either change marks a reading between `%GC-FLIP` and the increment twice |
+| `%COUNT-CONS-WORK` and `%COUNT-SCAVENGER-WORK` draw no point over an interval in which they decrease or scavenger work reads 2^31 - 1 | The wrapping rule draws a rate of about 4 x 10^9 at every flip |
 | The collector's state: unknown, off, idle, scavenging; progress from the scavenge-enabled regions only; consing ignores a free pointer that falls | A mapping that defaults to idle fails the unknown case |
 | A counter that wraps between two readings gives the small positive rate | A plain subtraction gives a negative rate |
 | The timeline keeps its points across a hold and draws no segment over it; the first reading after a break gives no point | A timeline that joins points draws the segment |
@@ -1018,7 +1027,7 @@ Parts 2 to 4 do not depend on each other.
 | The tail call's steps | 4,096; few slices missed | I5: the distribution of steps to the next boundary and the missed share, idle and compiling | 4,096 stands and the "(microcode)" row shows the share |
 | The probe budget and the parts' rates | 32,768 probes a call; Collector every message; frames and areas once a second | I6: the time of each part on the checkpoint and under a compilation | Frames and areas are read every four seconds |
 | `BUDGET`-stop samples under T1 | Stand for the steps taken | I7: section 13's comparison with T0's exact counts | The map carries the caption of section 3.2 |
-| The collector at a flip | As the note's section 4a expects | I8: the note's run, `(si:gc-on)` and a consing loop from the checkpoint, with state images at intervals | Section 3.5's reduced display: state, regions and rates, without flip marks or progress |
+| The collector at a flip | Confirmed by I8 (the note, 4a), with the flip taken from the generation number and the work counters' resets (section 3.5) | I8: the note's run, `(si:gc-on)` and a consing loop from the checkpoint | Closed |
 | Decay | Halves in 4 seconds of running time | By eye, on the page | 4 seconds stands |
 | T1's build records the set of compiled addresses | It does: the module's element segment, and `lm dev compile --report` | Reading the module's build output | The tier switch is absent; the caption gives the tier's share |
 
