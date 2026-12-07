@@ -8,7 +8,7 @@
 #include "lm/core.h"
 #include "profile_id.h"
 
-#define LM_VERSION "0.0.0"
+#define LM_VERSION "0.1.0"
 
 static const char version_line[] =
     "lm " LM_VERSION " (profile " LM_PROFILE_NAME ", " LM_PROFILE_ARCHIVE
