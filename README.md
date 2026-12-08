@@ -2,6 +2,8 @@
 
 webcadr runs the MIT CADR Lisp Machine in a web browser.
 
+SEE IT LIVE HERE: stass.github.io/webcadr/
+
 The CADR was the Lisp Machine built at the MIT AI Lab in the late 1970s
 and 1980s: a microprogrammed computer whose whole operating system, editor
 (Zmacs), window system and network software were written in Lisp. webcadr
