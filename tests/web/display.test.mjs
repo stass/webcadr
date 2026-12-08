@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScreenRows } from "../../web/display.ts";
 import { checkFrame, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS } from "../../web/protocol.ts";
-import { MAX_BACKING, Screen, screenScale, storedRendering } from "../../web/screen.ts";
+import { MAX_BACKING, Screen, screenScale, storedRendering, storedScreenSize } from "../../web/screen.ts";
 
 const TV_WORDS = 0o100000; // the core's TV memory, rows below the screen included
 const BLACK = 0xff000000;
@@ -217,6 +217,70 @@ test("sharp rendering shows the most whole device pixels a pixel that fit, smoot
   assert.deepEqual(screenScale(2000, 1300, 2, "sharp"), shown(1, 1, false));
   assert.deepEqual(screenScale(10000, 5000, 1, "sharp"), shown(5, 1, false));
   assert.deepEqual(screenScale(1440, 800, 1, "sharp"), shown(800 / 963, 1, true));
+});
+
+/*
+ * Device pixel ratios a browser reports, its zoom among them: zooming to 150% on a DPR 1 display reports 1.5 and
+ * shrinks the CSS viewport by as much; 0.9 is a zoom out, 1.25 and 1.75 fractional laptop displays.
+ */
+const RATIOS = [0.5, 0.8999999761581421, 1, 1.25, 1.5, 1.75, 2, 3];
+
+test("actual size never draws the screen under one CSS pixel a pixel, at any ratio, rendering or space", () => {
+  for (const ratio of RATIOS) {
+    for (const rendering of ["smooth", "sharp"]) {
+      for (const [w, h] of [[0, 0], [-5, NaN], [375, 600], [1440, 800], [768, 963]]) {
+        const shownAt = screenScale(w, h, ratio, rendering, "actual");
+        assert.ok(shownAt.scale >= 1 - 1e-9, `${ratio} ${rendering} ${w}x${h}: ${shownAt.scale}`);
+        assert.ok(shownAt.backing >= 1 && shownAt.backing <= MAX_BACKING);
+        /* Shown pixelated only at a whole number of device pixels a pixel, which sharp keeps wherever one fits. */
+        const devicePixels = shownAt.scale * ratio;
+        if (!shownAt.smooth) assert.ok(Math.abs(devicePixels - Math.round(devicePixels)) < 1e-9, `${ratio} ${rendering}`);
+        if (rendering === "sharp" && ratio >= 1) assert.equal(shownAt.smooth, false, `${ratio} sharp`);
+      }
+    }
+  }
+});
+
+test("actual size in too small a space is one CSS pixel a pixel, so a zoom enlarges the screen in device pixels", () => {
+  const small = (ratio, rendering) => screenScale(1440, 800, ratio, rendering, "actual");
+  /* One CSS pixel a pixel: exact at whole ratios, drawn at the next whole multiple and reduced smoothly between them. */
+  assert.deepEqual(small(1, "smooth"), shown(1, 1, false));
+  assert.deepEqual(small(2, "smooth"), shown(1, 1, false));
+  assert.deepEqual(small(1.5, "smooth"), shown(1, 2, true));
+  assert.deepEqual(small(1.25, "smooth"), shown(1, 2, true));
+  /* Zoomed out below one device pixel a CSS pixel: still one CSS pixel a pixel, reduced smoothly. */
+  assert.deepEqual(small(0.5, "smooth"), shown(1, 1, true));
+  /* Sharp: the whole device pixels one CSS pixel spans, rounded up. */
+  assert.deepEqual(small(1.5, "sharp"), shown(2 / 1.5, 1, false));
+  assert.deepEqual(small(1.25, "sharp"), shown(2 / 1.25, 1, false));
+  assert.deepEqual(small(2, "sharp"), shown(1, 1, false));
+  assert.deepEqual(small(0.5, "sharp"), shown(1, 1, true));
+  /* The device pixels the screen covers grow with the zoom: 1.5 times as many at 150%. */
+  const at = (ratio) => small(ratio, "smooth").cssWidth * ratio;
+  assert.equal(at(1.5) / at(1), 1.5);
+  /* No space at all is the same floor. */
+  for (const ratio of RATIOS) {
+    for (const rendering of ["smooth", "sharp"])
+      assert.deepEqual(screenScale(0, 0, ratio, rendering, "actual"), small(ratio, rendering), `${ratio} ${rendering}`);
+  }
+});
+
+test("actual size shows the screen exactly as fit the window does wherever fit already shows one CSS pixel a pixel or more", () => {
+  for (const ratio of RATIOS.filter((r) => r >= 1)) {
+    for (const rendering of ["smooth", "sharp"]) {
+      for (const [w, h] of [[2000, 1300], [1536, 1926], [10000, 5000], [1024 * 1.2, 1284 * 1.2]]) {
+        const fitted = screenScale(w, h, ratio, rendering);
+        if (fitted.scale < 1) continue;
+        assert.deepEqual(screenScale(w, h, ratio, rendering, "actual"), fitted, `${ratio} ${rendering} ${w}x${h}`);
+      }
+    }
+  }
+});
+
+test("a stored screen size is actual only when it says exactly actual, and fit otherwise", () => {
+  assert.equal(storedScreenSize("actual"), "actual");
+  assert.equal(storedScreenSize("fit"), "fit");
+  for (const value of [null, "", "Actual", "zoom"]) assert.equal(storedScreenSize(value), "fit");
 });
 
 test("a stored rendering is sharp only when it says exactly sharp, and smooth otherwise", () => {

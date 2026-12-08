@@ -42,7 +42,11 @@ class FakeElement extends EventTarget {
   className = "";
   title = "";
   disabled = false;
-  style = {};
+  /* Inline style: properties as plain fields, custom properties (web/main.ts setLeastScreenArea) set and removed by name. */
+  style = {
+    setProperty(name, value) { this[name] = value; },
+    removeProperty(name) { delete this[name]; },
+  };
   children = [];
   dataset = {};
   attributes = new Map();
@@ -1386,7 +1390,9 @@ test("a phone lays the page out at its own width, the screen never wider than th
   assert.match(head, /<meta name="viewport" content="width=device-width, initial-scale=1">/,
     "a viewport meta: without it a phone lays the page out at desktop width and shrinks it");
   assert.doesNotMatch(head, /user-scalable\s*=\s*no|maximum-scale/, "the reader may still zoom");
-  assert.match(css, /#console\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "one column no wider than the window");
+  /* Under Fit the window the least width (web/main.ts setLeastScreenArea) is unset, so the column's least is 0. */
+  assert.match(css, /#console\s*\{[^}]*grid-template-columns:\s*minmax\(var\(--least-area-width,\s*0px\),\s*1fr\)/,
+    "one column no wider than the window");
 });
 
 test("Reset drops the listing's pin: the new machine's worker is not sent the old machine's selection", async () => {

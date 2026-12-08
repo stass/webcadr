@@ -639,8 +639,11 @@ device pixels a screen pixel and can leave the monitor well short of the
 area. The monitor and the clusters then stand exactly as they do without
 it, moved left by half its width and the gap. Every input is a property of the window (its
 size, the housing, the stylesheet's side room, whether the clusters'
-rule applies) and none is a property of the rail, so showing the rail
-cannot change the answer and the layout cannot oscillate. The console
+rule applies) or of the settings (the rendering, the screen size), and
+none is a property of the rail, so showing the rail cannot change the answer and the layout cannot
+oscillate. Under the Actual size setting the monitor is never smaller
+than one CSS pixel a screen pixel; where that leaves no spare room the
+rail is not shown, so it never stands where the page scrolls sideways. The console
 carries the answer as one attribute, and no other layout rule of the page
 changes.
 

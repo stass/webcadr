@@ -47,6 +47,16 @@ test("sharp rendering that leaves the monitor shorter than the instruments drops
   assert.equal(railFits(room(1600, 900, { rendering: "smooth", devicePixelRatio: 2 })), true);
 });
 
+test("under actual size the rail stands only beside the screen at one CSS pixel a pixel or more", () => {
+  const actual = (w, h, options = {}) => railFits({ ...room(w, h, options), size: "actual" });
+  /* At 1600 by 900 the screen at one CSS pixel a pixel and the clusters leave no room for it; at 2560 by 1440 they do. */
+  assert.equal(railFits(room(1600, 900)), true);
+  assert.equal(actual(1600, 900), false);
+  assert.equal(actual(2560, 1440), true);
+  /* Zoomed to 150%, 2560 by 1440 device pixels is 1707 by 960 CSS pixels: the screen no longer leaves the room. */
+  assert.equal(actual(1707, 960, { devicePixelRatio: 1.5 }), false);
+});
+
 test("where the rail fits, the area it leaves gives the screen the same size, so showing it changes nothing", () => {
   for (const [w, h] of [[1600, 900], [1920, 1080], [2560, 1440]]) {
     for (const rendering of ["smooth", "sharp"]) {

@@ -147,11 +147,23 @@ export class Screen {
  * most whole device pixels a pixel that fit, though it then may not fill
  * the space, and smoothly only where not even one device pixel a pixel
  * fits, since a pixelated reduction drops whole rows of text.
+ *
+ * The user's screen size floors the scale. "fit" (Fit the window) has no
+ * floor: the screen fits the space, however small. "actual" (Actual size)
+ * never shows it under one CSS pixel a screen pixel, so the browser's
+ * zoom, which shrinks the CSS viewport, enlarges the screen with it, and a
+ * screen larger than its area makes the page scroll (web/main.ts
+ * setLeastScreenArea); sharp rendering then shows at least
+ * ceil(devicePixelRatio) device pixels a screen pixel.
  */
 export type Rendering = "sharp" | "smooth";
+export type ScreenSize = "fit" | "actual";
 
 /* The rendering a stored choice names: smooth, the default, unless it is exactly "sharp". */
 export const storedRendering = (value: string | null): Rendering => (value === "sharp" ? "sharp" : "smooth");
+
+/* The screen size a stored choice names: fit, the default, unless it is exactly "actual". */
+export const storedScreenSize = (value: string | null): ScreenSize => (value === "actual" ? "actual" : "fit");
 
 /*
  * The largest backing: 3072 by 3852 canvas pixels, 47 MB, under the 16.7
@@ -172,16 +184,23 @@ export interface Scale {
 /* The tolerance a whole number of device pixels is taken within: a zoom's ratio such as 0.9 times its reciprocal comes out just under one. */
 const WHOLE = 1e-9;
 
-export function screenScale(cssWidth: number, cssHeight: number, devicePixelRatio: number, rendering: Rendering): Scale {
+export function screenScale(cssWidth: number, cssHeight: number, devicePixelRatio: number, rendering: Rendering,
+  size: ScreenSize = "fit"): Scale {
   const ratio = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
-  const fit = Math.min(cssWidth / SCREEN_WIDTH, cssHeight / SCREEN_HEIGHT);
+  const space = Math.min(cssWidth / SCREEN_WIDTH, cssHeight / SCREEN_HEIGHT);
+  const usable = Number.isFinite(space) && space > 0;
+  /* The scale wanted: the space's, but under Actual size never under one CSS pixel a pixel, whatever the space. */
+  const fit = size === "actual" ? Math.max(usable ? space : 0, 1) : space;
   const sized = (scale: number, backing: number, smooth: boolean): Scale =>
     ({ scale, backing, smooth, cssWidth: SCREEN_WIDTH * scale, cssHeight: SCREEN_HEIGHT * scale });
   /* No usable space: one device pixel a pixel. */
   if (!(Number.isFinite(fit) && fit > 0)) return sized(1 / ratio, 1, false);
   const devicePixels = fit * ratio;
   const whole = Math.floor(devicePixels + WHOLE);
-  if (whole >= 1 && (rendering === "sharp" || devicePixels - whole < WHOLE)) return sized(whole / ratio, 1, false);
+  /* The fewest whole device pixels sharp rendering shows a pixel as: under Actual size, those one CSS pixel spans. */
+  const fewest = size === "actual" ? Math.ceil(ratio - WHOLE) : 1;
+  if (whole >= 1 && devicePixels - whole < WHOLE) return sized(whole / ratio, 1, false);
+  if (whole >= 1 && rendering === "sharp") return sized(Math.max(whole, fewest) / ratio, 1, false);
   /*
    * The next whole multiple up: the smallest drawing the browser only ever
    * reduces, and by less than half, so its smoothing drops no pixel.
@@ -196,9 +215,9 @@ export function screenScale(cssWidth: number, cssHeight: number, devicePixelRati
  * showing the rail cannot change the answer: the console's content width,
  * the screen area's content height, the room web/style.css keeps each side
  * of the monitor for a key cluster (0 when the clusters do not stand), the
- * housing around the screen, the device pixel ratio and the rendering, and
- * the rail's width with the console's gap before it, and the least height
- * that holds its instruments.
+ * housing around the screen, the device pixel ratio, the rendering and the
+ * screen size, and the rail's width with the console's gap before it, and
+ * the least height that holds its instruments.
  */
 export interface RailRoom {
   consoleWidth: number;
@@ -208,6 +227,7 @@ export interface RailRoom {
   housingY: number;
   devicePixelRatio: number;
   rendering: Rendering;
+  size: ScreenSize;
   railWidth: number;
   gap: number;
   /* The least monitor height that holds the rail's instruments whole: the rail is as tall as the monitor. */
@@ -217,7 +237,8 @@ export interface RailRoom {
 /* The width the key clusters leave, and the screen at the size that width and the area's height give it. */
 const clearWidth = (room: RailRoom): number => room.consoleWidth - 2 * room.sideRoom;
 const fullScreen = (room: RailRoom): Scale =>
-  screenScale(clearWidth(room) - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering);
+  screenScale(clearWidth(room) - room.housingX, room.areaHeight - room.housingY, room.devicePixelRatio, room.rendering,
+    room.size);
 
 /*
  * The spare room: the console's content width, less the room the key
@@ -234,7 +255,8 @@ export function spareRoom(room: RailRoom): number {
  * The rail fits when the spare room holds it and the gap, and the monitor,
  * whose height the rail takes, holds its instruments. Sharp rendering can
  * leave the monitor well short of the area, so the area's height is not
- * enough.
+ * enough. Under Actual size a screen wider than the console leaves no
+ * spare room, so the rail never stands where the page scrolls sideways.
  */
 export const railFits = (room: RailRoom): boolean =>
   fullScreen(room).cssHeight + room.housingY >= room.railMinHeight && spareRoom(room) >= room.railWidth + room.gap;

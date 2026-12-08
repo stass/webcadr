@@ -84,13 +84,29 @@ html, body {
   min-height: 420px;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(var(--least-area-height, 0px), 1fr) auto;
   /* One column no wider than the window: a long who-line field ends in an ellipsis, never widens the page. */
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(var(--least-area-width, 0px), 1fr);
   gap: 12px;
   padding: 12px 16px;
   background: linear-gradient(#e2ded4, var(--case) 40%, #d5d1c5);
 }
+
+/*
+ * Actual size (web/main.ts setLeastScreenArea): the screen's row and column are at
+ * least the monitor at one CSS pixel a screen pixel, so the grid outgrows a
+ * smaller window and the page scrolls; the console's box stays the
+ * window's. The case is one colour, as the body's, so the part of the grid
+ * below the window shows no edge where the console's gradient ends.
+ */
+#console[data-actual] { background: var(--case); }
+/*
+ * The page's vertical scrollbar always shown under Actual size: a classic
+ * scrollbar appearing as the grid outgrows the window would narrow the
+ * console from inside its own observer (web/main.ts setLeastScreenArea),
+ * which the browser reports as a loop.
+ */
+:root:has(#console[data-actual]) { overflow-y: scroll; }
 
 /* ---- The command bar ---- */
 
@@ -241,8 +257,8 @@ dialog :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .licenses ul { padding-left: 1.4em; }
 .panel li,
 .licenses li { margin: 0.4em 0; }
-#rendering label { cursor: pointer; font-weight: 600; }
-#rendering input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
+:is(#rendering, #screen-size) label { cursor: pointer; font-weight: 600; }
+:is(#rendering, #screen-size) input { accent-color: var(--ink); vertical-align: -2px; margin: 0 4px 0 0; }
 .panel .body a,
 .licenses .body a { color: var(--ink); }
 .panel .fine { margin-top: 1.6em; font-size: 11px; }
@@ -819,7 +835,7 @@ dialog button { margin-right: 6px; }
  * on the shade around it closes it (web/main.ts).
  */
 @media (max-width: 560px) {
-  #console { position: relative; grid-template-rows: 48px minmax(0, 1fr) auto; }
+  #console { position: relative; grid-template-rows: 48px minmax(var(--least-area-height, 0px), 1fr) auto; }
   #screen-area { grid-row: 2; }
   #wholine { grid-row: 3; }
   #menu {
@@ -902,7 +918,7 @@ dialog button { margin-right: 6px; }
  * nothing in the rail moves as its readings come and go.
  */
 #rail { display: none; }
-#console[data-rail] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
+#console[data-rail] { grid-template-columns: minmax(var(--least-area-width, 0px), 1fr) var(--rail-width); }
 #console[data-rail] > #menu { grid-row: 1; grid-column: 1 / -1; }
 #console[data-rail] > #screen-area { grid-row: 2; grid-column: 1; }
 #console[data-rail] > #wholine { grid-row: 3; grid-column: 1 / -1; }

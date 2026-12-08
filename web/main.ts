@@ -34,7 +34,7 @@ import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
 import { T1_SHA256 } from "./asset-manifest.ts";
 import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
-import { railFits, screenScale, storedRendering } from "./screen.ts";
+import { railFits, screenScale, storedRendering, storedScreenSize } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -144,7 +144,7 @@ function keepSetting(key: string, value: string): string {
 const typeAndShow = (text: string) => {
   page.typeText(text);
   location.hash = "";
-  canvas.focus();
+  canvas.focus({ preventScroll: true });
 };
 const typeButtons = [
   ...renderHelp(document, byId<HTMLElement>("help-body"), typeAndShow),
@@ -278,7 +278,8 @@ userName.onchange = () => keepLogin({ userName: userName.value });
 autoLogin.onchange = () => keepLogin({ autoLogin: autoLogin.checked });
 
 /*
- * Shows the screen as large as its area of the console allows
+ * Shows the screen as large as its area of the console allows, and under
+ * Actual size no smaller than one CSS pixel a screen pixel
  * (web/screen.ts screenScale), less the room web/style.css keeps at its
  * sides for the key clusters and the monitor housing it draws around
  * the screen (both measured, so the two files never disagree);
@@ -303,6 +304,24 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="re
   choice.onchange = () => {
     rendering = storedRendering(choice.value);
     keepSetting(RENDERING_KEY, rendering);
+    setLeastScreenArea();
+    placeRail();
+    fit();
+  };
+}
+
+/*
+ * The user's screen size, Fit the window or Actual size (web/screen.ts
+ * screenScale), from the Settings panel's choice, kept as the rendering is.
+ */
+const SIZE_KEY = "webcadr-screen-size";
+let screenSize = storedScreenSize(readSetting(SIZE_KEY));
+for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="screen-size"]')) {
+  choice.checked = choice.value === screenSize;
+  choice.onchange = () => {
+    screenSize = storedScreenSize(choice.value);
+    keepSetting(SIZE_KEY, screenSize);
+    setLeastScreenArea();
     placeRail();
     fit();
   };
@@ -364,6 +383,7 @@ function placeRail(): void {
     housingY: monitor.offsetHeight - canvas.offsetHeight,
     devicePixelRatio,
     rendering,
+    size: screenSize,
     railWidth: parseFloat(box.getPropertyValue("--rail-width")),
     gap: parseFloat(box.columnGap),
     railMinHeight: parseFloat(box.getPropertyValue("--rail-min-height")),
@@ -383,7 +403,7 @@ function selectTab(tab: InsideTab, focus: boolean): void {
 
 function closeInside(): void {
   location.hash = "";
-  canvas.focus();
+  canvas.focus({ preventScroll: true });
 }
 
 /* Tabs: a click selects one; Left and Right move between them, Home and End go to the ends. */
@@ -423,7 +443,7 @@ const keepRail = (wanted: boolean) => {
 };
 byId<HTMLButtonElement>("rail-hide").onclick = () => {
   keepRail(false);
-  canvas.focus();
+  canvas.focus({ preventScroll: true });
 };
 railSwitch.onchange = () => keepRail(railSwitch.checked);
 document.addEventListener("visibilitychange", showInside);
@@ -435,7 +455,7 @@ function fit(): void {
   const height = screenArea.clientHeight - parseFloat(area.paddingTop) - parseFloat(area.paddingBottom);
   const housingX = monitor.offsetWidth - canvas.offsetWidth;
   const housingY = monitor.offsetHeight - canvas.offsetHeight;
-  const scale = screenScale(width - housingX, height - housingY, devicePixelRatio, rendering);
+  const scale = screenScale(width - housingX, height - housingY, devicePixelRatio, rendering, screenSize);
   shownScale = scale.scale;
   canvas.style.width = `${scale.cssWidth}px`;
   canvas.style.height = `${scale.cssHeight}px`;
@@ -452,18 +472,65 @@ function fit(): void {
   rail.style.height = `${monitor.offsetHeight}px`;
 }
 
+/*
+ * Marks the console with the screen size (data-actual) and, under Actual
+ * size, sets the least room the screen area takes: the monitor around the
+ * screen at the scale screenScale gives with no space at all (the floor
+ * alone, one CSS pixel a screen pixel or more), and the area's padding,
+ * which holds the key clusters' room when they stand. web/style.css makes
+ * these the least width of the console's column and the least height of
+ * its screen row, so the grid outgrows a window too small for them and the
+ * page scrolls. Under Fit the window the properties are unset and the grid
+ * is the window's, as without them.
+ *
+ * Every input is the window's, the stylesheet's or a setting's, none the
+ * screen fit() last drew, so the area's size never depends on what fit()
+ * draws in it: were it the screen's, fit() would resize the area it is
+ * observing, which the browser reports as a loop, and a screen fitted
+ * to a taller window would hold the area at its height once the window
+ * shrank. It runs before placeRail from the console's observer (the window
+ * changed, and with it the stylesheet's housing and side room), when the
+ * ratio or a setting changes, and once at the start. It never resizes the
+ * console, which that observer watches: the console's box is the window's
+ * height (100dvh, which no scrollbar changes) and its width, and under
+ * Actual size web/style.css keeps the vertical scrollbar shown, so the
+ * page starting or stopping to scroll does not narrow it either.
+ */
+function setLeastScreenArea(): void {
+  consoleBox.toggleAttribute("data-actual", screenSize === "actual");
+  if (screenSize !== "actual") {
+    consoleBox.style.removeProperty("--least-area-width");
+    consoleBox.style.removeProperty("--least-area-height");
+    return;
+  }
+  const area = getComputedStyle(screenArea);
+  const least = screenScale(0, 0, devicePixelRatio, rendering, "actual");
+  const width = least.cssWidth + monitor.offsetWidth - canvas.offsetWidth +
+    parseFloat(area.paddingLeft) + parseFloat(area.paddingRight);
+  const height = least.cssHeight + monitor.offsetHeight - canvas.offsetHeight +
+    parseFloat(area.paddingTop) + parseFloat(area.paddingBottom);
+  consoleBox.style.setProperty("--least-area-width", `${width}px`);
+  consoleBox.style.setProperty("--least-area-height", `${height}px`);
+}
+
 /* A media query on the present ratio, asked again each time it stops matching (a zoom, another display). */
 function watchRatio(): void {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+    setLeastScreenArea();
+    placeRail();
     fit();
     watchRatio();
   }, { once: true });
 }
 
+setLeastScreenArea();
 placeRail();
 fit();
 showInside();
-new ResizeObserver(placeRail).observe(consoleBox);
+new ResizeObserver(() => {
+  setLeastScreenArea();
+  placeRail();
+}).observe(consoleBox);
 new ResizeObserver(fit).observe(screenArea);
 watchRatio();
 

@@ -1057,6 +1057,14 @@ that falls outside or between its packages.
 
 ### Web page
 
+- [Low] tests/browser/pointer.test.mjs: under Firefox the guest's arrow
+  sometimes stops two pixels short of the target (200,500 read as
+  498), so the test fails intermittently (one of two runs on
+  3ebc749e). Firefox places the pointer at whole CSS pixels, dropping
+  a fraction of the screen's fractional top, and the arrow reads one
+  pixel short of the placed pixel. Aiming at whole CSS pixels and expecting the guest
+  pixel under them, as tests/browser/screen-size.test.mjs does, would
+  remove it.
 - [Low] web/machine.ts RunLoop.deliver: the leading relative motion (a
   finger on the screen, web/input.ts) is all offered at one chunk
   boundary, so the counts the guest reads at once are bounded only by

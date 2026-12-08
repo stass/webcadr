@@ -363,6 +363,15 @@
       <p><label><input type="radio" name="rendering" value="sharp"> Sharp</label>: the most whole device pixels
         a pixel that fit, every edge hard, though the screen may then not fill the window.</p>
     </div>
+    <div id="screen-size" role="radiogroup" aria-label="How large the screen is">
+      <p><label><input type="radio" name="screen-size" value="fit"> Fit the window</label>: the whole screen
+        always in view, however small the window makes it.</p>
+      <p><label><input type="radio" name="screen-size" value="actual"> Actual size</label>: never smaller than
+        one CSS pixel a screen pixel, so the browser's zoom enlarges it; when it is larger than the window,
+        the page scrolls (on a touch screen, drag the housing or the bars). Sharp then shows each screen pixel
+        as at least the whole device pixels one CSS pixel covers, rounded up, so at a fractional display scale
+        such as 125% the screen is larger still.</p>
+    </div>
     <h3>Saving the session</h3>
     <p>Pause, beside Cold boot, saves the running machine's session in this browser and holds it; Continue, or
       a key or click on the screen, goes on, and a page closed meanwhile resumes the session when it loads.
