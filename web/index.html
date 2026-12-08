@@ -49,6 +49,8 @@
       <a id="how-link" class="item" href="#how">How it works</a>
       <a id="settings-link" class="item" href="#settings">Settings</a>
       <a id="about-link" class="item" href="#about">About</a>
+      <!-- Hidden where the browser offers the page no full screen (web/main.ts). -->
+      <button id="full-screen" title="Show the screen alone on the whole display, as large as it fits; Esc leaves">Full screen</button>
       <!-- On a phone's width the bar shows Keys, Demos, Help and this, which opens the rest as a sheet (web/style.css). -->
       <button id="menu-toggle" aria-expanded="false" aria-controls="menu" title="The other commands">Menu</button>
     </div>
@@ -129,6 +131,8 @@
     <ul id="notices" tabindex="0" aria-label="Notices: the latest is shown; hover or focus for all"></ul>
     <span id="storage">Disk: not opened yet</span>
   </div>
+  <!-- In full screen only (web/style.css): the page's own way out, beside the browser's Esc. -->
+  <button id="leave-full-screen" title="Leave full screen (Esc)">Exit full screen</button>
 </main>
 <noscript><p>This page runs the machine with JavaScript, which is off.</p></noscript>
 <section id="about" class="window panel" aria-labelledby="about-title">
@@ -372,6 +376,9 @@
         as at least the whole device pixels one CSS pixel covers, rounded up, so at a fractional display scale
         such as 125% the screen is larger still.</p>
     </div>
+    <p>Full screen, in the command bar, shows the screen alone on the whole display, as large as it fits
+      whatever the size chosen here, in the rendering chosen here; the commands, the Space Cadet keys and the
+      bar under the screen are hidden there. Esc, or Exit full screen at the top right, leaves it.</p>
     <h3>Saving the session</h3>
     <p>Pause, beside Cold boot, saves the running machine's session in this browser and holds it; Continue, or
       a key or click on the screen, goes on, and a page closed meanwhile resumes the session when it loads.

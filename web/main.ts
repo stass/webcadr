@@ -34,7 +34,7 @@ import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
 import { T1_SHA256 } from "./asset-manifest.ts";
 import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
-import { railFits, screenScale, storedRendering, storedScreenSize } from "./screen.ts";
+import { railFits, screenScale, sizeInForce, storedRendering, storedScreenSize } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -304,9 +304,7 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="re
   choice.onchange = () => {
     rendering = storedRendering(choice.value);
     keepSetting(RENDERING_KEY, rendering);
-    setLeastScreenArea();
-    placeRail();
-    fit();
+    layOut();
   };
 }
 
@@ -321,9 +319,7 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="sc
   choice.onchange = () => {
     screenSize = storedScreenSize(choice.value);
     keepSetting(SIZE_KEY, screenSize);
-    setLeastScreenArea();
-    placeRail();
-    fit();
+    layOut();
   };
 }
 
@@ -339,6 +335,8 @@ for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="sc
  * which tells the view what to draw and the page what to watch.
  */
 const consoleBox = byId<HTMLElement>("console");
+/* Whether the page is in full screen, as the last fullscreenchange marked the console (showFullScreen below). */
+const inFullScreen = () => consoleBox.hasAttribute("data-full-screen");
 const rail = byId<HTMLElement>("rail");
 const insidePanel = byId<HTMLElement>("inside");
 const insideBody = byId<HTMLElement>("inside-panel");
@@ -366,7 +364,8 @@ function showInside(): void {
 }
 
 /*
- * Shows or removes the rail as the room and the user's choice say. It runs
+ * Shows or removes the rail as the room and the user's choice say, and
+ * never in full screen, which shows the screen alone. It runs
  * from the console's own ResizeObserver, which the rail cannot resize, and
  * the screen area it narrows is then fitted by the area's observer: run
  * from the area's observer, it would resize the area it was called for,
@@ -383,12 +382,12 @@ function placeRail(): void {
     housingY: monitor.offsetHeight - canvas.offsetHeight,
     devicePixelRatio,
     rendering,
-    size: screenSize,
+    size: sizeInForce(screenSize, inFullScreen()),
     railWidth: parseFloat(box.getPropertyValue("--rail-width")),
     gap: parseFloat(box.columnGap),
     railMinHeight: parseFloat(box.getPropertyValue("--rail-min-height")),
   });
-  const shown = room && railWanted;
+  const shown = room && railWanted && !inFullScreen();
   if (shown === consoleBox.hasAttribute("data-rail")) return;
   consoleBox.toggleAttribute("data-rail", shown);
   showInside();
@@ -455,7 +454,8 @@ function fit(): void {
   const height = screenArea.clientHeight - parseFloat(area.paddingTop) - parseFloat(area.paddingBottom);
   const housingX = monitor.offsetWidth - canvas.offsetWidth;
   const housingY = monitor.offsetHeight - canvas.offsetHeight;
-  const scale = screenScale(width - housingX, height - housingY, devicePixelRatio, rendering, screenSize);
+  const scale = screenScale(width - housingX, height - housingY, devicePixelRatio, rendering,
+    sizeInForce(screenSize, inFullScreen()));
   shownScale = scale.scale;
   canvas.style.width = `${scale.cssWidth}px`;
   canvas.style.height = `${scale.cssHeight}px`;
@@ -473,8 +473,9 @@ function fit(): void {
 }
 
 /*
- * Marks the console with the screen size (data-actual) and, under Actual
- * size, sets the least room the screen area takes: the monitor around the
+ * Marks the console with the screen size in force (data-actual; in full
+ * screen it is Fit, web/screen.ts sizeInForce) and, under Actual size,
+ * sets the least room the screen area takes: the monitor around the
  * screen at the scale screenScale gives with no space at all (the floor
  * alone, one CSS pixel a screen pixel or more), and the area's padding,
  * which holds the key clusters' room when they stand. web/style.css makes
@@ -497,8 +498,9 @@ function fit(): void {
  * page starting or stopping to scroll does not narrow it either.
  */
 function setLeastScreenArea(): void {
-  consoleBox.toggleAttribute("data-actual", screenSize === "actual");
-  if (screenSize !== "actual") {
+  const actual = sizeInForce(screenSize, inFullScreen()) === "actual";
+  consoleBox.toggleAttribute("data-actual", actual);
+  if (!actual) {
     consoleBox.style.removeProperty("--least-area-width");
     consoleBox.style.removeProperty("--least-area-height");
     return;
@@ -513,19 +515,71 @@ function setLeastScreenArea(): void {
   consoleBox.style.setProperty("--least-area-height", `${height}px`);
 }
 
+/*
+ * Lays the page out again from the window, the settings and full screen:
+ * the least screen area first, then the rail beside it, then the screen.
+ */
+function layOut(): void {
+  setLeastScreenArea();
+  placeRail();
+  fit();
+}
+
 /* A media query on the present ratio, asked again each time it stops matching (a zoom, another display). */
 function watchRatio(): void {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
-    setLeastScreenArea();
-    placeRail();
-    fit();
+    layOut();
     watchRatio();
   }, { once: true });
 }
 
-setLeastScreenArea();
-placeRail();
-fit();
+/*
+ * Full screen. The Full screen command asks the browser to show the
+ * page's root element on the whole display, so the panels and the
+ * download question still open over it; the browser's own exit (Esc, its
+ * gesture or menu) or the Exit full screen control leaves it. The page
+ * binds no key to either: a key the browser does not keep for itself goes
+ * to the machine, in full screen as out of it. A browser that offers the
+ * page no full screen (iPhone Safari) shows no command.
+ *
+ * Each fullscreenchange, however full screen came or went, marks the
+ * console (data-full-screen) and lays the page out again. Marked,
+ * web/style.css hides the command bar, the key clusters, the who-line and
+ * the rail, shows the exit control, and shows the screen without its
+ * housing on black; placeRail stands no rail; and fit and
+ * setLeastScreenArea set the Actual size setting aside (web/screen.ts
+ * sizeInForce), so the screen fits the display in the rendering chosen.
+ * Unmarked, the same functions lay the page out from the window as they
+ * do out of full screen, so it comes back as it was (under Actual size,
+ * scrolled to the top). The handler runs from an event, not from an
+ * observer, so the layout it changes is no loop: the observers then fire
+ * once more, recompute the same answer and resize nothing they observe.
+ */
+const fullScreenButton = byId<HTMLButtonElement>("full-screen");
+const leaveFullScreenButton = byId<HTMLButtonElement>("leave-full-screen");
+const fullScreenFailed = (error: unknown) =>
+  page.notice(`Full screen failed: ${error instanceof Error ? error.message : String(error)}.`);
+fullScreenButton.hidden = !document.fullscreenEnabled;
+fullScreenButton.onclick = () => void document.documentElement.requestFullscreen().catch(fullScreenFailed);
+leaveFullScreenButton.onclick = () => {
+  if (document.fullscreenElement !== null) void document.exitFullscreen().catch(fullScreenFailed);
+  canvas.focus({ preventScroll: true });
+};
+
+function showFullScreen(): void {
+  const full = document.fullscreenElement !== null;
+  if (full === inFullScreen()) return;
+  consoleBox.toggleAttribute("data-full-screen", full);
+  if (full) {
+    /* The keys' pop-up closes, and keys typed in full screen go to the machine, not to the hidden command. */
+    showKeys(false);
+    canvas.focus({ preventScroll: true });
+  }
+  layOut();
+}
+document.addEventListener("fullscreenchange", showFullScreen);
+
+layOut();
 showInside();
 new ResizeObserver(() => {
   setLeastScreenArea();

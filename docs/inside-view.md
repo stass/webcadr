@@ -643,7 +643,10 @@ rule applies) or of the settings (the rendering, the screen size), and
 none is a property of the rail, so showing the rail cannot change the answer and the layout cannot
 oscillate. Under the Actual size setting the monitor is never smaller
 than one CSS pixel a screen pixel; where that leaves no spare room the
-rail is not shown, so it never stands where the page scrolls sideways. The console
+rail is not shown, so it never stands where the page scrolls sideways. In full
+screen (the command bar's Full screen) the rail is not shown either: the
+screen stands alone on the display, fitted to it whatever the screen size
+setting. The console
 carries the answer as one attribute, and no other layout rule of the page
 changes.
 

@@ -136,6 +136,9 @@ html, body {
 /* Menu and the sheet's storage line, shown only on a phone's width (the phone's command bar, near the end of this file). */
 #menu #menu-toggle,
 #menu #menu-storage { display: none; }
+/* Full screen where the browser offers it (web/main.ts): outranks every rule below that shows a command, the sheet's too. */
+#menu[data-open] .group > #full-screen[hidden],
+#menu #full-screen[hidden] { display: none; }
 
 /* A command: ink on paper in a one-pixel box; inverse under the mouse and while pressed. */
 #menu button,
@@ -738,6 +741,71 @@ dialog button { margin-right: 6px; }
 #notices:focus > li { display: block; margin: 2px 0; white-space: normal; }
 
 #wholine :focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+/* ---- Full screen ---- */
+
+/*
+ * Full screen (web/main.ts showFullScreen): the screen alone, on black,
+ * the whole display its area. The command bar, the who-line, the key
+ * clusters (or their pop-up) and the rail are hidden, and so is the
+ * housing: its maker strip and chin would take some 70 px of the display's
+ * height from the screen, whose letters are what full screen enlarges.
+ * Every rule here outranks the window-size rules elsewhere in this sheet
+ * for each property it sets, so leaving full screen, which removes the
+ * mark, restores them as they were. When the machine stops or the page
+ * fails (the run light's failed class, web/page.ts), the who-line shows
+ * again under the screen, in a row of its own, so the report is never
+ * hidden.
+ */
+#console[data-full-screen] {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: #000;
+}
+#console[data-full-screen] #menu,
+#console[data-full-screen] #wholine,
+#console[data-full-screen] #rail,
+#console[data-full-screen] #keys-menu,
+#console[data-full-screen] #maker,
+#console[data-full-screen] #badge,
+#console[data-full-screen] #run-light { display: none; }
+#console[data-full-screen]:has(#run-light.failed) #wholine { display: flex; }
+#console[data-full-screen] #screen-area { grid-area: 1 / 1 / -1 / -1; padding: 0; place-items: center; }
+#console[data-full-screen] #monitor {
+  --housing-x: 0px;
+  --housing-top: 0px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* No bezel: it would fall outside the display. The focus ring is drawn inside the screen's edge instead. */
+#console[data-full-screen] #screen { border-radius: 0; box-shadow: none; }
+#console[data-full-screen] #screen:focus-visible { outline-offset: -2px; }
+
+/* The page's own way out of full screen, faint in a corner until the pointer or the focus is on it. */
+#leave-full-screen { display: none; }
+#console[data-full-screen] #leave-full-screen {
+  display: block;
+  position: fixed;
+  z-index: 5;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  font: 11px/1.4 var(--mono);
+  color: #d8d6cf;
+  background: #000;
+  border: 1px solid #55524a;
+  border-radius: 0;
+  opacity: 0.35;
+  cursor: pointer;
+}
+#console[data-full-screen] #leave-full-screen:hover,
+#console[data-full-screen] #leave-full-screen:focus-visible { opacity: 1; outline: 1px solid #d8d6cf; }
 
 /* A portrait window (a phone): the screen at the top, where a soft keyboard leaves it in view. */
 @media (max-aspect-ratio: 3/4) and (pointer: coarse) {

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScreenRows } from "../../web/display.ts";
 import { checkFrame, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH, SCREEN_WORDS } from "../../web/protocol.ts";
-import { MAX_BACKING, Screen, screenScale, storedRendering, storedScreenSize } from "../../web/screen.ts";
+import { MAX_BACKING, Screen, screenScale, sizeInForce, storedRendering, storedScreenSize } from "../../web/screen.ts";
 
 const TV_WORDS = 0o100000; // the core's TV memory, rows below the screen included
 const BLACK = 0xff000000;
@@ -281,6 +281,17 @@ test("a stored screen size is actual only when it says exactly actual, and fit o
   assert.equal(storedScreenSize("actual"), "actual");
   assert.equal(storedScreenSize("fit"), "fit");
   for (const value of [null, "", "Actual", "zoom"]) assert.equal(storedScreenSize(value), "fit");
+});
+
+test("full screen fits the display whatever the screen size; out of it the user's size is in force", () => {
+  for (const size of ["fit", "actual"]) {
+    assert.equal(sizeInForce(size, false), size);
+    assert.equal(sizeInForce(size, true), "fit");
+  }
+  /* A 1366 by 768 display, shorter than the screen: in full screen the screen is the display's height, not 963 rows. */
+  const shown = screenScale(1366, 768, 1, "smooth", sizeInForce("actual", true));
+  assert.equal(shown.cssHeight, 768);
+  assert.ok(shown.cssWidth < 1366);
 });
 
 test("a stored rendering is sharp only when it says exactly sharp, and smooth otherwise", () => {

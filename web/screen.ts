@@ -166,6 +166,13 @@ export const storedRendering = (value: string | null): Rendering => (value === "
 export const storedScreenSize = (value: string | null): ScreenSize => (value === "actual" ? "actual" : "fit");
 
 /*
+ * The screen size in force: the user's, except in full screen (web/main.ts
+ * showFullScreen), where the whole display is the screen's area and the
+ * screen fits it whatever the setting, so the page never scrolls there.
+ */
+export const sizeInForce = (size: ScreenSize, fullScreen: boolean): ScreenSize => (fullScreen ? "fit" : size);
+
+/*
  * The largest backing: 3072 by 3852 canvas pixels, 47 MB, under the 16.7
  * million pixels Safari on iOS allows a canvas. A scale above
  * it, which only a display over 3852 device pixels tall reaches, is drawn

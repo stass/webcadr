@@ -1369,6 +1369,8 @@ test("on a phone's width the bar is Keys, Demos, Help and a Menu that opens the 
   const menu = html.match(/<nav id="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   /* One element per command: the sheet is the bar itself, not a copy of its commands. */
   assert.match(menu, /<button id="menu-toggle" aria-expanded="false" aria-controls="menu"[^>]*>Menu<\/button>/);
+  assert.match(menu, /<a id="about-link"[^>]*>About<\/a>\s*<!--[^>]*-->\s*<button id="full-screen"[^>]*>Full screen<\/button>/,
+    "Full screen follows About");
   assert.match(menu, /<p id="menu-storage"><\/p>/, "the sheet's storage line");
   for (const id of ["upload", "export", "reset", "cold-boot", "pause", "keys", "demos-link", "help-link", "how-link", "settings-link", "about-link"]) {
     assert.equal(html.split(`id="${id}"`).length, 2, `#${id} is one element`);
