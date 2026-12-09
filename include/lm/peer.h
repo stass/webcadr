@@ -30,10 +30,8 @@
 #include <stdint.h>
 
 #include "lm/sink.h"
+#include "lm/site.h"
 #include "lm/store.h"
-
-/* The peer's address, MIT-OZ's (section 3.2). */
-#define LM_PEER_OZ_ADDRESS 03060u
 
 /* Seconds from 1900-01-01 to 1970-01-01, both GMT: the TIME epoch against the host's. */
 #define LM_PEER_SECONDS_1900_TO_1970 UINT64_C(2208988800)
@@ -82,7 +80,11 @@ typedef struct lm_peer_download_limits {
 /*
  * A peer's configuration. Addresses are Chaosnet addresses, subnet in
  * bits 15-8 and host in bits 7-0: the peer's own (3060 for MIT-OZ) and
- * the guest's (the interface's host_address). Times of day are seconds
+ * the guest's (the interface's host_address). zone is whole hours west of
+ * GMT; the peer writes file dates at it, without daylight saving (section
+ * 5.3). lm_peer_site_config() fills the three from the interface's
+ * address, and lm_peer_init() refuses any three a site does not give.
+ * Times of day are seconds
  * since 1900-01-01 00:00 GMT; the answer keeps their low 32 bits.
  * time_of_day is called once for each TIME request an interactive peer
  * handles and once for each reply that gives the time of day (an OPEN
@@ -96,6 +98,7 @@ typedef struct lm_peer_download_limits {
 typedef struct lm_peer_config {
 	uint32_t address;
 	uint32_t guest_address;
+	int32_t zone;
 	lm_peer_time_mode_t time_mode;
 	bool has_start_time;   /* deterministic only */
 	uint64_t start_time;   /* the time of day at virtual time 0 */
@@ -287,14 +290,24 @@ typedef struct lm_peer {
 } lm_peer_t;
 
 /*
- * Initialises peer from config. False, with the peer unusable, when an
- * address is 0 or wider than 16 bits, the addresses are equal, a
+ * Initialises peer from config. False, with the peer unusable, when no
+ * site has the guest's address as its host's with the peer's address as
+ * its server's and the zone as its own (lm_peer_site_config), a
  * deterministic peer has a time_of_day callback, an interactive peer has
  * none or has a start time, or a sink comes with a deterministic peer
  * without a start time, a callback missing, or a limit of 0 or past
  * LM_PEER_DOWNLOAD_LIMITS.
  */
 bool lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config);
+
+/*
+ * Fills config's address, guest_address and zone from an interface's
+ * address (docs/worlds.md 3.3): the guest's address is interface_address,
+ * and the peer's address and zone are those of the site whose host is at
+ * interface_address. Returns that site; NULL, config unchanged, when no
+ * site is.
+ */
+const lm_site_t *lm_peer_site_config(lm_peer_config_t *config, uint32_t interface_address);
 
 /*
  * Attaches store at mount; the store must outlive the peer. False, with

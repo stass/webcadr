@@ -85,13 +85,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *input, size_t size);
 int
 LLVMFuzzerTestOneInput(const uint8_t *input, size_t size)
 {
-	lm_peer_config_t config = {.address = 03060u,
-	                           .guest_address = 03050u,
-	                           .time_mode = LM_PEER_TIME_DETERMINISTIC,
+	lm_peer_config_t config = {.time_mode = LM_PEER_TIME_DETERMINISTIC,
 	                           .has_start_time = true,
 	                           .start_time = UINT64_C(3900000000)};
 
-	if (!lm_peer_init(&peer, &config))
+	/* MIT-LISPM-1, the guest the framing's packets come from. */
+	if (lm_peer_site_config(&config, 03050u) == NULL || !lm_peer_init(&peer, &config))
 		__builtin_trap();
 	for (uint32_t k = 0; k < MAX_DATAGRAMS && size >= 2; k++) {
 		size_t n = (size_t)input[0] << 8 | input[1];

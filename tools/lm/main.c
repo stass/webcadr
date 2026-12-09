@@ -32,6 +32,7 @@
 #include "trace.h"
 #include "ucensus.h"
 #include "lm/core.h"
+#include "lm/site_table.h"
 
 /*
  * An option: its id in the command's own enum (cli.h), its name, the name
@@ -136,7 +137,8 @@ run_state_rewrite(const lm_cli_args_t *args)
 	{LM_BOOT_OPT_UPLOAD, "--upload", "FILE", "offer the host file FILE to the guest through the file server (repeatable)"}, \
 	{LM_BOOT_OPT_DOWNLOAD_DIR, "--download-dir", "DIR", "keep the files the guest writes through the file server in the host directory DIR"}, \
 	{LM_BOOT_OPT_DOWNLOAD_LIMIT, "--download-limit", "BYTES", "the largest file the guest may write to DIR (at most 16 MiB)"}, \
-	{LM_BOOT_OPT_PEER_TRACE, "--peer-trace", NULL, "print the file server's packets on stderr"}
+	{LM_BOOT_OPT_PEER_TRACE, "--peer-trace", NULL, "print the file server's packets on stderr"}, \
+	{LM_BOOT_OPT_SITE, "--site", "NAME", "give the Chaosnet interface the address of site NAME (" LM_SITE_NAMES ") instead of the one the disk's pack name selects (not with --load-state)"}
 
 static const char boot_about[] =
     "Runs the machine from power-on (or from a state image) with no display,\n"
@@ -156,8 +158,13 @@ static const char boot_about[] =
     "\n"
     "Arguments:\n"
     "  PROM  the boot PROM image: tests/fixtures/100/microload/promh.mcr\n"
-    "  DISK  the System 100 disk image, uncompressed (gunzip\n"
-    "        disk-sys-100-0.img.gz); lm reads it and never writes it\n";
+    "  DISK  a release disk image, uncompressed (gunzip\n"
+    "        disk-sys-100-0.img.gz); lm reads it and never writes it. Its\n"
+    "        label's pack name selects the site (" LM_SITE_NAMES "): the\n"
+    "        interface's address, and the file server's address and zone.\n"
+    "        A state image keeps the address it was saved with; when no\n"
+    "        site has it, the file server is refused and the machine runs\n"
+    "        isolated.\n";
 
 static const command_t commands[] = {
     {.name = "label",
@@ -263,7 +270,9 @@ static const command_t commands[] = {
      .min_args = 0, .max_args = 0,
      .about = "Runs the Chaosnet file server on its own, for a usim reached through\n"
               "its CHUDP bridge on 127.0.0.1, until interrupted or --seconds pass.\n"
-              "--chudp and --peer-pack are needed.\n",
+              "--chudp and --peer-pack are needed. It has no disk to read a pack\n"
+              "name from, so --site names the site whose addresses and zone it\n"
+              "takes; usim must be configured with that site's host address.\n",
      .options = (const option_t[]){
          {LM_PEER_OPT_CHUDP, "--chudp", NULL, "talk CHUDP over UDP on 127.0.0.1"},
          {LM_PEER_OPT_PEER_PACK, "--peer-pack", "PACK", "the pack of files to serve (make pack builds one)"},
@@ -272,6 +281,7 @@ static const command_t commands[] = {
          {LM_PEER_OPT_BRIDGEPORT_LOCAL, "--bridgeport-local", "N", "usim's CHUDP port (default 42043)"},
          {LM_PEER_OPT_SECONDS, "--seconds", "N", "stop after N seconds"},
          {LM_PEER_OPT_PEER_TRACE, "--peer-trace", NULL, "print the packets on stderr"},
+         {LM_PEER_OPT_SITE, "--site", "NAME", "serve as site NAME's server (" LM_SITE_NAMES "; default MIT)"},
          {0}},
      .example = "lm peer --chudp --peer-pack build/pack/sys-100-0.lmpk"},
 

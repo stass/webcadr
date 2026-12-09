@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require "json"
+require_relative "../error"
+
+module LM
+  module Gen
+    # The C table of sites (docs/worlds.md 3.1, 3.3) from profiles/sites.json:
+    # each site's name, its host's name and Chaosnet address, its server's,
+    # and its zone. src/core/site.c builds the table from the header's
+    # X-macro; lm/site.h is the one way to a site. The generator refuses a
+    # file the core could not use safely (worlds.md section 5).
+    module SiteTable
+      # The site a pack name no site has selects (worlds.md 3.3).
+      FALLBACK = "MIT"
+      # A name is printable ASCII without the space (041-176).
+      NAME = /\A[\x21-\x7e]+\z/
+      # The label's pack-name field, in characters.
+      PACK_NAME_CHARS = 32
+      ZONES = (-12..12)
+      CITED = %i[name host server timezone].freeze
+
+      Site = Data.define(:name, :host_name, :host_address, :server_name, :server_address, :zone)
+
+      module_function
+
+      # The header for the sites file's text.
+      def call(text)
+        sites = doc_sites(parse(text)).map { site(_1) }
+        check_table(sites)
+        header(sites)
+      end
+
+      def parse(text)
+        JSON.parse(text, symbolize_names: true)
+      rescue JSON::ParserError => e
+        raise LM::Error, "sites: not JSON: #{e.message}"
+      end
+
+      def doc_sites(doc)
+        case doc
+        in {sites: [Hash, *] => sites} if sites.all?(Hash) then sites
+        else raise LM::Error, "sites: no list of site objects"
+        end
+      end
+
+      def site(record)
+        case record
+        in {name: String => name, host: {name: String => host_name, address: String => host_address},
+            server: {name: String => server_name, address: String => server_address},
+            timezone: Integer => zone, cite: Hash => cite}
+          check_cite(name, cite)
+          Site.new(name: name_of(name, name), host_name: host_name_of(name, host_name),
+                   host_address: address(name, host_address), server_name: name_of(name, server_name),
+                   server_address: address(name, server_address), zone: zone_of(name, zone))
+        in {name: String => name, timezone: Float}
+          raise LM::Error, "#{name}: the zone is not a whole number"
+        else
+          raise LM::Error, "sites: malformed site #{record[:name].inspect}"
+        end
+      end
+
+      def check_cite(site, cite)
+        missing = CITED.reject { cite[_1].is_a?(String) && !cite[_1].empty? }
+        raise LM::Error, "#{site}: no citation for #{missing.join(", ")}" unless missing.empty?
+      end
+
+      def name_of(site, name)
+        return name if NAME.match?(name)
+
+        raise LM::Error, "#{site}: the name #{name.inspect} is empty or holds a byte outside 041-176"
+      end
+
+      def host_name_of(site, name)
+        name_of(site, name)
+        return name if name.length <= PACK_NAME_CHARS
+
+        raise LM::Error, "#{site}: the host name #{name} is longer than the label's #{PACK_NAME_CHARS} characters"
+      end
+
+      # A Chaosnet address, written in octal as the host tables write it: 1 to 177777.
+      def address(site, text)
+        raise LM::Error, "#{site}: the address #{text.inspect} is not octal digits" unless /\A[0-7]+\z/.match?(text)
+
+        text.to_i(8).tap do
+          raise LM::Error, "#{site}: the address #{text} is 0 or wider than 16 bits" unless (1..0xffff).cover?(_1)
+        end
+      end
+
+      def zone_of(site, zone)
+        return zone if ZONES.cover?(zone)
+
+        raise LM::Error, "#{site}: the zone #{zone} is not from #{ZONES.min} to #{ZONES.max}"
+      end
+
+      # The peer does no routing, so a site's two hosts share a subnet (chaosnet-peer.md 3.2).
+      def check_table(sites)
+        sites.each do |s|
+          raise LM::Error, "#{s.name}: the host and the server have one address" if s.host_address == s.server_address
+          next if subnet(s.host_address) == subnet(s.server_address)
+
+          raise LM::Error, "#{s.name}: the host and the server are on different subnets"
+        end
+        check_unique(sites.map(&:name), "site name")
+        check_unique(sites.map { _1.host_name.upcase }, "host name")
+        check_unique(sites.map(&:host_address), "host address")
+        return if sites.any? { _1.name == FALLBACK }
+
+        raise LM::Error, "sites: no site #{FALLBACK}, the site of an unknown pack name"
+      end
+
+      # A Chaosnet address's subnet: its bits 15-8.
+      def subnet(address) = address >> 8
+
+      def check_unique(values, what)
+        repeated = values.tally.select { |_, n| n > 1 }.keys
+        raise LM::Error, "sites: two sites with one #{what}: #{repeated.join(", ")}" unless repeated.empty?
+      end
+
+      def header(sites)
+        <<~C
+          /* SPDX-License-Identifier: MIT */
+          /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+          /* Generated by tools/gen-sites from profiles/sites.json; do not edit. */
+          /* Run `make generate` after changing the sites. */
+
+          /*
+           * The sites (docs/worlds.md 3.1): X(name, host name, host address,
+           * server name, server address, zone), the addresses in octal as the
+           * host tables write them, the zone in whole hours west of GMT.
+           * src/core/site.c builds the table from it; lm/site.h is the one way
+           * to a site.
+           */
+
+          #ifndef LM_SITE_TABLE_H
+          #define LM_SITE_TABLE_H
+
+          #define LM_SITES(X) \\
+          #{sites.map { "\tX(#{entry(_1)}) \\\n" }.join}
+          #define LM_SITE_COUNT #{sites.size}
+          /* The index of the site a pack name no site has selects, #{FALLBACK} (docs/worlds.md 3.3). */
+          #define LM_SITE_FALLBACK #{sites.index { _1.name == FALLBACK }}
+          /* The site names, for help texts and usage errors. */
+          #define LM_SITE_NAMES #{c_string(sites.map(&:name).join(", "))}
+
+          #endif
+        C
+      end
+
+      def entry(s) =
+        [c_string(s.name), c_string(s.host_name), octal(s.host_address), c_string(s.server_name),
+         octal(s.server_address), s.zone.to_s].join(", ")
+
+      def octal(n) = "0#{n.to_s(8)}"
+
+      # A C string literal; the names are printable ASCII, so only the quote,
+      # the backslash and the question mark (trigraphs) need escaping.
+      def c_string(text) = "\"#{text.gsub(/["\\?]/) { "\\#{_1}" }}\""
+    end
+  end
+end

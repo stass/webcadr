@@ -276,14 +276,18 @@ chaos_reset(void *context, lm_cadr_reset_t kind)
 }
 
 bool
-lm_cadr_chaos_init(lm_cadr_chaos_t *chaos, lm_cadr_memory_t *memory, uint32_t host_address,
-                   const lm_cadr_chaos_host_t *host)
+lm_cadr_chaos_init(lm_cadr_chaos_t *chaos, lm_cadr_memory_t *memory, const lm_disk_label_t *label,
+                   const lm_site_t *site, const lm_cadr_chaos_host_t *host)
 {
-	if (chaos == NULL || memory == NULL || host == NULL || host_address > LOW_16)
+	if (chaos == NULL || memory == NULL || label == NULL || host == NULL)
 		return false;
+	if (site == NULL)
+		site = lm_site_find_pack_name(lm_disk_string(label, label->pack_name), label->pack_name.length);
+	if (site == NULL)
+		site = lm_site_fallback();
 	chaos->memory = memory;
 	chaos->host = *host;
-	chaos->state.host_address = host_address;
+	chaos->state.host_address = lm_site_host_address(site);
 	chaos_reset(chaos, LM_CADR_RESET_POWER_ON);
 	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_CHAOS, chaos_access, chaos_reset,
 	                             chaos_request, NULL, chaos);

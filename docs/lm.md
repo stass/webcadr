@@ -158,11 +158,26 @@ stopped first, and 2 when the arguments or an output were refused.
 | `--download-dir DIR` | keep the files the guest writes through the file server in the host directory `DIR` |
 | `--download-limit BYTES` | the largest file the guest may write to `DIR`, at most 16 MiB |
 | `--peer-trace` | print the file server's packets on stderr |
+| `--site NAME` | give the Chaosnet interface the address of site `NAME` (`MIT` or `AMS`) instead of the one the disk's pack name selects; not with `--load-state` |
 
 `--start-time`, `--peer-trace`, `--upload` and `--download-dir` need
 `--peer-pack`, and `--download-limit` needs `--download-dir`. A request
 that breaks one of these rules, or the exclusions in the table, is
-refused with the usage line.
+refused with the usage line; a `--site` that names no site is refused
+with the list of sites.
+
+`DISK` is a release disk. Its label's pack name selects the site
+([worlds.md](worlds.md) 3.3): the site whose host name it is, ASCII case
+ignored, or `MIT` when no site has it. The site gives the Chaosnet
+interface its address, and the file server its own address and the zone
+it writes dates in. `--site` is the only override, for a disk whose pack
+name was changed. A state image carries the interface's address, so
+`--load-state` keeps the site the image was saved with. When no site's
+host has the interface's address (an image saved with other settings),
+`--peer-pack` is refused with the address on stderr and the machine runs
+isolated, as without the file server: transmissions are dropped. A
+continuation log (`--events` with `--peer-pack`) needs the file server,
+so it is then refused.
 
 Without `--interactive` the run is deterministic: it is a function of the
 disk, the PROM, the event log and the options, so two runs give the same
@@ -199,14 +214,18 @@ lm boot --events tests/fixtures/100/listener-checkpoint.events \
 `--peer-pack` attaches the file server of
 [chaosnet-peer.md](chaosnet-peer.md) to the machine, so the guest can
 read the pack's files and, with `--download-dir`, write files out to the
-host.
+host. Under deterministic time `lm` prints the run's site on stderr with
+the pack's digest, as `site NAME HOST SERVER`, the two addresses in
+octal.
 
 ### lm peer --chudp --peer-pack PACK [OPTIONS]
 
 Runs the Chaosnet file server on its own, for a reference `usim` reached
 through its CHUDP bridge on 127.0.0.1. It runs until interrupted or
 `--seconds` pass, then prints what it queued, sent and dropped.
-`--chudp` and `--peer-pack` are needed.
+`--chudp` and `--peer-pack` are needed. It has no disk to read a pack
+name from, so `--site` names the site whose addresses and zone it takes;
+usim must be configured with that site's host address.
 
 | Option | Meaning |
 |---|---|
@@ -217,6 +236,7 @@ through its CHUDP bridge on 127.0.0.1. It runs until interrupted or
 | `--bridgeport-local N` | usim's CHUDP port (default 42043) |
 | `--seconds N` | stop after N seconds |
 | `--peer-trace` | print the packets on stderr |
+| `--site NAME` | serve as site `NAME`'s server, `MIT` (the guest 3050, the server 3060, zone 5) by default, or `AMS` |
 
 ```sh
 make pack

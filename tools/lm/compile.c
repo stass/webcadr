@@ -101,7 +101,7 @@ static lm_micro_machine_t *
 boot(const options_t *o)
 {
 	char error[256];
-	lm_micro_machine_t *vm = lm_micro_machine_power_on(o->prom, o->disk, error, sizeof error);
+	lm_micro_machine_t *vm = lm_micro_machine_power_on(o->prom, o->disk, NULL, error, sizeof error);
 	const lm_cadr_t *m;
 	bool computed;
 

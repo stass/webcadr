@@ -14,6 +14,8 @@
 
 #include "file.h"
 #include "peer_host.h"
+#include "lm/site.h"
+#include "lm/site_table.h"
 
 /* The ports usim's udp backend uses by default: bridgeport, the peer's, and bridgeport_local, usim's own. */
 #define DEFAULT_BRIDGEPORT 42042u
@@ -133,6 +135,7 @@ typedef struct peer_options {
 	uint64_t bridgeport, bridgeport_local;
 	uint64_t seconds; /* 0: until a signal */
 	bool trace;
+	const lm_site_t *site; /* whose addresses and zone the peer takes */
 } peer_options_t;
 
 static volatile sig_atomic_t stop_requested;
@@ -153,7 +156,7 @@ parse_port(const char *text, uint64_t *port)
 
 /* The options that take a value, as given: NULL when absent. */
 typedef struct peer_values {
-	const char *pack, *start_time, *bridgeport, *bridgeport_local, *seconds;
+	const char *pack, *start_time, *bridgeport, *bridgeport_local, *seconds, *site;
 } peer_values_t;
 
 /* Takes one option into o (a switch) or v (a value), refusing one given before. */
@@ -171,6 +174,7 @@ take_option(peer_options_t *o, peer_values_t *v, const lm_cli_option_t *option)
 	case LM_PEER_OPT_BRIDGEPORT: slot = &v->bridgeport; break;
 	case LM_PEER_OPT_BRIDGEPORT_LOCAL: slot = &v->bridgeport_local; break;
 	case LM_PEER_OPT_SECONDS: slot = &v->seconds; break;
+	case LM_PEER_OPT_SITE: slot = &v->site; break;
 	}
 	if (on != NULL && !*on) {
 		*on = true;
@@ -185,8 +189,9 @@ take_option(peer_options_t *o, peer_values_t *v, const lm_cli_option_t *option)
 
 /*
  * Collects the flags and the options' values, each at most once, then
- * checks the values: --chudp and --peer-pack are required, and the two
- * ports differ, as usim requires.
+ * checks the values: --chudp and --peer-pack are required, the two
+ * ports differ, as usim requires, and --site, MIT when absent, names a
+ * site.
  */
 static bool
 parse_peer_options(const lm_cli_args_t *args, peer_options_t *o)
@@ -201,6 +206,12 @@ parse_peer_options(const lm_cli_args_t *args, peer_options_t *o)
 			return false;
 	o->pack = v.pack;
 	o->has_start_time = v.start_time != NULL;
+	/* MIT by default (docs/worlds.md 3.7), the fallback site. */
+	o->site = v.site != NULL ? lm_site_find_name(v.site) : lm_site_fallback();
+	if (o->site == NULL) {
+		fprintf(stderr, "lm peer: --site %s: no such site; the sites are %s\n", v.site, LM_SITE_NAMES);
+		return false;
+	}
 	return o->chudp && o->pack != NULL &&
 	       (v.start_time == NULL || lm_parse_start_time(v.start_time, &o->start_time)) &&
 	       (v.bridgeport == NULL || parse_port(v.bridgeport, &o->bridgeport)) &&
@@ -274,13 +285,15 @@ lm_peer_main(const lm_cli_args_t *args)
 	lm_chudp_socket_t socket = {.fd = -1};
 	lm_chudp_front_t front = {.socket = &socket};
 	uint8_t *pack = NULL;
-	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS, .guest_address = LM_PEER_LISPM_ADDRESS};
+	lm_peer_config_t config = {0};
 	struct sigaction on_stop;
 	char error[512];
 	bool served;
 
 	if (!parse_peer_options(args, &o))
 		return LM_EXIT_USAGE;
+	/* No interface: the site's host address stands for one (docs/worlds.md 3.3), so a site has it. */
+	(void)lm_peer_site_config(&config, lm_site_host_address(o.site));
 	if (o.has_start_time) {
 		config.time_mode = LM_PEER_TIME_DETERMINISTIC;
 		config.has_start_time = true;

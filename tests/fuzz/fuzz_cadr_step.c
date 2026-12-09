@@ -239,7 +239,7 @@ power_on(void)
 	    !lm_cadr_disk_init(&rig.disk, &rig.memory, &store) ||
 	    !lm_cadr_iob_init(&rig.iob, &rig.cpu, &rig.memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
 	    !lm_cadr_tv_init(&rig.tv, &rig.memory) ||
-	    !lm_cadr_chaos_init(&rig.chaos, &rig.memory, 1, &(lm_cadr_chaos_host_t){.transmit = NULL}))
+	    !lm_cadr_chaos_init(&rig.chaos, &rig.memory, &rig.label, NULL, &(lm_cadr_chaos_host_t){.transmit = NULL}))
 		fail("the machine refuses to power on", "");
 	rig.bus = lm_cadr_memory_bus(&rig.memory);
 	rig.core = (lm_state_core_t){.cpu = &rig.cpu, .measure = &rig.measure, .memory = &rig.memory,

@@ -44,6 +44,8 @@
 #include <stdint.h>
 
 #include "lm/cadr_memory.h"
+#include "lm/disk.h"
+#include "lm/site.h"
 
 /* The length of each buffer in 16-bit words (device contract 2.1; 4096 decimal). */
 #define LM_CADR_CHAOS_BUFFER_WORDS 010000u
@@ -106,13 +108,17 @@ typedef struct lm_cadr_chaos {
 } lm_cadr_chaos_t;
 
 /*
- * Powers on the interface with host_address as its address and attaches
- * it to memory's Chaosnet slot. False, with nothing attached, when an
- * argument is NULL or host_address is wider than 16 bits. The host
- * service is copied; chaos and memory must outlive the attachment.
+ * Powers on the interface and attaches it to memory's Chaosnet slot. The
+ * interface's address is the host address of site, or with site NULL of
+ * the site whose host name is label's pack name, or of MIT's when no site
+ * has that name (docs/worlds.md 3.3): the pack name is compared, never
+ * read as an address. This and a state image load are the only ways the
+ * address is set. False, with nothing attached, when chaos, memory, label
+ * or host is NULL. The host service is copied; chaos and memory must
+ * outlive the attachment.
  */
-bool lm_cadr_chaos_init(lm_cadr_chaos_t *chaos, lm_cadr_memory_t *memory, uint32_t host_address,
-                        const lm_cadr_chaos_host_t *host);
+bool lm_cadr_chaos_init(lm_cadr_chaos_t *chaos, lm_cadr_memory_t *memory, const lm_disk_label_t *label,
+                        const lm_site_t *site, const lm_cadr_chaos_host_t *host);
 
 /* What happened to a packet the host offered. */
 typedef enum lm_cadr_chaos_offer {

@@ -40,13 +40,16 @@ typedef struct guest_packet {
 /* The peer every test uses (static: it is about 1 MiB). */
 extern lm_peer_t test_peer;
 
+/* The configuration lm_peer_site_config() fills from GUEST_ADDRESS: MIT-OZ at zone 5. */
+lm_peer_config_t peer_mit_config(void);
+
 /* A deterministic peer with start time start, or none when has_start is false. */
 lm_peer_t *peer_deterministic(bool has_start, uint64_t start);
 
 /* An interactive peer whose time of day is always 0. */
 lm_peer_t *peer_interactive(void);
 
-/* Builds packet's words with the trailer (hardware destination 3060); returns the count. */
+/* Builds packet's words, from test_peer's guest to test_peer, with the trailer; returns the count. */
 uint32_t guest_build(uint32_t *words, const guest_packet_t *packet);
 
 /* Builds and queues packet at vtime. */

@@ -32,13 +32,19 @@
 
 #include "lm/cadr.h"
 #include "lm/cadr_tv.h"
+#include "lm/site.h"
 #include "lm/state_core.h"
 #include "measure.h"
 
 typedef struct lm_micro_machine lm_micro_machine_t;
 
-/* NULL with error set when the PROM image or the disk image is refused. */
-lm_micro_machine_t *lm_micro_machine_power_on(const char *prom_path, const char *disk_path,
+/*
+ * Powers the machine on with the PROM and the disk attached. The Chaosnet
+ * interface takes site's address, or with site NULL the address of the
+ * site the disk's pack name selects (lm_cadr_chaos_init). NULL with error
+ * set when the PROM image or the disk image is refused.
+ */
+lm_micro_machine_t *lm_micro_machine_power_on(const char *prom_path, const char *disk_path, const lm_site_t *site,
                                               char *error, size_t size);
 void lm_micro_machine_free(lm_micro_machine_t *vm);
 
@@ -75,8 +81,9 @@ typedef struct lm_micro_peer_options {
 } lm_micro_peer_options_t;
 
 /*
- * Attaches the Chaosnet peer (docs/chaosnet-peer.md 3.1) at MIT-OZ's
- * address, serving the release pack at o->pack, read whole into memory
+ * Attaches the Chaosnet peer (docs/chaosnet-peer.md 3.1) as the server
+ * of the site whose host has the interface's address (lm_peer_site_config),
+ * serving the release pack at o->pack, read whole into memory
  * and checked (lm_pack_open), at /tree/. Its TIME answer follows the
  * machine's time: under interactive time the host's clock, read at each
  * request; under deterministic time o->start_time plus the virtual
@@ -93,13 +100,24 @@ typedef struct lm_micro_peer_options {
  * each boundary. Attach after lm_micro_machine_set_interactive and any
  * load, and before any log: with the peer the log is a continuation
  * script (lm_micro_machine_continue), which may hold no packets, since
- * the peer is the run's only packet source (3.1). False with error set,
- * nothing attached, when the machine has a peer or a log already, a start
+ * the peer is the run's only packet source (3.1).
+ *
+ * LM_MICRO_PEER_ISOLATED, error naming the address, when no site has the
+ * interface's address (a state image saved with other settings): the
+ * machine runs on without a peer (docs/worlds.md 4). LM_MICRO_PEER_REFUSED
+ * with error set when the machine has a peer or a log already, a start
  * time is given under interactive time or missing where needed, or the
- * pack, an upload or the directory is refused.
+ * pack, an upload or the directory is refused. Either way nothing is
+ * attached.
  */
-bool lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options_t *o, char *error,
-                                  size_t size);
+typedef enum lm_micro_peer_attach {
+	LM_MICRO_PEER_ATTACHED,
+	LM_MICRO_PEER_ISOLATED,
+	LM_MICRO_PEER_REFUSED,
+} lm_micro_peer_attach_t;
+
+lm_micro_peer_attach_t lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options_t *o,
+                                                    char *error, size_t size);
 /*
  * Reads the event log at path, as lm_micro_machine_replay does, as a
  * continuation script for a machine with the peer attached

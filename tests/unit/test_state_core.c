@@ -102,7 +102,7 @@ rig_power_on(uint32_t frames, uint32_t capacity, const lm_file_bytes_t *image)
 	    !lm_cadr_disk_init(&rig.disk, &rig.memory, &store) ||
 	    !lm_cadr_iob_init(&rig.iob, &rig.cpu, &rig.memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
 	    !lm_cadr_tv_init(&rig.tv, &rig.memory) ||
-	    !lm_cadr_chaos_init(&rig.chaos, &rig.memory, 1, &(lm_cadr_chaos_host_t){.transmit = NULL}) ||
+	    !lm_cadr_chaos_init(&rig.chaos, &rig.memory, &rig.label, NULL, &(lm_cadr_chaos_host_t){.transmit = NULL}) ||
 	    lm_state_image_read(image->bytes, image->size, &(lm_state_bounds_t){LIMIT, 4, DISK_BLOCKS}, &view) !=
 	        LM_STATE_OK)
 		return false;
@@ -538,7 +538,7 @@ LM_TEST(state_cut_at_every_step_agrees_from_power_on)
 		LM_CHECK(false);
 		return;
 	}
-	vm = lm_micro_machine_power_on(PROM, path, error, sizeof error);
+	vm = lm_micro_machine_power_on(PROM, path, NULL, error, sizeof error);
 	if (vm == NULL)
 		fprintf(stderr, "power-on: %s\n", error);
 	LM_CHECK(vm != NULL);

@@ -38,6 +38,7 @@
 #include <stddef.h>
 
 #include "lm/chaos_check.h"
+#include "lm/site.h"
 
 #define LOW_16 UINT32_C(0177777)
 #define SLOT_BITS 0177u   /* an index's slot, bits 6-0 (section 3.5) */
@@ -636,6 +637,21 @@ downloads_valid(const lm_peer_config_t *config)
 	       l.session_bytes <= max.session_bytes;
 }
 
+/*
+ * Whether config's addresses and zone are a site's: the guest at its
+ * host's address, the peer at its server's, dates at its zone, as
+ * lm_peer_site_config() fills them. The table holds only nonzero 16-bit
+ * addresses and a server apart from its host (tools/gen-sites).
+ */
+static bool
+site_config(const lm_peer_config_t *config)
+{
+	const lm_site_t *site = lm_site_find_host_address(config->guest_address);
+
+	return site != NULL && config->address == lm_site_server_address(site) &&
+	       config->zone == lm_site_zone(site);
+}
+
 bool
 lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config_in)
 {
@@ -646,8 +662,7 @@ lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config_in)
 		return false;
 	/* A copy: config_in may be peer's own configuration, which the clearing below erases. */
 	local = *config_in;
-	if (config->address == 0 || config->address > LOW_16 || config->guest_address == 0 ||
-	    config->guest_address > LOW_16 || config->address == config->guest_address)
+	if (!site_config(config))
 		return false;
 	switch (config->time_mode) {
 	case LM_PEER_TIME_INTERACTIVE:
@@ -671,6 +686,19 @@ lm_peer_init(lm_peer_t *peer, const lm_peer_config_t *config_in)
 	__builtin_memset(peer, 0, sizeof(*peer));
 	peer->config = local;
 	return true;
+}
+
+const lm_site_t *
+lm_peer_site_config(lm_peer_config_t *config, uint32_t interface_address)
+{
+	const lm_site_t *site = lm_site_find_host_address(interface_address);
+
+	if (config == NULL || site == NULL)
+		return NULL;
+	config->address = lm_site_server_address(site);
+	config->guest_address = interface_address;
+	config->zone = lm_site_zone(site);
+	return site;
 }
 
 lm_peer_receive_t

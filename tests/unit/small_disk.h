@@ -22,8 +22,12 @@
 
 /*
  * Writes the image to a new temporary file and names it in path; on
- * failure no file is left behind. The caller unlinks it.
+ * failure no file is left behind. The caller unlinks it. The label's pack
+ * name is empty, which no site has.
  */
 bool lm_test_small_disk(char *path, size_t size);
+
+/* The same with the label's 32-byte pack-name field holding the length (at most 32) bytes of pack_name. */
+bool lm_test_small_disk_named(char *path, size_t size, const char *pack_name, size_t length);
 
 #endif

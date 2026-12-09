@@ -21,6 +21,8 @@
 #include "peer_host.h"
 #include "tv_dump.h"
 #include "lm/peer.h"
+#include "lm/site.h"
+#include "lm/site_table.h"
 #include "lm/upload.h"
 
 /*
@@ -166,7 +168,7 @@ lm_micro_record_main(const lm_cli_args_t *args)
 	    o.steps == 0 || o.start > UINT64_MAX - o.steps) {
 		return LM_EXIT_USAGE;
 	}
-	vm = lm_micro_machine_power_on(args->operands[0], args->operands[1], error, sizeof error);
+	vm = lm_micro_machine_power_on(args->operands[0], args->operands[1], NULL, error, sizeof error);
 	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
 		fprintf(stderr, "lm micro-record: %s\n", error);
 		lm_micro_machine_free(vm);
@@ -268,6 +270,7 @@ typedef struct boot_options {
 	uint32_t download_limit;   /* 0: section 10's */
 	const char *record;  /* NULL: the delivered inputs are not recorded */
 	const char *disk_out; /* NULL: the disk is not saved at the stop */
+	const lm_site_t *site; /* NULL: the site the disk's pack name selects */
 	const char *prom, *disk;
 } boot_options_t;
 
@@ -402,6 +405,14 @@ take_boot_option(boot_options_t *o, const lm_cli_option_t *option)
 			return false;
 		o->has_start_time = true;
 		return true;
+	case LM_BOOT_OPT_SITE:
+		if (o->site != NULL)
+			return false;
+		if ((o->site = lm_site_find_name(value)) == NULL) {
+			fprintf(stderr, "lm boot: --site %s: no such site; the sites are %s\n", value, LM_SITE_NAMES);
+			return false;
+		}
+		return true;
 	case LM_BOOT_OPT_UPLOAD:
 		if (o->nuploads == LM_UPLOAD_FILES_MAX) {
 			fprintf(stderr, "lm boot: %s: refused: %s\n", value, lm_upload_strerror(LM_UPLOAD_TOO_MANY));
@@ -425,6 +436,9 @@ take_boot_option(boot_options_t *o, const lm_cli_option_t *option)
  * --boundaries (--save-state saves the stop itself), saves it at boundary
  * B on the way. --measure OUT writes the H18 count, total and by executing
  * address, and the H19 histogram at the stop. No two output files share a path.
+ * --site NAME, which must name a site and is refused with --load-state
+ * (the image holds the interface's address), replaces the site the
+ * disk's pack name selects (docs/worlds.md 3.7).
  */
 static bool
 parse_boot_options(const lm_cli_args_t *args, boot_options_t *o)
@@ -433,6 +447,10 @@ parse_boot_options(const lm_cli_args_t *args, boot_options_t *o)
 	for (size_t i = 0; i < args->noptions; i++)
 		if (!take_boot_option(o, &args->options[i]))
 			return false;
+	if (o->site != NULL && o->load != NULL) {
+		fprintf(stderr, "lm boot: --site with --load-state: the image carries the interface's address\n");
+		return false;
+	}
 	if (args->noperands != 2 || (o->steps == 0 && o->boundaries == 0) ||
 	    (o->interactive && (o->events != NULL || o->has_start_time || o->record != NULL)) ||
 	    (o->pack == NULL && (o->has_start_time || o->peer_trace || o->nuploads > 0 || o->download_dir != NULL)) ||
@@ -586,7 +604,7 @@ lm_boot_main(const lm_cli_args_t *args)
 	if (!parse_boot_options(args, &o)) {
 		return LM_EXIT_USAGE;
 	}
-	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
+	vm = lm_micro_machine_power_on(o.prom, o.disk, o.site, error, sizeof error);
 	/*
 	 * Without the peer the log is replayed before the load, which sets its
 	 * position to the image's count and refuses a log that does not fit it.
@@ -604,20 +622,31 @@ lm_boot_main(const lm_cli_args_t *args)
 		lm_micro_machine_free(vm);
 		return 2;
 	}
-	/* After the replay and the time, which the peer's attachment checks and follows. */
-	if (o.pack != NULL &&
-	    !lm_micro_machine_attach_peer(vm,
-	                                  &(lm_micro_peer_options_t){.pack = o.pack,
-	                                                             .has_start_time = o.has_start_time,
-	                                                             .start_time = o.start_time,
-	                                                             .uploads = o.uploads,
-	                                                             .nuploads = o.nuploads,
-	                                                             .download_dir = o.download_dir,
-	                                                             .download_limit = o.download_limit},
-	                                  error, sizeof error)) {
-		fprintf(stderr, "lm boot: %s\n", error);
-		lm_micro_machine_free(vm);
-		return 2;
+	/*
+	 * After the replay and the time, which the peer's attachment checks and
+	 * follows. A machine whose interface address no site has runs isolated
+	 * (docs/worlds.md 4): the refusal is reported and the run goes on.
+	 */
+	if (o.pack != NULL) {
+		lm_micro_peer_options_t peer = {.pack = o.pack,
+		                                .has_start_time = o.has_start_time,
+		                                .start_time = o.start_time,
+		                                .uploads = o.uploads,
+		                                .nuploads = o.nuploads,
+		                                .download_dir = o.download_dir,
+		                                .download_limit = o.download_limit};
+
+		switch (lm_micro_machine_attach_peer(vm, &peer, error, sizeof error)) {
+		case LM_MICRO_PEER_ATTACHED:
+			break;
+		case LM_MICRO_PEER_ISOLATED:
+			fprintf(stderr, "lm boot: %s; the machine runs isolated\n", error);
+			break;
+		case LM_MICRO_PEER_REFUSED:
+			fprintf(stderr, "lm boot: %s\n", error);
+			lm_micro_machine_free(vm);
+			return 2;
+		}
 	}
 	/* With the peer the log is a continuation script, read from its start after the load. */
 	if (o.events != NULL && o.pack != NULL && !lm_micro_machine_continue(vm, o.events, error, sizeof error)) {

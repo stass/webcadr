@@ -169,7 +169,7 @@ lm_trace_main(const lm_cli_args_t *args)
 	if (!parse_options(args, &o)) {
 		return LM_EXIT_USAGE;
 	}
-	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof(error))) == NULL ||
+	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, NULL, error, sizeof(error))) == NULL ||
 	    (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
 		fprintf(stderr, "lm trace: %s\n", error);
 		lm_micro_machine_free(vm);

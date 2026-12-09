@@ -6,6 +6,7 @@ require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
+require_relative "../../tools/lib/lm/state_samples"
 
 # lm dev micro-record and lm dev micro-compare on the committed PROM fixture,
 # without the reference. The disk controller attaches the disk image by
@@ -116,6 +117,82 @@ class TestLmMicro < Minitest::Test
   def boot_command(options) = options.intersect?(DEV_BOOT_OPTIONS) ? %w[dev boot] : %w[boot]
 
   def boot(dir, *options) = lm(*boot_command(options), *options, PROM, disk(dir))
+
+  # A T-80 label whose current microload and band are partitions MCR1 and
+  # LOD1, as a saved state image needs, with pack name pack_name; the rest
+  # of the pack zero.
+  def band_disk(dir, pack_name: "")
+    File.join(dir, "band.img").tap do |path|
+      label = Array.new(256, 0)
+      label[0, 8] = ["LABL".unpack1("V"), 1, *T80.values, T80[:heads] * T80[:blocks_per_track],
+                     "MCR1".unpack1("V"), "LOD1".unpack1("V")]
+      label[128, 2] = [2, 7]
+      label[130, 3] = ["MCR1".unpack1("V"), 10, 4]
+      label[137, 3] = ["LOD1".unpack1("V"), 20, 8]
+      block = label.pack("V*")
+      File.open(path, "wb") do |f|
+        f.write(block.byteslice(0, 64) + pack_name.b.ljust(32, "\0") + block.byteslice(96..))
+        f.truncate(T80.values.reduce(:*) * 1024)
+      end
+    end
+  end
+
+  # A pack of no files, for a run with the peer attached.
+  def empty_pack(dir) = File.join(dir, "empty.pack").tap { File.binwrite(_1, ["LMPK", 2, 0, 0, 0].pack("a4V4")) }
+
+  STATE_MODEL = ::LM::StateLayout.load(File.expand_path("../../profiles/100", __dir__))
+
+  # The state image at path as its sections, the 32-byte header and END dropped.
+  def state_image(path)
+    bytes = File.binread(path)
+    sections = []
+    at = 32
+    while at < bytes.bytesize
+      tag, _, length = bytes.unpack("Z4VQ<", offset: at)
+      sections << [tag, bytes.byteslice(at + 16, length)] unless tag == "END"
+      at += 16 + length
+    end
+    ::LM::StateSamples::Image.new(STATE_MODEL, sections)
+  end
+
+  def interface_address(image) =
+    image.payload("DEVS").unpack1("V", offset: image.devs_offset("CHAO", "host_address"))
+
+  # The site of the interface's address is printed with the peer's
+  # configuration and saved with the state: --site AMS gives 4401.
+  def test_boot_site_sets_the_interfaces_address
+    Dir.mktmpdir do |dir|
+      image = File.join(dir, "ams.lmstate")
+      _, err, status = lm("boot", "--steps", "10", "--site", "AMS", "--peer-pack", empty_pack(dir),
+                          "--save-state", image, PROM, band_disk(dir))
+      assert status.success?, err
+      assert_equal ["site AMS 4401 4403"], err.lines(chomp: true).grep(/\Asite /)
+      assert_equal 0o4401, interface_address(state_image(image))
+      _, err, status = lm("boot", "--steps", "10", "--peer-pack", empty_pack(dir), PROM, band_disk(dir))
+      assert status.success?, err
+      assert_equal ["site MIT 3050 3060"], err.lines(chomp: true).grep(/\Asite /)
+    end
+  end
+
+  # An image saved with an interface address no site has (4402) loads and
+  # runs isolated: the peer is refused with the address, and the run goes on
+  # (docs/worlds.md 4).
+  def test_boot_runs_isolated_when_no_site_has_the_saved_interfaces_address
+    Dir.mktmpdir do |dir|
+      saved = File.join(dir, "ams.lmstate")
+      _, err, status = lm("boot", "--steps", "10", "--site", "AMS", "--save-state", saved, PROM, band_disk(dir))
+      assert status.success?, err
+      image = state_image(saved)
+      other = File.join(dir, "other.lmstate")
+      File.binwrite(other, image.set_devs("CHAO", "host_address", 0o4402).bytes)
+      out, err, status = lm("boot", "--load-state", other, "--steps", "10", "--peer-pack", empty_pack(dir),
+                            PROM, band_disk(dir))
+      assert_equal 0, status.exitstatus, err
+      assert_match(/\Astop BUDGET: /, out)
+      assert_match(/no site has the interface's address 4402: the peer is refused/, err)
+      assert_empty err.lines.grep(/\A(site|pack) /)
+    end
+  end
 
   def test_boot_runs_its_budget_and_dumps_an_owner_only_screen
     Dir.mktmpdir do |dir|
@@ -420,11 +497,13 @@ class TestLmMicro < Minitest::Test
        %w[--steps 1 --save-state-at 5x:a], %w[--steps 1 --save-state-at 5:a --save-state-at 5:b],
        %w[--boundaries 4 --save-state-at 5:a], %w[--boundaries 5 --save-state-at 5:a],
        %w[--steps 1 --save-state-at 1:a --save-state-at 2:a], %w[--steps 1 --save-state a --save-state-at 1:a],
-       %w[--steps 1 --save-state-at 1:a --save-state a]].each do |options|
+       %w[--steps 1 --save-state-at 1:a --save-state a], %w[--steps 1 --site XYZ], %w[--steps 1 --site mit],
+       %w[--steps 1 --site MIT --site AMS], %w[--steps 1 --site AMS --load-state a]].each do |options|
         _, err, status = boot(dir, *options)
         assert_equal 2, status.exitstatus, options.join(" ")
         assert_match(/^usage: lm (dev )?boot/, err)
       end
+      assert_match(/--site XYZ: no such site; the sites are MIT, AMS/, boot(dir, "--steps", "1", "--site", "XYZ")[1])
       assert_equal 2, lm("boot", "--steps", "1", PROM)[2].exitstatus
       assert_equal 2, lm("boot", "--steps", "1", "--screen")[2].exitstatus
       _, err, status = lm("boot", "--steps", "1", disk(dir), disk(dir))

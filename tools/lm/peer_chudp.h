@@ -61,6 +61,7 @@ typedef enum lm_peer_option {
 	LM_PEER_OPT_BRIDGEPORT_LOCAL,
 	LM_PEER_OPT_SECONDS,
 	LM_PEER_OPT_PEER_TRACE,
+	LM_PEER_OPT_SITE,
 } lm_peer_option_t;
 
 /* lm peer --chudp --peer-pack PACK [OPTIONS] */

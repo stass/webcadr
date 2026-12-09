@@ -327,6 +327,28 @@ LM_TEST(peer_file_qfasl_and_characters_flags_and_the_date_at_utc_minus_5)
 	LM_CHECK(reads == 0);
 }
 
+/*
+ * One modification time, 1987-01-01 00:00 GMT, written six hours apart by
+ * a peer configured from 3050, at MIT's zone 5, and from 4401, at AMS's
+ * zone -1 (section 5.3; docs/worlds.md 3.3).
+ */
+LM_TEST(peer_file_dates_are_written_at_the_configured_zone)
+{
+	lm_peer_config_t config = {.time_mode = LM_PEER_TIME_DETERMINISTIC};
+	session_t s;
+
+	LM_CHECK(lm_peer_site_config(&config, 03050u) != NULL && lm_peer_init(&test_peer, &config));
+	s = session_on(&test_peer, &mem_store);
+	command(&s, "T0001  OPEN PROBE CHARACTER\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_is(&s, "T0001  OPEN 12/31/86 19:00:00 11 NIL T LISPM\215/tree/file/fs.lisp\215"));
+
+	LM_CHECK(lm_peer_site_config(&config, 04401u) != NULL && config.zone == -1);
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	s = session_on(&test_peer, &mem_store);
+	command(&s, "T0001  OPEN PROBE CHARACTER\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_is(&s, "T0001  OPEN 01/01/87 01:00:00 11 NIL T LISPM\215/tree/file/fs.lisp\215"));
+}
+
 LM_TEST(peer_file_read_character_translates_by_the_table)
 {
 	session_t s = session_open();
@@ -1053,9 +1075,14 @@ static const lm_sink_t test_sink = {.begin = sk_begin, .append = sk_append, .fin
 static lm_peer_config_t
 writing_config(lm_peer_download_limits_t limits)
 {
-	return (lm_peer_config_t){.address = OZ_ADDRESS, .guest_address = GUEST_ADDRESS,
-	                          .time_mode = LM_PEER_TIME_DETERMINISTIC, .has_start_time = true,
-	                          .start_time = WRITE_START, .sink = &test_sink, .limits = limits};
+	lm_peer_config_t config = peer_mit_config();
+
+	config.time_mode = LM_PEER_TIME_DETERMINISTIC;
+	config.has_start_time = true;
+	config.start_time = WRITE_START;
+	config.sink = &test_sink;
+	config.limits = limits;
+	return config;
 }
 
 /* A session whose peer has the test's sink with limits, its data connection open. */
@@ -1221,6 +1248,30 @@ LM_TEST(peer_write_binary_elements_go_in_byte_order_and_close_counts_elements)
 	command(&s, "T0004 O0001 CLOSE");
 	LM_CHECK(reply_is(&s, "T0004 O0001 CLOSE " WRITE_DATE " 2\215/download/b.qfasl\215"));
 	LM_CHECK(sk.n == 4 && memcmp(sk.bytes, data, 4) == 0 && sk.finishes == 1);
+}
+
+/*
+ * A write's OPEN and CLOSE replies give the time of day at the configured
+ * zone: WRITE_START, 2026-12-03 00:00 GMT, at AMS's zone -1 (from 4401).
+ */
+LM_TEST(peer_write_replies_give_the_time_of_day_at_the_configured_zone)
+{
+	lm_peer_config_t config = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	static const uint8_t data[] = {'a'};
+	session_t s;
+
+	LM_CHECK(lm_peer_site_config(&config, 04401u) != NULL && config.zone == -1);
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	sk = (test_sink_t){0};
+	s = session_on(&test_peer, &mem_store);
+	data_connection(&s, 5);
+	command(&s, OPEN_NOTES);
+	LM_CHECK(reply_is(&s, "T0003 O0001 OPEN 12/03/26 01:00:00 0 NIL T LISPM\215/download/notes.text\215"));
+	send_data(&s, 0200, 101, data, sizeof(data));
+	send_data(&s, 014, 102, NULL, 0);
+	command(&s, "T0004 O0001 CLOSE");
+	LM_CHECK(reply_is(&s, "T0004 O0001 CLOSE 12/03/26 01:00:00 1\215/download/notes.text\215"));
+	LM_CHECK(sk.finishes == 1);
 }
 
 /* Each failure discards the file and loses the data connection; CLOSE then names no handle. */
@@ -1698,6 +1749,59 @@ LM_TEST(peer_dir_lists_top_level_files_and_directories_in_table_order)
 	dir_insert(2, (dir_entry_t){"doc/second", T87, 9, true});
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"), TREE_LISTING) == 0);
 	LM_CHECK(dir_reads == 0);
+}
+
+/* A deterministic peer configured from interface_address, without a start time. */
+static lm_peer_t *
+peer_at(uint32_t interface_address)
+{
+	lm_peer_config_t config = {.time_mode = LM_PEER_TIME_DETERMINISTIC};
+
+	LM_CHECK(lm_peer_site_config(&config, interface_address) != NULL);
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	return &test_peer;
+}
+
+/* TREE's top level from a peer at AMS's zone -1: T86 and T87 six hours later than at MIT's 5. */
+LM_TEST(peer_dir_dates_are_written_at_the_configured_zone)
+{
+	session_t s = dir_session(peer_at(04401u));
+
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"),
+	                HEADER FILE8("/tree/a.lisp", "01/01/87 01:00:00", "10")
+	                    DIRECTORY_RECORD("/tree/doc", "01/01/87 01:00:00")
+	                        DIRECTORY_RECORD("/tree/file", "01/02/87 02:01:01")
+	                            DIRECTORY_RECORD("/tree/net", "01/01/87 01:00:00")) == 0);
+}
+
+/*
+ * A store's last time, 2099-12-31 23:59:59 GMT, and any later one, is
+ * written in the century at every zone: at MIT's 5 hours before it, at
+ * AMS's -1 as itself, the local date clamped to its last second.
+ */
+LM_TEST(peer_dir_dates_stay_in_the_century_at_the_store_time_limit)
+{
+	static const struct {
+		uint32_t interface_address;
+		uint64_t mtime;
+		const char *date;
+	} cases[] = {
+		{03050u, LM_STORE_MTIME_LIMIT - 1u, "12/31/99 18:59:59"},
+		{04401u, LM_STORE_MTIME_LIMIT - 1u, "12/31/99 23:59:59"},
+		{04401u, LM_STORE_MTIME_LIMIT - 3600u, "12/31/99 23:59:59"},
+		{04401u, LM_STORE_MTIME_LIMIT - 3601u, "12/31/99 23:59:59"},
+		{04401u, LM_STORE_MTIME_LIMIT - 3602u, "12/31/99 23:59:58"},
+		{04401u, UINT64_C(1) << 40, "12/31/99 23:59:59"},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		session_t s = dir_session(peer_at(cases[i].interface_address));
+		char record[100];
+
+		dir_table[0].mtime = cases[i].mtime;
+		snprintf(record, sizeof record, "/tree/a.lisp" R "BYTE-SIZE 8" R "CREATION-DATE %s", cases[i].date);
+		LM_CHECK(lists(listing_of(&s, "DIRECTORY\215/tree/*\215"), record));
+	}
 }
 
 LM_TEST(peer_dir_file_records_give_byte_size_date_and_length_in_open_units)

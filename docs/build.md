@@ -698,6 +698,7 @@ lands.
 | `src/isa/`, `src/image/` | `make check-unit` with the affected tests | `make check` |
 | `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run, `make check-t1` |
 | `src/peer/`, `include/lm/peer.h` | `lm-tests` with the affected `peer_...` tests | `make check`, a `fuzz-peer` run |
+| `profiles/sites.json`, `tools/gen-sites`, `src/core/site.c` | `make generate`, `ruby tests/tools/test_gen_sites.rb`, `lm-tests site_... micro_machine_... peer_file_...` | `make check` |
 | `src/aot/`, `tools/gen-t1-abi`, `tools/lm/compile.c` | `make generate`, `lm-tests aot_...`, `ruby tests/tools/test_t1_abi.rb`, `LM=build/native/lm ruby tests/integration/test_lm_compile.rb`, `make check-wasm` | `make check`, `make t1-module`, a `fuzz-aot` run |
 | `src/host/wasm.c`, `src/host/wasm-imports.txt`, `tools/wasm-boot.mjs`, `web/core.ts` | `make check-wasm`, `make check-web`, `make check-g2w` | `make check`, `make check-g2w`, `make check-web-screen` |
 | `web/` | `make check-web` | `make check`, `make check-web-screen`, `make check-web-browser` |

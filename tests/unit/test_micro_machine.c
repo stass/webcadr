@@ -83,7 +83,7 @@ LM_TEST(micro_machine_overlay_holds_a_write_to_every_block)
 		LM_CHECK(false);
 		return;
 	}
-	vm = lm_micro_machine_power_on(PROM, path, error, sizeof error);
+	vm = lm_micro_machine_power_on(PROM, path, NULL, error, sizeof error);
 	unlink(path);
 	LM_CHECK(vm != NULL);
 	if (vm == NULL)
@@ -220,7 +220,7 @@ LM_TEST(micro_machine_measure_counts_from_its_start)
 		LM_CHECK(false);
 		return;
 	}
-	vm = lm_micro_machine_power_on(PROM, path, error, sizeof error);
+	vm = lm_micro_machine_power_on(PROM, path, NULL, error, sizeof error);
 	unlink(path);
 	LM_CHECK(vm != NULL);
 	if (vm == NULL)
@@ -294,7 +294,7 @@ save_counted_image(const char *disk, char *image, size_t size)
 
 	if (!make_file(image, size, NULL, 0))
 		return false;
-	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
 	if (vm != NULL && (core = lm_micro_machine_core(vm, error, sizeof error)) != NULL) {
 		core->cpu->counts.events_delivered = 3;
 		core->cpu->counts.icount = 10;
@@ -309,7 +309,7 @@ static lm_micro_machine_t *
 loaded(const char *disk, const char *image)
 {
 	char error[256];
-	lm_micro_machine_t *vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	lm_micro_machine_t *vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
 
 	LM_CHECK(vm != NULL && lm_micro_machine_load_state(vm, image, error, sizeof error));
 	return vm;
@@ -348,7 +348,7 @@ LM_TEST(micro_machine_refuses_a_log_that_does_not_fit_the_loaded_image)
 
 		error[0] = '\0';
 		LM_CHECK(make_text(log, sizeof log, cases[i].log));
-		vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+		vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
 		LM_CHECK(vm != NULL && lm_micro_machine_replay(vm, log, error, sizeof error));
 		LM_CHECK(vm != NULL && lm_micro_machine_load_state(vm, image, error, sizeof error) == cases[i].fits);
 		LM_CHECK(strstr(error, cases[i].message) != NULL);
@@ -380,7 +380,7 @@ LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
 		return;
 	}
 	vm = loaded(disk, image);
-	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error) == LM_MICRO_PEER_ATTACHED);
 	LM_CHECK(make_text(log, sizeof log, "9 key 0101\n12 key 0102\n"));
 	LM_CHECK(vm != NULL && !lm_micro_machine_continue(vm, log, error, sizeof error));
 	LM_CHECK(strstr(error, "event 0 (from 0) is due at 9, before the state image's icount 10") != NULL);
@@ -403,12 +403,12 @@ LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
 	lm_micro_machine_free(vm);
 
 	/* The two orders the rule has no meaning for: a peer after a replay, a load after the peer. */
-	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
+	vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
 	LM_CHECK(vm != NULL && lm_micro_machine_replay(vm, log, error, sizeof error));
-	LM_CHECK(vm != NULL && !lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error) == LM_MICRO_PEER_REFUSED);
 	lm_micro_machine_free(vm);
-	vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
-	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error));
+	vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
+	LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true}, error, sizeof error) == LM_MICRO_PEER_ATTACHED);
 	LM_CHECK(vm != NULL && !lm_micro_machine_load_state(vm, image, error, sizeof error));
 	LM_CHECK(strstr(error, "loaded before the peer is attached") != NULL);
 	unlink(log);
@@ -434,8 +434,8 @@ LM_TEST(micro_machine_reads_a_continuation_script_from_its_start)
 			                             .uploads = uploads, .nuploads = cases[i].upload ? 1u : 0u,
 			                             .download_dir = cases[i].download ? "/tmp" : NULL};
 
-			vm = lm_micro_machine_power_on(PROM, disk, error, sizeof error);
-			LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &o, error, sizeof error) == cases[i].attaches);
+			vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
+			LM_CHECK(vm != NULL && (lm_micro_machine_attach_peer(vm, &o, error, sizeof error) == LM_MICRO_PEER_ATTACHED) == cases[i].attaches);
 			LM_CHECK(cases[i].why == NULL || strstr(error, cases[i].why) != NULL);
 			lm_micro_machine_free(vm);
 		}
@@ -463,12 +463,101 @@ LM_TEST(micro_machine_attaches_a_fresh_peer_to_a_loaded_image)
 		lm_micro_machine_t *vm = loaded(disk, image);
 
 		LM_CHECK(vm != NULL && (!interactive || lm_micro_machine_set_interactive(vm)));
-		LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = !interactive}, error, sizeof error));
+		LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = !interactive}, error, sizeof error) == LM_MICRO_PEER_ATTACHED);
 		LM_CHECK(vm != NULL && lm_micro_machine_cadr(vm)->log_position == 3 &&
 		         lm_micro_machine_cadr(vm)->counts.events_delivered == 3);
 		lm_micro_machine_free(vm);
 	}
 	unlink(pack);
 	unlink(image);
+	unlink(disk);
+}
+
+/* The interface's address of a machine powered on from disk with site; 0 when it is refused. */
+static uint32_t
+interface_address(const char *disk, const lm_site_t *site)
+{
+	char error[256];
+	lm_micro_machine_t *vm = lm_micro_machine_power_on(PROM, disk, site, error, sizeof error);
+	lm_state_core_t *core = vm != NULL ? lm_micro_machine_core(vm, error, sizeof error) : NULL;
+	uint32_t address = core != NULL ? core->chaos->state.host_address : 0;
+
+	lm_micro_machine_free(vm);
+	return address;
+}
+
+/*
+ * Power-on (docs/worlds.md 3.3): the interface takes the address of the
+ * site whose host name is the disk label's pack name, read from the image
+ * with its trailing NULs dropped; MIT's for a 32-byte name no site has;
+ * and the given site's in place of the label's.
+ */
+LM_TEST(micro_machine_power_on_takes_the_address_of_the_disks_pack_name)
+{
+	char ams[1024], lower[1024], unknown[1024];
+
+	if (!lm_test_small_disk_named(ams, sizeof ams, "AMS-LISPM-1", 11) ||
+	    !lm_test_small_disk_named(lower, sizeof lower, "ams-lispm-1", 11) ||
+	    !lm_test_small_disk_named(unknown, sizeof unknown, "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", 32)) {
+		LM_CHECK(false);
+		return;
+	}
+	LM_CHECK(interface_address(ams, NULL) == 04401u);
+	LM_CHECK(interface_address(lower, NULL) == 04401u);
+	LM_CHECK(interface_address(unknown, NULL) == 03050u);
+	LM_CHECK(interface_address(ams, lm_site_find_name("MIT")) == 03050u);
+	LM_CHECK(interface_address(unknown, lm_site_find_name("AMS")) == 04401u);
+	unlink(ams);
+	unlink(lower);
+	unlink(unknown);
+}
+
+/*
+ * A state image carries the interface's address (worlds.md 3.3): one saved
+ * at 4401 loads as 4401 into a machine powered on at 3050, and the peer
+ * then takes AMS's addresses. One saved at 4402, which no site's host has,
+ * loads, and the peer is refused with the address.
+ */
+LM_TEST(micro_machine_state_image_keeps_the_interfaces_address_and_its_site)
+{
+	char disk[1024], image[1024], pack[1024], error[256];
+	const lm_site_t *ams = lm_site_find_name("AMS");
+	lm_micro_machine_t *vm;
+	lm_state_core_t *core;
+
+	if (!lm_test_small_disk(disk, sizeof disk) || !make_file(image, sizeof image, NULL, 0) ||
+	    !make_file(pack, sizeof pack, empty_pack, sizeof empty_pack)) {
+		LM_CHECK(false);
+		return;
+	}
+	for (int pass = 0; pass < 2; pass++) {
+		vm = lm_micro_machine_power_on(PROM, disk, ams, error, sizeof error);
+		core = vm != NULL ? lm_micro_machine_core(vm, error, sizeof error) : NULL;
+		LM_CHECK(core != NULL && core->chaos->state.host_address == 04401u);
+		if (core != NULL && pass == 1)
+			core->chaos->state.host_address = 04402u;
+		unlink(image);
+		LM_CHECK(vm != NULL && lm_micro_machine_save_state(vm, image, error, sizeof error));
+		lm_micro_machine_free(vm);
+
+		vm = lm_micro_machine_power_on(PROM, disk, NULL, error, sizeof error);
+		core = vm != NULL ? lm_micro_machine_core(vm, error, sizeof error) : NULL;
+		LM_CHECK(core != NULL && core->chaos->state.host_address == 03050u);
+		LM_CHECK(vm != NULL && lm_micro_machine_load_state(vm, image, error, sizeof error));
+		LM_CHECK(core != NULL && core->chaos->state.host_address == (pass == 0 ? 04401u : 04402u));
+		if (pass == 0) {
+			LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(
+			                           vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true},
+			                           error, sizeof error) == LM_MICRO_PEER_ATTACHED);
+		} else {
+			LM_CHECK(vm != NULL && lm_micro_machine_attach_peer(
+			                           vm, &(lm_micro_peer_options_t){.pack = pack, .has_start_time = true},
+			                           error, sizeof error) == LM_MICRO_PEER_ISOLATED);
+			LM_CHECK(strstr(error, "no site has the interface's address 4402") != NULL);
+		}
+		lm_micro_machine_free(vm);
+	}
+	unlink(image);
+	unlink(pack);
 	unlink(disk);
 }

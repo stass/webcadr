@@ -146,10 +146,9 @@ LM_WASM_EXPORT("lm_t1_retire") int32_t lm_wasm_t1_retire(void);
 LM_WASM_EXPORT("lm_t1_state_digest") const uint8_t *lm_wasm_t1_state_digest(void);
 LM_WASM_EXPORT("lm_t1_compiled_steps") uint64_t lm_wasm_t1_compiled_steps(void);
 
-/* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
+/* The reference's memory, 2048K words, as lm boot configures it. */
 #define MEMORY_FRAMES 8192u
 #define FRAME_WORDS 256u
-#define CHAOS_HOST_ADDRESS 03050u
 
 #define WASM_PAGE_BYTES 65536u
 
@@ -313,6 +312,20 @@ decimal(uint64_t v, char out[21])
 	return out;
 }
 
+/* A 16-bit v in octal, as Chaosnet addresses are written, in out; returns out. */
+static const char *
+octal16(uint32_t v, char out[7])
+{
+	size_t k = 6;
+
+	out[k] = '\0';
+	do {
+		out[--k] = (char)('0' + (v & 7u));
+		v >>= 3;
+	} while (v != 0 && k > 0);
+	return out + k;
+}
+
 static int
 base_read(void *ctx, uint32_t block, uint32_t count, void *dst)
 {
@@ -464,7 +477,7 @@ assemble(wasm_machine_t *v, size_t prom_count, uint32_t disk_blocks, const uint8
 	v->m.deterministic = true;
 	if (!lm_cadr_iob_init(&v->iob, &v->m, &v->memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
 	    !lm_cadr_tv_init(&v->tv, &v->memory) ||
-	    !lm_cadr_chaos_init(&v->chaos, &v->memory, CHAOS_HOST_ADDRESS,
+	    !lm_cadr_chaos_init(&v->chaos, &v->memory, &v->label, NULL,
 	                        &(lm_cadr_chaos_host_t){.transmit = NULL}))
 		return fail("the device models refuse to attach", "");
 	v->bus = lm_cadr_memory_bus(&v->memory);
@@ -1026,7 +1039,8 @@ static const lm_sink_t browser_sink = {
  * each fetch (lm_pack_next_fetch). The peer answers TIME with the host's
  * time of day (lm_host.time_of_day), so it needs interactive time; it
  * attaches after any load (lm_load_state is refused from then on) and
- * takes the interface's address as the guest's. It also serves an empty
+ * takes its addresses and zone from the site whose host is at the
+ * interface's address (lm_peer_site_config). It also serves an empty
  * upload store at /upload/ (lm_upload) and writes /download/ to the
  * host's sink (lm_host.download_*). One attempt per machine
  * past the arguments' checks, whatever its result, since nothing
@@ -1036,8 +1050,7 @@ static const lm_sink_t browser_sink = {
 bool
 lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 {
-	lm_peer_config_t config = {.address = LM_PEER_OZ_ADDRESS,
-	                           .time_mode = LM_PEER_TIME_INTERACTIVE,
+	lm_peer_config_t config = {.time_mode = LM_PEER_TIME_INTERACTIVE,
 	                           .time_of_day = host_time_of_day,
 	                           .sink = &browser_sink,
 	                           .limits = LM_PEER_DOWNLOAD_LIMITS};
@@ -1047,12 +1060,15 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 	lm_upload_t *uploads;
 	uint8_t *copy, *buffer;
 	uint32_t bad;
-	char number[21];
+	char number[21], address[7];
 
 	if (vm == NULL)
 		return fail("no machine", "");
 	if (vm->peer_tried)
 		return fail("a machine attaches its peer once", "");
+	/* The interface's address, which a loaded image may have restored, selects the site. */
+	if (lm_peer_site_config(&config, vm->chaos.state.host_address) == NULL)
+		return fail("no site has the interface's address ", octal16(vm->chaos.state.host_address, address));
 	if (vm->m.deterministic)
 		return fail("the browser's peer fetches the pack lazily, which needs interactive time", "");
 	if (!in_memory(index, index_size))
@@ -1077,7 +1093,6 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 		return fail_at("the pack's index is refused at entry ", decimal(bad, number),
 		               lm_pack_strerror(refused));
 	}
-	config.guest_address = vm->chaos.state.host_address;
 	lm_upload_open(uploads);
 	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &pack->store) ||
 	    !lm_peer_mount(peer, LM_PEER_MOUNT_UPLOAD, &uploads->store))

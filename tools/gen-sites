@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C table of sites (docs/worlds.md 3.1,
+# tools/lib/lm/gen/site_table.rb) from the sites file.
+#
+#   tools/gen-sites profiles/sites.json > include/lm/site_table.h
+#
+# The output is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require_relative "lib/lm/gen/site_table"
+
+abort "usage: tools/gen-sites SITES-JSON" unless ARGV.size == 1
+begin
+  print LM::Gen::SiteTable.call(File.read(ARGV.first))
+rescue LM::Error, SystemCallError => e
+  abort "gen-sites: #{e.message}"
+end

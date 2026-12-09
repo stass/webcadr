@@ -33,7 +33,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: cut-seeded PROM STEPS\n");
 		return 2;
 	}
-	vm = lm_micro_machine_power_on(argv[1], path, error, sizeof error);
+	vm = lm_micro_machine_power_on(argv[1], path, NULL, error, sizeof error);
 	unlink(path);
 	if (vm == NULL) {
 		fprintf(stderr, "cut-seeded: %s\n", error);

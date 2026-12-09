@@ -616,8 +616,6 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	input_t in = {.data = data, .size = size, .at = 0};
 	uint8_t mode = byte(&in);
 	lm_peer_config_t config = {
-		.address = OZ,
-		.guest_address = GUEST,
 		.time_mode = mode & 1u ? LM_PEER_TIME_INTERACTIVE : LM_PEER_TIME_DETERMINISTIC,
 		.has_start_time = (mode & 3u) == 2u,
 		.start_time = UINT64_C(3973881600),
@@ -629,6 +627,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	uint64_t vtime = 0;
 	static uint8_t payload[LM_PEER_MAX_BYTES + 1u];
 
+	check(lm_peer_site_config(&config, GUEST) != NULL && config.address == OZ);
 	check(lm_peer_init(&peer, &config));
 	open_pack();
 	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack.store));

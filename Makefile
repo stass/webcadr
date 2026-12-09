@@ -162,6 +162,7 @@ GENERATED += tools/lm/catalog_rows.h
 GENERATED += profiles/100/evidence/H12-census.md
 GENERATED += web/asset-manifest.ts
 GENERATED += web/cadet-keys.ts
+GENERATED += include/lm/site_table.h
 GENERATED += include/lm/t1_abi.h
 
 # The layout table with its rules (docs/profile-datalog.md section 4),
@@ -378,6 +379,12 @@ $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/str
 $(BUILD)/gen/include/lm/t1_abi.h: tools/gen-t1-abi tools/lib/lm/t1_abi.rb tools/lib/lm/error.rb FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-t1-abi src/aot > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/include/lm/site_table.h: profiles/sites.json tools/gen-sites tools/lib/lm/gen/site_table.rb \
+		tools/lib/lm/error.rb FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-sites profiles/sites.json > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
@@ -1080,15 +1087,18 @@ $(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-peer: tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c src/peer/*.h) \
+		src/core/sha256.c src/core/site.c \
 		include/lm/peer.h include/lm/store.h include/lm/pack.h include/lm/chaos_check.h \
-		include/lm/sink.h include/lm/upload.h
+		include/lm/sink.h include/lm/upload.h include/lm/site.h include/lm/site_table.h
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c) src/core/sha256.c
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_peer.c $(wildcard src/peer/*.c) \
+		src/core/sha256.c src/core/site.c
 
 $(F)/fuzz-chudp: tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c src/peer/*.h) \
-		$(wildcard include/lm/*.h)
+		src/core/sha256.c src/core/site.c $(wildcard include/lm/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c) src/core/sha256.c
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_chudp.c $(wildcard src/peer/*.c) \
+		src/core/sha256.c src/core/site.c
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h

@@ -20,9 +20,6 @@
 #include "lm/peer.h"
 #include "lm/sink.h"
 
-/* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
-#define LM_PEER_LISPM_ADDRESS 03050u
-
 /* The host's time of day for an interactive peer: the system clock, in seconds since 1900. context is unused. */
 uint64_t lm_peer_host_time_of_day(void *context);
 

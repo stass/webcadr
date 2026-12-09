@@ -34,7 +34,7 @@
 #define INTERRUPT_STATUS 0766040u
 #define INTERRUPT_CLEAR 0766042u
 
-/* The reference's host address, MIT-LISPM-1 (docs/reference.md). */
+/* The reference's host address, MIT-LISPM-1 (docs/reference.md): MIT's, which a label with no site's pack name gives. */
 #define HOST 03050u
 
 #define ACCEPT_UNIBUS (UINT32_C(1) << 10)
@@ -46,6 +46,7 @@ static lm_cadr_t machine;
 static uint32_t memory_words[FRAMES * LM_CADR_PAGE_WORDS];
 static lm_cadr_memory_t memory;
 static lm_cadr_chaos_t chaos;
+static const lm_disk_label_t unnamed; /* a pack name no site has */
 static lm_cadr_chao_t saved;
 
 /* What the host's transmit service was given. */
@@ -78,7 +79,7 @@ setup_host(bool network)
 	LM_CHECK(lm_cadr_memory_init(&memory, memory_words, FRAMES * LM_CADR_PAGE_WORDS, FRAMES));
 	sent = 0;
 	sent_count = 0;
-	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, HOST,
+	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, &unnamed, NULL,
 	                            network ? &(lm_cadr_chaos_host_t){.transmit = host_transmit,
 	                                                              .context = &sent}
 	                                    : &(lm_cadr_chaos_host_t){.transmit = NULL}));
@@ -171,15 +172,15 @@ LM_TEST(cadr_chaos_bus_reset_changes_nothing)
 	LM_CHECK(records_equal(&chaos.state, &saved));
 }
 
-LM_TEST(cadr_chaos_init_refuses_a_host_address_wider_than_16_bits_and_null_arguments)
+LM_TEST(cadr_chaos_init_refuses_null_arguments)
 {
 	lm_cadr_chaos_host_t none = {0};
 
 	setup();
-	LM_CHECK(!lm_cadr_chaos_init(&chaos, &memory, 0200000u, &none));
-	LM_CHECK(!lm_cadr_chaos_init(NULL, &memory, HOST, &none));
-	LM_CHECK(!lm_cadr_chaos_init(&chaos, NULL, HOST, &none));
-	LM_CHECK(!lm_cadr_chaos_init(&chaos, &memory, HOST, NULL));
+	LM_CHECK(!lm_cadr_chaos_init(NULL, &memory, &unnamed, NULL, &none));
+	LM_CHECK(!lm_cadr_chaos_init(&chaos, NULL, &unnamed, NULL, &none));
+	LM_CHECK(!lm_cadr_chaos_init(&chaos, &memory, NULL, NULL, &none));
+	LM_CHECK(!lm_cadr_chaos_init(&chaos, &memory, &unnamed, NULL, NULL));
 }
 
 LM_TEST(cadr_chaos_registers_are_routed_to_their_own_slot_inside_the_board_range)
@@ -404,9 +405,7 @@ LM_TEST(cadr_chaos_check_word_adds_the_carry_end_around)
 	static const uint32_t words[] = {0x00ff, 0x00ff, 0x0000};
 
 	setup_host(true);
-	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, 0x0100,
-	                            &(lm_cadr_chaos_host_t){.transmit = host_transmit,
-	                                                    .context = &sent}));
+	chaos.state.host_address = 0x0100; /* as a state image may hold it */
 	append(words, 3);
 	(void)reg_read(TRANSMIT);
 	/* ff00 + ff00 + 0000 + 0001 = 1fe01, folded fe02, complemented 01fd. */

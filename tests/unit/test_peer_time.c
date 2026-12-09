@@ -49,14 +49,22 @@ answer(const peer_out_t *ans)
 
 LM_TEST(peer_init_refuses_bad_configurations)
 {
-	lm_peer_config_t good = {
-		.address = OZ_ADDRESS,
-		.guest_address = GUEST_ADDRESS,
-		.time_mode = LM_PEER_TIME_DETERMINISTIC,
-	};
+	lm_peer_config_t good = peer_mit_config();
 	lm_peer_config_t c;
 
+	good.time_mode = LM_PEER_TIME_DETERMINISTIC;
 	LM_CHECK(lm_peer_init(&test_peer, &good));
+	/* The addresses and zone are a site's, as lm_peer_site_config() gives them, or refused. */
+	c = good;
+	c.zone = 0;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	c = good;
+	c.address = 04403u;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	c = good;
+	c.guest_address = 04401u;
+	LM_CHECK(!lm_peer_init(&test_peer, &c));
+	LM_CHECK(lm_peer_site_config(&c, 04401u) != NULL && lm_peer_init(&test_peer, &c));
 	c = good;
 	c.address = 0;
 	LM_CHECK(!lm_peer_init(&test_peer, &c));
@@ -88,15 +96,12 @@ LM_TEST(peer_init_refuses_bad_configurations)
 
 LM_TEST(peer_time_interactive_answers_the_host_clock_low_half_first)
 {
-	lm_peer_config_t c = {
-		.address = OZ_ADDRESS,
-		.guest_address = GUEST_ADDRESS,
-		.time_mode = LM_PEER_TIME_INTERACTIVE,
-		.time_of_day = host_clock,
-		.context = &clock_calls,
-	};
+	lm_peer_config_t c = peer_mit_config();
 	peer_out_t ans;
 
+	c.time_mode = LM_PEER_TIME_INTERACTIVE;
+	c.time_of_day = host_clock;
+	c.context = &clock_calls;
 	LM_CHECK(lm_peer_init(&test_peer, &c));
 	clock_calls = 0;
 	LM_CHECK(send_time_rfc(&test_peer, 0101, 123456789) == LM_PEER_QUEUED);

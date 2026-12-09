@@ -64,8 +64,7 @@ _Static_assert(LM_STORE_NAME_MAX == 255u && LM_STORE_ENTRY_SIZE_MAX < 100000000u
                    LM_PEER_DOWNLOAD_FILE_MAX < 100000000u,
                "OPEN_REPLY_MAX counts a 255-byte name and an 8-digit length");
 
-/* The OPEN reply's dates are at UTC-5 without daylight saving (section 5.3). */
-#define ZONE_SECONDS (5 * 3600)
+#define HOUR_SECONDS 3600
 #define DAY_SECONDS 86400
 
 /* The time of day counts seconds from 1900, a store's times from 1970. */
@@ -364,7 +363,8 @@ done(lm_peer_t *peer, lm_peer_conn_t *control, const command_t *c, const char *n
 }
 
 /*
- * mm/dd/yy hh:mm:ss, 17 characters, at UTC-5 (section 5.3), for a time in
+ * mm/dd/yy hh:mm:ss, 17 characters, at zone hours west of GMT without
+ * daylight saving (section 5.3; the peer's configuration), for a time in
  * seconds since 1970, before it for a time of day before 1970. The civil
  * date comes from the day count by the usual proleptic Gregorian
  * conversion: days are shifted to start on 0000-03-01 (719468 days before
@@ -373,11 +373,17 @@ done(lm_peer_t *peer, lm_peer_conn_t *control, const command_t *c, const char *n
  * days; months then run March to February, 153 days to each five.
  */
 static void
-put_date(out_t *o, int64_t seconds)
+put_date(out_t *o, int64_t seconds, int32_t zone)
 {
-	/* A store's times are below 2100 (lm/store.h); the clamp keeps the arithmetic in range. */
-	int64_t t = (seconds < (int64_t)LM_STORE_MTIME_LIMIT ? seconds : (int64_t)LM_STORE_MTIME_LIMIT - 1) -
-	            ZONE_SECONDS;
+	/*
+	 * A store's times are below 2100 (lm/store.h). Clamped to its last
+	 * second before the zone's shift, the arithmetic stays in range; after
+	 * it, a local date east of GMT stays in the century the two-digit year
+	 * names.
+	 */
+	int64_t last = (int64_t)LM_STORE_MTIME_LIMIT - 1;
+	int64_t local = (seconds < last ? seconds : last) - (int64_t)zone * HOUR_SECONDS;
+	int64_t t = local < last ? local : last;
 	int64_t days = t >= 0 ? t / DAY_SECONDS : -((-t + DAY_SECONDS - 1) / DAY_SECONDS);
 	uint32_t secs = (uint32_t)(t - days * DAY_SECONDS);
 	/* The civil date of a day count from 1970-01-01, counted in 400-year eras from 0000-03-01. */
@@ -397,7 +403,7 @@ put_date(out_t *o, int64_t seconds)
 	put_byte(o, '/');
 	put_two(o, (uint32_t)(year % 100u));
 	put_byte(o, ' ');
-	put_two(o, secs / 3600u);
+	put_two(o, secs / HOUR_SECONDS);
 	put_byte(o, ':');
 	put_two(o, secs / 60u % 60u);
 	put_byte(o, ':');
@@ -411,7 +417,7 @@ put_now(const lm_peer_t *peer, out_t *o, const command_t *c, uint64_t *now)
 	/* A sink needs a time of day (lm_peer_init()), and only a sink's commands come here. */
 	if (!lm_peer_time_of_day(peer, c->vtime, now))
 		*now = 0;
-	put_date(o, (int64_t)*now - SECONDS_1900_TO_1970);
+	put_date(o, (int64_t)*now - SECONDS_1900_TO_1970, peer->config.zone);
 }
 
 /* Commands. */
@@ -883,7 +889,7 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 
 	begin(&o, c);
 	put_text(&o, "OPEN ");
-	put_date(&o, (int64_t)e.mtime);
+	put_date(&o, (int64_t)e.mtime, peer->config.zone);
 	put_byte(&o, ' ');
 	put_decimal(&o, length);
 	put_text(&o, e.qfasl ? " T NIL LISPM" : " NIL T LISPM");
@@ -1209,10 +1215,10 @@ listing_next(const lm_peer_t *peer, lm_peer_listing_t *l, const pattern_t *p, re
  * CREATION-DATE and LENGTH-IN-BYTES in the units an OPEN gives, or a
  * directory's BYTE-SIZE 8, CREATION-DATE, DIRECTORY T and
  * LENGTH-IN-BYTES 0. Each line ends with Return; an empty line ends the
- * record.
+ * record. Dates are at zone hours west of GMT (put_date()).
  */
 static void
-format_record(out_t *o, const record_t *r)
+format_record(out_t *o, const record_t *r, int32_t zone)
 {
 	bool qfasl = r->kind == HIT_FILE && r->entry.qfasl;
 
@@ -1226,7 +1232,7 @@ format_record(out_t *o, const record_t *r)
 	put_text(o, qfasl ? "BYTE-SIZE 16" : "BYTE-SIZE 8");
 	put_byte(o, RETURN);
 	put_text(o, "CREATION-DATE ");
-	put_date(o, (int64_t)r->entry.mtime);
+	put_date(o, (int64_t)r->entry.mtime, zone);
 	put_byte(o, RETURN);
 	if (r->kind == HIT_DIRECTORY) {
 		put_text(o, "DIRECTORY T");
@@ -1268,7 +1274,7 @@ stream_listing(lm_peer_t *peer, lm_peer_conn_t *conn)
 				rec.n = 0;
 				put(&rec, HEADER, sizeof(HEADER));
 			} else if (listing_next(peer, l, &p, &r)) {
-				format_record(&rec, &r);
+				format_record(&rec, &r, peer->config.zone);
 			} else {
 				break;
 			}

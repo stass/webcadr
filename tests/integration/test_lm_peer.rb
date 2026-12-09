@@ -18,13 +18,15 @@ class TestLmPeer < Minitest::Test
   START_SECONDS = Time.utc(2026, 12, 4).to_i + 2_208_988_800
   OZ = 0o3060
   LISPM = 0o3050
+  AMS_BRIDGE = 0o4403
+  AMS_LISPM = 0o4401
   RFC = 0o1
   ANS = 0o5
 
   # A packet's words as the guest sends them, with the hardware trailer (check word 0: the peer ignores it).
-  def guest_packet(opcode:, data:)
+  def guest_packet(opcode:, data:, guest: LISPM, server: OZ)
     data_words = data.b.ljust((data.bytesize + 1) & ~1, "\0").unpack("v*")
-    [opcode << 8, data.bytesize, OZ, 0, LISPM, 0o101, 1, 0, *data_words, OZ, LISPM, 0]
+    [opcode << 8, data.bytesize, server, 0, guest, 0o101, 1, 0, *data_words, server, guest, 0]
   end
 
   def chudp(words) = [1, 1, 0, 0, *words].pack("C4n*")
@@ -56,11 +58,11 @@ class TestLmPeer < Minitest::Test
 
   # Starts the peer for a usim at client_port on a free port, trying
   # another when a different process took the chosen one first.
-  def start_peer(pack, client_port, attempts: 3)
+  def start_peer(pack, client_port, attempts: 3, options: [])
     said = attempts.times.map do
       port = free_port
       args = ["peer", "--chudp", "--peer-pack", pack, "--start-time", START, "--bridgeport", port.to_s,
-              "--bridgeport-local", client_port.to_s, "--seconds", "30"]
+              "--bridgeport-local", client_port.to_s, "--seconds", "30", *options]
       stdin, stdout, stderr, wait = Open3.popen3(LM, *args)
       [stdin, stdout].each(&:close)
       first = stderr.gets
@@ -98,6 +100,26 @@ class TestLmPeer < Minitest::Test
     end
   end
 
+  # With --site AMS the peer is AMS-BRIDGE-1 at 4403 serving AMS-LISPM-1 at
+  # 4401 (docs/worlds.md 3.7): it answers a TIME RFC between those two.
+  def test_peer_takes_the_addresses_of_the_site_named
+    with_pack do |pack|
+      client = UDPSocket.new
+      client.bind("127.0.0.1", 0)
+      peer = start_peer(pack, client.addr[1], options: ["--site", "AMS"])
+      client.connect("127.0.0.1", peer.port)
+      client.send(chudp(guest_packet(opcode: RFC, data: "TIME", guest: AMS_LISPM, server: AMS_BRIDGE)), 0)
+      assert IO.select([client], nil, nil, 5), "no answer within 5 s"
+      _, _, words = unchudp(client.recv(1024))
+      assert_equal [ANS << 8, 4, AMS_LISPM, 0o101, AMS_BRIDGE], words.first(5)
+      assert_equal [AMS_LISPM, AMS_BRIDGE], words[10, 2]
+    ensure
+      stop(peer.wait) if peer
+      peer&.stderr&.close
+      client&.close
+    end
+  end
+
   # Kills the peer if a failed assertion left it running.
   def stop(wait)
     Process.kill("KILL", wait.pid) if wait.alive?
@@ -122,7 +144,10 @@ class TestLmPeer < Minitest::Test
         ["--chudp", "--peer-pack", pack, "--bridgeport-local", "1", "--bridgeport-local", "2"],
         ["--chudp", "--peer-pack", pack, "--peer-pack", pack],
         ["--chudp", "--peer-pack", pack, "--peer-trace", "--peer-trace"],
-        ["--chudp", "--peer-pack", pack, "--address", "10.0.0.1"]
+        ["--chudp", "--peer-pack", pack, "--address", "10.0.0.1"],
+        ["--chudp", "--peer-pack", pack, "--site", "XYZ"],
+        ["--chudp", "--peer-pack", pack, "--site", "ams"],
+        ["--chudp", "--peer-pack", pack, "--site", "MIT", "--site", "AMS"]
       ].each do |args|
         _out, err, status = Open3.capture3(LM, "peer", *args)
         assert_equal 2, status.exitstatus, args.inspect

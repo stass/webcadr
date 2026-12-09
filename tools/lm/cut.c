@@ -249,7 +249,7 @@ lm_cut_main(const lm_cli_args_t *args)
 	}
 	if (args->noperands != 2 || !have_steps)
 		return LM_EXIT_USAGE;
-	vm = lm_micro_machine_power_on(args->operands[0], args->operands[1], error, sizeof error);
+	vm = lm_micro_machine_power_on(args->operands[0], args->operands[1], NULL, error, sizeof error);
 	if (vm == NULL || (events != NULL && !lm_micro_machine_replay(vm, events, error, sizeof error)) ||
 	    (load != NULL && !load_and_check(vm, load, error, sizeof error))) {
 		fprintf(stderr, "lm cut: %s\n", error);

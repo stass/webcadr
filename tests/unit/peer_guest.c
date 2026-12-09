@@ -10,17 +10,24 @@
 
 lm_peer_t test_peer;
 
+lm_peer_config_t
+peer_mit_config(void)
+{
+	lm_peer_config_t config = {0};
+
+	LM_CHECK(lm_peer_site_config(&config, GUEST_ADDRESS) != NULL);
+	LM_CHECK(config.address == OZ_ADDRESS && config.guest_address == GUEST_ADDRESS && config.zone == 5);
+	return config;
+}
+
 lm_peer_t *
 peer_deterministic(bool has_start, uint64_t start)
 {
-	lm_peer_config_t config = {
-		.address = OZ_ADDRESS,
-		.guest_address = GUEST_ADDRESS,
-		.time_mode = LM_PEER_TIME_DETERMINISTIC,
-		.has_start_time = has_start,
-		.start_time = start,
-	};
+	lm_peer_config_t config = peer_mit_config();
 
+	config.time_mode = LM_PEER_TIME_DETERMINISTIC;
+	config.has_start_time = has_start;
+	config.start_time = start;
 	LM_CHECK(lm_peer_init(&test_peer, &config));
 	return &test_peer;
 }
@@ -35,13 +42,10 @@ fixed_time_of_day(void *context)
 lm_peer_t *
 peer_interactive(void)
 {
-	lm_peer_config_t config = {
-		.address = OZ_ADDRESS,
-		.guest_address = GUEST_ADDRESS,
-		.time_mode = LM_PEER_TIME_INTERACTIVE,
-		.time_of_day = fixed_time_of_day,
-	};
+	lm_peer_config_t config = peer_mit_config();
 
+	config.time_mode = LM_PEER_TIME_INTERACTIVE;
+	config.time_of_day = fixed_time_of_day;
 	LM_CHECK(lm_peer_init(&test_peer, &config));
 	return &test_peer;
 }
@@ -54,9 +58,9 @@ guest_build(uint32_t *words, const guest_packet_t *packet)
 
 	words[0] = packet->opcode << 8;
 	words[1] = packet->nbytes;
-	words[2] = OZ_ADDRESS;
+	words[2] = test_peer.config.address;
 	words[3] = packet->dst_index;
-	words[4] = GUEST_ADDRESS;
+	words[4] = test_peer.config.guest_address;
 	words[5] = packet->src_index;
 	words[6] = packet->number;
 	words[7] = packet->ack;
@@ -64,8 +68,8 @@ guest_build(uint32_t *words, const guest_packet_t *packet)
 		words[i] = 0;
 	for (uint32_t i = 0; i < packet->nbytes; i++)
 		words[8u + i / 2u] |= (uint32_t)data[i] << (8u * (i % 2u));
-	words[body] = OZ_ADDRESS;         /* hardware destination */
-	words[body + 1u] = GUEST_ADDRESS; /* source, which the interface adds */
+	words[body] = test_peer.config.address;               /* hardware destination */
+	words[body + 1u] = test_peer.config.guest_address;    /* source, which the interface adds */
 	words[body + 2u] = 0;             /* check word, which the peer ignores */
 	return body + 3u;
 }
@@ -123,7 +127,7 @@ guest_take(lm_peer_t *peer, peer_out_t *out)
 	out->src_index = (uint16_t)words[5];
 	out->number = (uint16_t)words[6];
 	out->ack = (uint16_t)words[7];
-	LM_CHECK(out->dst_address == GUEST_ADDRESS && out->src_address == OZ_ADDRESS);
+	LM_CHECK(out->dst_address == peer->config.guest_address && out->src_address == peer->config.address);
 	LM_CHECK(out->nbytes <= LM_PEER_MAX_BYTES);
 	body = 8u + (out->nbytes + 1u) / 2u;
 	LM_CHECK(count == body + 3u);
@@ -131,8 +135,8 @@ guest_take(lm_peer_t *peer, peer_out_t *out)
 		return false;
 	for (uint32_t i = 0; i < out->nbytes; i++)
 		out->data[i] = (uint8_t)(words[8u + i / 2u] >> (8u * (i % 2u)));
-	LM_CHECK(words[body] == GUEST_ADDRESS);
-	LM_CHECK(words[body + 1u] == OZ_ADDRESS);
+	LM_CHECK(words[body] == peer->config.guest_address);
+	LM_CHECK(words[body + 1u] == peer->config.address);
 	LM_CHECK(words[body + 2u] == expected_check(words, body + 1u));
 	LM_CHECK(lm_peer_taken(peer));
 	LM_CHECK(!lm_peer_taken(peer));

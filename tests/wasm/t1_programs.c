@@ -431,7 +431,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "t1-programs: %s: the directory's name is too long\n", argv[3]);
 		return 2;
 	}
-	if ((vm = lm_micro_machine_power_on(argv[1], argv[2], error, sizeof error)) == NULL ||
+	if ((vm = lm_micro_machine_power_on(argv[1], argv[2], NULL, error, sizeof error)) == NULL ||
 	    (core = lm_micro_machine_core(vm, error, sizeof error)) == NULL ||
 	    !lm_micro_machine_set_interactive(vm)) {
 		fprintf(stderr, "t1-programs: %s\n", error);

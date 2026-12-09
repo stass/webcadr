@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "lm/disk_layout.h"
@@ -23,6 +24,12 @@ chars(const char *s)
 bool
 lm_test_small_disk(char *path, size_t size)
 {
+	return lm_test_small_disk_named(path, size, "", 0);
+}
+
+bool
+lm_test_small_disk_named(char *path, size_t size, const char *pack_name, size_t length)
+{
 	static const struct {
 		const char *name;
 		uint32_t start, blocks;
@@ -33,6 +40,8 @@ lm_test_small_disk(char *path, size_t size)
 	int fd;
 	bool ok;
 
+	if (length > LM_DISK_LABEL_PACK_NAME_CHARS)
+		return false;
 	if (snprintf(path, size, "%s/lm-small-disk.XXXXXX", dir != NULL && dir[0] != '\0' ? dir : "/tmp") >=
 	        (int)size ||
 	    (fd = mkstemp(path)) < 0)
@@ -57,6 +66,7 @@ lm_test_small_disk(char *path, size_t size)
 	for (size_t w = 0; w < LM_DISK_BLOCK_WORDS; w++)
 		for (size_t b = 0; b < 4; b++)
 			block[w * 4 + b] = (uint8_t)(words[w] >> (8 * b));
+	memcpy(block + LM_DISK_LABEL_PACK_NAME_WORD * LM_DISK_BYTES_PER_WORD, pack_name, length);
 	/* The label is block 0; the rest of the pack reads as zeros. */
 	ok = pwrite(fd, block, sizeof block, 0) == (ssize_t)sizeof block &&
 	     ftruncate(fd, (off_t)LM_TEST_SMALL_DISK_BLOCKS * LM_DISK_BLOCK_BYTES) == 0;

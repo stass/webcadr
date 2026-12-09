@@ -47,6 +47,8 @@ static lm_cadr_bus_t bus;
 static lm_cadr_iob_t iob;
 static lm_cadr_tv_t tv;
 static lm_cadr_chaos_t chaos;
+/* A label whose pack name no site has: the interface takes MIT's address, 3050. */
+static const lm_disk_label_t unnamed;
 static lm_cadr_t machine;
 static lm_cadr_measure_t measure;
 static lm_cadr_stop_t stop;
@@ -99,7 +101,7 @@ at_boundary(bool deterministic, const uint64_t *prom, size_t count)
 	bus = lm_cadr_memory_bus(&memory);
 	LM_CHECK(lm_cadr_iob_init(&iob, m, &memory, &(lm_cadr_iob_host_t){.click = NULL}));
 	LM_CHECK(lm_cadr_tv_init(&tv, &memory));
-	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, 03050, &(lm_cadr_chaos_host_t){.transmit = NULL}));
+	LM_CHECK(lm_cadr_chaos_init(&chaos, &memory, &unnamed, NULL, &(lm_cadr_chaos_host_t){.transmit = NULL}));
 	return m;
 }
 
