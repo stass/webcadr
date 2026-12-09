@@ -93,7 +93,13 @@ interfaces; [the implementation plan](plan.md) orders the work.
   any material, System 100's included, bundled or loaded from elsewhere:
   it needs only its licence notice on the page, not a manifest entry,
   digest check or review. Only the machine's assets are verified, because
-  the machine runs them. Test fixtures are small, provenance-aware extracts.
+  the machine runs them. The page may also serve cadr-doom
+  (github.com/stass/cadr-doom, GPL-2.0-only) and the Freedoom data it
+  converts (BSD-3-Clause) as a separately licensed guest program: built
+  from an optional input, never committed here, digest-checked like the
+  machine's assets, listed with its notices, and uploaded into the
+  machine only when the user runs it. Test fixtures are small,
+  provenance-aware extracts.
   Each world's `profiles/<world>/sources.lock` records URL, revision/hash,
   license and role for every artifact.
 * The machine implementation has no browser dependency and no runtime LLVM
