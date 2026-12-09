@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Builds a world's source archive from the Fossil check-ins its lock pins,
+# and checks it against the lock's pin of the archive (docs/worlds.md 3.5;
+# LM::CheckinArchive.build gives the layout and the refusals).
+#
+#   tools/build-source-archive [--sources DIR] [--out FILE] WORLD
+#
+# WORLD names profiles/WORLD/. The clones are DIR/<name>.fossil, where
+# tools/fetch leaves them (DIR defaults to $LM_SOURCES, else ./var/sources).
+# The archive is the world record's source, written to FILE (default
+# DIR/<source>). The build fails, leaving FILE as it was, unless the lock
+# pins the archive with the SHA-256 and size of what was built; with no pin
+# it prints them, for the specification role to pin.
+
+require "json"
+require "optparse"
+require_relative "lib/lm/checkin_archive"
+require_relative "lib/lm/sources"
+
+ROOT = File.expand_path("..", __dir__)
+
+World = Data.define(:source, :lock)
+
+# The world's record and lock; the lock is read with every other world's,
+# so the archive's name is one no other world's file has.
+def load_world(name)
+  lock = LM::Sources.load_locks(ROOT).fetch(name) { raise LM::Error, "#{name.dump} is not a world of profiles/" }
+  source = JSON.parse(File.read(File.join(ROOT, "profiles", name, "world.json"))).then { _1["source"] if _1.is_a?(Hash) }
+  raise LM::Error, "profiles/#{name}/world.json: bad source #{source.inspect}" unless source.is_a?(String) && LM::Sources::NAME.match?(source)
+
+  World.new(source:, lock:)
+end
+
+begin
+  options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")) }
+  OptionParser.new do |o|
+    o.banner = "usage: tools/build-source-archive [--sources DIR] [--out FILE] WORLD"
+    o.on("--sources DIR", "directory holding the clones tools/fetch made") { options[:sources] = _1 }
+    o.on("--out FILE", "where the archive goes (default: DIR/<source>)") { options[:out] = _1 }
+  end.parse!
+  raise OptionParser::ParseError, "give one WORLD" unless ARGV.size == 1
+
+  world = load_world(ARGV.first)
+  out = options.fetch(:out) { File.join(options[:sources], world.source) }
+  puts "ok #{LM::CheckinArchive.build(lock: world.lock, source: world.source, sources: options[:sources], out:)}"
+rescue LM::Error, SystemCallError, JSON::ParserError, Zlib::Error, OptionParser::ParseError => e
+  warn "build-source-archive: #{e.message}"
+  exit 1
+end

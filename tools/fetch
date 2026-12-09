@@ -3,45 +3,64 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Downloads the artifacts pinned in profiles/100/sources.lock into a scratch
-# directory and verifies each one's size and SHA-256. With --pin it instead
-# downloads every entry of the lock and rewrites the lock with the digests and
-# sizes it measured; use it only to change what is pinned, and review the diff.
+# Fetches what every world's profiles/<world>/sources.lock pins into one
+# scratch directory and verifies it: a downloaded file by its size and
+# SHA-256 (and a compressed disk by those of its image too), a Fossil
+# check-in by cloning its repository into <name>.fossil, under TLS 1.2 and
+# a 1 GiB file size limit, and requiring the clone to hold the check-in. A
+# built file is left to its builder. No two entries of all the locks share
+# a file name, so the directory is the same for every world.
 #
-#   tools/fetch [--dest DIR]          fetch and verify (DIR defaults to
-#                                     $LM_SOURCES, else ./var/sources)
-#   tools/fetch --pin [--dest DIR]    re-pin the lock from the network
+# With --pin it instead downloads every downloaded file of the locks and
+# rewrites them with the digests and sizes it measured; use it only to
+# change what is pinned, and review the diff. Check-ins and built files are
+# pinned by hand.
+#
+#   tools/fetch [--world W] [--dest DIR]        fetch and verify (DIR defaults
+#                                               to $LM_SOURCES, else
+#                                               ./var/sources)
+#   tools/fetch --pin [--world W] [--dest DIR]  re-pin the locks from the network
 
 require "optparse"
 require_relative "lib/lm/sources"
 
 ROOT = File.expand_path("..", __dir__)
-LOCK = File.join(ROOT, "profiles/100/sources.lock")
 
-def pin_all(lock, dest:, download:)
-  artifacts = lock.artifacts.map do |artifact|
-    pinned = LM::Sources.pin(artifact, dest:, download:)
-    puts "pinned #{pinned.name} #{pinned.sha256} #{pinned.size}"
-    pinned
+def pin_lock(world, lock, dest:)
+  artifacts = lock.artifacts.map do |entry|
+    next entry unless entry.is_a?(LM::Sources::Artifact)
+
+    LM::Sources.pin(entry, dest:, download: LM::Sources.method(:http_download)).tap do
+      puts "pinned #{_1.name} #{_1.sha256} #{_1.size}"
+    end
   end
-  LM::Sources.staged(LOCK) { _1.write(LM::Sources.dump_lock(lock.with(artifacts:))) }
+  LM::Sources.staged(File.join(ROOT, "profiles", world, "sources.lock")) { _1.write(LM::Sources.dump_lock(lock.with(artifacts:))) }
 end
 
-def fetch_all(lock, dest:, download:)
-  lock.artifacts.each { puts "ok #{LM::Sources.fetch(_1, dest:, download:)}" }
+def fetch_lock(_world, lock, dest:)
+  lock.artifacts.each do |entry|
+    case entry
+    in LM::Sources::Artifact then puts "ok #{LM::Sources.fetch(entry, dest:, download: LM::Sources.method(:http_download))}"
+    in LM::Sources::Checkin then puts "ok #{LM::Sources.fetch_checkin(entry, dest:, clone: LM::Fossil.method(:clone))}"
+    in LM::Sources::Built then puts "skip #{entry.name}: built by #{entry.built_by}"
+    end
+  end
 end
 
 begin
-  options = { dest: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")), pin: false }
+  options = { dest: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")), pin: false, world: nil }
   OptionParser.new do |o|
-    o.banner = "usage: tools/fetch [--pin] [--dest DIR]"
+    o.banner = "usage: tools/fetch [--pin] [--world W] [--dest DIR]"
     o.on("--dest DIR", "directory that receives the artifacts") { options[:dest] = _1 }
-    o.on("--pin", "measure and rewrite the lock's digests") { options[:pin] = true }
+    o.on("--pin", "measure and rewrite the locks' digests") { options[:pin] = true }
+    o.on("--world W", "only the lock of profiles/W/") { options[:world] = _1 }
   end.parse!
 
-  lock = LM::Sources.parse_lock(File.read(LOCK), for_pinning: options[:pin])
-  step = options[:pin] ? method(:pin_all) : method(:fetch_all)
-  step.call(lock, dest: options[:dest], download: LM::Sources.method(:http_download))
+  locks = LM::Sources.load_locks(ROOT, for_pinning: options[:pin])
+  worlds = options[:world]&.then { [_1] } || locks.keys
+  worlds.each { raise OptionParser::InvalidArgument, "--world #{_1}" unless locks.key?(_1) }
+  step = options[:pin] ? method(:pin_lock) : method(:fetch_lock)
+  worlds.each { step.call(_1, locks.fetch(_1), dest: options[:dest]) }
 rescue LM::Error, SystemCallError, OptionParser::ParseError => e
   warn "fetch: #{e.message}"
   exit 1

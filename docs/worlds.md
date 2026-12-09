@@ -334,9 +334,26 @@ build ties the two (W8). The manifest carries the notes, and the
 licences page prints them with the world's group. System 304 ships as
 System 100 does.
 
-`profiles/<world>/sources.lock` has the format of System 100's, with the
-optional note, and pins that world's artifacts only; `tools/fetch` reads
-every lock. System 304's holds:
+`profiles/<world>/sources.lock` has the format of System 100's and pins
+that world's artifacts only. An entry is one of three kinds, told apart by
+its fields, and each has a name, a licence, a role and an optional
+`license_note`:
+
+* a **downloaded file**: `url` (HTTPS), `sha256` and `size`, and for a
+  compressed disk `image_sha256` and `image_size`, the image it unpacks
+  to;
+* a **check-in**: the repository's `url` (HTTPS, with no user or
+  password), the full `checkin` hash, an optional `directory` of the tree
+  the archive takes (the whole tree when absent) and `archive_at`, the
+  directory of the archive it goes to, both relative and ending in `/`;
+* a **built file**: `built_by`, the tool that builds it, `sha256` and
+  `size`.
+
+`tools/fetch` reads every lock and fetches into one directory
+(`LM_SOURCES`): a downloaded file under its name, a check-in's clone as
+`<name>.fossil`, and nothing for a built file. It fails unless those
+names are distinct across all the locks, as the page's assets, served
+from one directory, must be too. System 304's lock holds:
 
 * **The disk**,
   `https://tumbleweed.nu/system-304-0-release/disk-sys-304-0.img.gz`, by
@@ -350,16 +367,21 @@ every lock. System 304's holds:
   manifests were read: the system's names all of its 4,934 files and
   amssite's all of its 194 by SHA3-256, none by the older SHA1, and
   neither lists a symbolic link. The two hashes therefore fix every byte
-  the archive takes. `tools/fetch` clones each repository with Fossil.
-  The server refuses Fossil's TLS 1.3 handshake, so the clone runs with
-  TLS capped at 1.2 ([reference.md](reference.md)). The clone runs under
-  a file size limit of 1 GiB, so a repository that has grown past it
-  fails the fetch instead of filling the disk; the `sys` repository,
-  with its whole history, is 93 MB.
-* **The source archive** `sys-304-0.tar.gz`, by SHA-256, as a file the
-  project builds with `tools/build-source-archive`. That digest is the
-  pin every build checks: the build fails unless its output has it,
-  whatever Fossil delivered.
+  the archive takes. `tools/fetch` clones each repository with Fossil
+  and keeps the clone only if Fossil gives the artifact of the pinned
+  hash and its SHA3-256 is that hash. The server refuses Fossil's TLS 1.3
+  handshake, so every Fossil run has TLS capped at 1.2
+  ([reference.md](reference.md)) by an `OPENSSL_CONF` the tool writes,
+  and a Fossil home of its own. The clone runs under a file size limit
+  of 1 GiB, so a repository that has grown past it fails the fetch
+  instead of filling the disk; the `sys` repository, with its whole
+  history, is 93 MB. The system's check-in goes to `sys/`, amssite's
+  `site/` to `ams/site/`.
+* **The source archive** `sys-304-0.tar.gz`, by SHA-256 and size, as a
+  file `built_by` `tools/build-source-archive`. That digest is the pin
+  every build checks: the build fails unless its output has it,
+  whatever Fossil delivered. With no pin, the build fails and prints the
+  digest and size it built.
 
 **Building the archive.** The clones are untrusted input, so the builder
 never checks one out. It asks Fossil for each pinned check-in as one tar
@@ -370,15 +392,36 @@ nothing in a tree is run, and a link has nothing to resolve against. It:
 * takes regular files only, and fails on any entry that is neither a
   regular file nor a directory (a symbolic or hard link, a device, a
   FIFO);
-* fails on a name that is absolute, holds a `..` component or a NUL, or
-  occurs twice;
-* fails when the two trees together hold more than 16,384 files or more
-  than 512 MiB (they hold 4,961 and 187 MB);
-* writes the system check-in's whole tree under `sys/` and amssite's
-  `site/` under `ams/site/`, in byte order of the names, each entry with
-  its check-in's time, owner 0 and the mode Fossil gave it (0644, or
-  0755 for a file the check-in marks executable), and compresses with no
-  time or name in the gzip header, so two builds are byte-identical.
+* fails on a name that is absolute, holds an empty, `.` or `..`
+  component or a control character (a NUL among them), lies outside the
+  tar's top directory, occurs twice in the output, or does not fit a
+  ustar header (up to 100 bytes, after a prefix of up to 155 cut at a
+  slash), and on a pax header other than one `path` record;
+* fails when the check-ins' tars together hold more than 16,384 entries
+  or 512 MiB, counting every entry, taken or not, with its header and
+  padding, before its body is read (the two tars hold 5,128 files in 44
+  directories; the archive takes 4,961 files and 187 MB);
+* fails unless each tar ends in zero blocks, at most a record of them,
+  and its gzip stream ends there with a sound length and CRC;
+* fails when a check-in's `directory` holds no file;
+* writes each check-in's tree, or its `directory`, under its
+  `archive_at`, in byte order of the names, each entry with its
+  check-in's time, owner 0 and the mode Fossil gave it (0644, or 0755 for
+  a file the check-in marks executable), and compresses with no time or
+  name in the gzip header, so two builds are byte-identical.
+
+The pin is the digest of the compressed file, the bytes the page serves,
+so it also depends on two things the check-in hashes do not fix: the
+deflate output of the zlib that compresses (a different zlib, such as
+zlib-ng, may compress the same tar differently) and the check-in time
+Fossil reports, which an amended date upstream would change. Either
+makes the build fail against the pin, loudly; it never yields a
+different archive under the old digest. Fossil's own work in writing a
+tar is that of the pinned check-in, whose manifest fixes its content;
+the tar it writes falls under the clone's 1 GiB file size limit, and
+the builder's limits apply as it reads. No Fossil run has a time limit:
+a server that stalls a clone stalls `tools/fetch` until it is
+interrupted.
 
 It lists no fixtures: the microload fixtures are System 100's, and the
 world gate checks that the disk's `MCR1` has the digest they were cut
@@ -514,7 +557,7 @@ interface.
 | A site, host or server name that is empty or holds a byte outside 041-176; a host name longer than the label's 32 bytes; two sites with one site name, host name (ASCII case ignored) or `host` address; an address of 0 or wider than 16 bits; a `host` and `server` with equal addresses or on different subnets; a zone that is not a whole number from -12 to 12 | `tools/gen-sites` fails |
 | A record whose `disk` or `source` its lock does not pin, whose lock leaves the licence of the disk or of a source input empty, whose site the table lacks, or whose `tree` serves a reserved first component | `tools/gen-asset-manifest` fails |
 | A repository whose clone passes 1 GiB, or a check-in the clone does not hold | `tools/fetch` fails; nothing is built from it |
-| A check-in's tar with an entry that is neither a regular file nor a directory, with an absolute name, a `..` component, a NUL or a repeated name; trees of more than 16,384 files or 512 MiB together; an archive whose digest is not the lock's | `tools/build-source-archive` fails and leaves no output |
+| A check-in's tar with an entry that is neither a regular file nor a directory, with an absolute name, a `..` component, a control character or a repeated name; tars of more than 16,384 entries or 512 MiB together; an archive whose digest is not the lock's | `tools/build-source-archive` fails and leaves no output |
 | A stored World setting the manifest lacks | the default world, silently |
 | A picked disk whose image digest no world has | no world: no pack, table or world texts (3.6) |
 | A function-name table for another disk | refused |

@@ -1,5 +1,5 @@
 {
-  "comment": "System 100.0 release, https://tumbleweed.nu/system-100-0-release/ ; the release patch/ directory is not pinned (it changes after release). The reference simulator is pinned separately in reference/usim.pin, and the vendored Strata in vendor/strata/README.",
+  "comment": "System 100.0 release, https://tumbleweed.nu/system-100-0-release/ ; the release patch/ directory is not pinned (it changes after release). The reference simulator is pinned separately in reference/usim.pin, and the vendored Strata in vendor/strata/README. A disk entry also pins the image the file unpacks to, by image_sha256 and image_size.",
   "artifacts": [
     {
       "name": "README",
@@ -30,6 +30,8 @@
       "url": "https://tumbleweed.nu/system-100-0-release/disk-sys-100-0.img.gz",
       "sha256": "bab08874cc35ab129b40daf1602dbaf28e9fe818a81042148c3deb8d70a465a0",
       "size": 22548169,
+      "image_sha256": "30c12dba3b0d4c8e992fbd64af1c708a8611143f56e8aff20971469114f980a3",
+      "image_size": 269562880,
       "license": "AGPL-3.0-or-later",
       "role": "release disk: label, microcode and LOD bands; the world the browser ships"
     },

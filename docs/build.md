@@ -117,7 +117,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
 | `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
-| `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures`, `check-profile-tables`, `pack` and `check-pack` read |
+| `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with every world's pinned release artifacts and check-in clones (see [Release sources](#release-sources)), which `check-microload-fixtures`, `check-profile-tables`, `pack` and `check-pack` read |
 | `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `LM_MEASURE_DIR` | empty | an environment variable, not a make variable: the directory (outside the repository; created if missing) where `check-g2`, `check-s4-errors`, `check-s4-gc`, `check-s4-windows`, `check-s4-pointer`, `check-s4-peer-lockstep` and `check-mouse-lockstep` copy the H18/H19 measurement file of their `lm dev boot` run once the session passes, as `NAME.measure` ([lockstep](lockstep.md) section 2); unset, nothing is kept. S4.8 collects the files |
 | `LM_MEASURE_OUT` | empty | an environment variable: the new directory, outside the repository, where `measure-boot` writes its results; unset, `measure-boot` skips |
@@ -144,6 +144,36 @@ so the define gives it no POSIX.
 | `build/fuzz/` | the libFuzzer targets |
 | `build/pack/` | the release pack and its census (`make pack`) |
 | `build/gen/` | freshly generated copies of the committed generated files |
+
+## Release sources
+
+The release files and sources each world pins in
+`profiles/<world>/sources.lock` ([worlds](worlds.md) section 3.5) are
+never committed. `tools/fetch` puts them in `LM_SOURCES`, one directory
+for every world, and `tools/build-source-archive` builds the source
+archive of a world whose sources are Fossil check-ins, beside them:
+
+```sh
+tools/fetch                         # every lock: download, clone and verify
+tools/fetch --world 304             # one world's lock only
+tools/fetch --pin [--world W]       # re-pin the downloaded files' digests
+tools/build-source-archive 304      # LM_SOURCES/sys-304-0.tar.gz from the clones
+```
+
+`tools/fetch` verifies a downloaded file by size and SHA-256 and a
+compressed disk also by the SHA-256 and size of its image; it clones a
+check-in's repository into `<name>.fossil` with Fossil (`brew install
+fossil`), with TLS capped at 1.2 and a 1 GiB file size limit, and keeps
+the clone only if it holds the pinned check-in. A file or clone that
+already verifies is kept. `--dest DIR` overrides `LM_SOURCES`.
+`tools/build-source-archive WORLD` reads the clones from `--sources DIR`
+(default `LM_SOURCES`) and writes the world record's `source` (or
+`--out FILE`); it fails, leaving no output, unless the result has the
+digest the lock pins, and with no pin it prints the digest it built.
+Their tests (`tests/tools/test_sources.rb`,
+`tests/tools/test_checkin_archive.rb`) make Fossil repositories of their
+own and skip those cases when `fossil` is not installed; they never reach
+the network.
 
 ## The Wasm32 core
 

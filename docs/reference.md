@@ -68,7 +68,8 @@ linked into the runtime.
 Upstream fossil's HTTPS endpoint rejects the TLS 1.3 handshake of OpenSSL
 4.x, so cloning it with a fossil built against OpenSSL 4 needs TLS capped at
 1.2, for example with an `OPENSSL_CONF` whose `system_default` section sets
-`MaxProtocol = TLSv1.2`.
+`MaxProtocol = TLSv1.2`. `tools/fetch` runs Fossil with such a
+configuration of its own for the check-ins the locks pin.
 
 ## Build and run
 
