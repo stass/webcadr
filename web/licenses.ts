@@ -1,33 +1,59 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
-// The licences page (web/licenses.html): it lists each System 100.0
-// asset the machine runs, with its licence notice and links to its
-// licence and corresponding source, and the source archive those links
-// reach, all from the manifest (web/asset-manifest.ts), so the page
+// The licences page (web/licenses.html): it lists the machine's own
+// assets, which every world runs, then one group per world (docs/worlds.md
+// 3.6): the world's assets the machine runs, each with its licence notice,
+// the note on what its licence rests on where the world's lock gives one,
+// and links to its licence and corresponding source; the source archive
+// those links reach; and the world's function-name table, page material.
+// All of it comes from the manifest (web/asset-manifest.ts), so the page
 // cannot disagree with the files the machine checks.
 
-import { ASSETS, SOURCE_ARCHIVE } from "./asset-manifest.ts";
+import { ASSETS, WORLDS } from "./asset-manifest.ts";
+import type { Asset, SourceArchive, WorldAssets } from "./assets.ts";
 
-/*
- * Each asset's name, file, size and digest, its licence notice, and links to
- * its licence and corresponding source; then the source archive those links
- * reach, with its digest and the upstream URL it was pinned from.
- */
+const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
+const item = (...parts: (string | Node)[]) => {
+  const made = document.createElement("li");
+  made.append(...parts);
+  return made;
+};
+const described = (file: { name: string; file: string; size: number; sha256: string }) =>
+  `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
+const noted = (note: string | undefined) => note === undefined ? "" : ` ${note}`;
+
+/* An asset's name, file, size and digest, its licence notice and note, and links to its licence and corresponding source. */
+const assetItem = (asset: Asset) => item(described(asset), `${asset.notice}${noted(asset.licenseNote)} `,
+  link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
+
+/* A source archive, with its digest and where it came from: the URL it was pinned from, or the check-ins it was built from. */
+function archiveItem(archive: SourceArchive): HTMLLIElement {
+  const from = archive.upstream !== undefined ? `; a copy of ${archive.upstream}.`
+    : `; built from ${(archive.inputs ?? []).map((input) =>
+      `${input.directory ?? "the whole tree"} of ${input.url} at check-in ${input.checkin} (${input.license}` +
+      `${noted(input.licenseNote)})`).join("; ")}.`;
+  return item(described(archive), link(archive.path, "download"), ", ", link(archive.licenseText, archive.license),
+    from, noted(archive.licenseNote));
+}
+
+/* The world's function-name table (docs/inside-view.md 3.4): page material walked from its release disk's band. */
+const namesItem = (world: WorldAssets) => item("function-name table: ", link(world.functionNames, world.functionNames),
+  ", the Monitor's names of the FEFs in the release disk's band, by address, and the band's area names, read from " +
+  "the release disk by this emulator's object walker. It is the release's data, distributed beside this " +
+  "MIT-licensed emulator as a separate work under the disk's licence, ", link(world.source.licenseText, world.disk.license),
+  `.${noted(world.disk.licenseNote)} Its corresponding source is the `, link(world.source.path, "source archive"),
+  ", with this emulator's tools/gen-function-names at the commit that built it.");
+
+/* The machine's assets, then each world's group: its title, then its assets, its source archive and its table. */
 function showAssets(list: HTMLElement): void {
-  const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
-  const described = (file: { name: string; file: string; size: number; sha256: string }) =>
-    `${file.name}: ${file.file}, ${file.size} bytes, SHA-256 ${file.sha256}. `;
-  for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack, ASSETS.t1]) {
-    const item = document.createElement("li");
-    item.append(described(asset), `${asset.notice} `,
-      link(asset.licenseText, asset.license), " ", link(asset.source, "corresponding source"));
-    list.append(item);
+  list.append(assetItem(ASSETS.prom), assetItem(ASSETS.t1));
+  for (const world of WORLDS) {
+    const files = document.createElement("ul");
+    for (const asset of [world.disk, world.checkpoint, world.pack]) if (asset !== null) files.append(assetItem(asset));
+    files.append(archiveItem(world.source), namesItem(world));
+    list.append(item(`${world.title}, whose sources the file server serves under ${world.tree.join(" and ")}:`, files));
   }
-  const archive = document.createElement("li");
-  archive.append(described(SOURCE_ARCHIVE), link(SOURCE_ARCHIVE.path, "download"), ", ",
-    link(SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.license), `; a copy of ${SOURCE_ARCHIVE.upstream}.`);
-  list.append(archive);
 }
 
 const list = document.getElementById("assets");

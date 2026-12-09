@@ -14,13 +14,15 @@
 // before the form is typed cancels it, so the page never types into a
 // line the user has begun or a window the user has switched to.
 //
-// A cold boot of the release disk (with the peer attached) ends as the shipped
-// checkpoint does (design.md 11.2): once the boot has reached the Listener
-// the page types (si:setup-cpt) and Return, which turns on the frame
-// interrupt, so the mouse tracks, and makes the screen black on white,
-// then a form that clears the screen and prints the boot banner, so the
-// Listener shows only the banner, and then the login form. A key the user types first
-// drops what is not yet typed, as it drops the login.
+// A cold boot of a release disk (with the peer attached) ends as the
+// world's shipped checkpoint does (design.md 11.2; docs/worlds.md 3.6).
+// On System 100, once the boot has reached the Listener the page types
+// (si:setup-cpt) and Return, which turns on the frame interrupt, so the
+// mouse tracks, and makes the screen black on white, then a form that
+// clears the screen and prints the boot banner, so the Listener shows only
+// the banner, and then the login form. System 304's boot does all that
+// itself, so the page types the login form alone (COLD_BOOTS). A key the
+// user types first drops what is not yet typed, as it drops the login.
 
 import { PacedTyping } from "./typing.ts";
 
@@ -97,8 +99,9 @@ export const shouldLogIn = (from: string, peer: boolean, release: boolean) =>
   (from === "listener" || (from === "power-on" && release)) && peer;
 
 /*
- * Whether the page sets up a cold boot's Listener (COLD_BOOT_SETUP): only
- * on the release disk, whose boot the shipped checkpoint's build ran, and
+ * Whether the page sets up a cold boot's Listener (the world's setup in
+ * COLD_BOOTS): only on a release disk whose world the table has (release),
+ * whose boot the world's shipped checkpoint's build ran, and
  * only with the peer, which answers the boot's request for the date.
  * Without it the boot asks the user for the date; on a disk the user
  * picked the page cannot know what reads. Either way it types nothing.
@@ -138,8 +141,32 @@ export const COLD_BOOT_SETUP: readonly { text: string; wait: bigint }[] = [
 export const FIRST_AFTER = 1_000_000n;
 
 /*
+ * What the page types after a cold boot of each world's release disk
+ * (docs/worlds.md 3.6): the setup before the login, and the login's wait,
+ * counted from the status at which the setup's last text was typed, or
+ * from the machine's first status when there is no setup. A world the
+ * table lacks gets no typing after a cold boot.
+ *
+ * System 304's login wait is provisional: it is the boundary at which the
+ * Listener of the world's checkpoint build, booted without the peer, is
+ * idle (docs/worlds.md 3.6), and a boot with the peer asks no date, so it
+ * reads no later. A cold boot of System 304 on the page shows whether the
+ * Listener reads earlier; a later wait only types later, so it stays
+ * until that boot says otherwise.
+ */
+export type ColdBoot = { setup: readonly { text: string; wait: bigint }[]; loginWait: bigint };
+export const COLD_BOOTS: Readonly<Record<string, ColdBoot>> = {
+  "100": { setup: COLD_BOOT_SETUP, loginWait: FIRST_AFTER },
+  "304": { setup: [], loginWait: 100_000_000n },
+};
+
+/* The world's cold boot typing, or undefined for no world, or one the table lacks. */
+const coldBootOf = (world: string | null): ColdBoot | undefined =>
+  world !== null && Object.hasOwn(COLD_BOOTS, world) ? COLD_BOOTS[world] : undefined;
+
+/*
  * The typing at the start of one machine's life. started queues a cold
- * boot's setup (COLD_BOOT_SETUP) when shouldSetUp allows, then reads the
+ * boot's setup (the world's in COLD_BOOTS) when shouldSetUp allows, then reads the
  * settings and queues the login form on the page's typing (web/typing.ts)
  * when they and shouldLogIn allow, and only when nothing has armed it
  * before (the worker sends started once, so this only makes a stray
@@ -158,25 +185,30 @@ export class AutoLogin {
     this.notice = notice;
   }
 
-  /* The machine started from from, with or without the peer. */
-  started(from: string, peer: boolean, release: boolean): void {
+  /*
+   * The machine started from from, with or without the peer, on the
+   * release disk of world, or on a disk that is no release disk (null).
+   */
+  started(from: string, peer: boolean, world: string | null): void {
     if (this.armed) return;
     this.armed = true;
-    if (shouldSetUp(from, peer, release)) this.setUp();
+    const boot = coldBootOf(world);
+    const release = boot !== undefined;
+    if (boot !== undefined && shouldSetUp(from, peer, release)) this.setUp(boot.setup);
     if (!shouldLogIn(from, peer, release)) return;
     const { userName, autoLogin } = this.settings();
     if (!autoLogin) return;
     const form = loginForm(userName);
     this.typing.add(form, {
-      wait: FIRST_AFTER,
+      wait: from === "power-on" && boot !== undefined ? boot.loginWait : FIRST_AFTER,
       typed: () => this.notice(`logged in as ${userName}: the page typed ${form} ` +
         "into the Listener (the user name is set in Settings)"),
       dropped: () => this.notice("the page did not log in: a key was typed first; (login 'name) logs in"),
     });
   }
 
-  /* Queues COLD_BOOT_SETUP; a key that drops any of it before the last text is typed is told once. */
-  private setUp(): void {
+  /* Queues a world's setup (System 100's is COLD_BOOT_SETUP); a key that drops any of it before the last text is typed is told once. */
+  private setUp(setup: ColdBoot["setup"]): void {
     let told = false;
     const dropped = () => {
       if (told) return;
@@ -184,8 +216,8 @@ export class AutoLogin {
       this.notice("the page did not finish setting up the cold-booted Listener: a key was typed first; " +
         "(si:setup-cpt) turns the mouse on");
     };
-    const last = COLD_BOOT_SETUP.length - 1;
-    COLD_BOOT_SETUP.forEach(({ text, wait }, i) => this.typing.add(text, {
+    const last = setup.length - 1;
+    setup.forEach(({ text, wait }, i) => this.typing.add(text, {
       wait,
       dropped,
       typed: i === last ? () => this.notice("the page typed (si:setup-cpt) and (print-herald) " +

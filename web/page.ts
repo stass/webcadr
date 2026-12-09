@@ -33,6 +33,7 @@ import { SPEED_TITLE, SpeedMeter, speedText } from "./speed.ts";
 import { sameWatch, watchFor, type InsideSink, type MachineState, type Shown } from "./inside-view.ts";
 import { CADET_KEYS } from "./keymap.ts";
 import { AutoLogin, type LoginSettings } from "./login.ts";
+import { DEFAULT_WORLD } from "./worlds.ts";
 import { Session } from "./autosuspend.ts";
 import { checkFrame, checkInside, checkPageMessage, RESET_TEXT, DISK_MAX_BYTES, type DiskChoice, type DiskMessage, type DownloadAnswer,
   type FileMessage, type PageMessage, SCREEN_HEIGHT, type StartMessage, type Watch, type WorkerMessage } from "./protocol.ts";
@@ -106,6 +107,8 @@ export interface PageView {
   suspendDelay(): number | null;
   /* The Inside view (web/inside-view.ts), fed the run statuses, the speed and the inside messages; absent, nothing is drawn. */
   inside?: InsideSink;
+  /* Told each started machine's disk's world (web/worlds.ts), null for a disk that has none, so the page's texts can follow it. */
+  world?: (world: string | null) => void;
 }
 
 /* The worker as the page uses it. */
@@ -144,6 +147,8 @@ export interface HookStatus {
   /* The Inside view: the latest inside message's sample count, and the messages taken (docs/inside-view.md 13). */
   inside: { samples: number; messages: number };
   notices: string[];
+  /* The running disk's world (web/worlds.ts), as the worker's started message names it; null before then or for none. */
+  world: string | null;
 }
 
 /*
@@ -220,8 +225,8 @@ function isStopReport(value: unknown): value is StopReport {
   }
 }
 
-/* The release disk, which the worker fetches and checks with the boot PROM. */
-const RELEASE = async (): Promise<DiskChoice> => ({ kind: "release" });
+/* A world's release disk, which the worker fetches and checks with the boot PROM. */
+const release = (world: string) => async (): Promise<DiskChoice> => ({ kind: "release", world });
 
 /* What a start asks of the worker beside its disk (web/protocol.ts StartMessage). */
 type StartOptions = Pick<StartMessage, "coldBoot" | "discard">;
@@ -245,8 +250,14 @@ export class Page {
   private readonly input: Input;
   /* The running machine's worker; restart replaces it. */
   private worker: WorkerPort | null = null;
-  /* The running machine's disk, read again for Cold boot. */
-  private disk: () => Promise<DiskChoice> = RELEASE;
+  /* The running machine's disk, read again for Cold boot; every start sets it. */
+  private disk: () => Promise<DiskChoice> = release(DEFAULT_WORLD.name);
+  /* The running machine's disk is a release disk: only there does the page log in or set up a cold boot. */
+  private onRelease = false;
+  /* The running machine's disk's world, from its started message; null until then, or for a disk with none. */
+  private world: string | null = null;
+  /* A World choice's start, waiting for the running session's save to be answered (bootWorld). */
+  private leaving: (() => Promise<void>) | null = null;
   private progress: Progress = "loading";
   private failure: string | null = null;
   private readonly kept: string[] = [];
@@ -411,7 +422,7 @@ export class Page {
     switch (message.type) {
       case "started":
         if (!STARTS.has(message.from) || typeof message.peer !== "boolean" || typeof message.note !== "string" ||
-          typeof message.checkpoints !== "boolean")
+          typeof message.checkpoints !== "boolean" || (message.world !== null && typeof message.world !== "string"))
           return this.fail("the worker sent a malformed started message");
         /*
          * A key or button held before the machine ran was never pressed in
@@ -424,7 +435,9 @@ export class Page {
         this.view.exportButton.disabled = false;
         this.checkpoints = message.checkpoints;
         this.session.started(message.from === "checkpoint");
-        return this.login.started(message.from, message.peer, this.disk === RELEASE);
+        this.world = message.world;
+        this.view.world?.(message.world);
+        return this.login.started(message.from, message.peer, this.onRelease ? message.world : null);
       case "status": {
         if (!isRunStatus(message.status)) return this.fail("the worker sent a malformed status message");
         const s = (this.lastRun = message.status);
@@ -503,16 +516,34 @@ export class Page {
   }
 
   /*
-   * The page is wired: it starts the machine on the release disk at once,
+   * The page is wired: it starts the machine on world's release disk at once,
    * from the disk's saved session when one pairs with the saved disk, else
    * from the shipped Listener checkpoint, else from power-on
    * (web/checkpoint.ts resume; the worker's notice says which). A page
    * that has already failed starts nothing.
    */
-  ready(): void {
+  ready(world: string): void {
     if (this.failure !== null) return;
     for (const button of this.view.restartButtons) button.disabled = false;
-    void this.restart(RELEASE, RESUME);
+    void this.restart(release(world), RESUME);
+  }
+
+  /*
+   * The user's World choice: a machine on that world's release disk,
+   * started as the page starts by itself, from its saved session when one
+   * applies. Nothing is asked: the running session is saved first, as
+   * Pause saves it, when it can be, so choosing its world again resumes it
+   * (docs/worlds.md 3.6, 4); the new machine starts once the save is
+   * answered, whether it was kept or refused. A page not yet wired starts
+   * nothing; ready starts the chosen world.
+   */
+  bootWorld(world: string): Promise<void> {
+    if (this.progress === "loading") return Promise.resolve();
+    const start = () => this.restart(release(world), RESUME);
+    if (!this.session.canPause) return start();
+    this.leaving = start;
+    this.session.pause();
+    return Promise.resolve();
   }
 
   /*
@@ -555,6 +586,8 @@ export class Page {
    * is the way on from a stopped machine.
    */
   private restart(choose: () => Promise<DiskChoice>, options: StartOptions): Promise<void> {
+    /* A start that waited on the old machine's save is superseded by this one. */
+    this.leaving = null;
     const old = this.worker;
     if (old !== null) {
       old.onmessage = old.onmessageerror = old.onerror = null;
@@ -593,7 +626,9 @@ export class Page {
     try {
       const disk = await choose();
       if (this.worker !== worker) return;
-      /* The release disk's MCR1 is microcode 323, whose routine names the page ships (web/micro-labels.ts). */
+      this.onRelease = disk.kind === "release";
+      this.world = null;
+      /* Every world's release disk's MCR1 is microcode 323, whose routine names the page ships (web/micro-labels.ts). */
       this.view.inside?.microload(disk.kind === "release");
       this.post({ type: "start", disk, stepLimit: 0, offerT1: this.view.offerT1, ...options }, disk.kind === "user" ? [disk.bytes] : []);
     } catch (error) {
@@ -788,6 +823,11 @@ export class Page {
    * line say paused.
    */
   private showSession(): void {
+    const leaving = this.leaving;
+    if (leaving !== null && this.session.state.kind !== "saving") {
+      void leaving();
+      return;
+    }
     const paused = this.session.paused;
     this.view.pauseButton.textContent = paused ? "Continue" : "Pause";
     this.view.pauseButton.disabled = !paused && !this.session.canPause;
@@ -899,6 +939,7 @@ export class Page {
       speed: this.speed.ratio,
       inside: { ...this.inside },
       notices: [...this.kept],
+      world: this.world,
     };
   }
 

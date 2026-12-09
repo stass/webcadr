@@ -443,8 +443,9 @@ the published tree, and a pack fetched file by file.
 
 ### 3.6 The page
 
-**Choosing.** Settings has a World choice listing the manifest's worlds,
-stored in the browser (`webcadr.world`), System 100 by default. A stored
+**Choosing.** A picker at the left of the command bar is the World
+setting: it lists the manifest's worlds by title, stored in the browser
+(`webcadr.world`), System 100 by default. A stored
 value the manifest lacks reads as the default. The setting chooses which
 world's release disk the page starts by itself, and nothing else.
 Changing it starts the chosen world in a new worker, as Boot image

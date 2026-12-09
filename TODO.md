@@ -1174,14 +1174,17 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [Medium] web/licenses.ts, Makefile web-release (docs/worlds.md 3.5, 3.6):
-  the licences page lists the default world's assets only and
-  `make web-release` builds System 100's alone, while the manifest holds
-  every world. A tree with System 304's files (`make web-release-files
-  WORLD=304`) serves them with no notice on the page, so it must not be
-  published until the licences page draws one group per world and
-  `web-release` copies and checks every world's assets (the page part,
-  worlds.md section 9 part 6).
+- [Low] web/login.ts COLD_BOOTS (docs/worlds.md 3.6): System 304's
+  cold-boot login wait, 100,000,000 boundaries, is provisional, taken from
+  the checkpoint build's idle Listener without the peer. Time a cold boot
+  of System 304 with the peer on the page and set the wait to when its
+  Listener first reads, with a margin.
+- [Low] web/worker.ts servePack, src/host/wasm.c lm_peer_attach
+  (docs/worlds.md 3.4, 3.6): a picked disk that is no world's release
+  image runs with no Chaosnet peer at all, where the design gives it a
+  peer without a pack (the time, /upload/ and /download/). The Wasm core
+  attaches the peer only over a pack's index; give it the native host's
+  optional pack, then attach the empty peer for such a disk.
 - [Low] tests/integration/test_world.rb (docs/worlds.md 6): `check-world`
   does not replay its record without the peer, and has no seeded failure
   (`--site=MIT` for System 304, `--site=AMS` for System 100).

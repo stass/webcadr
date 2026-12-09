@@ -10,9 +10,10 @@
 // Node tests it against an in-memory storage that can crash, fill up and
 // fail a write.
 //
-// The release disk's overlay is the directory OVERLAY_DIRECTORY, and a
-// disk file the user picked has its own, USER_OVERLAY_DIRECTORY; each
-// name carries the format version. An overlay directory holds:
+// System 100's release disk's overlay is the directory OVERLAY_DIRECTORY,
+// each other world's that name with the world's (web/assets.ts
+// releaseOverlay), and a disk file the user picked has its own,
+// USER_OVERLAY_DIRECTORY; each name carries the format version. An overlay directory holds:
 //
 //   header     two SLOT_BYTES slots, each one header record (encodeSlot):
 //              the format, the disk's blocks and base digest, the overlay

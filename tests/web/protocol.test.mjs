@@ -26,9 +26,11 @@ test("well-formed messages are accepted with only their own fields", () => {
   const checked = checkPageMessage(start({ stepLimit: 5 }));
   assert.equal(checked.ok, true);
   assert.equal(checked.message.stepLimit, 5);
-  assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", bytes: new ArrayBuffer(8) } })),
-    { ok: true, message: { type: "start", disk: { kind: "release" }, stepLimit: 0, coldBoot: false, discard: false,
+  assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", world: "304", bytes: new ArrayBuffer(8) } })),
+    { ok: true, message: { type: "start", disk: { kind: "release", world: "304" }, stepLimit: 0, coldBoot: false, discard: false,
       offerT1: true } });
+  for (const world of [undefined, "", 304, "../100", "X".repeat(17)])
+    assert.equal(checkPageMessage(start({ disk: { kind: "release", world } })).ok, false, `world ${String(world)}`);
   assert.equal(checkPageMessage(start({ offerT1: false })).message.offerT1, false);
   assert.equal(checkPageMessage(start({ coldBoot: true })).message.coldBoot, true);
   assert.equal(checkPageMessage(start({ discard: true })).message.discard, true);

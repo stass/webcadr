@@ -152,7 +152,7 @@ export class Transfers {
     if (answer !== null) return this.host.notice(`upload ${file.name} refused: ${answer}`);
     this.uploaded.add(folded(file.name));
     this.uploadedBytes += file.size;
-    this.host.notice(`upload ${file.name}, ${file.size.toLocaleString("en-US")} bytes, is MIT-OZ: /upload/${file.name}`);
+    this.host.notice(`upload ${file.name}, ${file.size.toLocaleString("en-US")} bytes, is /upload/${file.name} on the file server`);
   }
 
   private async askNext(): Promise<void> {

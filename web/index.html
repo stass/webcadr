@@ -32,8 +32,12 @@
 <body>
 <main id="console">
   <nav id="menu" aria-label="The page's commands">
+    <!-- The World setting (docs/worlds.md 3.6): web/main.ts fills it from the manifest's worlds. -->
     <div class="group">
-      <label class="item" title="Files for the guest to read at MIT-OZ: /upload/NAME; a file can also be dropped on the page">Upload<input id="upload" type="file" multiple></label>
+      <select id="world" aria-label="The system to boot" title="The system the page boots: choosing another starts it, from its own saved session; the running one's is kept"></select>
+    </div>
+    <div class="group">
+      <label class="item" title="Files for the guest to read from the file server, at /upload/NAME; a file can also be dropped on the page">Upload<input id="upload" type="file" multiple></label>
       <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export</button>
     </div>
     <div class="group">
@@ -69,7 +73,7 @@
         <textarea id="text-sink" tabindex="-1" aria-label="Type to the machine" rows="1"
           autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
           inputmode="text" enterkeyhint="enter"></textarea>
-        <h1 id="badge"><span class="mark">webcadr<small>/ system 100</small></span></h1>
+        <h1 id="badge"><span class="mark">webcadr<small id="badge-world">/ system 100</small></span></h1>
         <!-- The run light: web/page.ts sets its class (off, on, failed) and its words from the page's phase. -->
         <span id="run-light" class="off" role="img" aria-label="Run light off: the machine is not running"
           title="Run light off: the machine is not running"><span class="lens"></span>Run</span>
@@ -142,12 +146,13 @@
       computer whose whole operating system, editor, window system and network software were written in Lisp.
       Its microcode implements a 16-bit macroinstruction set and everything under it, from tagged memory and
       paging to the Lisp function call.</p>
-    <p>This page runs System 100.0 with microcode 323, from the 2023 LM-3 release, unmodified: the original
-      boot PROM, the original microcode and the original disk, on a clean-room emulator of the CADR processor
-      that executes one microinstruction at a time, compiled to WebAssembly.</p>
+    <p>This page runs System 100.0 from the 2023 LM-3 release, or System 304.0, as chosen in the command
+      bar, with microcode 323, unmodified: the original boot PROM, the original microcode and the
+      original disk, on a clean-room emulator of the CADR processor that executes one microinstruction at a
+      time, compiled to WebAssembly.</p>
     <p>It starts at the Lisp Listener, where you can type Zetalisp, edit in Zmacs and use the window
-      system. A small Chaosnet file server in the page stands in for the site's host MIT-OZ: it tells the
-      machine the time and serves the System 100 source tree under <code>/tree/</code> and the files you
+      system. A small Chaosnet file server in the page stands in for the site's file host: it tells the
+      machine the time and serves <span class="world-sources">the release's sources</span> and the files you
       upload under <code>/upload/</code>.</p>
     <p>webcadr's source is at <a href="https://github.com/stass/webcadr">github.com/stass/webcadr</a>.</p>
     <p class="fine"><a href="licenses.html">Licences</a></p>
@@ -163,8 +168,8 @@
     <p>webcadr emulates the CADR processor one microinstruction at a time, with its memory, disk, display,
       keyboard, mouse and Chaosnet interface. The emulator is written in C from the hardware's documents,
       not from the original code, and compiled to WebAssembly; it runs in a Web Worker beside the page. It
-      runs the original boot PROM and microcode 323 unchanged, and they boot the saved System 100.0 Lisp
-      system from the release disk: nothing of Lisp is reimplemented. Every change to the emulator is
+      runs the original boot PROM and microcode 323 unchanged, and they boot the saved Lisp system, System
+      100.0 or System 304.0, from its release disk: nothing of Lisp is reimplemented. Every change to the emulator is
       checked against usim, an established CADR simulator, and the two must reach the same states, bit for
       bit.</p>
     <p>To run faster, the page runs the microcode compiled to WebAssembly when the page is built, and the
@@ -179,9 +184,9 @@
       overlay, kept in this browser's private storage when the browser allows it, so the downloaded disk
       never changes. Reset discards the overlay and your saved session; Export downloads the disk as an
       image file.</p>
-    <p>A small Chaosnet file server in the page stands in for MIT-OZ, the site's system host that the
-      release expects. It tells the machine the time and serves, read-only, the System 100 source tree
-      under <code>/tree/</code> and the files you upload under <code>/upload/</code>. Files the machine
+    <p>A small Chaosnet file server in the page stands in for the site's system host that the release
+      expects. It tells the machine the time and serves, read-only, <span class="world-sources">the release's
+      sources</span> and the files you upload under <code>/upload/</code>. Files the machine
       writes to it reach your computer only as downloads the page asks you about.</p>
     <p>The screen is the CADR's 768 by 963 TV frame buffer, one bit a pixel, drawn into a canvas. Your
       keystrokes and mouse movements go to the emulated Space Cadet keyboard and mouse.</p>
@@ -355,6 +360,11 @@
 <section id="help" class="window panel" aria-labelledby="help-title">
   <div class="label"><h2 id="help-title">Help: things to try</h2><a class="close" href="#">Close</a></div>
   <div id="help-body" class="body"></div>
+  <!-- Shown instead of the tour while the running disk is not System 100's (docs/worlds.md 3.6; web/main.ts). -->
+  <div id="help-elsewhere" class="body" hidden>
+    <p>The tour and the Demos are written for System 100.0's release disk: they read its source tree and the
+      local file system on that disk. Choose System 100.0 in the command bar to follow them.</p>
+  </div>
 </section>
 <section id="settings" class="window panel" aria-labelledby="settings-title">
   <div class="label"><h2 id="settings-title">Settings</h2><a class="close" href="#">Close</a></div>

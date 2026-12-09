@@ -37,9 +37,9 @@ for (const name of BROWSERS) {
       t.after(() => session.close());
       await whenRunning(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
-        .find((text) => /MIT-OZ is ready/.test(text)));
-      const peer = (await hook(session.page, "status")).notices.find((text) => /MIT-OZ is ready/.test(text));
-      assert.match(peer, /MIT-OZ is ready/);
+        .find((text) => /the file server is ready/.test(text)));
+      const peer = (await hook(session.page, "status")).notices.find((text) => /the file server is ready/.test(text));
+      assert.equal(peer, "the file server is ready: it serves the System 100.0 sources under /tree/");
       /* The session counts its boundaries from the checkpoint's, once the page has a status to read it from. */
       const start = Number(await waitFor("the run's status", async () => (await hook(session.page, "status")).run?.icount));
       const begin = Date.now();

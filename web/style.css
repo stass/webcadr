@@ -138,11 +138,13 @@ html, body {
 #menu #menu-storage { display: none; }
 /* Full screen where the browser offers it (web/main.ts): outranks every rule below that shows a command, the sheet's too. */
 #menu[data-open] .group > #full-screen[hidden],
-#menu #full-screen[hidden] { display: none; }
+#menu #full-screen[hidden],
+#menu #demos-link[hidden] { display: none; }
 
 /* A command: ink on paper in a one-pixel box; inverse under the mouse and while pressed. */
 #menu button,
 #menu .item,
+#menu select,
 #advanced button,
 #advanced .item,
 dialog button {

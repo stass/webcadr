@@ -18,6 +18,9 @@
 // user disk keep their changes in separate overlays (web/block-store.ts),
 // so neither is ever applied to the other; the release disk's overlay is
 // named by its manifest digest, a user disk's by the SHA-256 of its bytes.
+// Each world's release disk has its own overlay directory
+// (releaseOverlay), which holds its saved session too, so switching
+// worlds loses neither (docs/worlds.md 3.6).
 
 import { OVERLAY_DIRECTORY, USER_OVERLAY_DIRECTORY } from "./block-store.ts";
 import { BLOCK_BYTES } from "./core.ts";
@@ -46,10 +49,10 @@ export type PackAsset = Asset & { index: { size: number; sha256: string } };
 
 /*
  * The release disk, the boot PROM, the Listener checkpoint (design.md
- * 11.2), which the release disk starts from, and the release pack the
- * Chaosnet peer serves.
+ * 11.2), which the release disk starts from (null: a world that
+ * cold-boots), and the release pack the Chaosnet peer serves.
  */
-export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset; pack: PackAsset; t1: Asset };
+export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset | null; pack: PackAsset; t1: Asset };
 
 /* A Fossil check-in a built source archive takes (docs/worlds.md 3.5). */
 export type SourceInput = {
@@ -135,8 +138,19 @@ export type BootImages = {
 /* The Cache API cache that holds the assets. */
 export const ASSET_CACHE = "webcadr-assets";
 
-/* The PROM and the chosen disk, each checked, and the overlay the disk's changes go to. */
-export async function loadImages(choice: DiskChoice, host: AssetHost): Promise<BootImages> {
+/*
+ * The directory of a world's release disk's overlay, from the world's name
+ * alone: System 100's is OVERLAY_DIRECTORY, the name its stored sessions
+ * carry, every other world's that name with its own.
+ */
+export const releaseOverlay = (world: string): string =>
+  world === "100" ? OVERLAY_DIRECTORY : `${OVERLAY_DIRECTORY}-${world}`;
+
+/*
+ * The PROM and the chosen disk, each checked, and the overlay the disk's
+ * changes go to: a release disk's is overlay, a user disk's its own.
+ */
+export async function loadImages(choice: DiskChoice, host: AssetHost, overlay: string): Promise<BootImages> {
   const prom = await loadAsset(host.manifest.prom, host);
   if (choice.kind === "user") {
     const disk = new Uint8Array(choice.bytes);
@@ -146,8 +160,7 @@ export async function loadImages(choice: DiskChoice, host: AssetHost): Promise<B
   }
   const packed = await loadAsset(host.manifest.disk, host);
   const disk = await gunzipDisk(packed, DISK_MAX_BYTES);
-  return { prom, disk, digest: hexBytes(host.manifest.disk.sha256), base: await sha256(disk), release: true,
-    overlay: OVERLAY_DIRECTORY };
+  return { prom, disk, digest: hexBytes(host.manifest.disk.sha256), base: await sha256(disk), release: true, overlay };
 }
 
 /*
@@ -188,7 +201,7 @@ export async function loadAsset(asset: Asset, host: AssetHost): Promise<Uint8Arr
  */
 export async function pruneCache(host: AssetHost): Promise<void> {
   const { disk, prom, checkpoint, t1 } = host.manifest;
-  const current = new Map([disk, prom, checkpoint, t1].map((asset) =>
+  const current = new Map([disk, prom, checkpoint, t1].filter((asset) => asset !== null).map((asset) =>
     [new URL(asset.path, host.base).href, cacheKey(asset, host.base)]));
   const keys = await tryCache(host, "the asset cache could not be listed", (c) => c.keys());
   for (const { url } of keys ?? []) {
@@ -269,7 +282,7 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayB
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 }
 
-const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+export const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 function hexBytes(text: string): Uint8Array<ArrayBuffer> {
   if (!/^[0-9a-f]{64}$/.test(text)) throw new AssetError(`the manifest's digest ${text} is not a SHA-256`);

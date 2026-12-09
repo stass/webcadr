@@ -543,15 +543,19 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 # again and requires the same bytes. web-release-files copies and checks
 # the release files alone, and the checkpoint and the module only if they
 # are built: check-web runs it, so a check never starts the checkpoint's
-# 9-minute build or links lm beside check-native. The release files are
-# WORLD's: `make web-release-files WORLD=304` adds System 304's disk,
-# source archive, pack and function-name table to the tree (and
-# web-checkpoint WORLD=304 its checkpoint); the page starts System 100.
+# 9-minute build or links lm beside check-native. web-release-files's
+# release files are WORLD's; web-release builds and copies every world's
+# (RELEASE_WORLDS), each world's checkpoint and release files in turn, so
+# the published tree serves every system the page's World picker offers
+# (docs/worlds.md 3.6), and the page fetches a world's only when it starts.
 RELEASE_FILES := disk-$(RELEASE).img.gz $(RELEASE).tar.gz
 FUNCTION_NAMES := $(WEB_DIR)/function-names-$(RELEASE).json
+RELEASE_WORLDS := 100 304
 
-web-release: web web-checkpoint web-t1
-	$(MAKE) --no-print-directory web-release-files
+web-release: web web-t1
+	@for w in $(RELEASE_WORLDS); do \
+		$(MAKE) --no-print-directory web-checkpoint web-release-files WORLD=$$w || exit 2; \
+	done
 
 # T1's module as the page's asset (docs/design-ucode-compiler.md 6.5, 7;
 # design.md 9.3, decision O4), built by t1-module from the release disk
@@ -678,6 +682,10 @@ check-web: web
 check-web-browser: web $(LM_BIN)
 	@ready=1; for f in $(RELEASE_FILES); do [ -f "$(LM_SOURCES)/$$f" ] || ready=0; done; \
 	if [ $$ready = 1 ]; then $(MAKE) --no-print-directory web-t1 web-release-files; fi
+	@for w in $(filter-out $(WORLD),$(RELEASE_WORLDS)); do \
+		if [ -f "$(LM_SOURCES)/disk-sys-$$w-0.img.gz" ] && [ -f "$(LM_SOURCES)/sys-$$w-0.tar.gz" ]; then \
+			$(MAKE) --no-print-directory web-release-files WORLD=$$w || exit 2; fi; \
+	done
 	WEB_BUILD=$(WEB_DIR) LM=$(LM_BIN) $(NODE) --test --test-concurrency=1 $(wildcard tests/browser/*.test.mjs)
 
 # Serves the page with the release files (web-release) on

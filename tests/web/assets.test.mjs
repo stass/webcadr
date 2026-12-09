@@ -95,11 +95,11 @@ test("a checked asset is cached, and a later load with the network gone uses the
 
 test("both disks boot offline after one load each: the release disk and the PROM come from the cache", async () => {
   const cache = new MemoryCache();
-  await loadImages({ kind: "release" }, host(manifest, served(), cache));
+  await loadImages({ kind: "release", world: "100" }, host(manifest, served(), cache), OVERLAY_DIRECTORY);
   const offline = host(manifest, null, cache);
-  const release = await loadImages({ kind: "release" }, offline);
+  const release = await loadImages({ kind: "release", world: "100" }, offline, OVERLAY_DIRECTORY);
   assert.deepEqual(release.disk, disk);
-  const user = await loadImages({ kind: "user", bytes: disk.slice().buffer }, offline);
+  const user = await loadImages({ kind: "user", bytes: disk.slice().buffer }, offline, OVERLAY_DIRECTORY);
   assert.deepEqual(user.prom, prom);
   assert.deepEqual(offline.fetched, []);
 });
@@ -174,7 +174,7 @@ test("a cache that cannot store is told to the page, and the checked asset is st
 test("pruning deletes the manifest's assets cached under another digest and keeps every other key", async () => {
   const cache = new MemoryCache();
   const h = host(manifest, served(), cache);
-  await loadImages({ kind: "release" }, h);
+  await loadImages({ kind: "release", world: "100" }, h, OVERLAY_DIRECTORY);
   const stale = `${BASE}assets/disk.img.gz?sha256=${"0".repeat(64)}`;
   const others = [`${BASE}assets/checkpoint.lms?sha256=${"1".repeat(64)}`,
     `${BASE}assets/lm-t1.wasm?sha256=${manifest.t1.sha256}`,
@@ -205,21 +205,21 @@ test("the release disk decompresses to exactly the gzip trailer's size, whole bl
 });
 
 test("the release disk is named by its manifest digest, a user's disk by its own, each in its own overlay", async () => {
-  const release = await loadImages({ kind: "release" }, host(manifest, served()));
+  const release = await loadImages({ kind: "release", world: "100" }, host(manifest, served()), OVERLAY_DIRECTORY);
   assert.equal(Buffer.from(release.digest).toString("hex"), manifest.disk.sha256);
   assert.equal(Buffer.from(release.base).toString("hex"), sha256(disk), "a state image names the decompressed disk");
   assert.equal(release.release, true);
   assert.equal(release.overlay, OVERLAY_DIRECTORY);
 
   const mine = disk.map((b) => b ^ 0x5a);
-  const user = await loadImages({ kind: "user", bytes: mine.slice().buffer }, host(manifest, served()));
+  const user = await loadImages({ kind: "user", bytes: mine.slice().buffer }, host(manifest, served()), OVERLAY_DIRECTORY);
   assert.deepEqual(user.disk, mine);
   assert.equal(Buffer.from(user.digest).toString("hex"), sha256(mine));
   assert.deepEqual(user.base, user.digest);
   assert.equal(user.release, false);
   assert.equal(user.overlay, USER_OVERLAY_DIRECTORY);
   assert.notEqual(USER_OVERLAY_DIRECTORY, OVERLAY_DIRECTORY);
-  await assert.rejects(loadImages({ kind: "user", bytes: new ArrayBuffer(BLOCK_BYTES + 1) }, host(manifest, served())),
+  await assert.rejects(loadImages({ kind: "user", bytes: new ArrayBuffer(BLOCK_BYTES + 1) }, host(manifest, served()), OVERLAY_DIRECTORY),
     /not whole 1024-byte blocks/);
 
   // Both overlays in one origin, each saved once: each reopens with its own identity and its own write.
@@ -432,7 +432,7 @@ test("a clean origin powers on from the real release disk and PROM, and again wi
       [ASSETS.disk.path, readFileSync(join(sources, ASSETS.disk.file))]]);
     const cache = new MemoryCache();
     const boot = async (h) => {
-      const images = await loadImages({ kind: "release" }, h);
+      const images = await loadImages({ kind: "release", world: "100" }, h, OVERLAY_DIRECTORY);
       assert.equal(images.disk.length % BLOCK_BYTES, 0);
       const core = await createInteractive(new Uint8Array(readFileSync(codeFile(dir, "lm-core.wasm"))), images.prom, images.disk);
       assert.equal(core.lm_run(100_000n, 0n), Status.BUDGET);

@@ -31,7 +31,8 @@ import { runNotice } from "./demos.ts";
 import { GC_ON_FORM } from "./inside-memory.ts";
 import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
 import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
-import { T1_SHA256 } from "./asset-manifest.ts";
+import { T1_SHA256, WORLDS } from "./asset-manifest.ts";
+import { chosenWorld, findWorld, sourcesText, TOUR_WORLD, WORLD_KEY } from "./worlds.ts";
 import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { railFits, screenScale, sizeInForce, storedRendering, storedScreenSize } from "./screen.ts";
@@ -157,6 +158,35 @@ const typeButtons = [
   byId<HTMLButtonElement>("gc-type"),
 ];
 
+/*
+ * The World setting (docs/worlds.md 3.6), the picker at the left of the
+ * command bar: which world's release disk the page starts, kept in the
+ * browser. Choosing another starts it at once (Page.bootWorld).
+ */
+const worldPicker = byId<HTMLSelectElement>("world");
+const pickedWorld = chosenWorld(readSetting(WORLD_KEY));
+worldPicker.replaceChildren(...WORLDS.map((world) =>
+  Object.assign(document.createElement("option"), { value: world.name, textContent: world.title })));
+worldPicker.value = pickedWorld.name;
+
+/*
+ * The page's texts follow the running disk's world, by its image (the
+ * worker's started message): which sources the file server serves, and the
+ * tour and the Demos, which only System 100's disk can follow. Before the
+ * first start they name the chosen world.
+ */
+function showWorld(name: string | null): void {
+  const world = findWorld(name);
+  const served = world === undefined ? "no system's sources (the disk is no release disk)" : sourcesText(world);
+  for (const span of document.querySelectorAll<HTMLElement>(".world-sources")) span.textContent = served;
+  byId<HTMLElement>("badge-world").textContent = world === undefined ? "/ disk image" : `/ system ${world.name}`;
+  const tour = world?.name === TOUR_WORLD;
+  byId<HTMLElement>("help-body").hidden = !tour;
+  byId<HTMLElement>("help-elsewhere").hidden = tour;
+  byId<HTMLElement>("demos-link").hidden = !tour;
+}
+showWorld(pickedWorld.name);
+
 /* Suspend when hidden, the Settings switch: its stored choice, once the user set it, wins over the device's default. */
 const SUSPEND_KEY = "webcadr-suspend-hidden";
 const mobile = isMobile(matchMedia("(pointer: coarse)").matches, navigator.userAgent);
@@ -207,6 +237,7 @@ const page = new Page({
   pauseButton: byId<HTMLButtonElement>("pause"),
   suspendDelay: () => autoSuspendDelay(suspendChoice, mobile),
   inside: insideView,
+  world: showWorld,
 }, (send) => attachInput({ screen: canvas, sink: textSink, document, window, palette,
   scale: () => shownScale,
   latched: (names) => { keysLatched.textContent = latchedLabel(names); },
@@ -636,6 +667,14 @@ matchMedia("(max-width: 560px)").addEventListener("change", () => showSheet(fals
 
 if (context !== null && unscaledContext !== null) {
   startFileButton.onclick = () => void page.bootPicked(diskInput.files?.[0]);
+  worldPicker.onchange = () => {
+    const world = chosenWorld(worldPicker.value);
+    keepSetting(WORLD_KEY, world.name);
+    /* The keys typed next are the machine's, not the picker's, which a letter would switch again. */
+    worldPicker.blur();
+    canvas.focus({ preventScroll: true });
+    void page.bootWorld(world.name);
+  };
   exportButton.onclick = () => page.exportDisk();
   resetButton.onclick = () => void page.reset();
   coldBootButton.onclick = () => void page.coldBoot();
@@ -668,7 +707,7 @@ if (context !== null && unscaledContext !== null) {
   });
   wireSession();
   /* The machine starts by itself, once everything above is wired. */
-  page.ready();
+  page.ready(pickedWorld.name);
 }
 
 /*

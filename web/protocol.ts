@@ -55,8 +55,15 @@ export type FrameMessage = {
   words: Uint32Array<ArrayBuffer>;
 };
 
-/* The disk the machine starts from: the release disk the worker fetches, or a disk file the user picked. */
-export type DiskChoice = { kind: "release" } | { kind: "user"; bytes: ArrayBuffer };
+/*
+ * The disk the machine starts from: a world's release disk, which the
+ * worker fetches (world is the manifest's name for it: "100"), or a disk
+ * file the user picked.
+ */
+export type DiskChoice = { kind: "release"; world: string } | { kind: "user"; bytes: ArrayBuffer };
+
+/* A world's name as a start message carries it; the worker refuses a name the manifest lacks. */
+const WORLD_NAME = /^[0-9a-z-]{1,16}$/;
 /*
  * Page to worker: power the machine on from the boot PROM and the disk,
  * then input. A worker takes one start in its life; the page starts
@@ -213,11 +220,12 @@ export type WorkerMessage =
   /*
    * The machine runs: from where it started (web/checkpoint.ts StartPoint),
    * whether the Chaosnet peer is attached, for a resumed session the words
-   * the status line keeps (web/checkpoint.ts resumedNote), else "", and
+   * the status line keeps (web/checkpoint.ts resumedNote), else "",
    * whether its session can be saved (a saved disk; a suspend message
-   * answers so).
+   * answers so), and the disk's world, by its image's digest
+   * (web/worlds.ts), or null when it has none.
    */
-  | { type: "started"; from: StartPoint; peer: boolean; note: string; checkpoints: boolean }
+  | { type: "started"; from: StartPoint; peer: boolean; note: string; checkpoints: boolean; world: string | null }
   | { type: "status"; status: RunStatus }
   | FrameMessage
   | { type: "notice"; text: string }
@@ -260,7 +268,10 @@ function bufferWithin(value: unknown, max: number): value is ArrayBuffer {
 /* The checked disk choice, or the reason it is refused. */
 function checkDiskChoice(data: unknown): DiskChoice | string {
   if (!isRecord(data)) return "the disk choice is not an object";
-  if (data.kind === "release") return { kind: "release" };
+  if (data.kind === "release") {
+    if (typeof data.world !== "string" || !WORLD_NAME.test(data.world)) return "the release disk's world is not a world name";
+    return { kind: "release", world: data.world };
+  }
   if (data.kind !== "user") return "the disk choice is neither the release disk nor a user's disk";
   if (!bufferWithin(data.bytes, DISK_MAX_BYTES)) return `the disk image is empty or larger than ${DISK_MAX_BYTES} bytes`;
   return { kind: "user", bytes: data.bytes };

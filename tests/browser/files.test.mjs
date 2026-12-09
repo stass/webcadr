@@ -45,11 +45,11 @@ for (const name of BROWSERS) {
       t.after(() => session.close());
       await whenRunning(session.page);
       await waitFor("the peer", async () => (await hook(session.page, "status")).notices
-        .find((text) => /MIT-OZ is ready/.test(text)));
+        .find((text) => /the file server is ready/.test(text)));
       await session.page.setInputFiles("#upload", { name: "notes.text", mimeType: "text/plain", buffer: NOTES });
       const uploaded = await waitFor("the upload", async () => (await hook(session.page, "status")).notices
         .find((text) => text.startsWith("upload notes.text")));
-      assert.equal(uploaded, `upload notes.text, ${NOTES.length} bytes, is MIT-OZ: /upload/notes.text`);
+      assert.equal(uploaded, `upload notes.text, ${NOTES.length} bytes, is /upload/notes.text on the file server`);
       const start = await icount(session.page);
       for (const piece of pieces(start, SCRIPT)) {
         await waitFor(`boundary ${piece.at}`, async () => ((await icount(session.page)) >= piece.at || undefined),

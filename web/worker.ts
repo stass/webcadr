@@ -35,8 +35,12 @@
 // docs/design-ucode-compiler.md 7), unless the page's URL carries tier=0;
 // until then, and for good if the load fails, the machine runs T0.
 //
-// Beside the disk, the worker fetches the release pack's index; after the
-// load and before the first slice it attaches the Chaosnet peer, which serves the pack at MIT-OZ: /tree/;
+// The disk's world (web/worlds.ts) is the one the page asked for when it
+// starts a release disk, else the one whose release image a picked disk
+// is byte for byte; a disk with no world runs with no peer and no
+// function-name table. Beside the disk, the worker fetches the world's
+// release pack's index; after the load and before the first slice it
+// attaches the Chaosnet peer, which serves the pack at the world's tree;
 // between slices it fetches the entries the peer's reads want
 // (web/pack.ts; docs/chaosnet-peer.md 6.5). Without the index the machine
 // runs with no peer and the page says why. The peer also serves the
@@ -46,7 +50,8 @@
 // page's question about it (docs/chaosnet-peer.md 6.3, 6.4).
 
 import { ASSETS } from "./asset-manifest.ts";
-import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, loadAsset, loadImages, pruneCache } from "./assets.ts";
+import { ASSET_CACHE, type AssetCache, type AssetHost, type BootImages, hex, loadAsset, loadImages,
+  pruneCache, releaseOverlay, type WorldAssets } from "./assets.ts";
 import { BlockStore, diskImage, type DiskSource, OtherDiskError, OVERLAY_LOCK, resetOverlay, StoreError,
   WriteBehind } from "./block-store.ts";
 import { type CheckpointResult, CheckpointSlots, Checkpointer, holdAndTake, resume, resumedNote, sessionOrigin, startedText, type StartPoint } from "./checkpoint.ts";
@@ -61,6 +66,7 @@ import { checkPageMessage, type FileMessage, refusalAnswer, type StartMessage, t
 import { claimStorage, describeStorageError, type StorageClaim } from "./storage.ts";
 import { offerT1, T1Error } from "./t1.ts";
 import { InsideSampler } from "./inside.ts";
+import { askedWorld, DEFAULT_WORLD, diskWorld, sourcesText, worldManifest } from "./worlds.ts";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -106,17 +112,18 @@ const host: RunHost = {
 const MODULE_URL = new URL("lm-core.wasm", import.meta.url);
 
 /*
- * The Inside view's function-name table (docs/inside-view.md 3.4), page
- * material beside the page rather than a manifest asset: it is checked
- * whole, against the release disk's digest it records, before any use.
+ * The Inside view's function-name table of a world (docs/inside-view.md
+ * 3.4), page material beside the page rather than a manifest asset: it is
+ * checked whole, against the world's release disk's digest it records,
+ * before any use.
  */
-const NAMES_FILE = "function-names-sys-100-0.json";
-
-async function fetchNames(): Promise<FunctionNames> {
-  const response = await fetch(new URL(NAMES_FILE, scope.location.href), { mode: "same-origin", cache: "no-cache" });
-  if (!response.ok) throw new Error(`${NAMES_FILE}: ${response.status} ${response.statusText}`);
-  return FunctionNames.parse(new Uint8Array(await response.arrayBuffer()), ASSETS.disk.sha256);
+async function fetchNames(world: WorldAssets): Promise<FunctionNames> {
+  const file = world.functionNames;
+  const response = await fetch(new URL(file, scope.location.href), { mode: "same-origin", cache: "no-cache" });
+  if (!response.ok) throw new Error(`${file}: ${response.status} ${response.statusText}`);
+  return FunctionNames.parse(new Uint8Array(await response.arrayBuffer()), world.disk.sha256);
 }
+
 
 async function fetchModule(): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(MODULE_URL, { mode: "same-origin" });
@@ -193,14 +200,17 @@ async function openSavedDisk(claim: StorageClaim, images: BootImages): Promise<B
 async function start(message: StartMessage, claim: StorageClaim): Promise<void> {
   let store: BlockStore | undefined;
   try {
+    /* A release disk's world is the one asked for; a picked disk's is found from its image below. */
+    const asked = askedWorld(message.disk);
     const assets: AssetHost = {
-      manifest: ASSETS, fetch: (url, init) => fetch(url, init), cache: await assetCache(), base: scope.location.href,
-      notice,
+      manifest: worldManifest(asked ?? DEFAULT_WORLD), fetch: (url, init) => fetch(url, init), cache: await assetCache(),
+      base: scope.location.href, notice,
     };
-    /* The pack's index is fetched beside the disk; the peer attaches after the load, before the first slice. */
-    const index = openPackIndex(packHost, packUrl(), ASSETS.pack);
-    index.catch(() => undefined);
-    const images = await loadImages(message.disk, assets);
+    /* A release disk's pack index is fetched beside the disk; the peer attaches after the load, before the first slice. */
+    const early = asked === undefined ? undefined : openPack(asked);
+    const images = await loadImages(message.disk, assets, releaseOverlay((asked ?? DEFAULT_WORLD).name));
+    const world = diskWorld(asked, hex(images.base));
+    const index = early ?? (world === undefined ? undefined : openPack(world));
     await pruneCache(assets);
     if (message.discard) await discardSaved(claim, images.overlay);
     store = await openSavedDisk(claim, images);
@@ -211,13 +221,13 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     const started = await startPoint(core, images, store, slots, message.coldBoot, assets);
     /* A resumed session is named on the page's status line, with when and how it was saved. */
     const resumed = started === "checkpoint" && slots !== undefined ? await slots.record() : null;
-    const shipped = ASSETS.checkpoint.sha256;
+    const shipped = assets.manifest.checkpoint?.sha256 ?? "";
     const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     notice(startedText(started ?? "power-on", resumed, shipped, date));
     const note = started === "checkpoint" ? resumedNote(resumed, shipped, date) : "";
     const source = coreDisk(core, images.disk);
-    /* The names table holds the release band's FEFs, so only the release disk's machine reads it. */
-    const names = images.release ? fetchNames : undefined;
+    /* A world's names table holds its release band's FEFs, so only a machine on that world's disk reads it. */
+    const names = world === undefined ? undefined : () => fetchNames(world);
     sampler = new InsideSampler(core, () => performance.now(), (inside) => post(inside, [inside.micro.buffer]), notice, names);
     loop = new RunLoop(core, host, { ...DEFAULT_OPTIONS, stepLimit: BigInt(message.stepLimit) }, sampler);
     machineDisk = source;
@@ -228,9 +238,9 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
           origin: sessionOrigin(started, resumed, shipped), clock: () => performance.now() });
       storageState(true, "changes are saved in this browser");
     }
-    await servePack(core, index);
+    await servePack(core, world, index);
     post({ type: "started", from: started ?? "power-on", peer: peerCore !== undefined, note,
-      checkpoints: checkpointer !== undefined });
+      checkpoints: checkpointer !== undefined, world: world?.name ?? null });
     /* Before the first slice, so the shipped Listener's blocks are saved with a checkpoint beside them. */
     checkpointer?.started();
     loop.start();
@@ -287,22 +297,35 @@ function takeFile(message: FileMessage): void {
 }
 
 const packHost: FetchHost = { fetch: (url, init) => fetch(url, init), now: () => performance.now() };
-const packUrl = () => new URL(ASSETS.pack.path, scope.location.href).href;
+const packUrl = (world: WorldAssets) => new URL(world.pack.path, scope.location.href).href;
+
+/* Opens the world's pack index; a failure is reported when the peer would attach (servePack). */
+function openPack(world: WorldAssets): ReturnType<typeof openPackIndex> {
+  const opened = openPackIndex(packHost, packUrl(world), world.pack);
+  opened.catch(() => undefined);
+  return opened;
+}
 
 /*
- * Attaches the peer over the release pack's index, fetched and checked
+ * Attaches the peer over the world's release pack's index, fetched and checked
  * (opened), after the machine's load and before its first slice, so a
  * cold boot's TIME request finds it; the run loop's slices then pump the
  * pack's fetches. On any failure, the index's last attempt included, the
  * machine runs without a peer and the page is told why.
  */
-async function servePack(core: CoreExports, opened: ReturnType<typeof openPackIndex>): Promise<void> {
+async function servePack(core: CoreExports, world: WorldAssets | undefined,
+  opened: ReturnType<typeof openPackIndex> | undefined): Promise<void> {
+  if (world === undefined || opened === undefined) {
+    notice("the disk is no release disk, so no system files are served: the machine has no Chaosnet peer, " +
+      "so it reads no files from the page and a cold boot asks for the date");
+    return;
+  }
   try {
     const { index, validator } = await opened;
-    attachPeer(core, index, ASSETS.pack.size);
-    packFetcher = new PackFetcher(core, packHost, packUrl(), ASSETS.pack.size, validator, notice);
+    attachPeer(core, index, world.pack.size);
+    packFetcher = new PackFetcher(core, packHost, packUrl(world), world.pack.size, validator, notice);
     peerCore = core;
-    notice("MIT-OZ is ready: the System 100 sources are under /tree/");
+    notice(`the file server is ready: it serves ${sourcesText(world)}`);
   } catch (error) {
     notice(`no Chaosnet peer: ${error instanceof Error ? error.message : String(error)}; ` +
       "the machine cannot load LOCAL-FILE, and a cold boot asks for the date");
@@ -323,10 +346,11 @@ async function startPoint(core: CoreExports, images: BootImages, store: BlockSto
     notice(`checkpoints are off for this disk: ${String(error)}`);
     return null;
   }
+  const checkpoint = assets.manifest.checkpoint;
   return resume({
     core: { setOverlay: (id) => setOverlay(core, id), loadState: (image) => loadState(core, image) },
     saved: store !== undefined && slots !== undefined ? { id: store.id, generation: store.generation, slots } : undefined,
-    listener: images.release ? () => loadAsset(ASSETS.checkpoint, assets) : undefined,
+    listener: images.release && checkpoint !== null ? () => loadAsset(checkpoint, assets) : undefined,
     coldBoot,
     notice,
   });

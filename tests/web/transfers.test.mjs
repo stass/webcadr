@@ -80,7 +80,7 @@ test("an upload past the count or the total, or equal to an uploaded name ignori
   assert.equal(over.reads, 0);
   assert.match(t.notices.at(-1), /^upload over\.bin refused: the uploads would pass 64 MiB in all$/);
   await t.transfers.upload([file("exact.bin", rest)]);
-  assert.match(t.notices.at(-1), /^upload exact\.bin, .* bytes, is MIT-OZ: \/upload\/exact\.bin$/);
+  assert.match(t.notices.at(-1), /^upload exact\.bin, .* bytes, is \/upload\/exact\.bin on the file server$/);
 
   const many = transfersOver();
   await many.transfers.upload(Array.from({ length: UPLOAD_FILES_MAX }, (_, i) => file(`f${i}`, 0)));
@@ -95,7 +95,7 @@ test("uploads go one at a time in order, a short read and the worker's refusal a
   const short = file("short.text", 10, new ArrayBuffer(9));
   await Promise.all([t.transfers.upload([file("first.text", 2), short]), t.transfers.upload([file("second.text", 4)])]);
   assert.deepEqual(t.posted.map((m) => [m.type, m.name, m.bytes.byteLength]), [["upload", "first.text", 2], ["upload", "second.text", 4]]);
-  assert.match(t.notices[0], /^upload first\.text, 2 bytes, is MIT-OZ: \/upload\/first\.text$/);
+  assert.match(t.notices[0], /^upload first\.text, 2 bytes, is \/upload\/first\.text on the file server$/);
   assert.equal(t.notices[1], "upload short.text refused: reading it gave 9 bytes, not 10");
   assert.equal(t.notices[2], "upload second.text refused: the upload is refused: no peer");
   assert.equal(t.transfers.refusal({ name: "second.text", size: 1 }), null, "a refused upload's name is not taken");

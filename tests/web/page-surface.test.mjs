@@ -24,7 +24,8 @@ import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { Keyboard, Latches, Mouse, TextInput } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
-import { SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
+import { SOURCE_ARCHIVE, WORLDS } from "../../web/asset-manifest.ts";
+import { WORLD_KEY } from "../../web/worlds.ts";
 import { TOUR, typedText } from "../../web/tour.ts";
 import { DEMOS, runNotice } from "../../web/demos.ts";
 import { AssetError } from "../../web/assets.ts";
@@ -69,6 +70,7 @@ class FakeElement extends EventTarget {
   }
   contains(other) { return other === this; }
   focus() {}
+  blur() {}
   setPointerCapture() {}
   hasPointerCapture() { return false; }
   getBoundingClientRect() { return { top: 0 }; }
@@ -160,7 +162,7 @@ const frame = (serial, rows, fill = 0, blackOnWhite = false) => ({
 const status = { steps: 12n, icount: 3n, vtime: 40n, stepsPerSecond: 1000, idle: false, tier: 1, compiledSteps: 9n, arrow: null };
 const running = () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   return p;
 };
 const word = (name) => CADET_KEYS.get(name);
@@ -270,7 +272,7 @@ test("the first failure stays on the status line and later ones become notices",
   p.fromWorker({ type: "stop", report: { kind: "budget", steps: 5n } });
   p.worker.onerror(errorEvent("late"));
   p.fromWorker({ type: "status", status });
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   assertFailed(p, "stopped after 5 steps: the step limit is reached");
   assert.deepEqual(p.notices(), ["also failed: the worker failed: late"]);
 });
@@ -280,7 +282,7 @@ test("input reaches the worker only while the machine runs and the page has not 
   const hook = p.page.testHook();
   hook.key("A", true);
   assert.equal(p.posted.length, 0, "nothing posts before the machine starts");
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   assert.deepEqual(hook.heldWords(), [], "a key held before the start is released by it");
   hook.key("A", true);
   assert.deepEqual(p.posted, [{ type: "key", word: word("A") }]);
@@ -294,7 +296,7 @@ test("the Help panel's Type it buttons work only while the machine runs", () => 
   const disabled = () => p.els.typeButtons.map((button) => button.disabled);
   assert.deepEqual(disabled(), [true, true], "disabled from the start");
   p.page.typeText("(+ 1 2)");
-  p.fromWorker({ type: "started", from: "power-on", peer: false, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" });
   assert.deepEqual(disabled(), [false, false]);
   p.fromWorker({ type: "status", status });
   assert.deepEqual(p.typed, [], "text given before the machine ran is not typed");
@@ -310,7 +312,7 @@ test("the Help panel's Type it buttons work only while the machine runs", () => 
 
 test("Type it clicked while the login waits types after the login, and neither drops the other", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
   at(0n);
   p.page.typeText("(+ 1 2)");
@@ -330,7 +332,7 @@ test("Type it clicked while the login waits types after the login, and neither d
 
 test("a key the user types drops what the page has not yet typed, the login and Type it alike", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
   const long = "(with-open-file (s \"OZ: //download//hello.text\" ':direction ':output) (print 'hello s))";
   at(0n);
@@ -347,7 +349,7 @@ test("a key the user types drops what the page has not yet typed, the login and 
 test("a resumed session's note stays on the status line after each run state", () => {
   const p = fakePage();
   const note = "your saved session of 5 Dec 2026, made by an older page";
-  p.fromWorker({ type: "started", from: "checkpoint", peer: true, note, checkpoints: true });
+  p.fromWorker({ type: "started", from: "checkpoint", peer: true, note, checkpoints: true, world: "100" });
   assert.equal(p.els.status.textContent, `running; resumed ${note}`);
   assert.equal(p.els.status.title, "Reset discards it and starts a fresh machine.\n");
   p.fromWorker({ type: "status", status: { ...status, idle: true } });
@@ -384,13 +386,13 @@ test("notices past the kept count drop the oldest and say how many", () => {
 /* A picked file as far as the page reads one. */
 const file = (name, size) => ({ name, size, arrayBuffer: async () => new ArrayBuffer(size) });
 
-const RELEASE_START = { type: "start", disk: { kind: "release" }, stepLimit: 0, offerT1: true, coldBoot: false,
+const RELEASE_START = { type: "start", disk: { kind: "release", world: "100" }, stepLimit: 0, offerT1: true, coldBoot: false,
   discard: false };
 
 test("a ready page starts the release disk at once in a new worker, resuming what applies, and enables the restarts", async () => {
   const p = fakePage();
   assert.ok(p.els.restartButtons.every((button) => button.disabled), "no restart before the page is wired");
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   assert.deepEqual(p.posted, [RELEASE_START], "no cold boot and nothing discarded");
   assert.equal(p.workers.length, 2);
@@ -401,7 +403,7 @@ test("a ready page starts the release disk at once in a new worker, resuming wha
   assert.ok(p.els.restartButtons.every((button) => !button.disabled));
   const q = fakePage();
   q.page.fail("page error: early");
-  q.page.ready();
+  q.page.ready("100");
   await settle();
   assertFailed(q, "page error: early");
   assert.deepEqual([q.posted, q.workers.length], [[], 1], "a page that failed before it was wired starts nothing");
@@ -414,9 +416,9 @@ test("Reset asks first, then starts a fresh machine on the release disk in a new
   assert.deepEqual(no.questions, [RESET_QUESTION]);
   assert.deepEqual([no.posted, no.workers.length], [[], 1], "nothing happens unless the user confirms");
   const p = fakePage();
-  p.page.ready();
+  p.page.ready("100");
   await settle();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   p.fromWorker(frame(1, [0, 5], 0xffffffff));
   p.paintAll();
   p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
@@ -436,7 +438,7 @@ test("Reset asks first, then starts a fresh machine on the release disk in a new
   assert.equal(p.page.screen.next, 1);
   assert.ok(p.page.screen.pixels.every((byte, i) => byte === (i % 4 === 3 ? 255 : 0)), "every pixel black");
   /* The new machine's first frame applies, and it logs in again from the shipped checkpoint. */
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   p.fromWorker(frame(1, [0]));
   assert.equal(p.page.testHook().status().failure, null);
   assert.equal(p.page.testHook().status().phase, "running");
@@ -448,7 +450,7 @@ test("Cold boot asks first, then boots the running machine's disk from power-on 
   assert.deepEqual(no.questions, [COLD_BOOT_QUESTION]);
   assert.deepEqual([no.posted, no.workers.length], [[], 1]);
   const p = fakePage();
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   await p.page.coldBoot();
   assert.deepEqual(p.posted, [RELEASE_START, { ...RELEASE_START, coldBoot: true }]);
@@ -468,11 +470,11 @@ test("the run light is dark until the machine runs, lit while it runs and red on
   const p = fakePage();
   const light = () => [p.els.light.className, p.els.light.title, p.els.light.getAttribute("aria-label")];
   assert.deepEqual(light(), ["off", "Run light off: the machine is not running", "Run light off: the machine is not running"]);
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   assert.equal(p.page.testHook().status().phase, "starting");
   assert.equal(p.els.light.className, "off", "starting is not yet running");
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   assert.deepEqual(light(), ["on", "Run light on: the machine is running", "Run light on: the machine is running"]);
   p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
   assert.equal(p.page.testHook().status().phase, "failed");
@@ -490,9 +492,9 @@ test("the host pointer is hidden over the screen only while the machine runs", a
   const p = fakePage();
   const phase = () => p.els.screen.dataset.phase;
   assert.equal(phase(), "loading");
-  p.page.ready();
+  p.page.ready("100");
   assert.equal(phase(), "starting");
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   assert.equal(phase(), "running");
   p.fromWorker({ type: "stop", report: { kind: "halt", upc: 8, steps: 5n } });
   assert.equal(phase(), "failed", "a stopped machine shows the pointer again");
@@ -553,7 +555,7 @@ test("an asset the worker cannot fetch or check fails the page with the worker's
   for (const reason of ["promh.mcr: 404 Not Found", "disk-sys-100-0.img: its SHA-256 is 00, not the manifest's 11",
     "the disk file is not whole 1024-byte blocks"]) {
     const p = fakePage();
-    p.page.ready();
+    p.page.ready("100");
     await settle();
     const message = `the machine did not start: ${String(new AssetError(reason))}`;
     p.fromWorker({ type: "stop", report: { kind: "error", message, steps: 0n } });
@@ -614,7 +616,7 @@ test("a picked disk that cannot be read, or a worker that refuses the post, fail
   assertFailed(p, "not started: NotReadableError: gone");
   const q = fakePage();
   q.fake.post = () => { throw new DOMException("cannot clone", "DataCloneError"); };
-  q.page.ready();
+  q.page.ready("100");
   await settle();
   assertFailed(q, "not started: DataCloneError: cannot clone");
 });
@@ -793,10 +795,10 @@ test("a browser with no persistent storage, or one that refuses it, says the dis
 
 test("export is enabled once the machine runs, one at a time, and its image is handed to the browser's save", async () => {
   const p = fakePage();
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   assert.equal(p.els.exportButton.disabled, true, "nothing to export before the machine runs");
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   assert.equal(p.els.exportButton.disabled, false);
   p.posted.length = 0;
   p.page.exportDisk();
@@ -837,7 +839,7 @@ test("the hidden message reaches the worker only once its machine runs", () => {
   const p = fakePage();
   p.page.hidden();
   assert.deepEqual(p.posted, []);
-  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" });
   p.page.hidden();
   assert.deepEqual(p.posted, [{ type: "hidden" }]);
 });
@@ -917,7 +919,7 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   const buttons = descendants(elements["help-body"]).filter((element) => element.textContent === "Type it");
   assert.ok(buttons.length > 28, "a Type it button for every form of the tour");
   assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" } });
   assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
   /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each item's steps, then what you see. */
   const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
@@ -938,7 +940,7 @@ test("a demo's Run types its form into the running machine, closes the panel and
   const runs = descendants(elements["demos-body"]).filter((element) => element.textContent === "Run");
   assert.equal(runs.length, DEMOS.length, "a Run button for every demo");
   assert.ok(runs.every((button) => button.disabled), "disabled before the machine runs");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" } });
   assert.ok(runs.every((button) => !button.disabled), "enabled while it runs");
   globalThis.location.hash = "#demos";
   const qix = DEMOS.findIndex((demo) => demo.form === "(hacks:qix)");
@@ -964,7 +966,7 @@ test("the page starts the release disk by itself in its worker and enables the r
   assert.equal(elements.status.textContent, "loading the assets and starting");
   for (const id of ["reset", "cold-boot", "start-file"]) assert.equal(elements[id].disabled, false, id);
   assert.equal(elements["run-light"].className, "off");
-  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "", checkpoints: true } });
+  workers[0].onmessage({ data: { type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" } });
   assert.equal(elements["run-light"].className, "on", "the document's run light is the page's");
   assert.equal(elements.screen.dataset.phase, "running", "the document's screen carries the page's phase");
   assert.ok(elements.status.hasAttribute("data-page"), "the early handler stands down");
@@ -975,15 +977,77 @@ test("the page starts the release disk by itself in its worker and enables the r
   assert.equal(elements.notices.children.at(-1).textContent, "also failed: the worker failed: late");
 });
 
+test("the World picker lists the manifest's worlds and starts the stored one; a choice is kept and starts its release disk", async () => {
+  const { elements, workers, kept } = await loadMain({ stored: [[WORLD_KEY, "304"]] });
+  await settle();
+  assert.deepEqual(elements.world.children.map((option) => [option.value, option.textContent]),
+    WORLDS.map((world) => [world.name, world.title]));
+  assert.equal(elements.world.value, "304");
+  assert.deepEqual(workers[0].posted, [{ ...RELEASE_START, disk: { kind: "release", world: "304" } }]);
+  const started = (world) => ({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true, world } });
+  const tourShown = () => [elements["help-body"].hidden, elements["help-elsewhere"].hidden, elements["demos-link"].hidden];
+  workers[0].onmessage(started("304"));
+  assert.deepEqual(tourShown(), [true, false, true], "the tour and the Demos are System 100's only");
+  assert.equal(elements["badge-world"].textContent, "/ system 304");
+  elements.world.value = "100";
+  elements.world.onchange();
+  await settle();
+  assert.equal(kept.get(WORLD_KEY), "100");
+  assert.ok(workers[0].terminated, "the running machine ends, nothing asked");
+  assert.deepEqual(workers[1].posted, [RELEASE_START]);
+  workers[1].onmessage(started("100"));
+  assert.deepEqual(tourShown(), [false, true, false]);
+  /* A disk that is no world's release image has no world: no tour. */
+  const absent = await loadMain({ stored: [[WORLD_KEY, "303"]] });
+  await settle();
+  assert.equal(absent.elements.world.value, "100", "a stored world the manifest lacks reads as the default");
+  assert.deepEqual(absent.workers[0].posted, [RELEASE_START]);
+  absent.workers[0].onmessage(started(null));
+  assert.deepEqual([absent.elements["help-body"].hidden, absent.elements["demos-link"].hidden], [true, true]);
+  assert.equal(absent.elements["badge-world"].textContent, "/ disk image");
+});
+
 /* A page whose machine runs on a saved disk, the session's saves possible. */
 async function savingPage(options) {
   const p = fakePage(options);
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   p.fromWorker({ type: "storage", saved: true, text: "changes are saved in this browser" });
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   return p;
 }
+
+test("a World choice saves the running session first, then starts the world's release disk; with no save, at once", async () => {
+  const p = await savingPage();
+  await p.page.bootWorld("304");
+  assert.deepEqual(p.posted.at(-1), { type: "suspend" }, "the session is saved before its worker ends");
+  assert.equal(p.workers.length, 2, "no new machine until the save is answered");
+  p.fromWorker({ type: "suspended", saved: true });
+  await settle();
+  assert.equal(p.workers.length, 3);
+  assert.ok(p.workers[1].terminated);
+  assert.deepEqual(p.posted.at(-1), { ...RELEASE_START, disk: { kind: "release", world: "304" } });
+  /* A refused save still starts the chosen world. */
+  const refused = await savingPage();
+  await refused.page.bootWorld("304");
+  refused.fromWorker({ type: "suspended", saved: false, refused: true, reason: "busy" });
+  await settle();
+  assert.deepEqual(refused.posted.at(-1).disk, { kind: "release", world: "304" });
+  /* A machine whose session cannot be saved is ended at once. */
+  const unsaved = running();
+  await unsaved.page.bootWorld("304");
+  await settle();
+  assert.deepEqual(unsaved.posted.at(-1).disk, { kind: "release", world: "304" });
+  /* Reset while the save is pending supersedes the choice. */
+  const reset = await savingPage();
+  await reset.page.bootWorld("304");
+  await reset.page.reset();
+  await settle();
+  const starts = reset.posted.filter((message) => message.type === "start");
+  assert.deepEqual(starts.at(-1).disk, { kind: "release", world: "100" });
+  assert.equal(starts.at(-1).discard, true);
+  assert.equal(starts.length, 2, "the World choice's start never follows");
+});
 
 test("the session saves through the worker, and its answer holds the machine or lets it run on", async () => {
   const p = await savingPage();
@@ -1026,10 +1090,10 @@ test("a suspended message nothing asked for fails a working page and is ignored 
 
 test("Pause is enabled only while the session can be saved, and Continue stays enabled while paused whatever the storage says", async () => {
   const p = fakePage();
-  p.page.ready();
+  p.page.ready("100");
   await settle();
   p.fromWorker({ type: "storage", saved: true, text: "changes are saved in this browser" });
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: false });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: false, world: "100" });
   assert.equal(p.els.pauseButton.disabled, true, "no checkpoints for this machine");
   const q = await savingPage();
   assert.equal(q.els.pauseButton.textContent, "Pause");
@@ -1146,7 +1210,7 @@ test("Pause saves and holds from its button, reads Continue while paused, and Co
   await settle();
   assert.equal(elements.pause.disabled, true, "disabled before the machine runs");
   workers[0].onmessage({ data: { type: "storage", saved: true, text: "changes are saved in this browser" } });
-  workers[0].onmessage({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true } });
+  workers[0].onmessage({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" } });
   assert.equal(elements.pause.disabled, false);
   elements.pause.onclick();
   assert.deepEqual(workers[0].posted.at(-1), { type: "suspend" });
@@ -1164,13 +1228,13 @@ test("closing asks about a resumed machine that runs, not about an untouched one
   const untouched = await loadMain();
   await settle();
   untouched.workers[0].onmessage({ data: { type: "storage", saved: true, text: "saved" } });
-  untouched.workers[0].onmessage({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true } });
+  untouched.workers[0].onmessage({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" } });
   assert.equal(asks(untouched.window), false, "nothing typed into a fresh Listener");
   const resumed = await loadMain();
   await settle();
   const worker = resumed.workers[0];
   worker.onmessage({ data: { type: "storage", saved: true, text: "saved" } });
-  worker.onmessage({ data: { type: "started", from: "checkpoint", peer: true, note: "your saved session", checkpoints: true } });
+  worker.onmessage({ data: { type: "started", from: "checkpoint", peer: true, note: "your saved session", checkpoints: true, world: "100" } });
   assert.equal(asks(resumed.window), true);
   resumed.elements.pause.onclick();
   assert.equal(asks(resumed.window), true, "asked while it saves");
@@ -1196,34 +1260,32 @@ async function loadLicenses() {
   return assets;
 }
 
-test("the licences page lists each asset's notice and corresponding source, and the source archive", async () => {
+test("the licences page lists the machine's assets, then each world's with its source archive and function-name table", async () => {
   const assets = await loadLicenses();
-  const elements = { assets };
-  const [disk, prom, checkpoint, pack, t1, archive] = elements.assets.children;
-  assert.equal(elements.assets.children.length, 6, "the release disk's, the boot PROM's, the Listener checkpoint's, " +
-    "the release pack's and the compiled microload's notices, and the source archive");
-  assert.match(t1.children[0], /^compiled microload: lm-t1\.wasm, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
-  assert.match(pack.children[0], /^release pack: sys-100-0\.lmpk, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
   const hrefs = (item) => item.children.filter((child) => typeof child !== "string").map((child) => child.href);
-  for (const item of [disk, prom, checkpoint]) {
-    assert.ok(hrefs(item).includes(SOURCE_ARCHIVE.path), "the corresponding source is the served copy");
+  const text = (item) => item.children.filter((child) => typeof child === "string").join("");
+  const [prom, t1, ...groups] = assets.children;
+  assert.match(prom.children[0], /^boot PROM: promh\.mcr, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
+  assert.match(t1.children[0], /^compiled microload: lm-t1\.wasm, \d+ bytes, SHA-256 [0-9a-f]{64}\. $/);
+  assert.deepEqual(groups.map((group) => group.children[0]),
+    WORLDS.map((world) => `${world.title}, whose sources the file server serves under ${world.tree.join(" and ")}:`));
+  for (const [world, group] of WORLDS.map((w, i) => [w, groups[i]])) {
+    const [disk, checkpoint, pack, archive, names] = group.children[1].children;
+    assert.equal(group.children[1].children.length, 5, `${world.title}: disk, checkpoint, pack, archive, table`);
+    assert.match(pack.children[0], new RegExp(`^release pack: ${world.pack.file.replace(/\./g, "\\.")}, \\d+ bytes`));
+    for (const item of [disk, checkpoint, pack]) {
+      assert.ok(hrefs(item).includes(world.source.path), `${world.title}: the corresponding source is the served copy`);
+      if (world.disk.licenseNote !== undefined) assert.ok(text(item).includes("by the owner's determination"),
+        `${world.title}: the licence note is shown`);
+    }
+    assert.ok(text(checkpoint).includes("tools/build-listener-checkpoint") && text(checkpoint).includes("at the commit that built it"),
+      "the checkpoint's source names its build tool beside the archive");
+    assert.deepEqual(hrefs(archive), [world.source.path, world.source.licenseText]);
+    if (world.source.upstream !== undefined) assert.ok(text(archive).includes(world.source.upstream), "the upstream URL");
+    for (const input of world.source.inputs ?? []) assert.ok(text(archive).includes(input.checkin), "each check-in");
+    assert.deepEqual(hrefs(names), [world.functionNames, world.source.licenseText, world.source.path]);
+    assert.match(text(names), /tools\/gen-function-names at the commit that built it/);
   }
-  assert.ok(checkpoint.children.some((child) => typeof child === "string" &&
-    child.includes("tools/build-listener-checkpoint") && child.includes("at the commit that built it")),
-    "the checkpoint's source names its build tool beside the archive");
-  assert.deepEqual(hrefs(archive), [SOURCE_ARCHIVE.path, SOURCE_ARCHIVE.licenseText]);
-  assert.ok(archive.children.some((child) => typeof child === "string" && child.includes(SOURCE_ARCHIVE.upstream)),
-    "the upstream URL is shown as provenance");
-});
-
-test("the licences page gives the function-name table's AGPL notice and corresponding source as page material", () => {
-  const html = readFileSync(new URL("../../web/licenses.html", import.meta.url), "utf8");
-  const notice = /<p id="function-names">([\s\S]*?)<\/p>/.exec(html)?.[1];
-  assert.ok(notice, "the licences page has the function-name table's notice");
-  const hrefs = [...notice.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hrefs, ["function-names-sys-100-0.json", SOURCE_ARCHIVE.licenseText, SOURCE_ARCHIVE.path]);
-  assert.match(notice, /GNU Affero General Public\s+License, version 3 or later/);
-  assert.match(notice, /tools\/gen-function-names at the\s+commit that built it/);
 });
 
 test("the licences page gives the microcode routine names' AGPL notice and corresponding source as page material", () => {
@@ -1250,7 +1312,7 @@ test("the page's export button, a hidden page and pagehide reach the worker, and
   const { elements, window, workers } = await loadMain();
   await settle();
   const [worker] = workers;
-  worker.onmessage({ data: { type: "started", from: "power-on", peer: true, note: "", checkpoints: true } });
+  worker.onmessage({ data: { type: "started", from: "power-on", peer: true, note: "", checkpoints: true, world: "100" } });
   elements.export.onclick();
   document.visibilityState = "hidden";
   document.dispatchEvent(new Event("visibilitychange"));
@@ -1301,29 +1363,29 @@ test("Settings shows the stored login settings and keeps a valid change for the 
 
 test("the page types the login once, from the Listener checkpoint with the peer, through its input", () => {
   const p = fakePage();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   p.fromWorker({ type: "status", status: { ...status, icount: 10n } });
   p.fromWorker({ type: "status", status: { ...status, icount: 1_000_010n } });
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   p.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(p.typed, ["(login 'lispm)"]);
   assert.ok(p.notices().some((text) => text.startsWith("logged in as LISPM")));
   const typedFirst = fakePage();
-  typedFirst.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  typedFirst.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   typedFirst.page.testHook().key([...CADET_KEYS.keys()][0], true);
   typedFirst.fromWorker({ type: "status", status: { ...status, icount: 0n } });
   typedFirst.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(typedFirst.typed, [], "a key the user typed first cancels the login");
   assert.ok(typedFirst.notices().some((text) => text.startsWith("the page did not log in")));
   const failed = fakePage();
-  failed.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  failed.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   failed.page.fail("an unrelated failure");
   failed.fromWorker({ type: "status", status: { ...status, icount: 0n } });
   failed.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
   assert.deepEqual(failed.typed, [], "a failed page types no login");
   for (const [from, peer] of [["power-on", true], ["checkpoint", true], ["listener", false]]) {
     const q = fakePage();
-    q.fromWorker({ type: "started", from, peer, note: "", checkpoints: true });
+    q.fromWorker({ type: "started", from, peer, note: "", checkpoints: true, world: "100" });
     q.fromWorker({ type: "status", status: { ...status, icount: 0n } });
     q.fromWorker({ type: "status", status: { ...status, icount: 9_000_000n } });
     assert.deepEqual(q.typed, [], `${from}, peer ${peer}`);
@@ -1401,15 +1463,15 @@ test("Reset drops the listing's pin: the new machine's worker is not sent the ol
   /* The Inside view's sink: its pin, which a new machine clears; every other call is ignored. */
   const inside = new Proxy({ pinned: null, machine() { this.pinned = null; } }, { get: (t, k) => (k in t ? t[k] : () => {}) });
   const p = fakePage({ inside });
-  p.page.ready();
+  p.page.ready("100");
   await settle();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   inside.pinned = 0o1234;
   p.page.showInside({ rail: false, view: "lisp", slow: false });
   assert.equal(p.posted.findLast((m) => m.type === "watch")?.watch.selected, 0o1234);
   p.posted.length = 0;
   await p.page.reset();
-  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true });
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: true, world: "100" });
   const watch = p.posted.findLast((m) => m.type === "watch");
   assert.ok(watch !== undefined, "the new worker is sent a watch");
   assert.equal(watch.watch.selected, null);
