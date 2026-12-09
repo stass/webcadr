@@ -33,7 +33,7 @@ and restarts ([engine](docs/microcode-engine.md) 2.1).
 
 | Decision | Why |
 |---|---|
-| One pinned machine: System 100.0, microcode 323, 2023 LM-3 release | Sources, bands and a working reference simulator exist together [4]. Every compatibility claim is relative to this profile. |
+| One pinned machine: the CADR with microcode 323. System 100.0, the 2023 LM-3 release, is its reference world; another world that boots the same microload is an option ([worlds](docs/worlds.md)) | Sources, bands and a working reference simulator exist together for System 100 [4], and every compatibility claim is checked against it. A world is data the machine runs: a second one adds a disk, its source and its site's settings. It changes nothing in the microcode engine; the core gains the table of sites, from which the Chaosnet interface takes its address ([worlds](docs/worlds.md) 3.3). |
 | The machine is the CADR's hardware state and one step function over it; the PROM and the microload are data it executes, as the band is | Guest-visible behaviour then equals the CADR's because the same microinstructions compute it (section 4). |
 | T0, the microinstruction emulator, is the executable specification | It is the debugger, the fallback and the only place semantics are written. |
 | Every faster tier is T0 specialised on fetched words | It leaves exactly T0's state wherever control can leave it and runs only while the words it was built from are unchanged (section 9). |
@@ -71,7 +71,7 @@ their reasons in [engine](docs/microcode-engine.md) section 14.
 ### 1.3 Non-goals
 
 Cycle accuracy, clock phases and memory waits; parity; other machines
-(Lambda, 3600, Ivory, Explorer) and other system versions; peripheral
+(Lambda, 3600, Ivory, Explorer) and other microcode versions; peripheral
 timing; SMP; a new Zetalisp compiler; guest access to web APIs; a
 multi-tenant network service. Custom microcode, including microcompiled
 functions, needs no support of its own: loading it is a sequence of
@@ -124,7 +124,10 @@ runtime. Agreement between our own tiers proves nothing about the CADR.
 
 ### 3.1 Profile
 
-`profiles/100/` is the machine-readable contract. Ruby extractors read the
+`profiles/100/` is the machine-readable contract. It describes the
+machine microcode 323 implements and is the one set of tables for every
+world that boots that microload; System 100's sources are where its facts
+are cited from ([worlds](docs/worlds.md) 3.2). Ruby extractors read the
 pinned sources and write plain data tables; each entry carries the source
 file, line and digest it came from. C headers and documentation are
 generated from the profile, reproducibly (`check-generated`). The profile
@@ -151,6 +154,15 @@ The eight contracts that describe microcode 323 at macroinstruction level
 pager, boot) are notes in the same sense (decision O1): the microcode
 implements what they describe. Where they cite `frame.json` or `sg.json`, they mean the profile tables of
 that name as of commit f97f00d, whose content they restate inline.
+
+Two kinds of record stand beside the tables
+([worlds](docs/worlds.md) 3.1). `profiles/sites.json` lists the sites: for
+each, the machine's host name and Chaosnet address, its server's, and the
+time zone. `tools/gen-sites` writes it as the C table the core reads, and
+no address or zone is written anywhere else. `profiles/<world>/world.json`
+names a world's disk, source, site and served tree for the build and the
+page, beside that world's `sources.lock` and evidence notes; the core
+reads no world record.
 
 Source priority for hardware facts: AI Memo 528 and the CADR manual first,
 then the schematics, then usim's source [1-3]. For guest facts: the
@@ -313,7 +325,9 @@ There is no direct boot: the state at the first macroinstruction is the
 microcode's output, and the cost of reaching the Listener lies in the
 200,000,000 macroinstructions after it. The runtime parses neither band
 nor microload to boot; attaching the disk reads the label only for the
-drive's geometry. The fast start is a state image taken at an idle
+drive's geometry, and the Chaosnet interface's power-on reads its pack
+name, which selects the site whose address the interface takes
+([worlds](docs/worlds.md) 3.3). The fast start is a state image taken at an idle
 Listener (section 11.2).
 
 The PROM is not on the disk. It is the release's `sys/ubin/promh.mcr`,
@@ -760,8 +774,9 @@ resumes with the next current reading, undoing a warp made meanwhile.
 A finger stays relative, a trackpad-like drag that does not hide the
 arrow under it.
 
-The page starts the machine by itself as it loads, on the release disk,
-from the best state that applies (11.2): the saved session when one
+The page starts the machine by itself as it loads, on the release disk of
+the world its World setting names, System 100 by default
+([worlds](docs/worlds.md) 3.6), from the best state that applies (11.2): the saved session when one
 pairs with the saved disk, else the shipped Listener checkpoint, else
 power-on; a notice says which. A worker holds one machine for its life,
 so every other start ends the running machine by terminating its worker,
@@ -780,12 +795,15 @@ time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. It reads the
 framebuffer and the overlay and posts events only between slices.
 
-The page fetches five assets, each digest-verified against the page's
-manifest: the release disk, the boot PROM, the T1 module, the Listener
-checkpoint and the release pack (section 15). The Inside view's
-function-name table is page material beside them, not digest-verified:
-the worker checks it whole by structure and by the release disk's digest
-it records (docs/inside-view.md 3.4). The worker fetches the assets
+The page fetches the machine's assets, the boot PROM and the T1 module,
+and those of the world it starts, its release disk, its Listener
+checkpoint and its release pack, each digest-verified against the page's
+manifest (section 15). A world's assets are fetched when that world
+first starts, and each world's release disk has its own overlay and saved
+session ([worlds](docs/worlds.md) 3.6). The Inside view's
+function-name table is page material beside them, one per world, not
+digest-verified: the worker checks it whole by structure and by the
+release disk's digest it records (docs/inside-view.md 3.4). The worker fetches the assets
 ([`web/assets.ts`](web/assets.ts)): an asset's bytes are bounded by the
 manifest's size and checked against its SHA-256 before any is used, then
 kept in the Cache API for offline use, which stores a whole response or
@@ -793,7 +811,12 @@ nothing, under a key that carries the digest. A cached copy is checked
 again at every use, and one that fails is deleted and fetched again. A
 failed fetch or check stops the start with its reason, except the T1
 module's, which leaves the machine on T0 with a notice (9.3). A disk
-file the user picks replaces the release disk. Its overlay is a separate
+file the user picks replaces the release disk. What a world adds to a
+running disk, its pack, its function-name table and its texts, goes only
+to that world's release disk, recognised by the SHA-256 of its image, so
+a picked disk that is no world's release image runs with a peer that
+serves no pack and with texts that name no world
+([worlds](docs/worlds.md) 3.6). A picked disk's overlay is a separate
 directory whose header records the file's SHA-256, so neither disk's
 changes are ever applied to the other; another file finds an overlay
 made for another disk and runs without saving, as any mismatch does,
@@ -827,9 +850,12 @@ The release band does not contain the local file system, and the release
 loads it only through a Chaosnet file server (E11). The first release
 therefore includes a virtual Chaosnet: an in-process switch connecting the
 machine's Chaosnet interface to a host-side peer that answers as the
-site's system host MIT-OZ: its file server for the FILE protocol the guest
-already speaks, and its time server
-([`chaosnet-peer.md`](docs/chaosnet-peer.md)). Through it the guest loads `LOCAL-FILE`,
+site's system host, MIT-OZ for System 100: its file server for the FILE
+protocol the guest already speaks, and its time server
+([`chaosnet-peer.md`](docs/chaosnet-peer.md)). The interface's address is
+that of the site the disk's pack name selects, and the peer's address and
+time zone are that site's, so each world meets the hosts its band was
+saved with ([worlds](docs/worlds.md) 3.3). Through it the guest loads `LOCAL-FILE`,
 initialises the disk's `FILE` partition once and keeps its files there, so
 they persist with the overlay; a band saved with the file system loaded,
 in a free `LOD` partition, avoids loading it at each cold boot. In the
@@ -840,13 +866,17 @@ Getting files in and out uses the same peer, and so does building a
 world from sources, which reads them from the release tree on the peer
 and writes what it compiles to the local file system in `FILE` (plan
 S7.3). It is a network endpoint, not Lisp semantics. It serves the release
-tree read-only as the system host, and the files the user uploads,
-read-only. It accepts writes only into one download directory, whose
+tree read-only as the system host, from a pack whose entries are named by
+the guest's own paths (`/tree/...` for System 100), and the files the
+user uploads, read-only. A peer with no pack still answers the time and
+serves uploads and downloads. It accepts writes only into one download directory, whose
 files reach the host only through the user: a question in the page, or
 an output directory named on `lm`'s command line
 ([`chaosnet-peer.md`](docs/chaosnet-peer.md) 6.3, 6.4). No packets leave the process; a relay to real
 Chaosnet is out of scope. Without a peer the interface is isolated:
 transmissions complete and are dropped, and the boot asks for the date.
+A machine whose interface holds an address no site has, which only a
+state image can give it, runs so.
 
 The time service answers the host's clock in interactive mode. In
 deterministic mode it answers the configured start time plus the virtual
@@ -906,14 +936,15 @@ says so on its status line, with the date, and says when an older
 version of the page made it; the record never decides whether the image
 loads.
 
-The page ships a checkpoint of the release disk taken at an idle Listener
-(decision O8), produced by the headless engine at build time and tied to
+The page ships, for each world that has one, a checkpoint of its release
+disk taken at an idle Listener (decision O8; the event log and boundary
+are the world record's, [worlds](docs/worlds.md) 3.6), produced by the headless engine at build time and tied to
 the base image, PROM and control-store digests. It is used only for a disk
 with no overlay, and a cold boot is always offered. It is a startup
 shortcut and satisfies no gate. Without it every start is a cold boot,
 about 205 s at T0's target.
 
-The build's session types, after the date, `(si:setup-cpt)` and Return
+System 100's build session types, after the date, `(si:setup-cpt)` and Return
 at the Listener, so the checkpoint holds TV mode bits 3 and 2: the frame
 interrupt is enabled, the microcode tracks the mouse at every frame of
 an idle Listener, and the screen is black on white, with nothing for
@@ -927,7 +958,7 @@ the banner. The build's log is
 `tests/fixtures/100/listener-checkpoint.events`. A cold boot starts from
 power-on without them: it shows white on black and tracks the mouse
 only at disk completions until `(si:setup-cpt)` runs. The page's cold
-boot of the release disk ends as the build does: with the peer attached,
+boot of System 100's release disk ends as the build does: with the peer attached,
 once the boot has had the boundaries the build gives it to reach the
 Listener, the page types `(si:setup-cpt)` and Return, the same banner form and
 Return, then the automatic login (`web/login.ts`; docs/compatibility.md,
@@ -960,7 +991,10 @@ src/peer/        the Chaosnet peer and the release pack's store
                  (docs/chaosnet-peer.md)
 src/isa/         macroinstruction decoder and disassembler (lm disasm, census)
 src/host/        native host; wasm exports
-profiles/100/    sources.lock, extractors, tables, evidence notes
+profiles/        sites.json: the sites (docs/worlds.md)
+profiles/100/    extractors and tables (the one set); System 100's
+                 world.json, sources.lock and evidence notes
+profiles/304/    System 304's world.json, sources.lock and evidence notes
 reference/       usim fork pin, build and run scripts (the fork is a separate repository)
 tools/           lm CLI, uasm, trace compare, fixture builder (Ruby and C)
 tests/           unit, vectors, fixture, differential, fuzz, browser
@@ -1003,6 +1037,8 @@ virtual Chaosnet),
 [`strata-trial.md`](docs/strata-trial.md) (the Strata trial: the record of
 how Strata was chosen as the profile tables' Datalog engine),
 [`lm.md`](docs/lm.md) (the native `lm` tool),
+[`worlds.md`](docs/worlds.md) (a second world, System 304, beside
+System 100),
 [`build.md`](docs/build.md). T1 and T2 each get a design document before
 they are built.
 
@@ -1163,15 +1199,19 @@ first fetch.
 
 Project-owned code is MIT. The System 100 release declares AGPLv3-or-later
 for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
-[9]. Consequences:
+[9]. System 304's disk and its sources, the `sys` `system-304` check-in
+and the amssite site files, are taken under the same terms by the owner's
+determination: LM-3 has published no licence statement for them, and
+their lock entries and the licences page say so
+([worlds](docs/worlds.md) 3.5). Consequences:
 
 - The runtime is built clean-room, in two roles
   ([engine](docs/microcode-engine.md) 4.1, 4.4). The specification role
-  reads the release sources, the CADR hardware documents and usim's source
+  reads each world's pinned sources, the CADR hardware documents and usim's source
   (excluding `udiss.c`, `defmic*`, `qcom*`, `unfasl*` and `chaos/`) and
   writes the profile tables and prose contracts: facts with citations and
   no source text. The implementation role works from those alone. It does
-  not read the release sources, the oracle code, or the microcode's
+  not read any world's sources, the oracle code, or the microcode's
   source, listings or symbol files; it uses the addresses and names the
   profile tables record as cited facts, and it may see microcode words a
   run executed, as data. Diagnosing a divergence is specification-role
@@ -1182,19 +1222,30 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   PROM and the `MCR1` control-store and dispatch-memory contents, committed
   under `tests/fixtures` as AGPL data with their notice and `sources.lock`
   digests. Build products such as the T1 module are never committed.
-  Everything else is fetched by an explicit tool step against
-  `profiles/100/sources.lock` (URL, digest, licence, role).
-- The public page ships five separate, digest-verified assets, each with
-  the AGPL notice and corresponding source: the release disk, the boot
-  PROM, the T1 module (with the emitter at the commit that built it), the
-  Listener checkpoint (with `tools/build-listener-checkpoint` and its
-  event log at the commit that built it) and the release pack (with `sys-100-0.tar.gz` and
-  the pack builder at the commit that built it). The pack is the release
+  Everything else is fetched by an explicit tool step against each
+  world's `profiles/<world>/sources.lock` (URL, digest or check-in hash,
+  licence, role).
+- The public page ships separate, digest-verified assets, each with
+  the AGPL notice and corresponding source. Two are the machine's, one
+  each for every world: the boot PROM and the T1 module (with the emitter
+  at the commit that built it). Three are a world's, one each per world:
+  its release disk, its Listener checkpoint (with
+  `tools/build-listener-checkpoint` and its event log at the commit that
+  built it) and its release pack (with the world's source archive and
+  the pack builder at the commit that built it). A pack is the release
   tree the file peer serves; the page fetches it on demand and verifies
-  it file by file. Nothing else is bundled without review. The MIT
-  runtime and the AGPL world are distributed side by side as separate
+  it file by file. Every world with a record ships: the manifest
+  generator fails on a record whose lock leaves a licence empty
+  ([worlds](docs/worlds.md) 3.5). Nothing else is bundled without review. The MIT
+  runtime and the AGPL worlds are distributed side by side as separate
   works. A user-supplied disk is also accepted.
-- The page serves the corresponding source itself: the release's source
+- The page serves the corresponding source itself, one archive per world
+  beside the assets. System 304's is `sys-304-0.tar.gz`, which the
+  project builds reproducibly from the two pinned check-ins and pins by
+  SHA-256 ([worlds](docs/worlds.md) 3.5); it is the corresponding source
+  of that world's disk, checkpoint and pack. The rest of this item is
+  System 100's, whose archive also holds the source of the two machine
+  assets: the release's source
   archive `sys-100-0.tar.gz`, the pinned file unchanged (11191991 bytes,
   SHA-256 `349e5fc0...1b7a2d`, `sources.lock`), at `assets/sys-100-0.tar.gz`
   beside the assets. The asset manifest (`tools/gen-asset-manifest`) gives

@@ -1164,6 +1164,14 @@ that falls outside or between its packages.
   below 2 routes on it (device contract 9.4), so zeroing it on save would
   change routing after a restore.
 
+- [Low] tools/fetch (docs/worlds.md 3.5): a Fossil client built against
+  OpenSSL 4 cannot clone or pull from tumbleweed.nu; its TLS 1.3 handshake
+  ends in `tlsv1 alert decode error`, while plain HTTPS downloads from the
+  same server work. A clone with TLS capped at 1.2 succeeds
+  (docs/reference.md). `tools/fetch` has no Fossil step; give the one that
+  fetches System 304's two check-ins the cap itself, so the fetch does not
+  depend on the caller's OpenSSL configuration.
+
 ## Planned features
 
 - [Low] src/aot (T1 block code): on the cold boot T1 runs at 23.6 M

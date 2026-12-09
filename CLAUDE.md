@@ -3,7 +3,9 @@
 webcadr is a WebAssembly-native MIT CADR Lisp Machine: it runs the
 original System 100.0 world on a clean-room emulator of the CADR processor
 that executes the original PROM and microcode 323
-([the microcode engine design](docs/microcode-engine.md)). Faster tiers (the
+([the microcode engine design](docs/microcode-engine.md)). Other worlds
+that boot the same microload, System 304.0 first, run beside it as data
+([worlds](docs/worlds.md)). Faster tiers (the
 microload compiled to Wasm at build time) must leave exactly the state the
 emulator would. Read the
 [design specification](design.md) before changing architecture or
@@ -41,6 +43,9 @@ interfaces; [the implementation plan](plan.md) orders the work.
   compiled tiers proves nothing about correctness against the CADR.
 * When documentation disagrees with System 100, record the discrepancy and
   test the selected machine.
+* A world's own facts (its site, its paths, what its band expects of the
+  network) come from that world's pinned sources and from observations of
+  its band, recorded under `profiles/<world>/evidence/`.
 * An unknown or unimplemented operation stops with a precise report. It is
   never silently substituted, and no unresolved `TODO` may silently change
   guest semantics.
@@ -55,14 +60,18 @@ interfaces; [the implementation plan](plan.md) orders the work.
   preserve required copyright, attribution, and license notices. A
   reference implementation or test oracle is not automatically suitable for
   inclusion. The System 100 release, `muir-sys` and `muir-sim` are
-  AGPLv3-or-later: never copy their code into the MIT runtime; implement
+  AGPLv3-or-later, and so are System 304's disk and sources (the `sys`
+  `system-304` check-in and the amssite site files) by the owner's
+  determination, LM-3 having published no statement for them: never copy
+  their code into the MIT runtime; implement
   independently and reach the oracle only through an external interface.
-  The runtime is built clean-room: a specification role reads the release
-  sources, the CADR hardware documents and usim's source (BSD-2; not
+  The runtime is built clean-room: a specification role reads each world's
+  pinned sources (the System 100 release, System 304's two check-ins), the
+  CADR hardware documents and usim's source (BSD-2; not
   `udiss.c`, `defmic*`, `qcom*`, `unfasl*` or `chaos/`, which are
   translations of AGPL material or of unstated licence) and writes profile
   tables and prose contracts (facts with citations, no source text). An
-  implementation role works from those alone. It does not read the release
+  implementation role works from those alone. It does not read any world's
   sources, the oracle code, or the microcode's source, listings or symbol
   files; it uses the addresses and names the profile tables record as cited
   facts. It may see microcode words a run executed, as data: the raw word,
@@ -76,17 +85,17 @@ interfaces; [the implementation plan](plan.md) orders the work.
   except the boot PROM and the microload's control-store and
   dispatch-memory contents, which are committed as AGPL test fixtures with
   their notice and `sources.lock` digests. Build products such as the
-  compiled microload are never committed. The public page ships five
-  separate, digest-verified assets, each with its AGPL notice and
-  corresponding source: the release disk, the boot PROM, the compiled
-  microload, the Listener checkpoint and the release pack the file peer
+  compiled microload are never committed. The public page ships separate,
+  digest-verified assets, each with its AGPL notice and corresponding
+  source: the boot PROM and the compiled microload, and for each world its
+  release disk, its Listener checkpoint and the release pack the file peer
   fetches on demand. The page's own look (fonts, images, styles) may use
   any material, System 100's included, bundled or loaded from elsewhere:
   it needs only its licence notice on the page, not a manifest entry,
   digest check or review. Only the machine's assets are verified, because
   the machine runs them. Test fixtures are small, provenance-aware extracts.
-  `profiles/100/sources.lock` records URL, revision/hash, license and role
-  for every artifact.
+  Each world's `profiles/<world>/sources.lock` records URL, revision/hash,
+  license and role for every artifact.
 * The machine implementation has no browser dependency and no runtime LLVM
   dependency. The browser host provides only platform services (display,
   storage, input, transport, Wasm instantiation); it never implements Lisp

@@ -802,8 +802,10 @@ error, 15 receive done.
 | 764152 | `host_address`, and transmits (9.4) | dropped | - |
 | 764154-764156 | 0 | stop `UNIMPLEMENTED` | - |
 
-No access here sets an error bit. `host_address` is the host's
-configuration, fixed for the session; lockstep needs the oracle's, which
+No access here sets an error bit. `host_address` is power-on
+configuration, fixed for the session: the address of the site the disk's
+pack name selects ([worlds.md](worlds.md) 3.3), and after a state image
+load the address the image holds. Lockstep needs the oracle's, which
 usim takes from its host table.
 
 ### 9.2 Receiving

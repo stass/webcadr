@@ -30,6 +30,14 @@ that only a run can settle are marked **provisional**; each names the run
 that settles it and what the peer does until then. Section 12 collects
 them.
 
+The peer knows no world. Its own address, the guest's and the zone it
+writes dates in are configuration, taken from the site the disk selects,
+and the paths it serves are whatever its pack names
+([worlds.md](worlds.md) 3.3, 3.4). System 100 is this document's example
+throughout: the site `MIT`, with the guest MIT-LISPM-1 at 3050, the peer
+MIT-OZ at 3060 and zone 5 (EST), and a pack whose names begin with
+`tree/`. Another world differs in those values and in nothing else here.
+
 ## 1. What the guest does
 
 **At boot.** The warm initialisation list sets the timebase
@@ -234,14 +242,19 @@ indexes, number and printable data to standard error for diagnosis.
 ### 3.2 Addresses and the switch
 
 The guest's address is the interface's `host_address`, which the guest
-reads at boot (`chsncp.lisp` 748-751). It is 3050 for MIT-LISPM-1
-(`site/hosts.text` 3; `docs/reference.md` configuration). The peer is
-3060, MIT-OZ. Both are on subnet 6, so the guest sends to 3060 directly
-and needs no routing (`chsncp.lisp` 304-317, 1932-1940).
+reads at boot (`chsncp.lisp` 748-751). The interface takes it at power-on
+from the site the disk's pack name selects, and the peer's own address is
+that site's server's; the peer is given both when it is attached and
+compares packets with them ([worlds.md](worlds.md) 3.3). At the `MIT`
+site the guest is 3050, MIT-LISPM-1 (`site/hosts.text` 3;
+`docs/reference.md` configuration), and the peer is 3060, MIT-OZ. Both
+are on subnet 6, so the guest sends to 3060 directly and needs no routing
+(`chsncp.lisp` 304-317, 1932-1940). A site's two addresses are on one
+subnet in every site the table holds.
 
 The switch has one other host. A guest packet is the peer's when its
 hardware destination, the word the guest appends after the packet
-(`chsncp.lisp` 1939-1940, 2010-2020), is 3060. Every other packet,
+(`chsncp.lisp` 1939-1940, 2010-2020), is the peer's address. Every other packet,
 broadcasts included, is dropped: no packet leaves the process (design
 11.1).
 
@@ -268,12 +281,14 @@ A 32-bit quantity is its low half in the first word (`chsncp.lisp`
 destination, and the source and check word the interface adds (device
 contract 9.4). The peer accepts a packet only when the count is exactly
 `8 + ceil(n/2) + 3` with n at most 488, the low byte of word 0 is 0, the
-hardware destination is 3060, and header words 2 and 4 are 3060 and
-3050. Anything else is dropped without an answer. The source and check
+hardware destination is the peer's address, and header words 2 and 4 are
+the peer's address and the guest's (3060 and 3050 at the `MIT` site).
+Anything else is dropped without an answer. The source and check
 words are ignored.
 
 **To the guest.** The peer offers `8 + ceil(n/2)` words followed by three
-trailer words: hardware destination 3050, source 3060, and the check word
+trailer words: the guest's address as hardware destination, the peer's
+as source, and the check word
 the interface computes for a transmission (device contract 9.4). The
 guest drops a packet whose word count, bit count or hardware destination
 disagree with that layout (`chsncp.lisp` 1895-1919). It never checks the
@@ -566,9 +581,10 @@ nothing a password could protect. It replies:
 These fields are the user, the home directory, the personal name and a
 one-character group (`qfile.lisp` 420-438; `access.lisp` 162-175). The
 guest needs the space after the user token. The home directory is
-always `/user/`, which is no mount (section 6.1), so the guest's probe
-for `/user/lispm.init` gets `FNF`, which login accepts. An uploaded file
-is therefore never loaded as an init file. The user token is
+always `/user/`, which no store serves: it is no mount, and no pack may
+name a path under it (section 6.1). So the guest's probe
+for `/user/lispm.init` gets `FNF`, which login accepts. Neither an
+uploaded file nor a pack's is therefore ever loaded as an init file. The user token is
 echoed only after the peer checks it: 1-32 characters from 041-176. A
 longer or other name gets an error reply with code `UNK` (`open.lisp` 72), which the guest
 treats as a login problem and asks again (`qfile.lisp` 423-428).
@@ -642,8 +658,8 @@ Options:
   order that ends with the author (`qfile.lisp` 488-509), so sending
   every field ends its loop when the list is exhausted, whatever its
   reader does with the Return that follows.
-* The truename is the store's name for the matched entry, under the
-  mount. The peer sends no version; a UNIX truename has none
+* The truename is the matched entry's path in the table's own spelling
+  (section 6.1). The peer sends no version; a UNIX truename has none
   (`io/file/pathst.lisp` 1099-1101).
 
 Four parts of the reply are the peer's choice. The reference, recording
@@ -651,8 +667,10 @@ the S4.4 session against the peer (section 11), loads `LOCAL-FILE`
 through replies made this way:
 
 * **The date's zone.** The guest decodes the date in its own zone
-  (`open.lisp` 1447), which the site sets to EST (`site/site.lisp` 99).
-  The peer writes it at UTC-5 without daylight saving. An hour's error in
+  (`open.lisp` 1447), which its site sets: EST at `MIT`
+  (`site/site.lisp` 99). The peer writes it at the zone it is configured
+  with, the same site's ([worlds.md](worlds.md) 3.3), without daylight
+  saving: UTC-5 at `MIT`. An hour's error in
   summer cannot matter, because the guest compares only dates the peer
   wrote.
 * **The two-digit year.** The year is written as given.
@@ -1079,7 +1097,7 @@ without: the guest sends that `*` only when a user typed it, as a
 character of the name. The peer gives `'` no meaning, so `*.'` asks for
 the type `'`, which no name has, and the listing is empty.
 
-So `/*` lists the mounts, `/tree/*` the release's top level,
+So `/*` lists the pack's first components and the mounts, `/tree/*` System 100's top level,
 `/tree/*/*.lisp` every Lisp file one level down, and `/tree/file/fs.lisp`
 one file. A pattern component that is empty (after a trailing `/`), `.`
 or `..` matches nothing, because no path has such a component (section
@@ -1094,7 +1112,7 @@ peer checks them in the table's order and gives the first that applies:
 |---|---|
 | `UKC` | a handle that is not the read handle `I<nnnn>` of a data connection of this control connection; an option token outside the five; no pattern line ended by Return |
 | `NER` | the data connection's read direction already carries a file or a listing |
-| `IPS` | a pattern that, after collapsing, does not start with `/`, holds a byte outside 041-176, has more than 9 components (a mount's name and a name's 8) or more than 265 bytes; the guest's condition is invalid pathname syntax (`open.lisp` 240-241) |
+| `IPS` | a pattern that, after collapsing, does not start with `/`, holds a byte outside 041-176, has more than 9 components (a mount's name and a name's 8; a pack's path has at most 8, section 6.1) or more than 265 bytes; the guest's condition is invalid pathname syntax (`open.lisp` 240-241) |
 | `DNF` | a pattern of two or more components whose first n-1 components match no directory of n-1 components; the guest's condition is directory not found (`open.lisp` 203-204) |
 
 A pattern of one component always has its directory, the root. A
@@ -1106,8 +1124,9 @@ another pathname on any file error (`open.lisp` 1032-1034;
 `zwei/files.lisp` 861-870).
 
 The peer decides `DNF` when the command arrives, with one pass over the
-tables. Examples: `/user/*` and `/nosuch/x` get `DNF`, since `user` and
-`nosuch` are no mount; `/tree/nosuch/*` and `/tree/../*` get `DNF`;
+tables. Examples, with System 100's pack: `/user/*` and `/nosuch/x` get
+`DNF`, since `user` is reserved (section 6.1) and no path begins with
+`nosuch`; `/tree/nosuch/*` and `/tree/../*` get `DNF`;
 `/tree/nosuch` and `/tree/` are empty listings; `/download/*` is an
 empty listing when downloads are enabled and `DNF` when they are not.
 
@@ -1141,8 +1160,8 @@ empty listing is the two Returns. The release's own server writes the
 same bytes for a header without properties (`file/server.lisp` 899-907,
 915-928).
 
-* **The pathname** is `/`, the mount's name, `/` and the table's own
-  spelling of the entry's name, as an `OPEN`'s truename is (section
+* **The pathname** is the entry's path (section 6.1) in the table's own
+  spelling of its name, as an `OPEN`'s truename is (section
   5.3). A directory's pathname is the first n components of the first
   entry under it, with no `/` after it. The guest parses the line as a
   UNIX pathname and takes any directory it carries (`open.lisp`
@@ -1160,10 +1179,12 @@ same bytes for a header without properties (`file/server.lisp` 899-907,
   8`, `CREATION-DATE` with a date in the file record's layout,
   `DIRECTORY T` and `LENGTH-IN-BYTES 0`. The date is the modification
   time of the entry at which the walk writes the record, the first
-  entry under the directory in table order (below). A mount's record,
+  entry under the directory in table order (below); a pack's first
+  component, such as `tree`, is such a directory. A mount's record,
   which no entry writes, carries time zero of the stores' clock,
-  1970-01-01 00:00:00 GMT, written `12/31/69 19:00:00` in section 5.3's
-  zone. Both are functions of the tables alone.
+  1970-01-01 00:00:00 GMT, written in section 5.3's zone:
+  `12/31/69 19:00:00` at `MIT`. Both are functions of the tables and
+  the zone alone.
 
   `DIRECTORY` is what the guest acts on. The lister tests it before it
   looks at the length, and prints the word in place of the length and
@@ -1205,11 +1226,11 @@ same bytes for a header without properties (`file/server.lisp` 899-907,
   041-176, digits, spaces and Return (215), so section 5.5's table has
   nothing to map.
 
-For example, with the pack holding `file/fsacc.qfasl` of 10,244 bytes,
+For example, with the pack holding `tree/file/fsacc.qfasl` of 10,244 bytes,
 a QFASL file, the pattern `/tree/file` matches one directory and
 `/tree/file/fsacc.qfasl` one file. The whole stream of each, one line of
 the stream per line here and the dates examples, the directory's being
-that of the first entry under `file/`:
+that of the first entry under `tree/file/`:
 
     <Return>
     <Return>
@@ -1228,26 +1249,29 @@ that of the first entry under `file/`:
     LENGTH-IN-BYTES 5122<Return>
     <Return>
 
-**Order, and each directory once.** The peer walks the mounts in the
-order `tree`, `upload`, `download`, and each store's table in index
-order (section 6.1):
+**Order, and each directory once.** The peer walks the pack, then
+`upload`, then `download`, and each store's table in index order
+(section 6.1):
 
-1. For a pattern of one component, a mount whose name matches gives one
-   directory record; no table is walked, since every path has at least
-   two components.
-2. Otherwise a mount whose name matches the pattern's first component
-   has its table walked. An entry whose path has exactly n components,
-   all matching, gives a file record. An entry whose path has more than
-   n components, the first n matching, gives a directory record, unless
-   the entry just before it in the table also has more than n
-   components and the same first n under the peer's comparison: the
-   directory was written at an earlier entry.
+1. The pack's table is walked for every pattern. An entry whose path has
+   exactly n components, all matching, gives a file record. An entry
+   whose path has more than n components, the first n matching, gives a
+   directory record, unless the entry just before it in the table also
+   has more than n components and the same first n under the peer's
+   comparison: the directory was written at an earlier entry.
+2. For a pattern of one component, a mount whose name matches gives one
+   directory record, and its table is not walked: a mount's paths have
+   at least two components.
+3. For a longer pattern whose first component matches `upload`, the
+   upload store's table is walked by rule 1.
 
 One entry back is enough because the entries under one directory are
 adjacent in every table that has directories (section 6.1). So a
 directory is written once, at its first entry, whose time it carries.
+With System 100's pack `/*` therefore gives `tree`, then `upload` and
+`download` when attached.
 
-The position is the mount, the entry's index and how much of the current
+The position is the store, the entry's index and how much of the current
 record has been sent; one record, under 512 bytes, is the most the peer
 formats ahead. Since an entry never changes or leaves its table and
 takes its index when it enters (section 6.1), an upload added while a
@@ -1257,8 +1281,9 @@ component (section 6.3). The pack's records come in its sorted order
 (section 6.2) and the uploads in the order they were added; the guest
 sorts when its caller asked for that (`access.lisp` 449-453).
 
-**Cost.** A `DIRECTORY` command passes twice over the table of each
-mount its first component matches, at most 4,096 entries a store
+**Cost.** A `DIRECTORY` command passes twice over the pack's table, and
+over the upload store's when its first component matches `upload`, at
+most 4,096 entries a store
 (section 10): once when it arrives, to decide `DNF`, and once to list.
 Each pass compares an entry's components with the pattern's once, and
 the listing pass compares them once more with those of the entry
@@ -1398,7 +1423,8 @@ entries. The table is fixed when the store is attached, except that the
 upload store gains entries between slices (section 6.3); an entry,
 once in a table, never changes or leaves it. Each entry has:
 
-* the entry's name, a path relative to the store's mount;
+* the entry's name: for the pack the guest's whole path without the `/`
+  it starts with, for the upload store a path relative to its mount;
 * its length in bytes;
 * its modification time;
 * its QFASL flag: whether its first two 16-bit elements are the QFASL
@@ -1416,12 +1442,14 @@ pack's sorted order (section 6.2) serves its reproducible build, its
 check for equal names and its read-ahead, not the lookup.
 
 The peer resolves a guest path by comparison against that table, after
-collapsing runs of `/` and ignoring ASCII case. A path names a mount by
-starting with it (`/tree/`, `/upload/` or `/download/`, ASCII case
-ignored); the rest,
-from the `/` after the mount's name, goes to the store's one lookup
+collapsing runs of `/` and ignoring ASCII case. A path whose first
+component is `upload` or `download`, ASCII case ignored, belongs to that
+mount, attached or not, and what follows the mount's name, from the `/`
+after it, is the name looked up there. Every other path belongs to the
+pack, and the whole path is the name looked up. Either way the name goes
+to the store's one lookup
 function, which every caller uses and so none can bypass. It skips the
-`/` that begin the rest, collapses every other run of `/` to one,
+`/` that begin the name, collapses every other run of `/` to one,
 applies the checks below to the result, and only then compares. A store
 refuses at attach a table with two names equal under that comparison. Nothing the guest sends is ever concatenated into a
 host path, and no host path or descriptor reaches the peer. A name that
@@ -1431,36 +1459,56 @@ outside the table by construction. The peer still answers `FNF` to a
 path with an empty (a trailing `/`), `.` or `..` component, a byte
 outside 041-176, more than 8 components or more than 255 bytes after
 collapsing, without searching: those names are never in a table, and
-saying so early keeps the matching simple.
-The truename in a reply is the table's own spelling of the name.
+saying so early keeps the matching simple. The limits are a name's. A
+pack's name is the whole path, so a path the pack serves has at most 8
+components, its first included: a System 100 file lies at most 7
+components below `/tree/`. The deepest file of either world's source
+archive has 4 (`tree/network/chaos/` and a name; `sys/zwei/patch/` and a
+name).
+The truename in a reply is the table's own spelling of the path.
 
-Three mounts exist:
+The peer serves three places:
 
-| Mount | What it holds | Reads | Writes |
+| Place | What it holds | Reads | Writes |
 |---|---|---|---|
-| `/tree/` | the release pack (section 6.2), always | from the pack | `ACC` |
+| the root | the pack (section 6.2), when the host supplies one: its names are the guest's paths, `tree/file/fs.lisp` for `/tree/file/fs.lisp` | from the pack | `ACC` |
 | `/upload/` | the upload store (section 6.3), when the host supplies one | from the uploads | `ACC` |
 | `/download/` | the download sink (section 6.4), when the host enables downloads | `FNF`: no file there is ever found | a single name, section 5.6 |
 
-A path under no mount, including the LOGIN home directory `/user/`
-(section 5.2), is never found and never written: reads get `FNF` and
-writes `ACC`. The download directory has no table; its name rules for a
-write are section 5.6's, checked by the same function as a lookup's.
+The peer therefore knows no world's tree: which paths exist is a
+property of the pack, pinned by its index digest (section 6.2;
+[worlds.md](worlds.md) 3.4). The pack is optional. A peer without one
+answers TIME, accepts LOGIN and serves uploads and downloads, and every
+other path gets `FNF`.
+
+Three first components are reserved: no pack holds a name whose first
+component is `upload`, `download` or `user`, ASCII case ignored. The
+builder refuses to write such a pack and the reader refuses it whole
+(section 6.2). So the pack and a mount never name one path, and the
+LOGIN home directory `/user/` (section 5.2) is empty in every
+configuration: logging in loads no init file, whatever pack is attached.
+
+A path no store holds is never found and never written: reads get `FNF`
+and writes `ACC`. The download directory has no table; its name rules
+for a write are section 5.6's, checked by the same function as a
+lookup's.
 
 **Paths and directories.** No store holds a directory; directories
-follow from the names. An entry's *path* is `/`, its mount's name, `/`
-and its name, so every path has at least two components. A *directory*
-is:
+follow from the names. An entry's *path* is `/` and its name for a pack
+entry, and `/upload/` and its name for an upload. A *directory* is:
 
 * the root, of no components;
-* each attached mount's name, one component: `tree` always, `upload`
-  when the host supplies an upload store and `download` when the host
-  enables downloads;
-* the first k components of any path that has more than k.
+* each attached mount's name, one component: `upload` when the host
+  supplies an upload store and `download` when the host enables
+  downloads;
+* the first k components of any path that has more than k, which makes
+  a pack's first components (`tree` for System 100) directories like
+  any other.
 
 Components are compared as names are, ASCII case ignored. A mount is
 thus a directory even with an empty table, which `/download` always is
-to a listing, and no other directory is empty. Listing and completion
+to a listing, and no other directory is empty. Without a pack and
+without mounts the root is empty. Listing and completion
 (section 5.8) are the only users of directories; `OPEN` never finds one
 (a directory is no entry, so its name gets `FNF`).
 
@@ -1476,14 +1524,22 @@ once and nothing else would change. Lookup relies on no order.
 
 ### 6.2 The release pack
 
-The release tree is served from a **pack**, a single file built from the
-pinned `sys-100-0.tar.gz`, whose digest `sources.lock` records. P3's
+A world's release tree is served from a **pack**, a single file built from
+the world's pinned source archive, `sys-100-0.tar.gz` for System 100,
+whose digest the world's `sources.lock` records. The
 builder is a Ruby tool that reads only that archive, after checking its
-digest against `sources.lock`. It keeps the
-archive's regular files under `sys/`, their names relative to `sys/`,
-their bytes and their recorded modification times. It drops links,
+digest against the lock, and the world's record, whose `tree` field says
+under which guest directory each of the archive's directories is served
+([worlds.md](worlds.md) 3.1): for System 100, the archive's `sys/` at
+`tree/`. It keeps the regular files of those directories with their
+bytes and their recorded modification times. An entry's name is the
+guest's path without the `/` it starts with: the served directory, then
+the file's name relative to the archive directory, so `sys/file/fs.lisp`
+becomes `tree/file/fs.lisp`. It drops links,
 devices, modification times outside 1970-2099 and any name outside the
-store's name rules, and lists every dropped name. Two builds give
+store's name rules, and lists every dropped name. It refuses a `tree`
+field that serves anything under a reserved first component (section
+6.1). Two builds give
 identical bytes. Being generated from a pinned input, the pack is never
 committed (CLAUDE.md, Licensing).
 
@@ -1492,7 +1548,7 @@ this order with no padding:
 
 | Area | Size | Contents |
 |---|---|---|
-| Header | 20 bytes | the magic `LMPK`; the version, 32 bits, 2; the entry count n, 32 bits; the name area's size and the data area's size, 32 bits each |
+| Header | 20 bytes | the magic `LMPK`; the version, 32 bits, 3; the entry count n, 32 bits; the name area's size and the data area's size, 32 bits each |
 | Entries | 32 n bytes | per entry: the name's offset in the name area and its length, 32 bits each; the modification time, 64 bits, seconds since 1970-01-01 GMT, below 4,102,444,800 (2100); the data's offset in the data area and its length, 32 bits each; the flags, 32 bits, bit 0 the QFASL flag (section 6.1) and the others zero; 32 zero bits |
 | Names | as the header gives | the names, ASCII, unterminated |
 | Digests | 32 n bytes | per entry, in entry order, the SHA-256 of its data |
@@ -1505,8 +1561,8 @@ previous one's ended, from offset 0, and so does its data, so the areas
 have no gaps and no overlap and the builder's output is determined by
 the archive. An entry's data therefore follows the previous entry's.
 The files of one directory are in name order but not always adjacent:
-a subdirectory's entries sort among them (`network/chaos/` falls
-between files of `network/`).
+a subdirectory's entries sort among them (`tree/network/chaos/` falls
+between files of `tree/network/`).
 
 **The index** is the header, the entries, the names and the digests:
 the first 20 + 64 n + (name area size) bytes of the file, everything but
@@ -1521,9 +1577,12 @@ The reader, shared by every host, checks the index before use:
 
 * the header, against the file's size, or against the index's length
   and the manifest's file size when only the index is at hand;
-* version 2; any other version is refused;
+* version 3; any other version is refused. A version 2 pack, whose
+  names are relative to `/tree/`, is thus refused whole instead of
+  answering `FNF` to every path;
 * every offset and length, without overflow, inside its area;
 * every name, against the store's name rules;
+* that no name's first component is reserved (section 6.1);
 * that names are strictly ascending in that order, so no two are equal
   under the peer's comparison;
 * that every flag bit but bit 0, and every reserved bit, is zero;
@@ -1553,7 +1612,7 @@ Deterministic runs use only the pack and the uploads (section 6.3).
 `lm` takes the pack by path, which is the user's own command line, not
 anything the guest supplies.
 
-The release tree is 1,307 files, 40 MB unpacked (counted from the
+System 100's release tree is 1,307 files, 40 MB unpacked (counted from the
 archive at this pin). The pack keeps 1,300 of them: seven names hold
 the byte 026, outside the name rules. The LOCAL-FILE load reads eight
 of them, under 200 KB. The browser page ships the whole pack as one of
@@ -1778,13 +1837,13 @@ The peer's C interface, in `include/lm/peer.h`:
 
 | Entry | Effect | Refuses |
 |---|---|---|
-| `lm_peer_init` | A peer with its address (3060), the guest's address, the time mode, the start time, a time-of-day callback (interactive only), the download sink (none disables downloads) and its limits: the queue, ring, connection and name limits, the download file limit, the open writes' total and the session's download count and bytes (section 10) | an address of 0 or wider than 16 bits; equal addresses; a deterministic peer with a time-of-day callback; an interactive peer without one or with a start time |
-| `lm_peer_mount` | Attaches a store at `/tree/` or `/upload/`; the store outlives the peer | no store; a second store at one mount; any other mount; a store that can answer pending on a deterministic peer |
+| `lm_peer_init` | A peer with its address, the guest's address and the zone its dates are written in (all three filled by the core's one lookup from the interface's address, [worlds.md](worlds.md) 3.3), the time mode, the start time, a time-of-day callback (interactive only), the download sink (none disables downloads) and its limits: the queue, ring, connection and name limits, the download file limit, the open writes' total and the session's download count and bytes (section 10) | an address of 0 or wider than 16 bits; equal addresses; a deterministic peer with a time-of-day callback; an interactive peer without one or with a start time |
+| `lm_peer_mount` | Attaches the pack's store at the root or the upload store at `/upload/`; the store outlives the peer | no store; a second store at one place; any other place; a store that can answer pending on a deterministic peer |
 | `lm_peer_receive` | Queues one packet the guest transmitted (the transmit service's words) with the virtual time | a full queue (the packet is dropped, as on a network) |
 | `lm_peer_step` | Consumes the inbound queue at a boundary | |
 | `lm_peer_next` | The oldest packet not yet delivered, for the run loop to offer; `lm_peer_taken` after the interface took it | |
 | `lm_peer_resend` | Marks each connection's oldest unacknowledged packet for delivery again; the CHUDP front end's timer calls it | |
-| `lm_pack_open` (`include/lm/pack.h`; the store interface is `include/lm/store.h`) | Validates a whole pack in caller memory and returns its store, whose reads never answer pending | any check of section 6.2 |
+| `lm_pack_open` (`include/lm/pack.h`; the store interface is `include/lm/store.h`) | Validates a whole pack in caller memory and returns its store, whose reads never answer pending | any check of section 6.2, a version other than 3 and a reserved first component among them |
 | `lm_pack_open_index` | Validates a pack's index in caller memory, with the file's size and a host buffer of the data area's size into which supplied bytes are copied, and returns a lazy store in which every nonempty entry is absent (section 6.5) | any check of section 6.2; a buffer of another size |
 | `lm_pack_wanted` | Takes the oldest wanted entry of a lazy store and returns its fetch: the first and last entry and the byte range in the file, read-ahead included (section 6.5); every entry in it becomes fetching | |
 | `lm_pack_supply` | Copies and verifies one fetching entry's bytes; it becomes present, or failed on a mismatch | an entry that is not fetching; a length other than the entry's |
@@ -1840,7 +1899,8 @@ configuration 2 gives.
 ## 9. The reference's peer
 
 The reference needs an equivalent peer for E11 part 3 and for recording
-the S4.4 session: a confined peer serving the release tree as MIT-OZ.
+the S4.4 session: a confined peer serving the release tree as the site's
+server, MIT-OZ for System 100.
 The fork removed upstream usim's
 in-process FILE and MINI servers because they resolve guest paths
 against the whole host file system (`docs/reference.md`, Host
@@ -1860,11 +1920,12 @@ trailer's destination from the third word from the end (`uch11-udp.c`
 `lm peer --chudp` runs the peer behind one UDP socket:
 
 * bound to 127.0.0.1 and connected to usim's port;
-* with the pack mounted;
+* with the pack attached, when one is given;
 * translating between datagrams and `lm_peer_receive` / `lm_peer_next`.
 
 ```
-lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']
+lm peer --chudp [--peer-pack PACK] [--site NAME]
+        [--start-time 'YYYY-MM-DD HH:MM:SS']
         [--bridgeport N] [--bridgeport-local N] [--seconds N] [--peer-trace]
 ```
 
@@ -1872,8 +1933,11 @@ lm peer --chudp --peer-pack PACK [--start-time 'YYYY-MM-DD HH:MM:SS']
 named as usim's settings are, so both sides take the same two numbers.
 They default to 42042 and 42043, usim's own defaults (`ucfg.defs`
 35-36), and must differ. No option names an address: the socket is
-bound to and connected on 127.0.0.1 only. The guest is MIT-LISPM-1
-(3050) and the peer MIT-OZ (3060). The peer runs until SIGINT or
+bound to and connected on 127.0.0.1 only. This peer has no disk to read
+a pack name from, so `--site NAME` names the site whose addresses and
+zone it takes, `MIT` by default ([worlds.md](worlds.md) 3.7): the guest
+MIT-LISPM-1 (3050) and the peer MIT-OZ (3060). Without `--peer-pack` it
+serves no pack (section 6.1). The peer runs until SIGINT or
 SIGTERM, which it notices within 0.5 s, or for `--seconds N`, then
 writes its counters to standard error and exits 0. It exits 1 if the
 socket fails. `--peer-trace` writes the packets as `lm boot`'s
@@ -1896,7 +1960,7 @@ a datagram at most until the next resend is due, asks for it, and sends
 it in the round that follows.
 
 usim is configured with backend `udp`, bridge address 127.0.0.1, and
-bridge Chaosnet address 3060 (`bridgechaos`, octal, default 3040, so it
+the peer's address as bridge Chaosnet address, 3060 at `MIT` (`bridgechaos`, octal, default 3040, so it
 is always set; `ucfg.defs` 34), which usim writes into the trailer's
 destination (`uch11-udp.c` 84-91, 230-237). The bridge address must be
 an IPv4 address equal to 127.0.0.1, its default: usim does not look up
@@ -2043,7 +2107,7 @@ The pattern is compared with table names only and never becomes a host
 path, and `COMPLETE` echoes only a line it has checked. A listing holds
 one pattern and one position, so its memory does not grow with its
 length. Its work is bounded by the store limit: a command passes twice
-over the table of each mount it names, once to decide `DNF` and once to
+over the pack's table and that of the mount it names, once to decide `DNF` and once to
 list, and compares each entry with the pattern and, when listing, with
 the entry before it (section 5.8). Comparing two components costs at
 most the product of their lengths, each under 266 bytes. That product,
@@ -2063,10 +2127,10 @@ catch.
 | STS | at most one pending per connection; a newer one replaces it | not reached |
 | Connections | 16 (the guest opens at most 20 data connections per host unit, `access.lisp` 71; the load path uses one control and one or two data connections) | the least recently active control connection is evicted with its data connections (section 3.7); a `DATA-CONNECTION` gets `NER` only when its own control connection holds every slot |
 | Open files | one per direction of a data connection, so at most 15 reads and 15 writes | an `OPEN READ` or `OPEN WRITE` on a data connection with a file open in that direction gets `NER` |
-| Listing | one per data connection, in place of its open read; at most one record per table entry and one per mount, each under 512 bytes; two passes over the table of each mount the pattern names, each entry compared once with the pattern and once with the entry before it; nothing held but the pattern and the position (section 5.8) | `NER` when the read direction is in use; the size is not reached, so a listing has no entry cap of its own |
+| Listing | one per data connection, in place of its open read; at most one record per table entry and one per mount, each under 512 bytes; two passes over the pack's table and over the upload store's when the pattern names it, each entry compared once with the pattern and once with the entry before it; nothing held but the pattern and the position (section 5.8) | `NER` when the read direction is in use; the size is not reached, so a listing has no entry cap of its own |
 | Pattern | 265 bytes after collapsing runs of `/`, 9 components, characters 041-176; a `COMPLETE` line 265 bytes, characters 040-176 | `IPS` |
 | Outbound ring | 128 packets per connection (section 3.6) | not reached: a command whose reply has no slot is dropped unacknowledged, data is generated only within the guest's window, and the last slot of a data connection is kept for `CLOSE`'s mark (section 5.4) |
-| Name | 255 bytes after collapsing runs of `/`, 8 components, characters 041-176 | `FNF` |
+| Name | 255 bytes after collapsing runs of `/`, 8 components, characters 041-176; a pack's name is the whole path (section 6.1) | `FNF` |
 | Store entries | 4,096 | the store is refused at attach |
 | Entry size | 16 MiB (the largest release file is under 4 MiB) | the store is refused at attach |
 | Pack size | 64 MiB, the whole file; it also bounds the lazy store's present entries | the pack is refused |
@@ -2166,8 +2230,10 @@ with hand-built packets:
     give the same bytes as none, and a sixth token gives `UKC`;
   * `DIRECTORIES-ONLY` leaves out the file records that the same
     pattern without it lists;
-  * `/*` lists `tree` alone, and `upload` and `download` once each is
-    attached; `/download/*` is the header alone with downloads enabled
+  * over a pack whose names begin with `tree/`, `/*` lists `tree`
+    alone, with its first entry's date, and `upload` and `download`
+    once each is attached; over a pack with two first components it
+    lists both, and with no pack only the mounts; `/download/*` is the header alone with downloads enabled
     and `DNF` without;
   * each refusal of section 5.8, beside the nearest accepted form: an
     `O<nnnn>` handle and the `I<nnnn>` one, 266 bytes and 265, 10
@@ -2354,7 +2420,8 @@ checks that:
   and the downloaded lines equal the index's names, lengths, byte
   sizes and dates; the lines for `/tree/*` hold each top-level
   directory with `:directory` true, byte size 8, length 0 and the date
-  of its first entry in the index, and those for `/*` the attached
+  of its first entry in the index, and those for `/*` hold `tree` so
+  too and the attached
   mounts with the date the peer wrote; together they settle the
   guest's reading of a record (section 12);
 * step 3's trace shows a `DIRECTORY DELETED` for the one file and then
@@ -2407,10 +2474,14 @@ suite runs once, before the commit.
 | P6c | E11 part 3 in the reference with P6a; the S4.4 session recorded and run in lockstep; section 12's provisional values settled in this document | Spec | P5, P6a, P6b | E11 records the result; lockstep of the session agrees, or its first divergence is filed |
 | P7 | The browser: the peer in the Wasm core; the pack fetched on demand with the manifest's index pin, the Range and validator checks, retries, deadline and read-ahead of section 6.5; uploads by drop and pick, checked before they are read; the sink counting each file from `begin`, and the download question | Impl | P5, P9, P10, S5.1, S5.5 | After S5.1 (the worker loop) and S5.5 (asset supply, to which it adds the pack); the page session loads `LOCAL-FILE` through the lazy pack, reports its requests and bytes, and saves a download after the question |
 | P8 | Replay counting (section 3.1): the peer's packets count in `events_delivered`; the log's position kept in the machine beside its image state, set to 0 by power-on and to the image's count by `lm_load_state`, advanced only by logged delivery; the soundness check and the continuation script; `lm boot`, `lm dev cut` and the Wasm core's checkpoint load on that one rule; the comments of `include/lm/cadr.h` and the assertions of `tests/integration/test_s4_peer.rb` stating this rule | Impl | P5 | Section 11's counting tests pass: the session's run and its record's replay give identical images, and a mid-session checkpoint resumes from the record to the same image |
-| P9 | Pack version 2 and the pending store, native part: the builder's digests and QFASL flags, the reader (version 2 only), per-entry verification, the three read answers, the lazy store and its host calls (section 7) driven by unit tests, the peer deferring a pending read, taking the QFASL flag from the table and refusing a binary read of an odd-length file; `fuzz_pack` over both forms; `include/lm/pack.h` and its tests for version 2. The browser's fetch is P7 | Impl | P4 | Section 11's pack tests and pending-read tests pass; the session test passes with a version 2 pack |
-| P10 | Uploads and downloads: the upload store, appending each entry, and `lm_store_find` comparing with each entry in turn instead of bisecting (section 6.1), the sink interface, the FILE write subset of section 5.6, the three mounts of section 6.1 and no other, with `src/peer/file.c` citing section 5.7, `lm boot --upload FILE` and `--download-dir DIR` with the native sink and the native host tests of section 11; a session test that uploads an ASCII text file holding tabs and form feeds, copies it with `COPY-FILE` from `/upload/NAME` to `/download/NAME` on the peer's host, passing `:CHARACTERS T`, and finds the same bytes in the download directory | Impl | P9 | Section 11's write and upload tests pass; the session test passes and settles section 12's `CHANGE-PROPERTIES` row |
+| P9 | The pack's per-entry digests and the pending store, native part: the builder's digests and QFASL flags, the reader (one version only), per-entry verification, the three read answers, the lazy store and its host calls (section 7) driven by unit tests, the peer deferring a pending read, taking the QFASL flag from the table and refusing a binary read of an odd-length file; `fuzz_pack` over both forms; `include/lm/pack.h` and its tests for version 2. The browser's fetch is P7 | Impl | P4 | Section 11's pack tests and pending-read tests pass; the session test passes with a version 2 pack |
+| P10 | Uploads and downloads: the upload store, appending each entry, and `lm_store_find` comparing with each entry in turn instead of bisecting (section 6.1), the sink interface, the FILE write subset of section 5.6, the places of section 6.1 and no other, with `src/peer/file.c` citing section 5.7, `lm boot --upload FILE` and `--download-dir DIR` with the native sink and the native host tests of section 11; a session test that uploads an ASCII text file holding tabs and form feeds, copies it with `COPY-FILE` from `/upload/NAME` to `/download/NAME` on the peer's host, passing `:CHARACTERS T`, and finds the same bytes in the download directory | Impl | P9 | Section 11's write and upload tests pass; the session test passes and settles section 12's `CHANGE-PROPERTIES` row |
 | P11 | Directory listing and completion (section 5.8): `DIRECTORY` and `COMPLETE` in `src/peer/file.c`, the paths and directories of section 6.1, the one matcher both commands use, the walk with its position kept on the data connection where an open read's state is, the refusals `IPS` and `DNF`, sections 5.1 and 5.7 cited; section 11's listing and completion unit tests, each with its counter-case; `fuzz_peer`'s store given names at three depths so its inputs reach the walk; the listing session `tests/integration/test_s4_peer_dir.rb` | Impl | P10 | The listing and completion unit tests pass; the session lists `/tree/file/*`, the guest's parsed entries equal the pack's index, `COPY-FILE` without `:CHARACTERS` copies a QFASL file from `/tree/` unchanged, and the trace holds the `COMPLETE` command's bytes |
 | P12 | Section 12's listing rows settled from P11's trace and section 5.8 edited to match; Dired checked on the page and recorded in `docs/compatibility.md`; the `TODO.md` item for section 5.8 deleted | Spec | P11 | Section 12 holds no unsettled listing row, or names what stays open and why |
+
+The pack at the root with its version 3, the optional pack, and the
+configured addresses and zone are built by the parts of
+[worlds.md](worlds.md) section 9, which name their own tests.
 
 S4.4's done-when needs only the pack. P8-P10 follow it in S4.5 natively;
 P7 takes their browser side to S5. P11 and P12 add listing and
