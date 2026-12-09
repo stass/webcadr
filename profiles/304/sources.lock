@@ -30,6 +30,15 @@
       "license": "AGPL-3.0-or-later",
       "license_note": "The licence follows the terms of the System 100 release by the owner's determination; LM-3 has published no licence statement for the amssite site files.",
       "role": "the AMS site files the System 304 band reads at /ams/site/: evidence for the specification role, and the source archive's ams/site/"
+    },
+    {
+      "name": "sys-304-0.tar.gz",
+      "built_by": "tools/build-source-archive",
+      "sha256": "aa527451ef848d3fa514ef9949b4808dda7774b20f0bba48ab0452d2aa1605da",
+      "size": 42960359,
+      "license": "AGPL-3.0-or-later",
+      "license_note": "The licence follows the terms of the System 100 release by the owner's determination; LM-3 has published no licence statement. The archive holds the system-304 check-in, the check-in nearest the band by date; no build record ties the band to it (docs/worlds.md W8).",
+      "role": "the corresponding source the page ships for System 304: the sys check-in under sys/ and the amssite site files under ams/site/"
     }
   ]
 }
