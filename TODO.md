@@ -1174,6 +1174,23 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] web/licenses.ts, Makefile web-release (docs/worlds.md 3.5, 3.6):
+  the licences page lists the default world's assets only and
+  `make web-release` builds System 100's alone, while the manifest holds
+  every world. A tree with System 304's files (`make web-release-files
+  WORLD=304`) serves them with no notice on the page, so it must not be
+  published until the licences page draws one group per world and
+  `web-release` copies and checks every world's assets (the page part,
+  worlds.md section 9 part 6).
+- [Low] tests/integration/test_world.rb (docs/worlds.md 6): `check-world`
+  does not replay its record without the peer, and has no seeded failure
+  (`--site=MIT` for System 304, `--site=AMS` for System 100).
+- [Low] tests/integration/test_boot_screen.rb, Makefile check-boot-screen
+  (docs/worlds.md W5): `check-boot-screen` takes no `WORLD`, so nothing
+  compares a System 304 boot with the reference configured at 4401, and
+  System 304 stays checked on T0 only (docs/compatibility.md). Run the
+  reference on the System 304 disk at that address and compare one
+  boundary's screen, with T0 on the System 100 disk as the seeded failure.
 - [Low] src/aot (T1 block code): on the cold boot T1 runs at 23.6 M
   steps/s in Node against usim's 32.7 (webcadr-results
   2026-12-06-usim-vs-t1, a loaded host). T0 takes 5.6% of the steps but

@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { ASSETS, SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
+import { ASSETS, SOURCE_ARCHIVE, WORLDS } from "../../web/asset-manifest.ts";
 import { AssetError, gunzipDisk, loadAsset, loadImages, pruneCache } from "../../web/assets.ts";
 import { BlockStore, OVERLAY_DIRECTORY, USER_OVERLAY_DIRECTORY } from "../../web/block-store.ts";
 import { BLOCK_BYTES, createInteractive, Status } from "../../web/core.ts";
@@ -251,12 +251,26 @@ test("the release disk is named by its manifest digest, a user's disk by its own
 const PIN = "web/listener-checkpoint.json";
 const PACK_PIN = "web/release-pack.json";
 const T1_PIN = "web/t1-module.json";
-const gen = (lock, pin = PIN, packPin = PACK_PIN, t1Pin = T1_PIN) =>
-  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", lock, pin, packPin, t1Pin], { encoding: "utf8" });
+const RECORD = "profiles/100/world.json";
+const WORLD_304 = "profiles/304/world.json,web/release-pack-304.json,web/listener-checkpoint-304.json";
+/* The generator on System 100's record, lock and pins, each replaceable, and System 304's as given. */
+const gen = ({ record = RECORD, pin = PIN, packPin = PACK_PIN, t1Pin = T1_PIN } = {}) =>
+  execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", "--t1", t1Pin,
+    "--world", `${record},${packPin},${pin}`, "--world", WORLD_304], { encoding: "utf8", stdio: "pipe" });
+/* A copy of a world's record and lock in a directory of its own, each changed by edit, for the generator. */
+const worldCopy = (world, edit) => {
+  const dir = mkdtempSync(join(tmpdir(), "assets-"));
+  const record = JSON.parse(readFileSync(`profiles/${world}/world.json`, "utf8"));
+  const lock = JSON.parse(readFileSync(`profiles/${world}/sources.lock`, "utf8"));
+  edit({ record, lock });
+  writeFileSync(join(dir, "world.json"), JSON.stringify(record));
+  writeFileSync(join(dir, "sources.lock"), JSON.stringify(lock));
+  return join(dir, "world.json");
+};
 
-test("the manifest is generated reproducibly from sources.lock and the checkpoint's pin, and the committed one is its output", () => {
-  const first = gen("profiles/100/sources.lock");
-  assert.equal(gen("profiles/100/sources.lock"), first);
+test("the manifest is generated reproducibly from the world records, their locks and the pins, and the committed one is its output", () => {
+  const first = gen();
+  assert.equal(gen(), first);
   assert.equal(readFileSync("web/asset-manifest.ts", "utf8"), first);
   const lock = JSON.parse(readFileSync("profiles/100/sources.lock", "utf8"));
   const pinned = lock.artifacts.find((a) => a.name === "disk-sys-100-0.img.gz");
@@ -281,10 +295,51 @@ test("the manifest is generated reproducibly from sources.lock and the checkpoin
   }
 });
 
+test("each world gets its group: System 100 the default with its archive's URL, System 304 with its check-ins and licence notes", () => {
+  assert.deepEqual(WORLDS.map((w) => [w.name, w.title, w.tree]),
+    [["100", "System 100.0", ["/tree/"]], ["304", "System 304.0", ["/sys/", "/ams/site/"]]]);
+  assert.equal(WORLDS[0].disk, ASSETS.disk);
+  assert.equal(WORLDS[0].source, SOURCE_ARCHIVE);
+  for (const world of WORLDS) {
+    const lock = JSON.parse(readFileSync(`profiles/${world.name}/sources.lock`, "utf8"));
+    const record = JSON.parse(readFileSync(`profiles/${world.name}/world.json`, "utf8"));
+    const disk = lock.artifacts.find((a) => a.name === record.disk);
+    assert.deepEqual([world.disk.file, world.disk.sha256, world.diskImageSha256], [disk.name, disk.sha256, disk.image_sha256]);
+    assert.equal(world.source.file, record.source);
+    for (const asset of [world.disk, world.checkpoint, world.pack]) assert.equal(asset.source, world.source.path);
+    assert.match(world.checkpoint.notice, new RegExp(record.checkpoint.events));
+    assert.equal(world.functionNames, `function-names-${record.source.replace(/\.tar\.gz$/, "")}.json`);
+  }
+  const [, sys304] = WORLDS;
+  assert.equal(sys304.source.upstream, undefined);
+  assert.deepEqual(sys304.source.inputs.map((i) => [i.name, i.directory]), [["sys", undefined], ["amssite", "site/"]]);
+  for (const noted of [sys304.disk, sys304.checkpoint, sys304.pack, sys304.source, ...sys304.source.inputs]) {
+    assert.match(noted.licenseNote, /by the owner's determination; LM-3 has published no licence statement/);
+  }
+  assert.ok([ASSETS.disk, ASSETS.checkpoint, ASSETS.pack, SOURCE_ARCHIVE].every((a) => a.licenseNote === undefined));
+});
+
+for (const [what, edit, pattern] of [
+  ["leaves the licence of its disk empty", ({ lock }) => { lock.artifacts[0].license = ""; }, /license/],
+  ["leaves the licence of a check-in empty", ({ lock }) => { lock.artifacts.find((a) => a.checkin).license = ""; }, /license/],
+  ["names a source its lock does not pin", ({ record }) => { record.source = "sys-305-0.tar.gz"; }, /no artifact sys-305-0\.tar\.gz/],
+  ["names a site the table lacks", ({ record }) => { record.site = "XYZ"; }, /no site XYZ/],
+  ["serves a reserved first component", ({ record }) => { record.tree[1].served_at = "user/"; }, /reserved first component/],
+  ["names another checkpoint boundary", ({ record }) => { record.checkpoint.boundary += 1; }, /not the record's/],
+]) {
+  test(`the generator refuses a world record that ${what}`, () => {
+    const record = worldCopy("304", edit);
+    const args = ["--t1", T1_PIN, "--world", `${RECORD},${PACK_PIN},${PIN}`,
+      "--world", `${record},web/release-pack-304.json,web/listener-checkpoint-304.json`];
+    assert.throws(() => execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-asset-manifest", ...args],
+      { encoding: "utf8", stdio: "pipe" }), pattern);
+  });
+}
+
 test("the generator refuses a checkpoint pin that names a licence", () => {
   const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pin.json");
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PIN, "utf8")), license: "MIT" }));
-  assert.throws(() => gen("profiles/100/sources.lock", path), /its licence is the release's, not pinned/);
+  assert.throws(() => gen({ pin: path }), /its licence is the release's, not pinned/);
 });
 
 for (const [what, index, pattern] of [["no index", undefined, /its pin has no index size and SHA-256/],
@@ -293,30 +348,28 @@ for (const [what, index, pattern] of [["no index", undefined, /its pin has no in
   test(`the generator refuses a pack pin with ${what}`, () => {
     const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pack.json");
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PACK_PIN, "utf8")), size: 38477135, index }));
-    assert.throws(() => gen("profiles/100/sources.lock", PIN, path), pattern);
+    assert.throws(() => gen({ packPin: path }), pattern);
   });
 }
 
 test("the generator refuses a pack pin that names a licence", () => {
   const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pack.json");
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(PACK_PIN, "utf8")), license: "MIT" }));
-  assert.throws(() => gen("profiles/100/sources.lock", PIN, path), /its licence is the release's, not pinned/);
+  assert.throws(() => gen({ packPin: path }), /its licence is the release's, not pinned/);
 });
 
 test("the generator refuses a checkpoint pin with no size and SHA-256", () => {
   const path = join(mkdtempSync(join(tmpdir(), "assets-")), "pin.json");
-  writeFileSync(path, JSON.stringify({ file: "x.state", boundary: 1, events: "e" }));
-  assert.throws(() => gen("profiles/100/sources.lock", path), /x\.state: its pin has no/);
+  writeFileSync(path, JSON.stringify({ file: "x.state", boundary: 225000000, events: "tests/fixtures/100/listener-checkpoint.events" }));
+  assert.throws(() => gen({ pin: path }), /x\.state: its pin has no/);
 });
 
-for (const [name, pattern] of [["disk-sys-100-0.img.gz", /no artifact disk-sys-100-0\.img\.gz/],
-  ["sys-100-0.tar.gz", /no artifact sys-100-0\.tar\.gz/]]) {
+/* System 100's lock also refuses itself: its fixtures name both files as their sources. */
+for (const [name, pattern] of [["disk-sys-100-0.img.gz", /bad source "disk-sys-100-0\.img\.gz"/],
+  ["sys-100-0.tar.gz", /bad source "sys-100-0\.tar\.gz"/]]) {
   test(`the generator refuses a lock that pins no ${name}`, () => {
-    const lock = JSON.parse(readFileSync("profiles/100/sources.lock", "utf8"));
-    lock.artifacts = lock.artifacts.filter((a) => a.name !== name);
-    const path = join(mkdtempSync(join(tmpdir(), "assets-")), "sources.lock");
-    writeFileSync(path, JSON.stringify(lock));
-    assert.throws(() => gen(path), pattern);
+    const record = worldCopy("100", ({ lock }) => { lock.artifacts = lock.artifacts.filter((a) => a.name !== name); });
+    assert.throws(() => gen({ record }), pattern);
   });
 }
 
@@ -340,24 +393,35 @@ const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => exi
  * files; web-release itself runs this test by its name's start, so a
  * published tree is always checked.
  */
+/*
+ * The world whose release files web-release-files copied (its WORLD, by
+ * default System 100, the default world). The machine's assets link to the
+ * default world's archive, so they are checked with that world.
+ */
+const releaseWorld = WORLDS.find((w) => w.name === (process.env.WORLD ?? "100"));
+const releaseWorldFiles = releaseWorld !== undefined &&
+  [releaseWorld.disk.file, releaseWorld.source.file].every((file) => existsSync(join(sources, file)));
+
 test("the release build serves the release disk, the Listener checkpoint, the release pack and, at every asset's source link, the pinned source archive",
-  { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
+  { skip: releaseWorldFiles ? false : "LM_SOURCES lacks the world's release disk or source archive" }, () => {
     const dir = process.env.WEB_BUILD ?? "build/web";
-    assert.equal(sha256(readFileSync(join(dir, ASSETS.disk.path))), ASSETS.disk.sha256);
+    const world = releaseWorld;
+    assert.equal(sha256(readFileSync(join(dir, world.disk.path))), world.disk.sha256);
     // web-release builds the checkpoint first; check-web's run checks it only once built.
-    const checkpoint = join(dir, ASSETS.checkpoint.path);
-    if (existsSync(checkpoint)) assert.equal(sha256(readFileSync(checkpoint)), ASSETS.checkpoint.sha256);
+    const checkpoint = world.checkpoint && join(dir, world.checkpoint.path);
+    if (checkpoint && existsSync(checkpoint)) assert.equal(sha256(readFileSync(checkpoint)), world.checkpoint.sha256);
     // web-release builds T1's module (web-t1); check-web's run checks it only once built.
     const t1 = join(dir, ASSETS.t1.path);
     if (existsSync(t1)) assert.equal(sha256(readFileSync(t1)), ASSETS.t1.sha256);
     // web-release-files builds the pack from the archive (make pack): the pin must be the build's.
-    const pack = readFileSync(join(dir, ASSETS.pack.path));
-    assert.equal(sha256(pack), ASSETS.pack.sha256);
-    assert.equal(sha256(pack.subarray(0, ASSETS.pack.index.size)), ASSETS.pack.index.sha256);
-    for (const asset of [ASSETS.disk, ASSETS.prom, ASSETS.checkpoint, ASSETS.pack, ASSETS.t1]) {
+    const pack = readFileSync(join(dir, world.pack.path));
+    assert.equal(sha256(pack), world.pack.sha256);
+    assert.equal(sha256(pack.subarray(0, world.pack.index.size)), world.pack.index.sha256);
+    const linked = [world.disk, world.checkpoint, world.pack, ...(world === WORLDS[0] ? [ASSETS.prom, ASSETS.t1] : [])];
+    for (const asset of linked.filter((a) => a !== null)) {
       const served = readFileSync(join(dir, asset.source));
-      assert.equal(served.length, SOURCE_ARCHIVE.size, `${asset.file}: ${asset.source}`);
-      assert.equal(sha256(served), SOURCE_ARCHIVE.sha256, `${asset.file}: ${asset.source}`);
+      assert.equal(served.length, world.source.size, `${asset.file}: ${asset.source}`);
+      assert.equal(sha256(served), world.source.sha256, `${asset.file}: ${asset.source}`);
     }
   });
 

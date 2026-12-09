@@ -1,0 +1,8 @@
+{
+  "file": "listener-sys-304-0.state",
+  "boundary": 100000000,
+  "events": "tests/fixtures/304/listener-checkpoint.events",
+  "size": 23313408,
+  "sha256": "b6171807d687cc048941921c1360aa4c4abb25b85a7d8a3b809188a9d862800f",
+  "screen_sha256": "209c8a3fe5b998b594b704751ce9fc9922f623ad4d2a55680d28c432a6c09454"
+}

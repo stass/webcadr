@@ -625,7 +625,6 @@ failure is specification-role work again.
 | W2 | S | Are the unversioned files the ones the band asks for, and which names do the pack's name rules drop? (Their count and size fit the pack, 3.4.) | building the pack and reading its list of dropped names; the paths in the peer's trace of sessions that load from `SYS:` | the pack keeps unversioned names and lists what it drops, as it does for System 100 |
 | W3 | S | Do the Lisp-fixed table entries hold on the System 304 band beyond the band reader and census? | `tools/gen-function-names` on the disk; `lm disasm` of one function compared with the guest's `DISASSEMBLE` of it | `docs/compatibility.md` says the tools are confirmed on System 100; they stop with a report on a structure that fails their checks |
 | W5 | I | Does the reference boot System 304 at address 4401? | `check-boot-screen WORLD=304` | `docs/compatibility.md` records System 304 as checked on T0 only |
-| W7 | S | What `(load-patches)` and `make-system` do when served sources but no compiled files. Without `/ams/site/` served, `load-patches` stops at `/ams/site/hsttbl.qfasl`; the check-ins hold `hsttbl.lisp` and `patch/system-304.patch-directory` but no QFASL of either, the peer takes no writes outside `/download/`, and the disk has no `FILE` partition to compile into. amssite also holds a `patch/` directory, which `SYS: AMS; PATCH;` puts at `/ams/patch/` for the `AMS-Specific` system (amssite `site/ams-specific.system` 7); it is not served, because the band's herald lists no such system | a session with the pack, reading the screen and the peer's trace | the pack serves the sources as pinned; the page never runs either form by itself; a failure is an error the user can abort, recorded in `docs/compatibility.md` |
 | W8 | S | Is the band's compiled code the compilation of the `system-304` check-in? The band's versions, patch directories, the 192 source files it records and seven definitions that tell a file from its previous version all agree with the check-in (evidence note, result 8); no compiled code has been compared, and no build record ties the band to the check-in | compiling a sample of the tree's files on the band into `/download/` and comparing their functions with the band's own | System 304 ships with this archive as its corresponding source; the archive's licence note says it is the check-in nearest the band by date and that no build record ties the two (3.5) |
 
 No decision is open with the owner.
@@ -689,28 +688,23 @@ tests they touch.
    optional pack and `--peer`; System 100's pack rebuilt and pinned
    again. Tests: pack at the root, listing at the root,
    `check-s4-peer`, `check-pack`.
-4. **World gate (I).** `check-world` with its session script for both
-   worlds, without System 304's pack; `check-boot-screen` by world
-   (W5). The script types the forms of System 100's peer sessions
-   (`tests/integration/test_s4_peer_files.rb`) and `(login 'lispm)`; a
-   step that fails on System 304 goes to the specification role.
-   Release files are fetched into `LM_SOURCES`, never committed.
+4. **World gate and build per world (I).** `make check-world
+   WORLD=100|304` (`tests/integration/test_world.rb`): the disk's `MCR1`
+   is the fixtures'; a cold boot with the peer, the world's pack and one
+   upload, whose first packets are the RFC to `TIME` and its answer; a
+   typed session that writes `(login 'lispm)` and a `probef` of one file
+   under each root of the tree to `/download/` (`T`, then no `NIL`), with
+   an `OPEN` of each path in the trace, and copies the upload there. The
+   Makefile's disk, pack, checkpoint and function-name rules take `WORLD`;
+   System 304's pack and checkpoint are pinned in
+   `web/release-pack-304.json` and `web/listener-checkpoint-304.json`;
+   `tools/gen-asset-manifest` writes the machine assets and one group per
+   world by the rule of 3.5. What the gate shows fails on System 304 goes
+   to `docs/compatibility.md`. Tests: manifest, `check-pack WORLD=304`,
+   `check-world`.
 5. **Fetch and archive tools (I).** The Fossil step of `tools/fetch`
    with its TLS cap and size limit; `tools/build-source-archive` with
    its refusals and limits. Tests: source archive, on fixtures.
-6. **System 304's sources and observations (S).** The pack built and
-   its dropped names read (W2). Sessions on the band with the pack: the
-   paths it reads (W2), `load-patches` and `make-system` (W7), the tools
-   on the band (W3), the mouse moved at an idle Listener to confirm it
-   is tracked at every frame, and the comparison of compiled code that
-   remains of W8. Each is recorded in the evidence note, and what the
-   page should say of a limitation in `docs/compatibility.md`.
-7. **Build per world (I).** The Makefile's disk, pack, checkpoint and
-   function-name rules, and the built assets' pins, take the world;
-   `tools/gen-asset-manifest` writes machine assets and world groups by
-   the rule of 3.5; System 304's checkpoint built from the record's
-   event log and pinned; `check-world` with the pack, opening the paths
-   part 6 recorded. Tests: manifest, `check-pack WORLD=304`.
-8. **Page (I).** The World setting, a disk's world by its image's
+6. **Page (I).** The World setting, a disk's world by its image's
    digest, per-world assets, overlay and session, texts from the
    manifest, the tour's condition, the licences page. Tests: page.

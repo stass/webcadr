@@ -3,108 +3,224 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Writes to standard output the page's asset manifest (design.md 10.3, 15),
-# a TypeScript module both the page and the machine's worker import: for
-# the release disk, the boot PROM, the Listener checkpoint, the release
-# pack and T1's module, the file the
-# page serves under assets/, its size and SHA-256, its licence, its notice
-# and the link to its corresponding source. The release disk is the pinned
-# release file unchanged (gzip-compressed) and the PROM the committed
-# fixture, whose source is the archive its entry names, both taken from
-# sources.lock. The Listener checkpoint (design.md 11.2) is built, not
-# fetched: its size and SHA-256 come from its pin,
-# web/listener-checkpoint.json, which tools/build-listener-checkpoint
-# reproduces and checks at every build. The release pack
-# (docs/chaosnet-peer.md 6.2, 6.5) is built too: its pin,
-# web/release-pack.json, which tools/build-pack --pin writes, gives the
-# whole file's size and SHA-256 and its index's, which the page fetches
-# first and checks before it fetches any entry. T1's module, the microload
-# compiled to Wasm (docs/design-ucode-compiler.md 6.5, 7), is built too: its
-# pin, web/t1-module.json, which make t1-module checks (tools/check-t1-pin),
-# gives its size and SHA-256. The release's source archive,
-# sys-100-0.tar.gz unchanged, is served under assets/ too, and every source
-# link is its relative path there; the manifest also gives its size,
-# SHA-256 and the upstream URL it was pinned from.
+# Writes to standard output the page's asset manifest (design.md 10.3, 15;
+# docs/worlds.md 3.5), a TypeScript module both the page and the machine's
+# worker import. It holds the machine's two assets, the boot PROM and T1's
+# module, and one group per world: the world's name and title, the roots
+# of its tree as the guest reaches them, the SHA-256 of its disk image,
+# its release disk, Listener checkpoint, release pack, function-name table
+# and source archive. Each asset is the file the page serves under
+# assets/, its size and SHA-256, its licence, its notice and the link to
+# its corresponding source.
 #
-#   tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json \
-#     web/release-pack.json web/t1-module.json > web/asset-manifest.ts
+# Everything but the built assets' pins comes from the world records and
+# their locks (profiles/<world>/sources.lock beside each record). The
+# release disk is the pinned file unchanged (gzip-compressed). The PROM is
+# the committed fixture of the first world's lock, whose source archive,
+# served with that world, is the corresponding source of both machine
+# assets. The Listener checkpoint (design.md 11.2) is built: its size and
+# SHA-256 come from its pin, which tools/build-listener-checkpoint
+# reproduces and checks at every build, and whose event log and boundary
+# must be the record's. The release pack (docs/chaosnet-peer.md 6.2, 6.5)
+# is built too: its pin, which tools/build-pack --pin writes, gives the
+# whole file's size and SHA-256 and its index's. T1's module
+# (docs/design-ucode-compiler.md 6.5, 7) has its pin, web/t1-module.json.
+# A world's source archive is served under assets/ unchanged and every
+# source link of its group is its path there; a downloaded archive names
+# the URL it was pinned from, a built one the check-ins it was built from.
 #
-# The module is committed; `make generate` rewrites it and `make check`
-# fails while it differs from this script's output.
+# A lock's license_note (the ground a licence is recorded on) goes with
+# what it covers: the disk's with the disk and the checkpoint, the
+# archive's with the archive and the pack, each check-in's with it. The
+# generator fails on a record whose lock does not pin its disk or source
+# or leaves a licence empty (LM::Sources.parse_lock refuses that), whose
+# site profiles/sites.json lacks, or whose tree serves a reserved first
+# component (LM::Pack.parse_tree).
+#
+#   tools/gen-asset-manifest --t1 web/t1-module.json \
+#     --world profiles/100/world.json,web/release-pack.json,web/listener-checkpoint.json \
+#     --world profiles/304/world.json,web/release-pack-304.json,web/listener-checkpoint-304.json \
+#     > web/asset-manifest.ts
+#
+# A --world gives a record, its pack's pin and, when the record names a
+# checkpoint, the checkpoint's pin. The first world is the default, the
+# one the page starts. The module is committed; `make generate` rewrites
+# it and `make check` fails while it differs from this script's output.
 
 require "json"
+require "optparse"
 require_relative "lib/lm/error"
+require_relative "lib/lm/pack"
+require_relative "lib/lm/sources"
 
 module GenAssetManifest
-  DISK_ARTIFACT = "disk-sys-100-0.img.gz"
+  SITES = File.expand_path("../profiles/sites.json", __dir__)
   PROM_FIXTURE = "tests/fixtures/100/microload/promh.mcr"
-  SOURCE_ARTIFACT = "sys-100-0.tar.gz"
   LICENSE = "AGPL-3.0-or-later"
   # Served beside the assets; a byte-identical copy of the pinned agpl-3.0.txt.
   LICENSE_TEXT = "assets/COPYING.AGPL-3.0.txt"
   RELEASE_NOTICE =
-    "The %<name>s (%<file>s) is part of the System 100.0 release, licensed under the GNU Affero " \
+    "The %<name>s (%<file>s) is part of the %<title>s release, licensed under the GNU Affero " \
     "General Public License, version 3 or later. It is distributed beside this MIT-licensed " \
     "emulator as a separate work; its corresponding source is the release's source archive, " \
     "served beside it."
   CHECKPOINT_NOTICE =
-    "The %<name>s (%<file>s) is a state image of the System 100.0 release disk booted to an " \
+    "The %<name>s (%<file>s) is a state image of the %<title>s release disk booted to an " \
     "idle Listener, which this emulator makes from the release disk and the boot PROM (make " \
     "web-checkpoint). It holds the release's world, licensed under the GNU Affero General " \
     "Public License, version 3 or later, and is distributed beside this MIT-licensed emulator " \
     "as a separate work; its corresponding source is the release's source archive, served " \
     "beside it, with this emulator's tools/build-listener-checkpoint and its event log, " \
-    "tests/fixtures/100/listener-checkpoint.events, at the commit that built it."
+    "%<events>s, at the commit that built it."
   PACK_NOTICE =
-    "The %<name>s (%<file>s) holds the files of the System 100.0 release's source archive, " \
+    "The %<name>s (%<file>s) holds the files of the %<title>s release's source archive, " \
     "licensed under the GNU Affero General Public License, version 3 or later, which this " \
     "emulator's Chaosnet peer serves to the machine (make pack). It is distributed beside this " \
     "MIT-licensed emulator as a separate work; its corresponding source is the release's source " \
     "archive, served beside it, with this emulator's tools/build-pack at the commit that built it."
   T1_NOTICE =
-    "The %<name>s (%<file>s) is the System 100.0 release's microcode, as the release disk loads " \
+    "The %<name>s (%<file>s) is the %<title>s release's microcode, as the release disk loads " \
     "it, translated to WebAssembly by this emulator's microcode compiler (make t1-module). It is " \
     "licensed under the GNU Affero General Public License, version 3 or later, and is distributed " \
     "beside this MIT-licensed emulator as a separate work; its corresponding source is the " \
     "release's source archive, served beside it, with this emulator's source (its compiler, src/aot, " \
     "the lm dev compile command, tools/lm, and the Makefile's t1-module recipe) at the commit that built it."
 
+  # One --world: a record's path and the pins of its built assets.
+  WorldInput = Data.define(:record, :pack_pin, :checkpoint_pin)
+  # A world as the manifest needs it: its record, its lock and its group.
+  World = Data.define(:record, :lock, :group)
+
   module_function
 
-  def call(lock_path:, pin_path:, pack_path:, t1_path:)
-    lock = JSON.parse(File.read(lock_path), symbolize_names: true)
-    pin = JSON.parse(File.read(pin_path), symbolize_names: true)
-    pack = JSON.parse(File.read(pack_path), symbolize_names: true)
-    t1 = JSON.parse(File.read(t1_path), symbolize_names: true)
-    [[pin_path, pin], [pack_path, pack], [t1_path, t1]].each do |path, built|
-      # A built asset holds the release's files, so its licence is the release's: supplied here, never pinned.
-      raise LM::Error, "#{path}: its licence is the release's, not pinned" if built.key?(:license)
-    end
-    source = fetch_artifact(lock, SOURCE_ARTIFACT)
-    disk = fetch_artifact(lock, DISK_ARTIFACT)
-    prom = fetch_fixture(lock, PROM_FIXTURE)
-    raise LM::Error, "#{PROM_FIXTURE}: its source is not #{SOURCE_ARTIFACT}" unless prom[:source] == SOURCE_ARTIFACT
-    raise LM::Error, "#{SOURCE_ARTIFACT}: its URL is not https" unless source[:url].match?(%r{\Ahttps://[^\s"<>]+\z})
+  def call(t1_pin:, worlds:)
+    raise LM::Error, "no world given" if worlds.empty?
 
-    archive = served_file(name: "source archive", file: source[:name], pin: source)
-    module_text(
-      disk: entry(name: "release disk", file: disk[:name], pin: disk, source: archive[:path]),
-      prom: entry(name: "boot PROM", file: File.basename(prom[:path]), pin: prom, source: archive[:path]),
-      checkpoint: entry(name: "Listener checkpoint", file: pin.fetch(:file), pin: pin.merge(license: LICENSE),
-                        source: archive[:path], notice: CHECKPOINT_NOTICE),
-      pack: entry(name: "release pack", file: pack.fetch(:file), pin: pack.merge(license: LICENSE),
-                  source: archive[:path], notice: PACK_NOTICE).merge(index: index_of(pack)),
-      t1: entry(name: "compiled microload", file: t1.fetch(:file), pin: t1.merge(license: LICENSE),
-                source: archive[:path], notice: T1_NOTICE),
-      archive: archive.merge(licenseText: LICENSE_TEXT, upstream: source[:url])
-    )
+    loaded = worlds.map { load_world(_1) }
+    raise LM::Error, "a world is given twice" unless loaded.map { _1.record[:name] }.uniq.size == loaded.size
+
+    default = loaded.first
+    module_text(prom: prom_entry(default), t1: t1_entry(t1_pin, default), worlds: loaded.map(&:group))
+  end
+
+  def load_world(input)
+    record = read_record(input.record)
+    lock = LM::Sources.parse_lock(File.read(File.join(File.dirname(input.record), "sources.lock")))
+    raise LM::Error, "#{input.record}: no site #{record[:site]} in profiles/sites.json" unless site?(record[:site])
+
+    tree = LM::Pack.parse_tree(record[:tree])
+    disk = fetch_artifact(lock, record[:disk])
+    unless disk.is_a?(LM::Sources::Artifact) && disk.image_sha256
+      raise LM::Error, "#{disk.name}: not a downloaded disk with its image's digest"
+    end
+
+    source = fetch_artifact(lock, record[:source])
+    archive = source_archive(source, lock)
+    asset = lambda do |name:, pin:, notice:, note:|
+      file = pin.fetch(:file, pin[:name])
+      text = format(notice, name:, file:, title: record[:title], events: record.dig(:checkpoint, :events))
+      entry(name:, file:, pin:, source: archive[:path], notice: text, note:)
+    end
+    group = {
+      name: record[:name], title: record[:title], tree: tree.map { "/#{_1.served_at}" },
+      diskImageSha256: disk.image_sha256,
+      disk: asset.call(name: "release disk", pin: disk.to_h, notice: RELEASE_NOTICE, note: disk.license_note),
+      checkpoint: checkpoint_pin(input, record)&.then do |pin|
+        asset.call(name: "Listener checkpoint", pin: pin.merge(license: LICENSE), notice: CHECKPOINT_NOTICE,
+                   note: disk.license_note)
+      end,
+      pack: read_pin(input.pack_pin).then do |pin|
+        asset.call(name: "release pack", pin: pin.merge(license: LICENSE), notice: PACK_NOTICE, note: source.license_note)
+             .merge(index: index_of(pin))
+      end,
+      functionNames: "function-names-#{source.name.delete_suffix('.tar.gz')}.json",
+      source: archive
+    }
+    World.new(record:, lock:, group:)
+  end
+
+  # The record's fields the manifest reads, checked for their kinds. The
+  # name becomes part of an identifier, so it is letters and digits.
+  def read_record(path)
+    case JSON.parse(File.read(path), symbolize_names: true)
+    in {name: /\A[A-Za-z0-9]+\z/, title: String, disk: String, source: String, site: String, tree: Array,
+        checkpoint: nil | {events: String, boundary: Integer}} => record
+      record
+    else
+      raise LM::Error, "#{path}: not a world record with a name, title, disk, source, site, tree and checkpoint"
+    end
+  end
+
+  def site?(name) = JSON.parse(File.read(SITES)).fetch("sites").any? { _1["name"] == name }
+
+  # The checkpoint's pin, given exactly when the record names a checkpoint,
+  # and holding the record's event log and boundary.
+  def checkpoint_pin(input, record)
+    checkpoint = record[:checkpoint]
+    if checkpoint.nil? != input.checkpoint_pin.nil?
+      raise LM::Error, "#{input.record}: a checkpoint pin is given exactly when the record names a checkpoint"
+    end
+    return nil if checkpoint.nil?
+
+    pin = read_pin(input.checkpoint_pin)
+    unless pin.slice(:events, :boundary) == checkpoint.slice(:events, :boundary)
+      raise LM::Error, "#{input.checkpoint_pin}: its event log and boundary are not the record's (#{input.record})"
+    end
+
+    pin
+  end
+
+  # A built asset's pin. A built asset holds the world's files, so its
+  # licence is the world's: supplied here, never pinned.
+  def read_pin(path)
+    pin = JSON.parse(File.read(path), symbolize_names: true)
+    raise LM::Error, "#{path}: its licence is the release's, not pinned" if pin.key?(:license)
+
+    pin
+  end
+
+  # The world's source archive as served: a downloaded one names the URL it
+  # was pinned from, a built one the lock's check-ins it was built from.
+  def source_archive(source, lock)
+    archive = served_file(name: "source archive", file: source.name, pin: source.to_h).merge(licenseText: LICENSE_TEXT)
+    case source
+    in LM::Sources::Artifact
+      raise LM::Error, "#{source.name}: its URL is not https" unless source.url.match?(%r{\Ahttps://[^\s"<>]+\z})
+
+      archive.merge(upstream: source.url)
+    in LM::Sources::Built
+      inputs = lock.artifacts.grep(LM::Sources::Checkin).map do |checkin|
+        {name: checkin.name, url: checkin.url, checkin: checkin.checkin, directory: checkin.directory,
+         license: checkin.license, licenseNote: checkin.license_note}.compact
+      end
+      raise LM::Error, "#{source.name}: its lock pins no check-in to build it from" if inputs.empty?
+
+      archive.merge(inputs:, licenseNote: source.license_note).compact
+    else
+      raise LM::Error, "#{source.name}: a source archive is a downloaded or a built file"
+    end
+  end
+
+  # The boot PROM: the fixture of the default world's lock, cut from that
+  # world's source archive.
+  def prom_entry(world)
+    prom = world.lock.fixtures.find { _1.path == PROM_FIXTURE } || raise(LM::Error, "sources.lock: no fixture #{PROM_FIXTURE}")
+    raise LM::Error, "#{PROM_FIXTURE}: its source is not #{world.record[:source]}" unless prom.source == world.record[:source]
+
+    file = File.basename(prom.path)
+    entry(name: "boot PROM", file:, pin: prom.to_h, source: world.group[:source][:path],
+          notice: format(RELEASE_NOTICE, name: "boot PROM", file:, title: world.record[:title]))
+  end
+
+  def t1_entry(path, world)
+    pin = read_pin(path)
+    file = pin.fetch(:file)
+    entry(name: "compiled microload", file:, pin: pin.merge(license: LICENSE), source: world.group[:source][:path],
+          notice: format(T1_NOTICE, name: "compiled microload", file:, title: world.record[:title]))
   end
 
   def fetch_artifact(lock, name) =
-    lock.fetch(:artifacts).find { _1[:name] == name } || raise(LM::Error, "sources.lock: no artifact #{name}")
-
-  def fetch_fixture(lock, path) =
-    lock.fetch(:fixtures).find { _1[:path] == path } || raise(LM::Error, "sources.lock: no fixture #{path}")
+    lock.artifacts.find { _1.name == name } || raise(LM::Error, "sources.lock: no artifact #{name}")
 
   # The pack's index (docs/chaosnet-peer.md 6.5): its length, positive and
   # within the file, and its lower-case SHA-256.
@@ -119,10 +235,11 @@ module GenAssetManifest
     end
   end
 
-  # One asset's entry: the file served under assets/, its notice, and the
-  # links to its licence's text and to its corresponding source.
-  def entry(name:, file:, pin:, source:, notice: RELEASE_NOTICE) =
-    served_file(name:, file:, pin:).merge(notice: format(notice, name:, file:), licenseText: LICENSE_TEXT, source:)
+  # One asset's entry: the file served under assets/, its notice, the
+  # links to its licence's text and to its corresponding source, and the
+  # lock's note on its licence when there is one.
+  def entry(name:, file:, pin:, source:, notice:, note: nil) =
+    served_file(name:, file:, pin:).merge(notice:, licenseText: LICENSE_TEXT, source:, licenseNote: note).compact
 
   # A file the page serves under assets/, checked: a plain file name, a
   # positive size, a lower-case SHA-256 (as the checkpoint's builder
@@ -138,24 +255,55 @@ module GenAssetManifest
     end
   end
 
-  def module_text(disk:, prom:, checkpoint:, pack:, t1:, archive:)
+  # Each world's assets are constants of their own, and the world and
+  # ASSETS name them by identifier, never by a property access, so a
+  # bundle that imports only T1_SHA256 drops every one of them.
+  def module_text(prom:, t1:, worlds:)
+    default = "WORLD_#{worlds.first[:name]}"
+    parts = {disk: "Asset", checkpoint: "Asset", pack: "PackAsset", source: "SourceArchive"}
+    consts = worlds.map do |world|
+      id = "WORLD_#{world[:name]}"
+      assets = parts.filter_map do |part, type|
+        "const #{id}_#{part.upcase}: #{type} = #{JSON.pretty_generate(world[part])};
+" if world[part]
+      end
+      fields = world.except(*parts.keys).map { |key, value| "  #{key}: #{JSON.generate(value)}," }
+      links = parts.keys.map { |part| "  #{part}: #{world[part] ? "#{id}_#{part.upcase}" : 'null'}," }
+      "#{assets.join("\n")}\nconst #{id}: WorldAssets = {\n#{(fields + links).join("\n")}\n};\n"
+    end
     <<~TS
       // SPDX-License-Identifier: MIT
       // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
       // The page's asset manifest, generated by tools/gen-asset-manifest from
-      // profiles/100/sources.lock and the pins of the built assets,
-      // web/listener-checkpoint.json, web/release-pack.json and
-      // web/t1-module.json; do not edit. web/assets.ts checks every asset
-      // against it before use.
-      // SOURCE_ARCHIVE is the release's source archive, served beside the
-      // assets as their corresponding source; the worker never loads it.
+      // the world records profiles/<world>/world.json, their locks and the
+      // pins of the built assets (web/listener-checkpoint*.json,
+      // web/release-pack*.json and web/t1-module.json); do not edit.
+      // web/assets.ts checks every asset against it before use. Each world's
+      // source archive is served beside its assets as their corresponding
+      // source; the worker never loads it.
 
-      import type { AssetManifest, SourceArchive } from "./assets.ts";
+      import type { Asset, AssetManifest, PackAsset, SourceArchive, WorldAssets } from "./assets.ts";
 
-      export const ASSETS: AssetManifest = #{JSON.pretty_generate({disk:, prom:, checkpoint:, pack:, t1:})};
+      /* The machine's assets, one each for every world. */
+      const PROM: Asset = #{JSON.pretty_generate(prom)};
 
-      export const SOURCE_ARCHIVE: SourceArchive = #{JSON.pretty_generate(archive)};
+      const T1: Asset = #{JSON.pretty_generate(t1)};
+
+      /* One group per world (docs/worlds.md 3.5), the default world first. */
+      #{consts.join("\n")}
+      export const WORLDS: readonly WorldAssets[] = [#{worlds.map { "WORLD_#{_1[:name]}" }.join(', ')}];
+
+      /* What the page starts: the machine's assets with the default world's. */
+      export const ASSETS: AssetManifest = {
+        disk: #{default}_DISK,
+        prom: PROM,
+        checkpoint: #{default}_CHECKPOINT,
+        pack: #{default}_PACK,
+        t1: T1,
+      };
+
+      export const SOURCE_ARCHIVE: SourceArchive = #{default}_SOURCE;
 
       /* T1's module's SHA-256 alone, which the page checks the compiled-word set against (web/t1-words.ts) without bundling the manifest. */
       export const T1_SHA256 = #{JSON.generate(t1.fetch(:sha256))};
@@ -164,9 +312,20 @@ module GenAssetManifest
 end
 
 begin
-  abort "usage: #{$PROGRAM_NAME} SOURCES_LOCK CHECKPOINT_PIN PACK_PIN T1_PIN" unless ARGV.length == 4
-  lock_path, pin_path, pack_path, t1_path = ARGV
-  $stdout.write(GenAssetManifest.call(lock_path:, pin_path:, pack_path:, t1_path:))
-rescue LM::Error, KeyError, JSON::ParserError, Errno::ENOENT => e
+  options = {worlds: []}
+  parser = OptionParser.new do |o|
+    o.banner = "usage: #{$PROGRAM_NAME} --t1 T1_PIN --world RECORD,PACK_PIN[,CHECKPOINT_PIN]..."
+    o.on("--t1 PIN") { options[:t1_pin] = _1 }
+    o.on("--world RECORD,PACK_PIN[,CHECKPOINT_PIN]") do |value|
+      record, pack_pin, checkpoint_pin, *rest = value.split(",")
+      raise OptionParser::InvalidArgument, value unless pack_pin && rest.empty?
+
+      options[:worlds] << GenAssetManifest::WorldInput.new(record:, pack_pin:, checkpoint_pin:)
+    end
+  end
+  parser.parse!
+  abort parser.banner unless options[:t1_pin] && ARGV.empty?
+  $stdout.write(GenAssetManifest.call(t1_pin: options[:t1_pin], worlds: options[:worlds]))
+rescue OptionParser::ParseError, LM::Error, KeyError, JSON::ParserError, Errno::ENOENT => e
   abort "gen-asset-manifest: #{e.message}"
 end

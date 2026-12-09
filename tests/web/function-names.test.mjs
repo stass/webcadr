@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ASSETS, SOURCE_ARCHIVE } from "../../web/asset-manifest.ts";
+import { WORLDS } from "../../web/asset-manifest.ts";
 import { AREAS, BYTES_MAX, ENTRIES_MAX, FORMAT, FunctionNames, FunctionNamesError } from "../../web/function-names.ts";
 import { InsideSampler } from "../../web/inside.ts";
 import { InsideProfile } from "../../web/inside-profile.ts";
@@ -148,8 +148,10 @@ test("a list name read with an element it could not give is replaced by the tabl
 });
 
 const sources = process.env.LM_SOURCES ?? "var/sources";
-const disk = join(sources, ASSETS.disk.file);
-const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => existsSync(join(sources, file)));
+/* The world whose release files web-release-files copied (its WORLD, by default System 100). */
+const world = WORLDS.find((w) => w.name === (process.env.WORLD ?? "100"));
+const disk = world && join(sources, world.disk.file);
+const releaseFiles = world !== undefined && [world.disk.file, world.source.file].every((file) => existsSync(join(sources, file)));
 
 /*
  * web-release-files writes the table beside the page and runs this test by
@@ -159,15 +161,18 @@ const releaseFiles = [ASSETS.disk.file, SOURCE_ARCHIVE.file].every((file) => exi
  * release files, as the release-build test of assets.test.mjs says.
  */
 test("the release build serves the function-name table made from the release disk, reproducibly",
-  { skip: releaseFiles ? false : "LM_SOURCES lacks the release disk or the source archive" }, () => {
-    const served = readFileSync(join(process.env.WEB_BUILD ?? "build/web", "function-names-sys-100-0.json"));
-    const names = FunctionNames.parse(served, ASSETS.disk.sha256);
+  { skip: releaseFiles ? false : "LM_SOURCES lacks the world's release disk or source archive" }, () => {
+    const served = readFileSync(join(process.env.WEB_BUILD ?? "build/web", world.functionNames));
+    const names = FunctionNames.parse(served, world.disk.sha256);
     assert.ok(names.size > 0);
-    assert.equal(JSON.parse(served.toString()).areas.length, 0o70);
-    assert.equal(names.area(0), "RESIDENT-SYMBOL-AREA");
-    assert.equal(names.area(0o40), "WORKING-STORAGE-AREA");
-    assert.equal(names.area(0o67), "COMPILATION-AREA-1");
-    assert.equal(names.area(0o70), null);
-    const again = execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-function-names", disk], { maxBuffer: 1 << 26 });
+    if (world.name === "100") {
+      // System 100's band's areas (profiles/100); another world's are its band's own.
+      assert.equal(JSON.parse(served.toString()).areas.length, 0o70);
+      assert.equal(names.area(0), "RESIDENT-SYMBOL-AREA");
+      assert.equal(names.area(0o40), "WORKING-STORAGE-AREA");
+      assert.equal(names.area(0o67), "COMPILATION-AREA-1");
+      assert.equal(names.area(0o70), null);
+    }
+    const again = execFileSync(process.env.RUBY ?? "ruby", ["tools/gen-function-names", "--world", world.name, disk], { maxBuffer: 1 << 26 });
     assert.ok(again.equals(served), "a second walk of the release disk gives other bytes");
   });

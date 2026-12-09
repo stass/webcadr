@@ -154,6 +154,15 @@ and its Listener shows the banner and the Listener's two lines on its
 package and readtable, so nothing but the login is typed after a cold
 boot. Only the shipped checkpoint holds the banner alone.
 
+**Files.** With System 304's pack the band logs in, reads files under
+`SYS:` (`/sys/`) and `SYS: SITE;` (`/ams/site/`), and copies files from
+`/upload/` to `/download/` (`make check-world WORLD=304`). The pack
+serves the check-ins' sources, which hold no compiled site files, and the
+peer takes writes only under `/download/` and the disk has no `FILE`
+partition, so `(load-patches)` stops at a file-not-found error for
+`/ams/site/hsttbl.qfasl` that the user can abort (evidence result 6), and
+`make-system` has nowhere to compile what it would load.
+
 **Summer time.** The band keeps the USA's daylight saving rule
 (`sys` `io1/time.lisp` 220-238) with the site's zone of one hour east. In July
 it shows UT+2, Central European summer time. From the last Sunday in

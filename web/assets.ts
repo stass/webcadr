@@ -34,6 +34,7 @@ export type Asset = {
   notice: string; /* the notice the page shows beside it */
   licenseText: string; /* where the page serves the licence's text, relative to the page */
   source: string; /* where the page serves its corresponding source, relative to the page */
+  licenseNote?: string; /* on what ground the licence is recorded, when the world's lock says */
 };
 
 /*
@@ -50,7 +51,21 @@ export type PackAsset = Asset & { index: { size: number; sha256: string } };
  */
 export type AssetManifest = { disk: Asset; prom: Asset; checkpoint: Asset; pack: PackAsset; t1: Asset };
 
-/* The release's source archive, served beside the assets as their corresponding source; never loaded. */
+/* A Fossil check-in a built source archive takes (docs/worlds.md 3.5). */
+export type SourceInput = {
+  name: string;
+  url: string; /* the repository */
+  checkin: string; /* the full check-in hash */
+  directory?: string; /* the directory of the check-in the archive takes; the whole tree when absent */
+  license: string; /* an SPDX expression */
+  licenseNote?: string;
+};
+
+/*
+ * A world's source archive, served beside its assets as their
+ * corresponding source; never loaded. A downloaded archive names the URL
+ * it was pinned from, a built one the check-ins it was built from.
+ */
 export type SourceArchive = {
   name: string; /* for people: "source archive" */
   file: string;
@@ -59,7 +74,27 @@ export type SourceArchive = {
   sha256: string; /* lower-case hex */
   license: string; /* an SPDX expression */
   licenseText: string; /* where the page serves the licence's text, relative to the page */
-  upstream: string; /* the URL it was pinned from, shown as provenance */
+  upstream?: string; /* the URL it was pinned from, shown as provenance */
+  inputs?: readonly SourceInput[];
+  licenseNote?: string;
+};
+
+/*
+ * One world's group of the manifest (docs/worlds.md 3.5, 3.6): the roots
+ * of its tree as the guest reaches them, the SHA-256 of its disk image
+ * (which pairs a disk with its world), its assets, and the name of its
+ * function-name table, page material served beside the page.
+ */
+export type WorldAssets = {
+  name: string; /* the world record's name: "100" */
+  title: string; /* "System 100.0" */
+  tree: readonly string[]; /* "/tree/" */
+  diskImageSha256: string;
+  disk: Asset;
+  checkpoint: Asset | null; /* null: the world cold-boots */
+  pack: PackAsset;
+  functionNames: string;
+  source: SourceArchive;
 };
 
 /* A fetch or check of an asset failed; the machine does not start. */

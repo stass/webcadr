@@ -11,8 +11,10 @@
 # a name from it when the reading finds the name paged out and the machine
 # runs the band the table was made from (web/function-names.ts).
 #
-#   tools/gen-function-names DISK_GZ > function-names-sys-100-0.json
+#   tools/gen-function-names [--world WORLD] DISK_GZ > function-names-sys-100-0.json
 #
+# WORLD names the world record, profiles/WORLD/world.json (default 100),
+# whose title the notice names.
 # The JSON object holds the format, the AGPL notice (the names are the
 # release's data), "world" (the SHA-256 of DISK_GZ, which the page's
 # manifest pins as the release disk), the band's partition name, then
@@ -22,6 +24,7 @@
 
 require "digest"
 require "json"
+require "optparse"
 require "stringio"
 require "zlib"
 require_relative "lib/lm/band_world"
@@ -30,27 +33,33 @@ require_relative "lib/lm/function_names"
 module GenFunctionNames
   FORMAT = "webcadr-function-names-2"
   NOTICE =
-    "Function names of the FEFs and the area names in the System 100.0 release disk's band, data from " \
-    "the System 100.0 release, not project code, under the GNU Affero General Public License, version 3 " \
+    "Function names of the FEFs and the area names in the %<title>s release disk's band, data from " \
+    "the %<title>s release, not project code, under the GNU Affero General Public License, version 3 " \
     "or later, the release's licence; the corresponding source is the release's source archive, with " \
     "this emulator's tools/gen-function-names at the commit that built it."
 
   module_function
 
-  def call(gz_bytes)
+  def call(gz_bytes, title:)
     world = LM::BandWorld.open(StringIO.new(Zlib.gunzip(gz_bytes)))
     walks = LM::BandWorld.structure_walks(world)
     walks.each { |number, walk| warn "gen-function-names: region #{number} refused: #{walk.message}" if walk.is_a?(LM::Objects::ObjectError) }
     entries = LM::FunctionNames.table(world.memory, world.layout, addresses: LM::BandWorld.fef_addresses(walks))
     areas = LM::FunctionNames.area_names(world.memory, world.layout, table: LM::BandWorld.fixed_area_table(world, "AREA-NAME"))
-    JSON.generate({ format: FORMAT, notice: NOTICE, world: Digest::SHA256.hexdigest(gz_bytes), band: world.band,
+    JSON.generate({ format: FORMAT, notice: format(NOTICE, title:), world: Digest::SHA256.hexdigest(gz_bytes), band: world.band,
                     addresses: entries.map(&:address), names: entries.map(&:name), areas: }) + "\n"
   end
 end
 
 begin
-  abort "usage: #{$PROGRAM_NAME} DISK_GZ" unless ARGV.length == 1
-  $stdout.write(GenFunctionNames.call(File.binread(ARGV.first)))
+  usage = "usage: #{$PROGRAM_NAME} [--world WORLD] DISK_GZ"
+  world = "100"
+  OptionParser.new(usage) { |o| o.on("--world WORLD") { world = _1 } }.parse!
+  abort usage unless ARGV.length == 1 && world.match?(/\A[A-Za-z0-9]+\z/)
+  record = JSON.parse(File.read(File.expand_path("../profiles/#{world}/world.json", __dir__)))
+  $stdout.write(GenFunctionNames.call(File.binread(ARGV.first), title: record.fetch("title")))
+rescue OptionParser::ParseError, JSON::ParserError => e
+  abort "gen-function-names: #{e.message}"
 rescue LM::Error, Strata::Error, Zlib::Error, SystemCallError, KeyError => e
   abort "gen-function-names: #{e.message}"
 end

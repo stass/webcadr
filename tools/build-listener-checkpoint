@@ -3,19 +3,22 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Builds the page's Listener checkpoint (design.md 11.2, decision O8): the
-# state image of the release disk booted headlessly to an idle Listener.
-# `lm boot` runs T0 under deterministic time with no Chaosnet peer from
-# power-on to the pin's boundary, replaying the pin's event log (the date
-# the cold boot asks for, then `(si:setup-cpt)` and Return, typed as the
-# reference recorded them, and CLEAR SCREEN after the form's value), and saves
-# the image and the screen there. It runs twice, in parallel, and the two
+# Builds a world's Listener checkpoint (design.md 11.2, decision O8;
+# docs/worlds.md 3.6): the state image of its release disk booted
+# headlessly to an idle Listener. `lm boot` runs T0 under deterministic
+# time with no Chaosnet peer from power-on to the pin's boundary,
+# replaying the pin's event log (for System 100 the date the cold boot
+# asks for, then `(si:setup-cpt)` and Return, typed as the reference
+# recorded them, then the form that clears the screen to the banner; for
+# System 304 the date, its confirmation and that form), and saves the
+# image and the screen there. It runs twice, in parallel, and the two
 # images and screens must be byte-identical, so the build is reproducible
 # from its inputs; then both must match the pin.
 #
-# The pin, web/listener-checkpoint.json, holds the checkpoint's file name,
-# boundary and event log, and the size and SHA-256 of the image and the
-# SHA-256 of the screen (the PBM `lm boot --screen` writes). The screen's
+# The pin (web/listener-checkpoint.json, web/listener-checkpoint-304.json)
+# holds the checkpoint's file name, boundary and event log, which
+# tools/gen-asset-manifest requires to be the world record's, and the
+# size and SHA-256 of the image and the SHA-256 of the screen (the PBM `lm boot --screen` writes). The screen's
 # digest is how the build checks that the screen shows the Listener: a
 # person looked at the screen when the pin was written (--repin writes
 # the pin; tools/pbm2png shows the screen it leaves in the work

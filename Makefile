@@ -30,9 +30,18 @@ ESBUILD    ?= esbuild
 # libFuzzer ships with Homebrew LLVM, not with Apple clang.
 FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
-# The pinned release artifacts (profiles/100/sources.lock), fetched by
+# The pinned release artifacts (profiles/*/sources.lock), fetched by
 # tools/fetch; never committed.
 LM_SOURCES ?= var/sources
+# The world whose release files the per-world rules build and check
+# (docs/worlds.md 3.1): a directory of profiles/ with a world record. Its
+# files are named after its release, sys-WORLD-0. System 100's pins have
+# no suffix; another world's carry its name.
+WORLD      ?= 100
+RELEASE    := sys-$(WORLD)-0
+WORLD_SUFFIX := $(if $(filter 100,$(WORLD)),,-$(WORLD))
+WORLD_PIN    = web/$(1)$(WORLD_SUFFIX).json
+COMMA      := ,
 NM         ?= nm
 # The POSIX awk that builds the unit-test registry and checks the core's
 # symbols.
@@ -219,11 +228,11 @@ STRATA_UCODE := profiles/100/strata/ucode.dl profiles/100/strata/documents.dl \
 STRATA_MISC := profiles/100/strata/misc.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl misc.dl)
 
-.PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build generate clean serve-web
+.PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build source-archive source-archive-if-absent generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-ucode-labels check-generated check-tools check-repro check-release-disk check-t1
-.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-time-replay check-g2 check-g2w check-web-screen measure-boot check-s4-errors check-s4-gc check-s4-windows check-s4-peer check-s4-peer-files check-s4-peer-lockstep check-s4-pointer check-mouse-lockstep pack check-pack check-world fuzz FORCE
 
 all: native wasm
 
@@ -361,11 +370,13 @@ $(BUILD)/gen/profiles/100/evidence/H12-census.md: $(STRATA_CADR) FORCE
 	$(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/web/asset-manifest.ts: profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json \
-		web/t1-module.json tools/gen-asset-manifest
+# One --world per world record, the default (System 100) first.
+MANIFEST_WORLDS := profiles/100/world.json,web/release-pack.json,web/listener-checkpoint.json \
+	profiles/304/world.json,web/release-pack-304.json,web/listener-checkpoint-304.json
+$(BUILD)/gen/web/asset-manifest.ts: $(subst $(COMMA), ,$(MANIFEST_WORLDS)) profiles/100/sources.lock \
+		profiles/304/sources.lock profiles/sites.json web/t1-module.json tools/gen-asset-manifest
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-asset-manifest profiles/100/sources.lock web/listener-checkpoint.json web/release-pack.json \
-		web/t1-module.json > $@.tmp
+	$(RUBY) tools/gen-asset-manifest --t1 web/t1-module.json $(addprefix --world ,$(MANIFEST_WORLDS)) > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/web/cadet-keys.ts: profiles/100/strata/keyboard.dl profiles/100/strata/documents.dl \
@@ -532,9 +543,12 @@ $(WEB_DIR)/assets/COPYING.AGPL-3.0.txt: tests/fixtures/COPYING.AGPL-3.0
 # again and requires the same bytes. web-release-files copies and checks
 # the release files alone, and the checkpoint and the module only if they
 # are built: check-web runs it, so a check never starts the checkpoint's
-# 9-minute build or links lm beside check-native.
-RELEASE_FILES := disk-sys-100-0.img.gz sys-100-0.tar.gz
-FUNCTION_NAMES := $(WEB_DIR)/function-names-sys-100-0.json
+# 9-minute build or links lm beside check-native. The release files are
+# WORLD's: `make web-release-files WORLD=304` adds System 304's disk,
+# source archive, pack and function-name table to the tree (and
+# web-checkpoint WORLD=304 its checkpoint); the page starts System 100.
+RELEASE_FILES := disk-$(RELEASE).img.gz $(RELEASE).tar.gz
+FUNCTION_NAMES := $(WEB_DIR)/function-names-$(RELEASE).json
 
 web-release: web web-checkpoint web-t1
 	$(MAKE) --no-print-directory web-release-files
@@ -568,16 +582,19 @@ web-release-files: web
 	done
 	$(MAKE) --no-print-directory pack
 	cp "$(PACK)" $(WEB_DIR)/assets/
-	$(RUBY) tools/gen-function-names "$(LM_SOURCES)/disk-sys-100-0.img.gz" > $(FUNCTION_NAMES).tmp
+	$(RUBY) tools/gen-function-names --world $(WORLD) "$(LM_SOURCES)/disk-$(RELEASE).img.gz" > $(FUNCTION_NAMES).tmp
 	mv $(FUNCTION_NAMES).tmp $(FUNCTION_NAMES)
-	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" $(NODE) --test \
+	WEB_BUILD=$(WEB_DIR) LM_SOURCES="$(LM_SOURCES)" WORLD=$(WORLD) $(NODE) --test \
 		--test-name-pattern='^the release build serves' tests/web/assets.test.mjs tests/web/function-names.test.mjs
 
 # The Listener checkpoint (design.md 11.2, decision O8), built headlessly:
-# lm boot runs the release disk from LM_SOURCES (decompressed under
+# lm boot runs WORLD's release disk from LM_SOURCES (decompressed under
 # BUILD) to the pin's boundary twice, in parallel; the two images and
-# screens must be byte-identical and match web/listener-checkpoint.json
-# (tools/build-listener-checkpoint). About 9 minutes. lm is a
+# screens must be byte-identical and match the world's pin,
+# web/listener-checkpoint.json or web/listener-checkpoint-WORLD.json
+# (tools/build-listener-checkpoint), whose event log and boundary are the
+# world record's checkpoint (tools/gen-asset-manifest checks that).
+# About 9 minutes for System 100, 4 for System 304. lm is a
 # prerequisite, so the checkpoint a release serves was built, and checked
 # against its pin, by the lm of the commit that publishes it; the page
 # names that commit's builder as part of the checkpoint's source. A build
@@ -585,10 +602,11 @@ web-release-files: web
 # pin-web-checkpoint pins it again, after a person has looked at the
 # screen the build leaves in its work directory.
 # The pin's file name; tools/build-listener-checkpoint refuses another.
-LISTENER_CHECKPOINT := $(WEB_DIR)/assets/listener-sys-100-0.state
-LISTENER_WORK       := $(BUILD)/listener-checkpoint
-LISTENER_INPUTS     := web/listener-checkpoint.json tools/build-listener-checkpoint \
-	tests/fixtures/100/listener-checkpoint.events tests/fixtures/100/microload/promh.mcr
+LISTENER_CHECKPOINT := $(WEB_DIR)/assets/listener-$(RELEASE).state
+LISTENER_PIN        := $(call WORLD_PIN,listener-checkpoint)
+LISTENER_WORK       := $(BUILD)/listener-checkpoint$(WORLD_SUFFIX)
+LISTENER_INPUTS     := $(LISTENER_PIN) tools/build-listener-checkpoint \
+	tests/fixtures/$(WORLD)/listener-checkpoint.events tests/fixtures/100/microload/promh.mcr
 
 web-checkpoint: $(LISTENER_CHECKPOINT)
 
@@ -599,12 +617,12 @@ pin-web-checkpoint: | $(LM_BIN)
 	$(MAKE) --no-print-directory listener-checkpoint-build LISTENER_REPIN=--repin
 
 listener-checkpoint-build:
-	@if [ ! -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
-		echo "web-checkpoint: no disk-sys-100-0.img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
+	@if [ ! -f "$(LM_SOURCES)/disk-$(RELEASE).img.gz" ]; then \
+		echo "web-checkpoint: no disk-$(RELEASE).img.gz in $(LM_SOURCES) (set LM_SOURCES)" >&2; exit 2; fi
 	@mkdir -p $(LISTENER_WORK) $(WEB_DIR)/assets
-	gzip -dc "$(LM_SOURCES)/disk-sys-100-0.img.gz" > $(LISTENER_WORK)/disk.img
+	gzip -dc "$(LM_SOURCES)/disk-$(RELEASE).img.gz" > $(LISTENER_WORK)/disk.img
 	$(RUBY) tools/build-listener-checkpoint --lm $(LM_BIN) --prom tests/fixtures/100/microload/promh.mcr \
-		--disk $(LISTENER_WORK)/disk.img --pin web/listener-checkpoint.json --work $(LISTENER_WORK) \
+		--disk $(LISTENER_WORK)/disk.img --pin $(LISTENER_PIN) --work $(LISTENER_WORK) \
 		--out $(LISTENER_CHECKPOINT) $(LISTENER_REPIN)
 	rm -f $(LISTENER_WORK)/disk.img
 
@@ -940,45 +958,84 @@ check-microload-fixtures:
 		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi
 
-# tools/build-pack: builds the release pack the Chaosnet peer serves
-# (docs/chaosnet-peer.md 6.2) from the pinned archive in LM_SOURCES into
-# $(PACK_DIR), with its character census. check-pack builds it a second
-# time and requires the two to be byte-identical, opens it with the C
-# reader (lm-tests pack_release_opens) and compares its tree/file/ entries with
-# the archive (tests/integration/test_release_pack.rb). Not part of check:
-# the archive is not in the repository. Skipped, with a message, when it
-# is absent. The pack is a build product and is never committed.
+# tools/build-pack: builds WORLD's release pack, which the Chaosnet peer
+# serves (docs/chaosnet-peer.md 6.2), from the world's pinned source
+# archive in LM_SOURCES into $(PACK_DIR), with its character census.
+# A world whose lock pins its archive as built (System 304's) gets the
+# archive from the lock's Fossil clones in LM_SOURCES (tools/fetch) by
+# source-archive (tools/build-source-archive, which fails unless it has
+# the lock's digest); pack builds it when it is absent. check-pack builds
+# the pack a second time and requires the two to be byte-identical, opens
+# it with the C reader (lm-tests pack_release_opens) and, for System 100,
+# compares its tree/file/ entries with the archive
+# (tests/integration/test_release_pack.rb); for a built archive it first
+# builds the archive again, which checks it against the lock. Not part of
+# check: the archive is not in the repository. Skipped, with a message,
+# when a downloaded archive is absent; a built one fails without its
+# clones. The pack is a build product and is never committed.
 PACK_DIR := $(BUILD)/pack
-PACK     := $(PACK_DIR)/sys-100-0.lmpk
+PACK     := $(PACK_DIR)/$(RELEASE).lmpk
+PACK_PIN := $(call WORLD_PIN,release-pack)
+ARCHIVE  := $(LM_SOURCES)/$(RELEASE).tar.gz
+# Non-empty when WORLD's lock pins its source archive as built.
+ARCHIVE_BUILT := $(shell $(RUBY) -rjson -e 'puts "yes" if JSON.parse(File.read(ARGV[0]))["artifacts"].any? { _1["built_by"] }' \
+	profiles/$(WORLD)/sources.lock 2>/dev/null)
+# System 100's release test compares its pack with its archive.
+RELEASE_PACK_TEST := $(if $(filter 100,$(WORLD)),LM_PACK="$(PACK)" LM_SOURCES="$(LM_SOURCES)" \
+	$(RUBY) tests/integration/test_release_pack.rb,true)
 
-# pin-web-pack writes the page's pin of the pack, web/release-pack.json,
-# from a fresh build (tools/build-pack --pin); the asset manifest takes
-# the pack's size and digests from it, and web-release refuses a tree
-# whose pack is not the pinned one.
-pin-web-pack:
-	$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" --pin web/release-pack.json 100
+# pin-web-pack writes the page's pin of the pack, web/release-pack.json
+# (web/release-pack-WORLD.json for another world), from a fresh build
+# (tools/build-pack --pin); the asset manifest takes the pack's size and
+# digests from it, and web-release refuses a tree whose pack is not the
+# pinned one.
+pin-web-pack: $(if $(ARCHIVE_BUILT),source-archive-if-absent)
+	$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" --pin $(PACK_PIN) $(WORLD)
 
-pack:
-	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+source-archive:
+	$(RUBY) tools/build-source-archive --sources "$(LM_SOURCES)" $(WORLD)
+
+source-archive-if-absent:
+	@if [ ! -f "$(ARCHIVE)" ]; then $(MAKE) --no-print-directory source-archive; fi
+
+pack: $(if $(ARCHIVE_BUILT),source-archive-if-absent)
+	@if [ -f "$(ARCHIVE)" ]; then \
 		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" \
-			--census "$(PACK_DIR)/census.txt" 100; \
+			--census "$(PACK_DIR)/census$(WORLD_SUFFIX).txt" $(WORLD); \
 	else \
-		echo "pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+		echo "pack: skipped: no source archive $(ARCHIVE) (set LM_SOURCES)"; \
 	fi
 
 check-pack: $(TEST_BIN)
-	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+	$(if $(ARCHIVE_BUILT),$(MAKE) --no-print-directory source-archive)
+	@if [ -f "$(ARCHIVE)" ]; then \
 		$(MAKE) pack && \
 		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" \
-			--out "$(PACK_DIR)/again.lmpk" 100 > /dev/null && \
+			--out "$(PACK_DIR)/again.lmpk" $(WORLD) > /dev/null && \
 		cmp "$(PACK)" "$(PACK_DIR)/again.lmpk" && \
 		rm "$(PACK_DIR)/again.lmpk" && \
 		echo "check-pack: two builds are byte-identical" && \
 		LM_PACK="$(PACK)" $(TEST_BIN) pack_release_opens && \
-		LM_PACK="$(PACK)" LM_SOURCES="$(LM_SOURCES)" \
-			$(RUBY) tests/integration/test_release_pack.rb; \
+		$(RELEASE_PACK_TEST); \
 	else \
-		echo "check-pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
+		echo "check-pack: skipped: no source archive $(ARCHIVE) (set LM_SOURCES)"; \
+	fi
+
+# The world gate (docs/worlds.md 6; tests/integration/test_world.rb): T0
+# cold-boots WORLD's release disk from LM_SOURCES with the Chaosnet peer,
+# a start time, WORLD's pack (make pack) and one upload, and types a
+# session that logs in, probes one file under each root of the world's
+# tree and copies the upload to /download/; the peer's trace and the
+# files the guest wrote are checked. Not part of check: it needs the
+# release files and runs T0 for minutes (about 5 for System 304, 10 for
+# System 100). Skipped, with a message, without the disk or the pack.
+check-world: $(LM_BIN)
+	@if [ ! -f "$(LM_SOURCES)/disk-$(RELEASE).img.gz" ]; then \
+		echo "check-world: skipped: no disk-$(RELEASE).img.gz in $(LM_SOURCES) (set LM_SOURCES)"; \
+	else \
+		$(MAKE) --no-print-directory pack && mkdir -p $(BUILD)/check-world && \
+		LM=$(LM_BIN) WORLD=$(WORLD) LM_SOURCES="$(LM_SOURCES)" LM_PACK="$(PACK)" LM_WORK=$(BUILD)/check-world \
+			$(RUBY) tests/integration/test_world.rb; \
 	fi
 
 # S4.4: the session test with the Chaosnet peer
