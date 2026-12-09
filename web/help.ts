@@ -101,9 +101,12 @@ export function renderHelp(document: Document, body: HTMLElement, worlds: readon
  * form with a Run button, which hands the demo to onRun, then what follows
  * it (a key, or a setup form with a Type it button for onType, as in
  * Help), what you see and how to stop it, where the doc records one.
+ * The optional demos, which only some builds have (web/doom.ts), follow
+ * their worlds' others, each hidden and marked data-optional, for the page
+ * to show once it finds the build has the demo.
  */
 export function renderDemos(document: Document, body: HTMLElement, worlds: readonly string[],
-  onRun: (demo: Demo) => void, onType: (text: string) => void): HTMLButtonElement[] {
+  onRun: (demo: Demo) => void, onType: (text: string) => void, optional: readonly Demo[] = []): HTMLButtonElement[] {
   const buttons: HTMLButtonElement[] = [];
   const { element, formButton, nodes, paragraph, worldBlock } = writer(document, onType, buttons);
 
@@ -112,14 +115,21 @@ export function renderDemos(document: Document, body: HTMLElement, worlds: reado
     "Help lists the same demos with the rest of the tour."));
   for (const world of worlds) {
     const list = element("ul", "", "demos");
-    for (const demo of demosFor(world)) {
-      const entry = element("li");
+    const entry = (demo: Demo) => {
+      const made = element("li");
       const steps = element("p");
       steps.append(formButton(demo.form, "Run", `Types ${demo.form} into the machine`, () => onRun(demo)),
         ...demo.then === undefined ? [] : nodes([...demo.then, "."]));
-      entry.append(element("strong", demo.title), steps, paragraph([demo.shows], "see"),
+      made.append(element("strong", demo.title), steps, paragraph([demo.shows], "see"),
         ...demo.stop === undefined ? [] : [paragraph(demo.stop)]);
-      list.append(entry);
+      return made;
+    };
+    list.append(...demosFor(world).map(entry));
+    for (const demo of optional.filter((demo) => demo.worlds?.includes(world) ?? true)) {
+      const made = entry(demo);
+      made.hidden = true;
+      made.dataset.optional = demo.title;
+      list.append(made);
     }
     const block = worldBlock(world);
     block.append(list);

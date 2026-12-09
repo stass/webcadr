@@ -92,6 +92,11 @@ export class Transfers {
     return Promise.all(taken);
   }
 
+  /* Whether the upload store holds a file of that name, ignoring case. */
+  has(name: string): boolean {
+    return this.uploaded.has(folded(name));
+  }
+
   /* Why the page refuses file before reading it, or null. */
   refusal(file: Pick<File, "name" | "size">): string | null {
     const problem = nameProblem(file.name);

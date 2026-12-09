@@ -30,6 +30,8 @@ import { type DownloadAnswer, type InsideTab, SCREEN_HEIGHT, SCREEN_WIDTH } from
 import { ACTING_KEYS, arrangeKeys, latchedLabel } from "./key-clusters.ts";
 import { renderDemos, renderHelp } from "./help.ts";
 import { runNotice } from "./demos.ts";
+import { DOOM, DOOM_AGAIN, DOOM_ENTRY, fetchDoom, findDoom } from "./doom.ts";
+import type { Asset } from "./assets.ts";
 import { GC_ON_FORM } from "./inside-memory.ts";
 import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
 import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
@@ -151,6 +153,43 @@ const typeAndShow = (text: string) => {
   canvas.focus({ preventScroll: true });
 };
 /*
+ * Doom (web/doom.ts), a demo only some builds serve: its files, once the
+ * page has found them (offerDoom). Its Run fetches and checks them, telling
+ * each in the status line, uploads them and types the form that loads them.
+ */
+let doomFiles: readonly Asset[] = [];
+let doomFetching = false;
+const doomHost = { fetch: (url: string, init: RequestInit) => fetch(url, init), base: location.href };
+async function runDoom(): Promise<void> {
+  location.hash = "";
+  canvas.focus({ preventScroll: true });
+  /* The upload store keeps a name for the machine's life, so a second Run could only be refused. */
+  if (page.uploadedAlready(DOOM_ENTRY))
+    return page.notice(`Doom was not run: its files are uploaded already; once loaded, ${DOOM_AGAIN} plays again`);
+  if (doomFetching) return;
+  doomFetching = true;
+  try {
+    const files = await fetchDoom(doomFiles, doomHost, (file, done) => page.notice(`Doom: fetching ${file}, ${done + 1} of ${doomFiles.length}`));
+    if (await page.uploadAndType(files, DOOM.form, "Doom"))
+      page.notice(`Doom: loading, which takes a few minutes. ${runNotice(DOOM) ?? ""}`);
+  } catch (error) {
+    page.notice(`Doom was not run: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    doomFetching = false;
+  }
+}
+/* Shows Doom under Demos when the build serves its files; a build without them shows nothing, and says nothing. */
+async function offerDoom(): Promise<void> {
+  try {
+    const found = await findDoom(doomHost);
+    if (found === null) return;
+    doomFiles = found;
+    for (const entry of document.querySelectorAll<HTMLElement>(`#demos-body li[data-optional="${CSS.escape(DOOM.title)}"]`)) entry.hidden = false;
+  } catch (error) {
+    page.notice(`Doom is not offered: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+/*
  * A shared link (web/share.ts): the fragment is read once, here, and taken
  * off the address at once, so neither a reload nor a bookmark made later
  * offers it again. A fragment that is no shared link (a panel's) stays.
@@ -162,10 +201,11 @@ const sharedRun = byId<HTMLButtonElement>("shared-run");
 const typeButtons = [
   ...renderHelp(document, byId<HTMLElement>("help-body"), WORLDS.map((world) => world.name), typeAndShow),
   ...renderDemos(document, byId<HTMLElement>("demos-body"), WORLDS.map((world) => world.name), (demo) => {
+    if (demo === DOOM) return void runDoom();
     typeAndShow(demo.form);
     const stop = runNotice(demo);
     if (stop !== undefined) page.notice(stop);
-  }, typeAndShow),
+  }, typeAndShow, [DOOM]),
   /* The Inside view's Type it for (si:gc-on) (web/inside-memory.ts), which the view wires to typeAndShow. */
   byId<HTMLButtonElement>("gc-type"),
   /* A shared link's Run, enabled while the machine runs, as the panels' buttons are. */
@@ -729,6 +769,7 @@ if (context !== null && unscaledContext !== null) {
     void page.upload([...(files ?? [])]);
   });
   wireSession();
+  void offerDoom();
   /* The machine starts by itself, once everything above is wired: a shared link's in a session that saves nothing. */
   if (shared.kind === "run") {
     page.ready(startWorld.name, { unsaved: true });

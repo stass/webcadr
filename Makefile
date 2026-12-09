@@ -33,6 +33,9 @@ RUBY       ?= ruby
 # The pinned release artifacts (profiles/*/sources.lock), fetched by
 # tools/fetch; never committed.
 LM_SOURCES ?= var/sources
+# A Doom bundle, as cadr-doom's tools/web-bundle writes it: web-release
+# serves it under Demos (web/doom.ts) when set. Optional; never committed.
+LM_DOOM    ?=
 # The world whose release files the per-world rules build and check
 # (docs/worlds.md 3.1): a directory of profiles/ with a world record. Its
 # files are named after its release, sys-WORLD-0. System 100's pins have
@@ -228,7 +231,7 @@ STRATA_UCODE := profiles/100/strata/ucode.dl profiles/100/strata/documents.dl \
 STRATA_MISC := profiles/100/strata/misc.dl profiles/100/strata/documents.dl \
 	$(addprefix profiles/100/strata/rules/,metadata.dl extracted.dl misc.dl)
 
-.PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build source-archive source-archive-if-absent generate clean serve-web
+.PHONY: all native wasm t1-module pin-t1-module web-t1 web web-release web-release-files web-doom web-checkpoint pin-web-checkpoint pin-web-pack listener-checkpoint-build source-archive source-archive-if-absent generate clean serve-web
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-web check-web-browser check-ascii \
 	check-symbols
 .PHONY: check-ucode-labels check-generated check-tools check-repro check-release-disk check-t1
@@ -552,10 +555,27 @@ RELEASE_FILES := disk-$(RELEASE).img.gz $(RELEASE).tar.gz
 FUNCTION_NAMES := $(WEB_DIR)/function-names-$(RELEASE).json
 RELEASE_WORLDS := 100 304
 
-web-release: web web-t1
+web-release: web web-t1 web-doom
 	@for w in $(RELEASE_WORLDS); do \
 		$(MAKE) --no-print-directory web-checkpoint web-release-files WORLD=$$w || exit 2; \
 	done
+
+# Doom under Demos (web/doom.ts): LM_DOOM's bundle copied to assets/doom/
+# with its files.json (tools/gen-doom-index), the list the page offers
+# Doom from and checks each file against. Without LM_DOOM the tree has no
+# assets/doom/, and the page no Doom.
+DOOM_DIR := $(WEB_DIR)/assets/doom
+web-doom:
+	rm -rf $(DOOM_DIR)
+ifneq ($(LM_DOOM),)
+	@for f in doom.lisp NOTICE COPYING; do \
+		[ -f "$(LM_DOOM)/$$f" ] || { echo "web-doom: no $(LM_DOOM)/$$f (set LM_DOOM to a web-bundle directory)" >&2; exit 2; }; \
+	done
+	mkdir -p $(DOOM_DIR)
+	cp "$(LM_DOOM)"/*.lisp "$(LM_DOOM)"/*.map "$(LM_DOOM)"/*.spr "$(LM_DOOM)"/NOTICE "$(LM_DOOM)"/COPYING $(DOOM_DIR)/
+	$(RUBY) tools/gen-doom-index $(DOOM_DIR) > $(DOOM_DIR)/files.json.tmp
+	mv $(DOOM_DIR)/files.json.tmp $(DOOM_DIR)/files.json
+endif
 
 # T1's module as the page's asset (docs/design-ucode-compiler.md 6.5, 7;
 # design.md 9.3, decision O4), built by t1-module from the release disk

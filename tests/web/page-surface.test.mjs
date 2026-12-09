@@ -28,6 +28,7 @@ import { SOURCE_ARCHIVE, WORLDS } from "../../web/asset-manifest.ts";
 import { WORLD_KEY } from "../../web/worlds.ts";
 import { tourFor, typedText } from "../../web/tour.ts";
 import { demosFor, runNotice } from "../../web/demos.ts";
+import { DOOM } from "../../web/doom.ts";
 import { AssetError } from "../../web/assets.ts";
 import { sharedRun } from "../../web/share.ts";
 import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, SHARED_RESET_QUESTION,
@@ -553,6 +554,30 @@ test("a shared link's code is not typed when its upload is refused or the machin
   assert.deepEqual(q.notices(), ["the shared code was not run: the machine is not running"]);
 });
 
+test("a demo's files are uploaded one after another, and its form typed only once the worker took every one", async () => {
+  const files = [{ name: "doom.lisp", bytes: new TextEncoder().encode("(doom-play)\n") },
+    { name: "e1m1.map", bytes: new Uint8Array([1, 2, 3]) }];
+  const p = await loggedIn();
+  const running = p.page.uploadAndType(files, "(load 1)", "Doom");
+  await settle();
+  assert.deepEqual(p.posted.filter((message) => message.type === "upload").map((message) => message.name), ["doom.lisp"],
+    "the second waits for the first's answer");
+  p.fromWorker({ type: "uploaded", name: "doom.lisp", refused: null });
+  await settle();
+  const uploads = p.posted.filter((message) => message.type === "upload");
+  assert.deepEqual(uploads.map((message) => message.name), ["doom.lisp", "e1m1.map"]);
+  assert.deepEqual([...new Uint8Array(uploads[1].bytes)], [1, 2, 3]);
+  p.at(FIRST_AFTER + SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)"], "nothing typed before the last upload is answered");
+  p.fromWorker({ type: "uploaded", name: "e1m1.map", refused: null });
+  assert.equal(await running, true);
+  p.at(FIRST_AFTER + 2n * SPACING);
+  assert.equal(p.typed.slice(1).join(""), "(load 1)");
+  /* A second Run finds the names taken: nothing more is typed. */
+  assert.equal(await p.page.uploadAndType(files, "(load 1)", "Doom"), false);
+  assert.equal(p.notices().at(-1), "Doom was not run: its files were not all uploaded");
+});
+
 test("the run light is dark until the machine runs, lit while it runs and red once the page fails", async () => {
   const p = fakePage();
   const light = () => [p.els.light.className, p.els.light.title, p.els.light.getAttribute("aria-label")];
@@ -1029,8 +1054,8 @@ test("Help's Type it types its form into the running machine as the soft keyboar
 test("a demo's Run types its form into the running machine, closes the panel and says how to stop it", async () => {
   const { elements, workers } = await loadMain();
   const runs = descendants(elements["demos-body"]).filter((element) => element.textContent === "Run");
-  /* Each world's demos, in the manifest's order. */
-  const demos = WORLDS.flatMap((world) => demosFor(world.name));
+  /* Each world's demos, in the manifest's order, each world's followed by Doom where it may run (hidden: this build has none). */
+  const demos = WORLDS.flatMap((world) => [...demosFor(world.name), ...DOOM.worlds.includes(world.name) ? [DOOM] : []]);
   assert.equal(runs.length, demos.length, "a Run button for every world's every demo");
   assert.ok(runs.every((button) => button.disabled), "disabled before the machine runs");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" } });

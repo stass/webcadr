@@ -674,6 +674,12 @@ GitHub release, never by a commit (CLAUDE.md, Licensing):
         --notes "The built page for this commit."
     gh workflow run pages.yml -f tag=site-$(git rev-parse --short HEAD)
 
+Add `LM_DOOM=DIR` to serve Doom under Demos (design.md 10.3): DIR is a
+bundle written by `tools/web-bundle MAP SPR DIR` in
+[cadr-doom](https://github.com/stass/cadr-doom), whose `docs/levels.md`
+makes the map and sprite files from Freedoom. Without it the page has no
+Doom entry.
+
 Build from a clean, pushed commit: the checkpoint's source notice links
 it. The repository's Pages source is GitHub Actions. The page uses
 relative paths, so it is served from the repository's subpath.

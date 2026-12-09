@@ -29,7 +29,9 @@ The page's Help panel shows the same tour, shortened, from
 "System 100 only", the Keys table), so a change here goes there too.
 The Show-offs come from one table, `web/demos.ts`, which the page's
 Demos panel shares: its Run button types a show-off's form into the
-Listener and says how to stop it where the item below records a way.
+Listener and says how to stop it where the item below records a way. A
+build may add Doom to System 100's Demos panel (design.md 10.3); it is
+not a tour item, since it needs files the build serves.
 
 ## Keys
 

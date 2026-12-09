@@ -8,10 +8,12 @@
 // and links to its licence and corresponding source; the source archive
 // those links reach; and the world's function-name table, page material.
 // All of it comes from the manifest (web/asset-manifest.ts), so the page
-// cannot disagree with the files the machine checks.
+// cannot disagree with the files the machine checks. A build that serves
+// Doom (web/doom.ts) adds a group for its files, from its files.json.
 
 import { ASSETS, WORLDS } from "./asset-manifest.ts";
 import type { Asset, SourceArchive, WorldAssets } from "./assets.ts";
+import { DOOM, DOOM_DIR, findDoom } from "./doom.ts";
 
 const link = (href: string, text: string) => Object.assign(document.createElement("a"), { href, textContent: text });
 const item = (...parts: (string | Node)[]) => {
@@ -56,6 +58,23 @@ function showAssets(list: HTMLElement): void {
   }
 }
 
+/* Doom's group, when the build serves it: the program's files are its source, the rest Freedoom's converted data. */
+async function showDoom(list: HTMLElement): Promise<void> {
+  let found: Asset[] | null;
+  try {
+    found = await findDoom({ fetch: (url, init) => fetch(url, init), base: location.href });
+  } catch (error) {
+    found = null;
+    list.append(item(`Doom's files could not be listed: ${error instanceof Error ? error.message : String(error)}`));
+  }
+  if (found === null) return;
+  const files = document.createElement("ul");
+  files.append(...found.map(assetItem));
+  list.append(item(`${DOOM.title}, a demo for System 100.0 the machine loads as uploads, with the program's `,
+    link(`${DOOM_DIR}NOTICE`, "NOTICE"), ":", files));
+}
+
 const list = document.getElementById("assets");
 if (list === null) throw new Error("the licences page has no #assets list");
 showAssets(list);
+void showDoom(list);

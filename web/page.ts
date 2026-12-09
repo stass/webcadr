@@ -673,19 +673,37 @@ export class Page {
    * name uploaded already among the reasons); an upload whose machine ended
    * first is never answered, so nothing reaches the next machine.
    */
-  async runShared(run: SharedRun): Promise<void> {
-    const notRun = (why: string) => this.notice(`the shared code was not run: ${why}`);
+  runShared(run: SharedRun): Promise<boolean> {
+    return this.uploadAndType(run.kind === "load" ? [{ name: run.name, bytes: run.bytes }] : [], run.text,
+      "the shared code");
+  }
+
+  /*
+   * Uploads files to the upload store, as the Upload command does, and once
+   * the worker has taken every one, types text; answers whether it typed.
+   * Otherwise nothing is typed, and a notice naming what says why.
+   */
+  async uploadAndType(files: readonly { name: string; bytes: Uint8Array<ArrayBuffer> }[], text: string,
+    what: string): Promise<boolean> {
+    const notRun = (why: string) => {
+      this.notice(`${what} was not run: ${why}`);
+      return false;
+    };
     if (this.phase !== "running") return notRun("the machine is not running");
-    if (run.kind === "load") {
-      const bytes = run.bytes;
-      const [taken] = await this.transfers.upload([{ name: run.name, size: bytes.byteLength,
-        arrayBuffer: async () => bytes.slice().buffer }]);
-      if (!taken) return notRun("its file was not uploaded");
-    }
-    this.typeText(run.text);
+    const taken = await this.transfers.upload(files.map(({ name, bytes }) => ({ name, size: bytes.byteLength,
+      arrayBuffer: async () => bytes.slice().buffer })));
+    if (!taken.every(Boolean))
+      return notRun(files.length === 1 ? "its file was not uploaded" : "its files were not all uploaded");
+    this.typeText(text);
+    return true;
   }
 
   /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
+  /* Whether this machine's upload store holds a file of that name, ignoring case. */
+  uploadedAlready(name: string): boolean {
+    return this.transfers.has(name);
+  }
+
   upload(files: Iterable<UserFile>): Promise<boolean[]> {
     return this.transfers.upload(files);
   }
