@@ -34,7 +34,7 @@ section 7.
 | The machine's host | `MIT-LISPM-1`, Chaosnet 3050 (`site/hosts.text` 3) | `AMS-LISPM-1`, 4401 (amssite `site/hosts.text` 15) |
 | File and time server | `MIT-OZ` (`OZ`), 3060, UNIX (`site/hosts.text` 4) | `AMS-BRIDGE-1`, nickname `OZ`, 4403, UNIX (amssite `site/hosts.text` 17; `site/site.lisp` 12-14) |
 | `SYS: <dir>;` | `/tree/<dir>/` (`site/sys.translations` 8-14) | `/sys/<dir>/`, and `SYS: SITE;` is `/ams/site/` (amssite `site/sys.translations` 3-16; seen in the peer's trace) |
-| Time zone | 5, EST (`site/site.lisp` 99) | -1, CET (amssite `site/site.lisp` 4); no daylight saving set |
+| Time zone | 5, EST (`site/site.lisp` 99) | -1, CET (amssite `site/site.lisp` 4); the site sets no daylight saving rule, and the band keeps the USA's (`sys` `io1/time.lisp` 16-18, 220-238): in July it shows UT+2, Central European summer time; from the last Sunday in March to the first Sunday in April it shows UT+1, an hour behind Central European summer time, and on the last Sunday in October it changes back at 00:00 UT instead of 01:00 (evidence note, result 10) |
 | Login | `(login 'lispm)` (chaosnet-peer.md 5.2) | the same form and FILE exchange, observed: `LOGIN LISPM LISPM`, home `/user/` |
 | Published | disk, bands, `sys-100-0.tar.gz`, a README | the disk; no source archive |
 | Licence | AGPL-3.0-or-later, stated in the README | the same terms, by the owner's determination; LM-3 has published no statement for System 304 (3.5) |
@@ -45,8 +45,9 @@ section 7.
   check-in `c576cb32425c8b17e56e908c7f64baa5e2ab47a41f3f0805c3ad33d9756850b6`
   (2025-05-27, the date of the disk's cold-load band), the only check-in
   on that branch. Its patch directories for System 304 and ZWEI 130 were
-  written that day and list patch 0 alone, as the band's herald reads;
-  that the band was built from exactly this tree is W8. It is the whole
+  written that day and list patch 0 alone, as the band's herald reads,
+  and every source file the band records is a file of this tree (W8).
+  It is the whole
   tree, its directories at the top (`sys/`, `sys2/`, `patch/`, ...):
   4,934 files, 187 MB, of which 1,432 (52 MB) have no version suffix;
   the rest are older versions kept as `name.type.N`. Its `site/`
@@ -59,7 +60,11 @@ section 7.
   `lmlocs.lisp`, `hosts.text`, `sys.translations` and the `.system`
   declarations, 28,790 bytes. These are what the band reads at
   `/ams/site/`. The directory last changed on 2025-05-12, before the
-  band was made.
+  band was made. The band was saved with it: its
+  `si:machine-location-alist` is `lmlocs.lisp`'s six entries, and its
+  host table the twelve hosts of `hsttbl.lisp`, the nine of
+  `hosts.text` and the three of `extra.hosts`, with the same names and
+  addresses (evidence note, result 9).
 
 Neither repository states a licence; section 3.5 gives the terms the
 project takes them under.
@@ -144,7 +149,7 @@ notes:
 | `source` (an artifact of the world's lock) | `sys-100-0.tar.gz` | `sys-304-0.tar.gz`, which the project builds (3.5) |
 | `site` | `MIT` | `AMS` |
 | `tree`: where the source archive's directories are served | `sys/` at `tree/` | `sys/` at `sys/`, `ams/site/` at `ams/site/` |
-| `checkpoint`: the event log and boundary of its Listener checkpoint | `tests/fixtures/100/listener-checkpoint.events`, 225,000,000 | (W4) |
+| `checkpoint`: the event log and boundary of its Listener checkpoint | `tests/fixtures/100/listener-checkpoint.events`, 225,000,000 | `tests/fixtures/304/listener-checkpoint.events`, 100,000,000 |
 
 Every value in either file carries its citation or the observation it
 came from, as a profile entry does. Only the build and the page read
@@ -488,13 +493,23 @@ ask. A date typed for System 304, in a checkpoint's event log or a test
 session, has the form `YYYY-MM-DD HH:MM`, and so does the date Help
 tells a user without a peer to type: both worlds read it alike
 (section 1). System 100's recorded sessions keep the keys the reference
-recorded. What the page types after a cold boot, `(si:setup-cpt)` and
-the banner form on System 100, is per world and comes with the
-checkpoint's script (W4).
+recorded. What the page types after a cold boot is per world and comes
+with the checkpoint's script: on System 100, `(si:setup-cpt)` and the
+banner form, then the login; on System 304, the login alone, since its
+boot sets TV mode bits 3 and 2 (black on white, the frame interrupt
+enabled) itself, and when the peer answers the time its Listener shows
+the banner and the Listener's two lines on its package and readtable,
+with no date dialogue (evidence note, result 11).
 
 **Checkpoint.** `tools/build-listener-checkpoint` takes the world and
 builds from its record's event log to its boundary, checked against the
 world's pin. A world with no checkpoint cold-boots (design.md 10.3).
+System 304's build, with no peer as for System 100, types the date
+`2026-12-08 12:00` and Return at boundary 60,000,000, where the boot
+asks for it, `y` at 63,000,000, and the banner form and Return at
+80,000,000; at its boundary, 100,000,000, the Listener is idle and
+holds the banner alone. Two builds give byte-identical images and
+screens (evidence note, result 11).
 
 **Texts and tour.** Notices and Help name the world by the manifest's
 title and its tree roots (`the System 304 sources are under /sys/`), and
@@ -606,14 +621,11 @@ failure is specification-role work again.
 
 | | Role | Question | Closed by | Until then, or if it cannot be answered |
 |---|---|---|---|---|
-| W1 | S | Is amssite's `site/` at the pinned check-in what the band was saved with? Every value read from the band so far agrees with it (evidence note, result 2), and the directory last changed before the band was made | comparing `si:machine-location-alist` and the whole host table in the band with `lmlocs.lisp` and `hosts.text` | the pinned check-in is served; a difference is recorded in the evidence note |
 | W2 | S | Are the unversioned files the ones the band asks for, and which names do the pack's name rules drop? (Their count and size fit the pack, 3.4.) | building the pack and reading its list of dropped names; the paths in the peer's trace of sessions that load from `SYS:` | the pack keeps unversioned names and lists what it drops, as it does for System 100 |
 | W3 | S | Do the Lisp-fixed table entries hold on the System 304 band beyond the band reader and census? | `tools/gen-function-names` on the disk; `lm disasm` of one function compared with the guest's `DISASSEMBLE` of it | `docs/compatibility.md` says the tools are confirmed on System 100; they stop with a report on a structure that fails their checks |
-| W4 | S | System 304's checkpoint: the forms typed after the boot, if any, and the boundary. The check-in defines `SETUP-CPT` (`window/cold.lisp` 2290; evidence note, result 7); whether the booted band already shows black on white and tracks the mouse, or needs the form typed as System 100 does, is not observed | a cold boot with the peer, its screen and mouse tracking read before and after the form; the event log written from that | no checkpoint; the world cold-boots and the page types only the login |
 | W5 | I | Does the reference boot System 304 at address 4401? | `check-boot-screen WORLD=304` | `docs/compatibility.md` records System 304 as checked on T0 only |
-| W6 | S | Summer time: the band's daylight saving rule defaults to the USA's (`io1/time.lisp` 16-18), so it may show UT+2 in summer. In December it reports no daylight saving | a deterministic boot with a start time in July, reading the who-line | the peer sends UT, which is correct; a wrong display is recorded in `docs/compatibility.md` and not corrected by the peer |
 | W7 | S | What `(load-patches)` and `make-system` do when served sources but no compiled files. Without `/ams/site/` served, `load-patches` stops at `/ams/site/hsttbl.qfasl`; the check-ins hold `hsttbl.lisp` and `patch/system-304.patch-directory` but no QFASL of either, the peer takes no writes outside `/download/`, and the disk has no `FILE` partition to compile into. amssite also holds a `patch/` directory, which `SYS: AMS; PATCH;` puts at `/ams/patch/` for the `AMS-Specific` system (amssite `site/ams-specific.system` 7); it is not served, because the band's herald lists no such system | a session with the pack, reading the screen and the peer's trace | the pack serves the sources as pinned; the page never runs either form by itself; a failure is an error the user can abort, recorded in `docs/compatibility.md` |
-| W8 | S | Is the `system-304` check-in the source the shipped `LOD2` band was built from? It is pinned by its date, that of the disk's cold-load band (`LOD1`, comment `cold 27-May-25`), and by being the branch's only check-in. Its patch directories agree with the herald: System 304 and ZWEI 130, each experimental with patch 0 alone, written 27-May-25 (evidence note, result 7). No file's contents have been compared | `(si:get-system-version)` for each system the herald lists (`sys2/patch.lisp` 721), against the patch directories; for a sample of the band's files, the source file identity the compiler recorded (`:qfasl-source-file-unique-id`, `sys/qcfile.lisp` 160-161) against the tree's file of that name and the versions the check-in keeps | System 304 ships with this archive as its corresponding source; the archive's licence note says it is the check-in nearest the band by date and that no build record ties the two (3.5). A difference found is recorded in the evidence note and the note on the page |
+| W8 | S | Is the band's compiled code the compilation of the `system-304` check-in? The band's versions, patch directories, the 192 source files it records and seven definitions that tell a file from its previous version all agree with the check-in (evidence note, result 8); no compiled code has been compared, and no build record ties the band to the check-in | compiling a sample of the tree's files on the band into `/download/` and comparing their functions with the band's own | System 304 ships with this archive as its corresponding source; the archive's licence note says it is the check-in nearest the band by date and that no build record ties the two (3.5) |
 
 No decision is open with the owner.
 
@@ -685,16 +697,13 @@ tests they touch.
 5. **Fetch and archive tools (I).** The Fossil step of `tools/fetch`
    with its TLS cap and size limit; `tools/build-source-archive` with
    its refusals and limits. Tests: source archive, on fixtures.
-6. **System 304's sources and observations (S).** Both check-ins
-   fetched; the archive built and its digest pinned in the lock; the
-   pack built and its dropped names read (W2). Sessions on the band
-   with the pack: the host table and the versions and source files the
-   band records (W1, W8), the paths it reads (W2), `load-patches` and
-   `make-system` (W7), the forms and boundary of the checkpoint, written
-   as its event log and the record's `checkpoint` field (W4), the tools
-   on the band (W3) and the July boot (W6). Each is recorded in the
-   evidence note, and what the page should say of a limitation in
-   `docs/compatibility.md`.
+6. **System 304's sources and observations (S).** The pack built and
+   its dropped names read (W2). Sessions on the band with the pack: the
+   paths it reads (W2), `load-patches` and `make-system` (W7), the tools
+   on the band (W3), the mouse moved at an idle Listener to confirm it
+   is tracked at every frame, and the comparison of compiled code that
+   remains of W8. Each is recorded in the evidence note, and what the
+   page should say of a limitation in `docs/compatibility.md`.
 7. **Build per world (I).** The Makefile's disk, pack, checkpoint and
    function-name rules, and the built assets' pins, take the world;
    `tools/gen-asset-manifest` writes machine assets and world groups by

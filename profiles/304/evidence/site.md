@@ -55,9 +55,10 @@ the terms the project takes them under.
 
 The disk was run unmodified on T0 (`lm`), with the peer of
 [docs/chaosnet-peer.md](../../../docs/chaosnet-peer.md) attached, System
-100's pack and a start time of 2026-12-08 12:00:00 UT. Two builds of `lm`
-were used that differ only in two constants: the interface's Chaosnet
-address and the peer's. Three kinds of run were made:
+100's pack and a start time of 2026-12-08 12:00:00 UT. For results 1-7,
+two builds of `lm` were used that differ only in two constants: the
+interface's Chaosnet address and the peer's. Three kinds of run were
+made:
 
 1. Addresses 4401 and 4403. A cold boot to boundary 48,000,000, then
    sessions that continue from that state. Each session types forms at
@@ -65,6 +66,20 @@ address and the peer's. Three kinds of run were made:
    are read afterwards.
 2. Addresses 3050 and 3060, System 100's. A cold boot only.
 3. No peer. A cold boot to the date prompt, where a date was typed.
+
+A session that reads a long value writes it to a file instead of the
+screen: with `lm boot --download-dir`, the form
+`(with-open-file (s "OZ: //download//NAME.text" :direction :output) ...)`
+writes through the peer into the host directory, after `(login 'lispm)`.
+Results 8 to 11 used the project's `lm` built at commit `ed32dc4e`,
+unmodified and without `--site`, so the interface takes the address
+4401 the disk label's pack name selects:
+
+| Result | Run |
+|---|---|
+| 8, 9 | sessions that continue from a state image saved at boundary 48,000,000 by a cold boot with the interface at 4401 (run 1); a state image keeps the address it was saved with. Peer attached, start time 2026-12-08 12:00:00 UT |
+| 10 | a cold boot with the peer attached, start time 2026-07-15 12:00:00 UT |
+| 11 | cold boots with no peer, as `tools/build-listener-checkpoint` runs them; the state at boundary 48,000,000 of run 1 for the peer case |
 
 In the band's readtable `/` quotes the next character, so a path inside a
 string is typed with every `/` doubled.
@@ -120,8 +135,7 @@ The zone is hours west of GMT, so -1 is one hour east. The band shows the
 peer's UT as UT+1 in December.
 
 The band's rule for daylight saving defaults to the USA's (`sys`
-`io1/time.lisp` 16-18). Whether the band keeps that default, and so what
-it shows in summer, was not run.
+`io1/time.lisp` 16-18); result 10 gives what it shows in summer.
 
 ### 4. Dates typed at the prompt
 
@@ -196,25 +210,160 @@ Read from the `sys` check-in; nothing here was run.
 
 The herald of result 2 reads `Experimental System 304.0` and
 `Experimental ZWEI 130.0`, which is what the two patch directories
-describe. No file of the band has been compared with the check-in.
+describe. Result 8 compares the band's own records with the check-in.
+
+### 8. The band's systems and source files
+
+Observed on the running band, by typing at the Listener, after the
+login, forms that write each value to a file (Method).
+
+**Versions.** `(mapcar #'(lambda (x) (multiple-value-list
+(si:get-system-version (car x)))) si:patch-systems-list)` gives
+`((304 0 :EXPERIMENTAL) (130 0 :EXPERIMENTAL))`, and
+`si:patch-systems-list` names the two systems `System` and `ZWEI` and
+no other. For each it holds the patch directory it read, as a truename
+and a creation date, and that directory's contents:
+
+| System | Patch directory the band read | Its contents in the band | The check-in's file |
+|---|---|---|---|
+| System 304 | `OZ: /sys/patch/system-304.patch-directory`, created 2025-05-27 07:40:39 UT | status experimental; patch 0, `System Loaded`, by `AMS` | the same status and patch (`sys` `patch/system-304.patch-directory` 7-8) |
+| ZWEI 130 | `OZ: /sys/zwei/patch/zwei-130.patch-directory`, created 2025-05-27 07:41:20 UT | status experimental; patch 0, `ZWEI Loaded`, by `AMS` | the same (`sys` `zwei/patch/zwei-130.patch-directory` 7-8) |
+
+The two creation dates are 41 seconds apart, and the two files' headers
+say they were written 42 seconds apart, at 11:08:11 and 11:08:53 (result
+7): one clock offset between the machine that wrote them and the file
+server, not a second copy of the files.
+
+**Source files.** For every source file of `System` and `ZWEI`,
+`(si:system-source-files sy)`, the band holds on the file's generic
+pathname the `:qfasl-source-file-unique-id` its compiled file recorded
+(`sys` `sys/qcfile.lisp` 160-161). Of 197 files (155 of `System`, 42 of
+`ZWEI`), 192 record one and five record none: `SYS: FONTS; EQUIVALENCE`,
+`SYS: COLD; EXPORT`, `SYS: COLD; DEFMIC`, `SYS: COLD; DOCMIC` and
+`SYS: IO1; FNTDEF`. Every recorded source is a file of `OZ`, the UNIX
+host, under `/sys/`, without a version, since UNIX pathnames have none.
+All 192 paths name a file the check-in holds without a version suffix,
+and so do the five files that record none (`fonts/equivalence.lisp`,
+`cold/export.lisp`, `cold/defmic.lisp`, `cold/docmic.lisp`,
+`io1/fntdef.lisp`).
+
+So the band does not record which version of a file it was compiled
+from. For 95 of the 192 files the check-in's file differs from its
+newest numbered version (`name.lisp.N`), and in some of them a
+definition exists in only one of the two. Seven such definitions were
+asked of the band with `(fboundp f)`, `(si:get-source-file-name f)` and
+`(arglist f)`:
+
+| Function | Where the check-in defines it | Not in | The band |
+|---|---|---|---|
+| `letf-if` | `sys/eval.lisp` 1734 | `sys/eval.lisp.101` | defined, source `SYS: SYS; EVAL`, the same arguments |
+| `eh::make-ucode-error` | `eh/trap.lisp` 29 | `eh/trap.lisp.1` | defined, source `SYS: EH; TRAP`, the same arguments |
+| `si:lisp-top-level1` | `sys/rep.lisp` 36 | `sys/rep.lisp.1`; `sys/ltop.lisp.501` 430 defines it, `sys/ltop.lisp` does not | defined, source `SYS: SYS; REP` |
+| `si::check-type-internal` | `eh/errmac.lisp` 514 | `eh/errmac.lisp.3`; `sys2/lmmac.lisp.393` 928 defines it, `sys2/lmmac.lisp` does not | defined, source `SYS: EH; ERRMAC`, the same arguments |
+| `fef-debugging-info-present-p` | `sys/qfctns.lisp` 2799 | `sys/qfctns.lisp.779`; `sys2/sgdefs.lisp.58` 206 defines it, `sys2/sgdefs.lisp` does not | defined, source `SYS: SYS; QFCTNS`, the same arguments |
+| `si::measured-from-part-size` | `io/disk.lisp` 1637 | `io/disk.lisp.295` | defined, source `SYS: IO; DISK`, the same arguments |
+| `si::area-name-p` | `sys/qmisc.lisp` 92 | `sys/qmisc.lisp.664` | defined, source `SYS: SYS; QMISC`, the same arguments |
+
+In each case the band has the definition, and the file, of the
+check-in's unversioned file and not of the version before it, including
+the three definitions that moved from one file to another. No compiled
+code was compared with the source.
+
+### 9. The host table and the machine locations
+
+Observed on the running band, by typing at the Listener a form that
+writes `si:machine-location-alist`, `si:host-alist` and
+`(assoc "AMS-LISPM-1" si:machine-location-alist)` to a file (Method).
+
+- `si:machine-location-alist` has six entries, `AMS-LISPM-1` to
+  `AMS-LISPM-5` and `AMS-LISPM-TEST`, each with the pretty name, place,
+  floor and associated machine of `amssite` `site/lmlocs.lisp` 6-20.
+  The two `AMS-LAMBDA` entries, commented out there (16, 18), are
+  absent. The entry of `AMS-LISPM-1` is `Lisp Machine One`, `The
+  Crypt`, `(CRYPT 1)`, `OZ` (line 6).
+- `si:host-alist` has twelve hosts, each with the names, system type,
+  machine type, site `AMS` and Chaosnet addresses that `amssite`
+  `site/hsttbl.lisp` 8-78 defines, and no other host. Nine are the
+  hosts of `site/hosts.text` 15-25, with the same addresses and
+  nicknames. Three, `LOCAL-BRIDGE`, `LOCAL-ITS` and `LOCAL-CADR`, at
+  addresses 177001, 177002 and 177041, are those of `site/extra.hosts`
+  9-11, the file `site/site.lisp` 16 names for hosts outside the host
+  table.
+- `LOCAL-ITS` has the system type `SERVER`, the machine type `ITS` and
+  no nickname, as in `site/hsttbl.lisp` 68-72; `site/extra.hosts` 10
+  has one field more than its other lines, with the nicknames `ITS`,
+  `DB`, `KA` and `KL`, which neither keeps.
+- Three hosts are instantiated: `AMS-LISPM-1` and `AMS-LISPM-2` as Lisp
+  Machine hosts and `AMS-BRIDGE-1` as a UNIX host.
+
+### 10. Summer time
+
+A cold boot with the peer and a start time of 2026-07-15 12:00:00 UT,
+then `(list time:*timezone* time:*daylight-savings-time-p-function*
+(time:daylight-savings-p) (time:print-current-time nil))` typed at the
+Listener, gives `(-1 TIME::DAYLIGHT-SAVINGS-TIME-IN-USA-P T
+"15-Jul-26 14:00:54")`. The who-line shows `07/15/26 14:01`. The band
+keeps the USA's rule, and in July shows the peer's UT as UT+2, Central
+European summer time.
+
+The rule (`sys` `io1/time.lisp` 220-238) has summer time from the first
+Sunday in April at 2:00 standard time to the last Sunday in October at
+1:00 standard time. With the zone at -1 the band therefore shows UT+1,
+an hour behind Central European summer time, from the last Sunday in March to
+the first Sunday in April, and on the last Sunday in October it moves
+back an hour earlier, at 00:00 UT instead of 01:00. This follows from
+the source and the observed rule; no boot in those weeks was run.
+
+### 11. The display after the boot, and the checkpoint
+
+- The boot sets TV mode bits 3 and 2 itself: `lm boot` reports TV mode
+  14 (octal) at boundary 48,000,000 of the cold boot with the peer and
+  at boundary 60,000,000 of one without it, standing at the date
+  prompt, before any key. Its screen is black on white from then on.
+  These are the bits `(si:setup-cpt)` sets on System 100: the frame
+  interrupt enabled, the mouse tracked at every frame, black on white
+  (`docs/compatibility.md`, The display and the mouse after a cold
+  boot). Whether the band's own call of `SETUP-CPT` (result 7) is what
+  sets them was not traced.
+- With the peer, the Listener at boundary 48,000,000 shows the boot
+  banner and the Listener's two lines on its package and readtable,
+  and nothing else.
+- Without the peer the date prompt is the first line of `Lisp Listener
+  1` at boundary 60,000,000. `2026-12-08 12:00` and Return typed there,
+  and `y` at 63,000,000, are answered `Time is Tuesday the eighth of
+  December, 2026; 12:00:00 noon, OK? (Y or N) Yes.`, and the banner
+  follows. By boundary 79,000,000 the Listener is idle.
+- `(progn (send terminal-io ':clear-screen) (print-herald) (values))`
+  and Return typed at 80,000,000 leave the Listener holding the banner
+  alone.
+
+The keys, at 20,000 boundaries per key transition, are
+`tests/fixtures/304/listener-checkpoint.events`. Two runs of `lm boot
+--events` with that log and `--boundaries 100000000`, no peer, as
+`tools/build-listener-checkpoint` runs them, saved byte-identical state
+images (23,313,408 bytes, SHA-256
+`b6171807d687cc048941921c1360aa4c4abb25b85a7d8a3b809188a9d862800f`) and
+screens (SHA-256
+`209c8a3fe5b998b594b704751ce9fc9922f623ad4d2a55680d28c432a6c09454`),
+with `lm` built at commit `ed32dc4e`, unmodified and without `--site`. The screen shows the
+banner, black on white, in an idle `Lisp Machine One` Listener; the
+who-line reads `12/08/26 12:00:37`.
 
 ## Not confirmed
 
-- That the host table and the location list in the band equal `amssite`'s
-  `site/hosts.text` and `site/lmlocs.lisp` in every entry. Every value
-  read above agrees. Printing `si:machine-location-alist` and the band's
-  hosts and comparing them would settle it.
-- The summer display (result 3).
 - What `load-patches` and `make-system` do once `/sys/` and `/ams/site/`
   are served: no session ran with those paths in the pack.
 - Whether the band has the `AMS-Specific` system, whose patches
   `amssite` `site/ams-specific.system` 7 puts under `SYS: AMS; PATCH;`,
-  that is `/ams/patch/`. The herald does not list it.
-- That the band was built from the `sys` check-in (result 7): the
-  versions `si:get-system-version` returns in the band, and for a sample
-  of its files the source file the compiler recorded, compared with the
-  tree, would settle it.
-- Whether the booted band shows black on white and tracks the mouse at
-  every frame without `SETUP-CPT` typed, as System 100's does not.
+  that is `/ams/patch/`. The herald does not list it, and
+  `si:patch-systems-list` holds only `System` and `ZWEI` (result 8).
+- That the band's compiled code is the compilation of the check-in's
+  files: result 8 shows the files and definitions the band records
+  agree with the check-in's unversioned files, and no build record
+  ties the two.
+- The summer display in the weeks the band's rule and the European one
+  differ (result 10) was derived, not run.
+- The mouse at every frame is read from the TV mode bits (result 11);
+  no mouse was moved on this band.
 - The reference simulator was not run on this disk; every observation
   here is T0's.

@@ -141,6 +141,39 @@ closing is the browser's own, shown only after the user interacted with
 the page and mostly not on phones. A machine whose disk's changes are kept
 in memory only cannot be paused or suspended.
 
+## System 304
+
+Observed on T0 only (profiles/304/evidence/site.md); the reference has
+not run this disk.
+
+**Display.** The System 304 band sets TV mode bits 3 and 2 during its
+boot, so a cold boot is black on white with the frame interrupt enabled
+before anything is typed, and `(si:setup-cpt)` is not needed (result
+11). With the Chaosnet peer attached the boot does not ask for the date
+and its Listener shows the banner and the Listener's two lines on its
+package and readtable, so nothing but the login is typed after a cold
+boot. Only the shipped checkpoint holds the banner alone.
+
+**Summer time.** The band keeps the USA's daylight saving rule
+(`sys` `io1/time.lisp` 220-238) with the site's zone of one hour east. In July
+it shows UT+2, Central European summer time. From the last Sunday in
+March to the first Sunday in April it shows UT+1, an hour behind
+Central European summer time, and on the last Sunday in October it returns to
+UT+1 at 00:00 UT instead of 01:00 (result 10). The peer sends UT and
+does not correct the display.
+
+**The checkpoint's clock.** The Listener checkpoint is built with no
+peer, so its time of day is the date its event log types,
+`2026-12-08 12:00` local time (11:00 UT), plus its seconds of virtual
+time, as System 100's is (design.md 11.2); a cold boot with the peer
+gives the current time.
+
+**Versions.** The source archive's files are the ones the band records:
+every source file of System 304.0 and ZWEI 130.0 the band records is an
+unversioned file of the archive, and the definitions sampled are the
+archive's (result 8). The band records no file versions, and no build
+record ties the band to the check-in.
+
 ## Microloads other than the release's
 
 The microload record (engine 3.6), and with it the macroinstruction
