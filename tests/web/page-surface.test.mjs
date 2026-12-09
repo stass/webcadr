@@ -29,7 +29,9 @@ import { WORLD_KEY } from "../../web/worlds.ts";
 import { TOUR, typedText } from "../../web/tour.ts";
 import { DEMOS, runNotice } from "../../web/demos.ts";
 import { AssetError } from "../../web/assets.ts";
-import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, TEST_HOOK_GLOBAL,
+import { sharedRun } from "../../web/share.ts";
+import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, SHARED_RESET_QUESTION,
+  TEST_HOOK_GLOBAL,
   testHookWanted } from "../../web/page.ts";
 import { DISK_MAX_BYTES, LINE_WORDS, SCREEN_HEIGHT, SCREEN_WIDTH } from "../../web/protocol.ts";
 import { Screen } from "../../web/screen.ts";
@@ -69,6 +71,15 @@ class FakeElement extends EventTarget {
     return force;
   }
   contains(other) { return other === this; }
+  /* A dialog's: close fires close, as a form's button or Escape does. */
+  open = false;
+  returnValue = "";
+  showModal() { this.open = true; }
+  close(value = this.returnValue) {
+    this.open = false;
+    this.returnValue = value;
+    this.dispatchEvent(new Event("close"));
+  }
   focus() {}
   blur() {}
   setPointerCapture() {}
@@ -387,7 +398,7 @@ test("notices past the kept count drop the oldest and say how many", () => {
 const file = (name, size) => ({ name, size, arrayBuffer: async () => new ArrayBuffer(size) });
 
 const RELEASE_START = { type: "start", disk: { kind: "release", world: "100" }, stepLimit: 0, offerT1: true, coldBoot: false,
-  discard: false };
+  discard: false, unsaved: false };
 
 test("a ready page starts the release disk at once in a new worker, resuming what applies, and enables the restarts", async () => {
   const p = fakePage();
@@ -464,6 +475,82 @@ test("Cold boot asks first, then boots the running machine's disk from power-on 
   assert.equal(cold.disk.bytes.byteLength, 1024);
   assert.notEqual(cold.disk.bytes, picked.disk.bytes, "the file is read again for the cold boot");
   assert.equal(p.workers.length, 5);
+});
+
+test("a shared link's session starts unsaved; Reset and Cold boot keep it so and discard nothing; a World choice saves again",
+  async () => {
+    const p = fakePage();
+    p.page.ready("304", { unsaved: true });
+    await settle();
+    const shared = { ...RELEASE_START, disk: { kind: "release", world: "304" }, unsaved: true };
+    assert.deepEqual(p.posted, [shared]);
+    p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: false, world: "304" });
+    await p.page.reset();
+    assert.deepEqual(p.questions, [SHARED_RESET_QUESTION], "Reset says the saved session stays");
+    await p.page.coldBoot();
+    assert.deepEqual(p.posted.slice(1), [shared, { ...shared, coldBoot: true }], "neither discards nor saves");
+    await p.page.bootWorld("100");
+    await p.page.reset();
+    assert.deepEqual(p.posted.slice(3), [RELEASE_START, { ...RELEASE_START, discard: true }]);
+    assert.equal(p.questions.at(-1), RESET_QUESTION);
+  });
+
+/* A ready page whose machine runs from the shipped Listener checkpoint, its login typed; at(icount) is a status. */
+async function loggedIn() {
+  const p = fakePage();
+  p.page.ready("100");
+  await settle();
+  p.fromWorker({ type: "started", from: "listener", peer: true, note: "", checkpoints: false, world: "100" });
+  const at = (icount) => p.fromWorker({ type: "status", status: { ...status, icount } });
+  at(0n);
+  at(FIRST_AFTER);
+  return { ...p, at };
+}
+
+test("a shared link's short form is typed after the login", async () => {
+  const p = await loggedIn();
+  await p.page.runShared(sharedRun("(+ 1 2)"));
+  p.at(FIRST_AFTER + SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)", "(+ 1 2)"]);
+});
+
+test("a shared link's long code is uploaded as shared.lisp, and its LOAD is typed only once the worker took it", async () => {
+  const code = `(defun f (x) (* x x))\n${"(print (f 3))\n".repeat(30)}`;
+  const run = sharedRun(code);
+  const p = await loggedIn();
+  const running = p.page.runShared(run);
+  await settle();
+  const upload = p.posted.find((message) => message.type === "upload");
+  assert.equal(upload.name, "shared.lisp");
+  assert.equal(new TextDecoder().decode(upload.bytes), `${code.trim()}\n`);
+  assert.equal(run.bytes.byteLength, upload.bytes.byteLength, "the run keeps its bytes: a copy is transferred");
+  p.at(FIRST_AFTER + SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)"], "nothing typed before the upload is answered");
+  p.fromWorker({ type: "uploaded", name: "shared.lisp", refused: null });
+  await running;
+  for (let i = 2n; i < 5n; i++) p.at(FIRST_AFTER + i * SPACING);
+  assert.equal(p.typed.slice(1).join(""), '(load "OZ: //upload//shared.lisp")');
+  /* Another upload of that name, the user's or a second Run, is refused, and its LOAD is not typed. */
+  await p.page.runShared(run);
+  assert.deepEqual(p.notices().slice(-2), ["upload shared.lisp refused: a file of that name, ignoring case, is uploaded already",
+    "the shared code was not run: its file was not uploaded"]);
+  for (let i = 5n; i < 8n; i++) p.at(FIRST_AFTER + i * SPACING);
+  assert.equal(p.typed.slice(1).join(""), '(load "OZ: //upload//shared.lisp")');
+});
+
+test("a shared link's code is not typed when its upload is refused or the machine is not running", async () => {
+  const p = await loggedIn();
+  const running = p.page.runShared(sharedRun("(print 1)\n(print 2)"));
+  await settle();
+  p.fromWorker({ type: "uploaded", name: "shared.lisp", refused: "the store is full" });
+  await running;
+  p.at(FIRST_AFTER + 5n * SPACING);
+  assert.deepEqual(p.typed, ["(login 'lispm)"]);
+  assert.deepEqual(p.notices().slice(-2), ["upload shared.lisp refused: the store is full",
+    "the shared code was not run: its file was not uploaded"]);
+  const q = fakePage();
+  await q.page.runShared(sharedRun("(+ 1 2)"));
+  assert.deepEqual(q.notices(), ["the shared code was not run: the machine is not running"]);
 });
 
 test("the run light is dark until the machine runs, lit while it runs and red once the page fails", async () => {
@@ -738,7 +825,7 @@ test("before any module runs the early handler shows a failure, and it stands do
 });
 
 /* The globals the loads below replace, restored once the file's tests end. */
-const GLOBALS = ["document", "window", "addEventListener", "location", "requestAnimationFrame", "ResizeObserver", "matchMedia",
+const GLOBALS = ["document", "window", "addEventListener", "location", "history", "requestAnimationFrame", "ResizeObserver", "matchMedia",
   "devicePixelRatio", "ImageData", "Worker", "self", "reportError", "MessageChannel"];
 const saved = Object.fromEntries(GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
 after(() => {
@@ -873,7 +960,7 @@ const PAGE_IDS = [...readFileSync(new URL("../../web/index.html", import.meta.ur
  * Answers the globals for inspection.
  */
 let loads = 0;
-async function loadMain({ search = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
+async function loadMain({ search = "", hash = "", context = { putImageData() {}, drawImage() {} }, stored = [] } = {}) {
   const elements = Object.fromEntries(PAGE_IDS.map((id) => [id, new FakeElement()]));
   elements.screen.getContext = () => context;
   const document = Object.assign(new EventTarget(), {
@@ -887,11 +974,13 @@ async function loadMain({ search = "", context = { putImageData() {}, drawImage(
   const window = new EventTarget();
   const workers = [];
   const kept = new Map(stored);
+  const replaced = [];
   const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
   Object.assign(globalThis, {
     document, window,
     addEventListener: window.addEventListener.bind(window),
-    location: { search, href: `http://127.0.0.1:8000/index.html${search}` },
+    location: { search, hash, origin: "http://127.0.0.1:8000", pathname: "/index.html", href: `http://127.0.0.1:8000/index.html${search}${hash}` },
+    history: { state: null, replaceState: (state, unused, url) => replaced.push(url) },
     confirm: () => true,
     localStorage: storage,
     requestAnimationFrame: () => 0, devicePixelRatio: 1,
@@ -908,7 +997,7 @@ async function loadMain({ search = "", context = { putImageData() {}, drawImage(
   });
   await import(`../../web/main.ts?load=${++loads}`);
 
-  return { elements, window, workers, kept };
+  return { elements, window, workers, kept, replaced };
 }
 
 /* The elements under element, depth first. */
@@ -1005,6 +1094,56 @@ test("the World picker lists the manifest's worlds and starts the stored one; a 
   absent.workers[0].onmessage(started(null));
   assert.deepEqual([absent.elements["help-body"].hidden, absent.elements["demos-link"].hidden], [true, true]);
   assert.equal(absent.elements["badge-world"].textContent, "/ disk image");
+});
+
+test("a shared link starts its system unsaved, leaves the address and offers its code, as text, to Run once running",
+  async () => {
+    const { elements, workers, kept, replaced } = await loadMain({ hash: "#run=(%2B%201%202)&system=304",
+      stored: [[WORLD_KEY, "100"]] });
+    await settle();
+    assert.deepEqual(replaced, ["/index.html"], "the fragment is taken off the address");
+    assert.deepEqual(workers[0].posted, [{ ...RELEASE_START, disk: { kind: "release", world: "304" }, unsaved: true }]);
+    assert.equal(kept.get(WORLD_KEY), "100", "the link's system is not kept as the user's choice");
+    assert.equal(elements.world.value, "304");
+    assert.equal(elements.shared.open, true);
+    assert.equal(elements["shared-code"].textContent, "(+ 1 2)");
+    assert.equal(elements["shared-run"].disabled, true, "no Run before the machine runs");
+    workers[0].onmessage({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: false, world: "304" } });
+    assert.equal(elements["shared-run"].disabled, false);
+    elements.shared.close("cancel");
+    await settle();
+    assert.ok(workers[0].terminated, "Cancel ends the link's machine");
+    assert.deepEqual(workers[1].posted, [RELEASE_START], "and starts the user's own session on the stored system");
+    assert.equal(elements.world.value, "100");
+  });
+
+test("a refused shared link says why, offers no Run and starts the user's own session; a panel's fragment stays", async () => {
+  const { elements, workers, replaced } = await loadMain({ hash: "#run=(print%20%22%C3%A9%22)" });
+  await settle();
+  assert.deepEqual(replaced, ["/index.html"]);
+  assert.deepEqual(workers[0].posted, [RELEASE_START]);
+  assert.equal(elements.shared.open, true);
+  assert.match(elements["shared-intro"].textContent, /cannot type: \u00e9 \(U\+00E9\)/);
+  assert.equal(elements["shared-code"].textContent, '(print "\u00e9")', "shown as text");
+  assert.equal(elements["shared-run"].hidden, true);
+  const panel = await loadMain({ hash: "#help" });
+  assert.deepEqual([panel.replaced, panel.elements.shared.open], [[], false]);
+});
+
+test("Share makes a link for the running system from the code written, and says why it makes none", async () => {
+  const { elements } = await loadMain({ search: "?tier=0" });
+  elements["share-open"].onclick();
+  assert.equal(elements.share.open, true);
+  assert.equal(elements["share-system"].value, "100");
+  elements["share-code"].value = "(+ 1 2)\r\n";
+  elements["share-system"].value = "304";
+  elements["share-copy"].onclick();
+  assert.equal(elements["share-link"].value, "http://127.0.0.1:8000/index.html#run=(%2B%201%202)%0A&system=304",
+    "the page's address without the sharer's query");
+  elements["share-code"].value = "(print '\u03bb)";
+  elements["share-copy"].onclick();
+  assert.equal(elements["share-link"].value, "");
+  assert.match(elements["share-said"].textContent, /^No link: the code holds characters .*\u03bb \(U\+03BB\)\.$/);
 });
 
 /* A page whose machine runs on a saved disk, the session's saves possible. */

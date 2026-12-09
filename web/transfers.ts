@@ -63,7 +63,7 @@ export class Transfers {
   private readonly uploaded = new Set<string>();
   private uploadedBytes = 0;
   /* The uploads in order: each waits for the one before it to be answered. */
-  private uploads: Promise<void> = Promise.resolve();
+  private uploads: Promise<unknown> = Promise.resolve();
   private uploadAnswer: ((refused: string | null) => void) | null = null;
   /* The downloads that await the question, in order; the one being asked; those whose bytes are wanted. */
   private readonly questions: { id: number; name: string; size: number }[] = [];
@@ -78,12 +78,18 @@ export class Transfers {
     this.host = host;
   }
 
-  /* Takes the user's files, each after the ones before it; resolves once every one is answered. */
-  upload(files: Iterable<UserFile>): Promise<void> {
-    for (const file of files)
-      this.uploads = this.uploads.then(() => this.uploadOne(file))
-        .catch((error) => this.host.notice(`upload ${file.name} refused: ${String(error)}`));
-    return this.uploads;
+  /*
+   * Takes the user's files, each after the ones before it; resolves once
+   * every one is answered, with whether each, in order, is in the upload
+   * store. One whose machine ended first never resolves.
+   */
+  upload(files: Iterable<UserFile>): Promise<boolean[]> {
+    const taken = [...files].map((file) => (this.uploads = this.uploads.then(() => this.uploadOne(file))
+      .catch((error) => {
+        this.host.notice(`upload ${file.name} refused: ${String(error)}`);
+        return false;
+      })));
+    return Promise.all(taken);
   }
 
   /* Why the page refuses file before reading it, or null. */
@@ -135,24 +141,29 @@ export class Transfers {
     this.host.notice(`download ${asked.name}, ${asked.size.toLocaleString("en-US")} bytes, handed to the browser's save`);
   }
 
-  private async uploadOne(file: UserFile): Promise<void> {
-    const refused = this.refusal(file);
-    if (refused !== null) return this.host.notice(`upload ${file.name} refused: ${refused}`);
+  /* Uploads file; answers whether it is in the upload store. */
+  private async uploadOne(file: UserFile): Promise<boolean> {
+    const refused = (why: string) => {
+      this.host.notice(`upload ${file.name} refused: ${why}`);
+      return false;
+    };
+    const problem = this.refusal(file);
+    if (problem !== null) return refused(problem);
     let bytes: ArrayBuffer;
     try {
       bytes = await file.arrayBuffer();
     } catch (error) {
-      return this.host.notice(`upload ${file.name} refused: the browser did not read it (${String(error)})`);
+      return refused(`the browser did not read it (${String(error)})`);
     }
-    if (bytes.byteLength !== file.size)
-      return this.host.notice(`upload ${file.name} refused: reading it gave ${bytes.byteLength} bytes, not ${file.size}`);
+    if (bytes.byteLength !== file.size) return refused(`reading it gave ${bytes.byteLength} bytes, not ${file.size}`);
     const answered = new Promise<string | null>((resolve) => (this.uploadAnswer = resolve));
     this.host.post({ type: "upload", name: file.name, bytes }, [bytes]);
     const answer = await answered;
-    if (answer !== null) return this.host.notice(`upload ${file.name} refused: ${answer}`);
+    if (answer !== null) return refused(answer);
     this.uploaded.add(folded(file.name));
     this.uploadedBytes += file.size;
     this.host.notice(`upload ${file.name}, ${file.size.toLocaleString("en-US")} bytes, is /upload/${file.name} on the file server`);
+    return true;
   }
 
   private async askNext(): Promise<void> {

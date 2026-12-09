@@ -41,6 +41,7 @@ import { Screen, type RowSpan } from "./screen.ts";
 import { type PersistenceManager, requestPersistence } from "./storage.ts";
 import { Transfers, type UserFile } from "./transfers.ts";
 import { PacedTyping } from "./typing.ts";
+import type { SharedRun } from "./share.ts";
 
 /* The notices the page keeps; older ones are dropped, and the list's title says how many. */
 export const NOTICES_KEPT = 50;
@@ -53,6 +54,10 @@ export const EXPORT_NAME = "webcadr-disk.img";
 
 /* What Reset asks before the page starts a fresh machine on the running disk, its saved session and changes discarded. */
 export const RESET_QUESTION = "Discard your saved session and disk changes and start a fresh machine?";
+
+/* What Reset asks in a shared link's session (web/share.ts), which has nothing saved to discard. */
+export const SHARED_RESET_QUESTION = "Start a fresh machine? Like this shared link's session it saves nothing, and your " +
+  "saved session stays as it is; the link's code does not run again.";
 
 /* What Cold boot asks before the page boots the disk from power-on, its saved changes kept. */
 export const COLD_BOOT_QUESTION = "Boot your disk from power-on? This takes about a minute; the screen starts white on " +
@@ -229,9 +234,9 @@ function isStopReport(value: unknown): value is StopReport {
 const release = (world: string) => async (): Promise<DiskChoice> => ({ kind: "release", world });
 
 /* What a start asks of the worker beside its disk (web/protocol.ts StartMessage). */
-type StartOptions = Pick<StartMessage, "coldBoot" | "discard">;
+type StartOptions = Pick<StartMessage, "coldBoot" | "discard" | "unsaved">;
 /* The start the page makes by itself: the disk's saved session resumed when one applies, nothing discarded. */
-const RESUME: StartOptions = { coldBoot: false, discard: false };
+const RESUME: StartOptions = { coldBoot: false, discard: false, unsaved: false };
 
 /* Where a machine can start from (web/checkpoint.ts StartPoint). */
 const STARTS: ReadonlySet<unknown> = new Set(["checkpoint", "listener", "power-on"]);
@@ -252,6 +257,12 @@ export class Page {
   private worker: WorkerPort | null = null;
   /* The running machine's disk, read again for Cold boot; every start sets it. */
   private disk: () => Promise<DiskChoice> = release(DEFAULT_WORLD.name);
+  /*
+   * The running machine's session leaves the saved one alone (a shared
+   * link's, web/share.ts): Reset and Cold boot then start unsaved too, and
+   * only a World choice or a picked disk returns to saving.
+   */
+  private unsaved = false;
   /* The running machine's disk is a release disk: only there does the page log in or set up a cold boot. */
   private onRelease = false;
   /* The running machine's disk's world, from its started message; null until then, or for a disk with none. */
@@ -519,13 +530,15 @@ export class Page {
    * The page is wired: it starts the machine on world's release disk at once,
    * from the disk's saved session when one pairs with the saved disk, else
    * from the shipped Listener checkpoint, else from power-on
-   * (web/checkpoint.ts resume; the worker's notice says which). A page
-   * that has already failed starts nothing.
+   * (web/checkpoint.ts resume; the worker's notice says which). Started
+   * unsaved, for a shared link, it starts as on a disk with nothing saved,
+   * from the shipped Listener checkpoint, and saves nothing. A page that
+   * has already failed starts nothing.
    */
-  ready(world: string): void {
+  ready(world: string, { unsaved = false }: { unsaved?: boolean } = {}): void {
     if (this.failure !== null) return;
     for (const button of this.view.restartButtons) button.disabled = false;
-    void this.restart(release(world), RESUME);
+    void this.restart(release(world), { ...RESUME, unsaved });
   }
 
   /*
@@ -551,17 +564,19 @@ export class Page {
    * machine's disk, its saved session and changes discarded first. The
    * release disk then starts from the shipped Listener checkpoint; a picked
    * disk, which has none, from power-on. So Reset also clears a picked
-   * disk's saved overlay that the worker refused.
+   * disk's saved overlay that the worker refused. In a shared link's
+   * session it discards nothing: the fresh machine is unsaved too.
    */
   reset(): Promise<void> {
-    if (!this.view.confirm(RESET_QUESTION)) return Promise.resolve();
-    return this.restart(this.disk, { coldBoot: false, discard: true });
+    const unsaved = this.unsaved;
+    if (!this.view.confirm(unsaved ? SHARED_RESET_QUESTION : RESET_QUESTION)) return Promise.resolve();
+    return this.restart(this.disk, { coldBoot: false, discard: !unsaved, unsaved });
   }
 
   /* The user's Cold boot, once confirmed: the running machine's disk booted from power-on, its saved changes kept. */
   coldBoot(): Promise<void> {
     if (!this.view.confirm(COLD_BOOT_QUESTION)) return Promise.resolve();
-    return this.restart(this.disk, { coldBoot: true, discard: false });
+    return this.restart(this.disk, { coldBoot: true, discard: false, unsaved: this.unsaved });
   }
 
   /*
@@ -608,6 +623,7 @@ export class Page {
       this.view.draw({ top: 0, bottom: SCREEN_HEIGHT });
     }
     this.disk = choose;
+    this.unsaved = options.unsaved;
     return this.start(choose, options);
   }
 
@@ -649,8 +665,28 @@ export class Page {
     this.postDisk({ type: "export" });
   }
 
+  /*
+   * Runs a shared link's code the user agreed to run (web/share.ts): types
+   * it, or uploads its file and, once the worker has taken that upload,
+   * types the form that loads it. Nothing is typed when the machine is not
+   * running or the upload is refused (Transfers says why, a file of that
+   * name uploaded already among the reasons); an upload whose machine ended
+   * first is never answered, so nothing reaches the next machine.
+   */
+  async runShared(run: SharedRun): Promise<void> {
+    const notRun = (why: string) => this.notice(`the shared code was not run: ${why}`);
+    if (this.phase !== "running") return notRun("the machine is not running");
+    if (run.kind === "load") {
+      const bytes = run.bytes;
+      const [taken] = await this.transfers.upload([{ name: run.name, size: bytes.byteLength,
+        arrayBuffer: async () => bytes.slice().buffer }]);
+      if (!taken) return notRun("its file was not uploaded");
+    }
+    this.typeText(run.text);
+  }
+
   /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
-  upload(files: Iterable<UserFile>): Promise<void> {
+  upload(files: Iterable<UserFile>): Promise<boolean[]> {
     return this.transfers.upload(files);
   }
 

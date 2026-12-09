@@ -790,6 +790,21 @@ last checkpoint. Cold boot, confirmed,
 boots the running machine's disk from power-on with its saved changes
 kept. Boot image, under Settings, boots a disk file the user picked.
 
+A shared link (`web/share.ts`; docs/things-to-try.md item 29) carries
+Lisp code in the page address's fragment, `#run=CODE&system=NAME`, the
+code percent-encoded; the browser never sends a fragment to a server,
+and the page reads it once as it loads, takes it off the address and
+sends it nowhere. The page starts the named system (else the stored one)
+unsaved: the worker claims no storage and opens no overlay, so the machine starts as on a disk
+with nothing saved, from the shipped Listener checkpoint, keeps its
+changes in memory and takes no checkpoints, and the user's saved disk and
+session stay as they were; Reset and Cold boot of that session stay
+unsaved and discard nothing. A dialog shows the code as text only, and
+nothing runs until the user presses Run: the page then types, after its
+login, a short one-line list form, as the Demos' Run does, or uploads longer code as
+`shared.lisp` and types its LOAD. Cancel starts the user's own session.
+Code holding a character no Space Cadet key types is refused, naming it.
+
 The worker calls `lm_run` in slices bounded by both the budget and elapsed
 time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. It reads the

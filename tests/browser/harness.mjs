@@ -83,7 +83,8 @@ const LAUNCH = {
  * options of Playwright's launchPersistentContext: a phone's viewport and
  * touch, say; the harness's own launch and confinement settings override
  * any of them), and the page's automatic login only when autoLogin, and the
- * query parameters query adds (such as "&tier=0") after test-hook. offsite
+ * query parameters query adds (such as "&tier=0") after test-hook, and the
+ * address's fragment (such as a shared link's "#run=..."). offsite
  * collects every request to another origin, each aborted; errors collects
  * the page's uncaught errors.
  *
@@ -96,7 +97,7 @@ const LAUNCH = {
  * a private window. A user's browser, like the persistent context, has
  * one.
  */
-export async function openPage(name, origin, contextOptions = {}, { autoLogin = false, query = "" } = {}) {
+export async function openPage(name, origin, contextOptions = {}, { autoLogin = false, query = "", fragment = "" } = {}) {
   const profile = await mkdtemp(join(tmpdir(), `webcadr-${name}-`));
   let proxy;
   let context;
@@ -143,7 +144,7 @@ export async function openPage(name, origin, contextOptions = {}, { autoLogin = 
     const page = context.pages()[0] ?? await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
-    await page.goto(`${origin}/?test-hook${query}`);
+    await page.goto(`${origin}/?test-hook${query}${fragment}`);
     return { page, offsite, errors, close: release };
   } catch (error) {
     /* The error that stopped the opening is the one reported, not a later one from releasing. */

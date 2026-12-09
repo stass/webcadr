@@ -162,6 +162,11 @@ export const TOUR: readonly TourSection[] = [
           t("OZ: /tree/demo/*"), "."],
         see: ["The files of the demo directory, or Dired, a directory editor. Zmacs's file-name prompts also " +
           "complete a partly typed name on OZ."] },
+      { title: "Share a program",
+        steps: ["Click Share in the command bar, write Lisp code, pick the system and click Copy link."],
+        see: ["Whoever opens the link sees the code and runs it with Run, in a fresh session that leaves their saved " +
+          "one alone. A short one-line form is typed, and the Listener prints its value; longer code is loaded from a " +
+          "file, which prints none of its values, so print what you want seen."] },
     ],
   },
 ];

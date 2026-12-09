@@ -309,3 +309,18 @@ for Dired, a directory editor. Zmacs's file-name prompts also complete
 a partly typed name on OZ.
 Source: `docs/chaosnet-peer.md` (directory listing and completion);
 not observed in a run.
+
+### 29. Share a program
+
+Click Share in the command bar, write Lisp code, pick the system and
+click Copy link. Whoever opens the link sees the code in a dialog and
+runs it with Run, once the page has started the system and logged in
+(unless their Settings turn the login off), in a fresh session that leaves their saved one alone (Cancel starts
+their own session instead). A short one-line form such as `(+ 1 2)` is
+typed into the Listener, which prints its value; longer code is
+uploaded as `shared.lisp` and loaded with
+`(load "OZ: //upload//shared.lisp")`, which prints none of its values, so print
+what you want seen. The code is carried in the link's fragment
+(`#run=CODE&system=100`, the code percent-encoded), which the browser
+never sends to a server.
+Source: `web/share.ts`; `tests/browser/share.test.mjs`.

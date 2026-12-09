@@ -71,7 +71,8 @@ test("an upload that breaks a name rule or the entry size is refused unread, wit
 
 test("an upload past the count or the total, or equal to an uploaded name ignoring case, is refused unread", async () => {
   const t = transfersOver();
-  await t.transfers.upload([file("Notes.text", 3), file("a.bin", 16 * MIB), file("b.bin", 16 * MIB), file("c.bin", 16 * MIB), file("NOTES.TEXT", 1)]);
+  assert.deepEqual(await t.transfers.upload([file("Notes.text", 3), file("a.bin", 16 * MIB), file("b.bin", 16 * MIB),
+    file("c.bin", 16 * MIB), file("NOTES.TEXT", 1)]), [true, true, true, true, false], "each file's outcome, in order");
   const duplicate = t.notices.at(-1);
   assert.match(duplicate, /^upload NOTES\.TEXT refused: a file of that name, ignoring case, is uploaded already$/);
   const rest = UPLOAD_TOTAL_MAX - 48 * MIB - 3;

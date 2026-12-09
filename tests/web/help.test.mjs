@@ -31,13 +31,13 @@ const docCode = new Set([...docText.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
 const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
   .filter((part) => typeof part === "object" && "type" in part);
 
-test("the tour has the doc's 28 items, its sections and titles in order", () => {
-  assert.equal(TOUR.flatMap((section) => section.items).length, 28);
+test("the tour has the doc's 29 items, its sections and titles in order", () => {
+  assert.equal(TOUR.flatMap((section) => section.items).length, 29);
   assert.deepEqual(TOUR.map((section) => section.title), docSections.map((section) => section.title));
   assert.deepEqual(TOUR.map((section) => section.items.map((item) => item.title)),
     docSections.map((section) => section.items.map((item) => item.title)));
   assert.deepEqual(docSections.flatMap((section) => section.items.map((item) => item.number)),
-    Array.from({ length: 28 }, (_, i) => i + 1), "the doc numbers its items 1 to 28");
+    Array.from({ length: 29 }, (_, i) => i + 1), "the doc numbers its items 1 to 29");
 });
 
 test("every form Type it types is written in the doc", () => {

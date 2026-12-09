@@ -10,7 +10,8 @@ import { inspect } from "node:util";
 import { checkPageMessage, DISK_MAX_BYTES } from "../../web/protocol.ts";
 
 const start = (more = {}) => ({
-  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, discard: false, offerT1: true, ...more,
+  type: "start", disk: { kind: "user", bytes: new ArrayBuffer(1024) }, stepLimit: 0, coldBoot: false, discard: false, unsaved: false,
+  offerT1: true, ...more,
 });
 const refused = (data, reason) => {
   const checked = checkPageMessage(data);
@@ -28,15 +29,19 @@ test("well-formed messages are accepted with only their own fields", () => {
   assert.equal(checked.message.stepLimit, 5);
   assert.deepEqual(checkPageMessage(start({ disk: { kind: "release", world: "304", bytes: new ArrayBuffer(8) } })),
     { ok: true, message: { type: "start", disk: { kind: "release", world: "304" }, stepLimit: 0, coldBoot: false, discard: false,
-      offerT1: true } });
+      unsaved: false, offerT1: true } });
   for (const world of [undefined, "", 304, "../100", "X".repeat(17)])
     assert.equal(checkPageMessage(start({ disk: { kind: "release", world } })).ok, false, `world ${String(world)}`);
   assert.equal(checkPageMessage(start({ offerT1: false })).message.offerT1, false);
   assert.equal(checkPageMessage(start({ coldBoot: true })).message.coldBoot, true);
   assert.equal(checkPageMessage(start({ discard: true })).message.discard, true);
+  assert.equal(checkPageMessage(start({ unsaved: true })).message.unsaved, true);
 });
 
-test("a start without a boolean cold boot or discard choice is refused", () => {
+test("a start without a boolean cold boot, discard or unsaved choice is refused, as is one both discarding and unsaved", () => {
+  refused(start({ unsaved: undefined }), /unsaved/);
+  refused(start({ unsaved: "no" }), /unsaved/);
+  refused(start({ discard: true, unsaved: true }), /cannot discard/);
   refused(start({ coldBoot: undefined }), /cold boot/);
   refused(start({ coldBoot: 1 }), /cold boot/);
   refused(start({ discard: undefined }), /discard/);

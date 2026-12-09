@@ -14,7 +14,9 @@
 // switch Suspend when hidden, visibilitychange and beforeunload.
 // It takes uploads from the file picker and from files dropped anywhere on
 // the page, and asks each download's question in a modal dialog
-// (web/transfers.ts).
+// (web/transfers.ts). It reads a shared link's fragment once as it loads,
+// shows the link's code and runs it if the user agrees, and makes such
+// links from the Share dialog (web/share.ts).
 // It never runs the core: the worker fetches and
 // runs it, and this module imports nothing that instantiates it
 // (tests/web/page.test.mjs checks the bundle). The page's failure
@@ -35,6 +37,7 @@ import { T1_SHA256, WORLDS } from "./asset-manifest.ts";
 import { chosenWorld, findWorld, sourcesText, TOUR_WORLD, WORLD_KEY } from "./worlds.ts";
 import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
+import { codeProblem, type Fragment, LINK_WARN, normalized, readFragment, SHARED_FILE, shareLink } from "./share.ts";
 import { railFits, screenScale, sizeInForce, storedRendering, storedScreenSize } from "./screen.ts";
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -147,6 +150,15 @@ const typeAndShow = (text: string) => {
   location.hash = "";
   canvas.focus({ preventScroll: true });
 };
+/*
+ * A shared link (web/share.ts): the fragment is read once, here, and taken
+ * off the address at once, so neither a reload nor a bookmark made later
+ * offers it again. A fragment that is no shared link (a panel's) stays.
+ */
+const shared = readFragment(location.hash);
+if (shared.kind !== "none") history.replaceState(history.state, "", location.pathname + location.search);
+const sharedDialog = byId<HTMLDialogElement>("shared");
+const sharedRun = byId<HTMLButtonElement>("shared-run");
 const typeButtons = [
   ...renderHelp(document, byId<HTMLElement>("help-body"), typeAndShow),
   ...renderDemos(document, byId<HTMLElement>("demos-body"), (demo) => {
@@ -156,6 +168,8 @@ const typeButtons = [
   }, typeAndShow),
   /* The Inside view's Type it for (si:gc-on) (web/inside-memory.ts), which the view wires to typeAndShow. */
   byId<HTMLButtonElement>("gc-type"),
+  /* A shared link's Run, enabled while the machine runs, as the panels' buttons are. */
+  sharedRun,
 ];
 
 /*
@@ -165,9 +179,12 @@ const typeButtons = [
  */
 const worldPicker = byId<HTMLSelectElement>("world");
 const pickedWorld = chosenWorld(readSetting(WORLD_KEY));
-worldPicker.replaceChildren(...WORLDS.map((world) =>
-  Object.assign(document.createElement("option"), { value: world.name, textContent: world.title })));
-worldPicker.value = pickedWorld.name;
+/* A shared link that names a system starts it, without keeping it as the user's choice. */
+const startWorld = shared.kind === "run" && shared.system !== null ? chosenWorld(shared.system) : pickedWorld;
+const worldOptions = () => WORLDS.map((world) =>
+  Object.assign(document.createElement("option"), { value: world.name, textContent: world.title }));
+worldPicker.replaceChildren(...worldOptions());
+worldPicker.value = startWorld.name;
 
 /*
  * The page's texts follow the running disk's world, by its image (the
@@ -175,8 +192,10 @@ worldPicker.value = pickedWorld.name;
  * tour and the Demos, which only System 100's disk can follow. Before the
  * first start they name the chosen world.
  */
+let shownWorld = startWorld.name;
 function showWorld(name: string | null): void {
   const world = findWorld(name);
+  if (world !== undefined) shownWorld = world.name;
   const served = world === undefined ? "no system's sources (the disk is no release disk)" : sourcesText(world);
   for (const span of document.querySelectorAll<HTMLElement>(".world-sources")) span.textContent = served;
   byId<HTMLElement>("badge-world").textContent = world === undefined ? "/ disk image" : `/ system ${world.name}`;
@@ -185,7 +204,7 @@ function showWorld(name: string | null): void {
   byId<HTMLElement>("help-elsewhere").hidden = tour;
   byId<HTMLElement>("demos-link").hidden = !tour;
 }
-showWorld(pickedWorld.name);
+showWorld(startWorld.name);
 
 /* Suspend when hidden, the Settings switch: its stored choice, once the user set it, wins over the device's default. */
 const SUSPEND_KEY = "webcadr-suspend-hidden";
@@ -706,9 +725,97 @@ if (context !== null && unscaledContext !== null) {
     void page.upload([...(files ?? [])]);
   });
   wireSession();
-  /* The machine starts by itself, once everything above is wired. */
-  page.ready(pickedWorld.name);
+  /* The machine starts by itself, once everything above is wired: a shared link's in a session that saves nothing. */
+  if (shared.kind === "run") {
+    page.ready(startWorld.name, { unsaved: true });
+    offerShared(shared);
+  } else {
+    page.ready(pickedWorld.name);
+    if (shared.kind === "refused") refuseShared(shared);
+  }
 }
+
+/*
+ * A shared link's dialog (web/index.html #shared), shown once a load, by
+ * offerShared or refuseShared, never both, shows its code as text
+ * only. Run is one of the typeButtons, enabled while the machine runs: it
+ * has the page type or load the code (Page.runShared) and gives the screen
+ * the focus. Cancel, which has the focus, Escape or any other close starts
+ * the user's own session on the stored system instead, as the page does
+ * when opened without the link. A refused link's dialog says why and
+ * offers only Close; the page has started the user's own session.
+ */
+function showShared(intro: string, code: string | null, note: string): void {
+  byId<HTMLElement>("shared-intro").textContent = intro;
+  const shown = byId<HTMLElement>("shared-code");
+  shown.textContent = code ?? "";
+  shown.hidden = code === null;
+  byId<HTMLElement>("shared-note").textContent = note;
+  sharedDialog.returnValue = "";
+  sharedDialog.showModal();
+}
+function offerShared(link: Extract<Fragment, { kind: "run" }>): void {
+  sharedDialog.addEventListener("close", () => {
+    if (sharedDialog.returnValue === "run") {
+      canvas.focus({ preventScroll: true });
+      return void page.runShared(link.run);
+    }
+    page.notice("the shared code was not run; the page starts your own session");
+    worldPicker.value = pickedWorld.name;
+    void page.bootWorld(pickedWorld.name);
+  }, { once: true });
+  const how = link.run.kind === "type" ? "types it into the Listener, which prints its value" :
+    `uploads it as ${SHARED_FILE} and types ${link.run.text}, which shows only what the code prints`;
+  const lines = link.code.trimEnd().split("\n").length;
+  showShared(`This link will run the following Lisp code (${lines} ${lines === 1 ? "line" : "lines"}, ` +
+    `${link.code.length.toLocaleString("en-US")} characters):`, link.code,
+    `Run is ready once the machine is running: after the page's login, the page ${how}. It runs in a fresh ` +
+    "session that leaves your saved one as it is; Cancel starts your own session instead.");
+}
+function refuseShared(link: Extract<Fragment, { kind: "refused" }>): void {
+  sharedRun.hidden = true;
+  byId<HTMLButtonElement>("shared-cancel").textContent = "Close";
+  showShared(`The page will not run this link's code: ${link.reason}.`, link.code, "");
+}
+
+/*
+ * Share (web/index.html #share) makes a shared link (web/share.ts) from
+ * the code the user writes, for the system chosen, at first the running
+ * one. Copy link checks the code, shows the link and puts it on the
+ * clipboard where the browser lets the page, warning of a long one.
+ */
+const shareDialog = byId<HTMLDialogElement>("share");
+const shareCode = byId<HTMLTextAreaElement>("share-code");
+const shareSystem = byId<HTMLSelectElement>("share-system");
+const shareLinkShown = byId<HTMLInputElement>("share-link");
+const shareSaid = byId<HTMLElement>("share-said");
+shareSystem.replaceChildren(...worldOptions());
+byId<HTMLButtonElement>("share-open").onclick = () => {
+  shareSystem.value = shownWorld;
+  shareLinkShown.value = "";
+  shareSaid.textContent = "";
+  shareDialog.showModal();
+};
+byId<HTMLButtonElement>("share-copy").onclick = () => {
+  const code = normalized(shareCode.value);
+  const problem = codeProblem(code);
+  shareLinkShown.value = "";
+  if (problem !== null) {
+    shareSaid.textContent = `No link: ${problem}.`;
+    return;
+  }
+  /* The page's own address, without the sharer's query (a test hook, a tier) or fragment. */
+  const link = shareLink(location.origin + location.pathname, code, shareSystem.value);
+  shareLinkShown.value = link;
+  const long = link.length <= LINK_WARN ? "" : ` The link is ${link.length.toLocaleString("en-US")} characters ` +
+    `long: some mail and chat programs cut links longer than ${LINK_WARN.toLocaleString("en-US")}.`;
+  const said = (text: string) => { shareSaid.textContent = text + long; };
+  /* Undefined where the page is not a secure context (plain HTTP away from this computer). */
+  const clipboard: Clipboard | undefined = navigator.clipboard;
+  if (clipboard === undefined) return said("Copy the link above: the browser gives this page no clipboard.");
+  clipboard.writeText(link).then(() => said("Copied."),
+    (error: unknown) => said(`Copy the link above: the browser did not let the page copy it (${String(error)}).`));
+};
 
 /*
  * The session (web/autosuspend.ts, owned by the page) wired to the

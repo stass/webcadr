@@ -165,7 +165,7 @@ dialog button {
 #advanced button:hover:enabled,
 #advanced .item:hover,
 #menu #keys[aria-expanded="true"],
-dialog button:hover {
+dialog button:hover:enabled {
   background: var(--ink);
   color: var(--paper);
 }
@@ -306,6 +306,24 @@ dialog::backdrop { background: rgba(60, 54, 40, 0.3); }
 dialog form { padding: 14px 16px 14px; }
 dialog p { margin: 0 0 14px; }
 dialog button { margin-right: 6px; }
+dialog button:disabled { opacity: 0.45; cursor: default; }
+/* A shared link's code, as text, and the Share dialog's fields. */
+dialog .shared-code {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 16em;
+  margin: 4px 0 14px;
+  padding: 6px 8px;
+  overflow: auto;
+  font: 12px/1.4 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+dialog pre.shared-code[hidden] { display: none; }
 
 /* ---- The monitor ---- */
 

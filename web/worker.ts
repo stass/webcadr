@@ -10,7 +10,7 @@
 // or takes the disk file the page read.
 //
 // It keeps the disk's writes in the origin's storage (design.md 10.2,
-// web/block-store.ts). As it loads it claims the storage under a Web Lock
+// web/block-store.ts). A start that saves claims the storage under a Web Lock
 // (web/storage.ts claimStorage), held while the worker lives, so a second
 // tab learns before it touches storage that its changes stay in memory.
 // The saved overlay is applied to the disk before the core starts; the
@@ -20,7 +20,11 @@
 // disk's changes are saved. A start the page marks discard (the user's
 // Reset) removes the disk's saved overlay, its checkpoints with it, before
 // the overlay is opened; the page ends a machine by terminating its
-// worker, which releases the lock, and starts the next in a new one.
+// worker, which releases the lock, and starts the next in a new one. A
+// start the page marks unsaved (a shared link's session, web/share.ts)
+// opens no overlay: the machine starts as on a disk with nothing saved,
+// keeps its changes in memory and takes no checkpoints, so the saved disk
+// and session stay as they were; its worker never claims the lock.
 //
 // The machine starts from a checkpoint when one applies (web/checkpoint.ts
 // resume): the one saved with the disk's overlay, or for the release disk
@@ -131,19 +135,26 @@ async function fetchModule(): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/* The origin's storage, claimed as the worker loads; a session that has none says so at once. */
-const claimed = claimStorage(navigator.locks, OVERLAY_LOCK, opfsRoot);
-void claimed.then((claim) => {
-  if (claim.root === null) storageState(false, memoryOnly(claim.reason));
+/*
+ * The origin's storage, claimed by the first start that saves, which says
+ * so at once when the session has none. An unsaved start (a shared
+ * link's) never claims it, so it holds no lock that the user's own tab,
+ * opened meanwhile, would wait for and lose.
+ */
+let claimed: Promise<StorageClaim> | undefined;
+const claim = (): Promise<StorageClaim> => claimed ??= claimStorage(navigator.locks, OVERLAY_LOCK, opfsRoot).then((got) => {
+  if (got.root === null) storageState(false, memoryOnly(got.reason));
+  return got;
 });
+const UNCLAIMED: StorageClaim = { root: null, reason: "the session is unsaved" };
 
 /*
  * Storage work runs one task at a time, in the order the page asked for
  * it: the start, from fetching its images until its machine runs.
  */
 let storageTurn: Promise<void> = Promise.resolve();
-function withStorage(task: (claim: StorageClaim) => Promise<void>): void {
-  storageTurn = storageTurn.then(() => claimed).then(task)
+function withStorage(task: (claim: StorageClaim) => Promise<void>, { unsaved }: { unsaved: boolean }): void {
+  storageTurn = storageTurn.then(() => (unsaved ? UNCLAIMED : claim())).then(task)
     .catch((error: unknown) => notice(`a storage task failed: ${String(error)}`));
 }
 
@@ -197,6 +208,10 @@ async function openSavedDisk(claim: StorageClaim, images: BootImages): Promise<B
   }
 }
 
+/* The storage line of an unsaved start. */
+const UNSAVED_TEXT = memoryOnly("this shared link's session leaves your saved session as it was, " +
+  "and reloading the page returns to it");
+
 async function start(message: StartMessage, claim: StorageClaim): Promise<void> {
   let store: BlockStore | undefined;
   try {
@@ -213,7 +228,8 @@ async function start(message: StartMessage, claim: StorageClaim): Promise<void> 
     const index = early ?? (world === undefined ? undefined : openPack(world));
     await pruneCache(assets);
     if (message.discard) await discardSaved(claim, images.overlay);
-    store = await openSavedDisk(claim, images);
+    if (message.unsaved) storageState(false, UNSAVED_TEXT);
+    else store = await openSavedDisk(claim, images);
     const core = await createInteractive(await fetchModule(), images.prom, images.disk, store?.generation,
       (memory) => downloads.imports(memory));
     const slots = store !== undefined && claim.root !== null
@@ -403,7 +419,7 @@ scope.onmessage = (event: MessageEvent) => {
         notice("message refused: the worker holds one machine");
       } else {
         startAccepted = true;
-        withStorage((claim) => start(message, claim));
+        withStorage((claim) => start(message, claim), message);
       }
       return;
     case "hidden":

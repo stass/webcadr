@@ -39,6 +39,7 @@
     <div class="group">
       <label class="item" title="Files for the guest to read from the file server, at /upload/NAME; a file can also be dropped on the page">Upload<input id="upload" type="file" multiple></label>
       <button id="export" disabled title="Download the disk as a disk image file, as if the machine were powered off now">Export</button>
+      <button id="share-open" title="Make a link that runs Lisp code on this page, once whoever opens it agrees">Share</button>
     </div>
     <div class="group">
       <button id="reset" disabled title="Discard your saved session and the disk's changes kept in this browser, and start a fresh machine from the shipped Listener checkpoint">Reset</button>
@@ -429,6 +430,34 @@
     <button value="save">Save</button>
     <button value="discard" autofocus>Discard</button>
     <button value="refuse" title="Discard this file and refuse every later download this session">Refuse further downloads</button>
+  </form>
+</dialog>
+<!-- A shared link's code, shown as text only before it runs (web/share.ts; web/main.ts offerShared). -->
+<dialog id="shared" class="window" aria-labelledby="shared-title">
+  <h2 id="shared-title" class="label">Shared Lisp code</h2>
+  <form method="dialog">
+    <p id="shared-intro"></p>
+    <pre id="shared-code" class="shared-code"></pre>
+    <p id="shared-note"></p>
+    <button id="shared-run" value="run" disabled>Run</button>
+    <button id="shared-cancel" value="cancel" autofocus>Cancel</button>
+  </form>
+</dialog>
+<!-- Share: makes a shared link from the code written here (web/main.ts). -->
+<dialog id="share" class="window" aria-labelledby="share-title">
+  <h2 id="share-title" class="label">Share Lisp code</h2>
+  <form method="dialog">
+    <p>Whoever opens the link sees the code and runs it if they agree, once the page has started the system
+      (and logged in, unless their Settings turn that off), in a fresh session that leaves their saved one alone. A short one-line form is typed into the
+      Listener, which prints its value; other code is loaded from a file, which prints none of its values, so print what
+      you want seen.</p>
+    <p><label for="share-code">Lisp code</label>
+      <textarea id="share-code" class="shared-code" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></p>
+    <p><label>System <select id="share-system"></select></label></p>
+    <p><input id="share-link" class="shared-code" readonly aria-label="The link"></p>
+    <p id="share-said" role="status"></p>
+    <button id="share-copy" type="button">Copy link</button>
+    <button value="close">Close</button>
   </form>
 </dialog>
 </body>
