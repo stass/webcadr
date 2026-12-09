@@ -79,10 +79,31 @@ class TestCheckinArchive < Minitest::Test
     assert_raises(ArchiveError) { read(entry("t/../up", type: "5")) }
   end
 
-  def test_read_refuses_a_nul_or_another_control_character_in_a_name
-    ["t/a\0b", "t/a\nb", "t/a\eb", "t/a\x7fb"].each do |name|
+  def test_read_refuses_a_nul_in_a_name
+    ["t/a\0b", "t/\0", "\0t/a"].each do |name|
       assert_raises(ArchiveError, name.dump) { read(pax("path=#{name}\n"), entry("t/a", body: "x")) }
     end
+  end
+
+  # ITS names quote with ^V (0x16), and System 304 has files so named.
+  def test_a_name_with_another_control_character_is_kept_byte_for_byte
+    quoted = "t/doc/\x16.compl.prelud"
+    other = "t/patch/band\x16.win\x01\e\x7f.lisp"
+    members, = read(entry(quoted, body: "q"), pax("path=#{other}\n"), entry("t/a", body: "o"))
+
+    assert_equal ["doc/\x16.compl.prelud".b, "patch/band\x16.win\x01\e\x7f.lisp".b], members.map(&:name)
+    assert_equal [["doc/\x16.compl.prelud".b, "q"], ["patch/band\x16.win\x01\e\x7f.lisp".b, "o"]],
+                 listing(written(members)).map { [_1.first.b, _1.last] }
+  end
+
+  def test_a_refusal_prints_a_name_with_a_control_character_escaped
+    ["/t/\x16a", "u/\x16a", "t/\x16/../a"].each do |name|
+      message = assert_raises(ArchiveError, name.dump) { read(entry(name, body: "x")) }.message
+      assert_includes message, '\x16', name.dump
+      refute_match(/[\x00-\x1f\x7f]/n, message.b, name.dump)
+    end
+    message = assert_raises(ArchiveError) { read(entry("t/a\x16\e", body: "x"), entry("t/a\x16\e", body: "y")).then { written(_1.first) } }.message
+    refute_match(/[\x00-\x1f\x7f]/n, message.b)
   end
 
   def test_read_refuses_a_pax_header_with_other_records

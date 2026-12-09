@@ -52,8 +52,9 @@ module LM
     # long name, with one path record and nothing else.
     MAX_PAX = 64 * 1024
     PAX_RECORD = /\A([1-9][0-9]*) path=(.*)\n\z/mn
-    # A byte no name may hold: a control character, NUL included.
-    CONTROL = /[\x00-\x1f\x7f]/n
+    # The one byte no name may hold. Other control characters are kept (ITS
+    # names quote with ^V, 0x16) and every message prints a name escaped.
+    NUL = "\0"
     FILE_TYPES = ["0", "\0"].freeze
     DIRECTORY_TYPE = "5"
     PAX_TYPE = "x"
@@ -106,10 +107,9 @@ module LM
     # The regular files of the tar io (a check-in as `fossil tarball` writes
     # it, every name under the directory top), named relative to top, and
     # what is left of allowance. Fails on any other kind of entry; on a name
-    # that is absolute, has an empty, "." or ".." component or a control
-    # character (NUL included), or lies outside top; once the entries pass
-    # allowance; and unless the tar ends in zero blocks, at most a record of
-    # them, and then the end of io.
+    # that is absolute, has an empty, "." or ".." component or a NUL, or
+    # lies outside top; once the entries pass allowance; and unless the tar
+    # ends in zero blocks, at most a record of them, and then the end of io.
     def read(io, top:, allowance:)
       members = []
       pax_name = nil
@@ -246,11 +246,11 @@ module LM
       value
     end
 
-    # name relative to top: nil for top itself. Fails on a control
-    # character, an absolute name, an empty, "." or ".." component, or a
-    # name outside top.
+    # name relative to top: nil for top itself. Fails on a NUL, an
+    # absolute name, an empty, "." or ".." component, or a name outside
+    # top.
     private_class_method def relative(name, top:)
-      raise ArchiveError, "#{name.dump}: a name holds a control character" if name.match?(CONTROL)
+      raise ArchiveError, "#{name.dump}: a name holds a NUL" if name.include?(NUL)
       raise ArchiveError, "#{name.dump}: an absolute name" if name.start_with?("/")
 
       components = name.split("/", -1)

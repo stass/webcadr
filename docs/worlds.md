@@ -393,10 +393,14 @@ nothing in a tree is run, and a link has nothing to resolve against. It:
   regular file nor a directory (a symbolic or hard link, a device, a
   FIFO);
 * fails on a name that is absolute, holds an empty, `.` or `..`
-  component or a control character (a NUL among them), lies outside the
-  tar's top directory, occurs twice in the output, or does not fit a
-  ustar header (up to 100 bytes, after a prefix of up to 155 cut at a
-  slash), and on a pax header other than one `path` record;
+  component or a NUL, lies outside the tar's top directory, occurs
+  twice in the output, or does not fit a ustar header (up to 100 bytes,
+  after a prefix of up to 155 cut at a slash), and on a pax header other
+  than one `path` record;
+* keeps every other byte of a name, control characters included: ITS
+  names quote with ^V (026 octal), and the System 304 check-in has files
+  so named. Every message prints a name escaped (Ruby `String#dump`), so
+  no control character reaches a terminal raw;
 * fails when the check-ins' tars together hold more than 16,384 entries
   or 512 MiB, counting every entry, taken or not, with its header and
   padding, before its body is read (the two tars hold 5,128 files in 44
@@ -557,7 +561,7 @@ interface.
 | A site, host or server name that is empty or holds a byte outside 041-176; a host name longer than the label's 32 bytes; two sites with one site name, host name (ASCII case ignored) or `host` address; an address of 0 or wider than 16 bits; a `host` and `server` with equal addresses or on different subnets; a zone that is not a whole number from -12 to 12 | `tools/gen-sites` fails |
 | A record whose `disk` or `source` its lock does not pin, whose lock leaves the licence of the disk or of a source input empty, whose site the table lacks, or whose `tree` serves a reserved first component | `tools/gen-asset-manifest` fails |
 | A repository whose clone passes 1 GiB, or a check-in the clone does not hold | `tools/fetch` fails; nothing is built from it |
-| A check-in's tar with an entry that is neither a regular file nor a directory, with an absolute name, a `..` component, a control character or a repeated name; tars of more than 16,384 entries or 512 MiB together; an archive whose digest is not the lock's | `tools/build-source-archive` fails and leaves no output |
+| A check-in's tar with an entry that is neither a regular file nor a directory, with an absolute name, a `..` component, a NUL (other control characters are kept, and printed escaped) or a repeated name; tars of more than 16,384 entries or 512 MiB together; an archive whose digest is not the lock's | `tools/build-source-archive` fails and leaves no output |
 | A stored World setting the manifest lacks | the default world, silently |
 | A picked disk whose image digest no world has | no world: no pack, table or world texts (3.6) |
 | A function-name table for another disk | refused |
