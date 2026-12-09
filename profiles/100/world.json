@@ -1,0 +1,27 @@
+{
+  "comment": "The world record of System 100.0 (docs/worlds.md 3.1). disk and source name artifacts of profiles/100/sources.lock; site names a site of profiles/sites.json; tree lists each directory of the source archive the world serves and the guest path it is served at, both relative to the root and ending in /; checkpoint is the Listener checkpoint's event log and boundary, or null for a world that cold-boots. cite gives the evidence for each field.",
+  "name": "100",
+  "title": "System 100.0",
+  "disk": "disk-sys-100-0.img.gz",
+  "source": "sys-100-0.tar.gz",
+  "site": "MIT",
+  "tree": [
+    {
+      "directory": "sys/",
+      "served_at": "tree/"
+    }
+  ],
+  "checkpoint": {
+    "events": "tests/fixtures/100/listener-checkpoint.events",
+    "boundary": 225000000
+  },
+  "cite": {
+    "name": "the profile directory profiles/100/ and the release's name, system-100-0 (profiles/100/sources.lock)",
+    "title": "the booted band's herald reads Experimental System 100.0 (profiles/100/evidence/E14.md, run 4)",
+    "disk": "the release disk (profiles/100/sources.lock)",
+    "source": "the release's source archive (profiles/100/sources.lock); its one top directory is sys/",
+    "site": "the disk label's pack name MIT-LISPM-1 (profiles/100/evidence/E11.md) is the host of the site MIT (profiles/sites.json)",
+    "tree": "SYS: <dir>; translates to /tree/<dir>/ on MIT-OZ (sys/site/sys.translations 8-14 in sys-100-0.tar.gz)",
+    "checkpoint": "the event log and boundary pinned with the checkpoint (web/listener-checkpoint.json; design.md 11.2)"
+  }
+}

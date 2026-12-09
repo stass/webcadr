@@ -1,0 +1,28 @@
+{
+  "comment": "The world record of System 304.0 (docs/worlds.md 3.1). disk and source name artifacts of profiles/304/sources.lock; site names a site of profiles/sites.json; tree lists each directory of the source archive the world serves and the guest path it is served at, both relative to the root and ending in /; checkpoint is the Listener checkpoint's event log and boundary, or null for a world that cold-boots. cite gives the evidence for each field: amssite site/... is a file of the amssite check-in pinned in profiles/304/sources.lock.",
+  "name": "304",
+  "title": "System 304.0",
+  "disk": "disk-sys-304-0.img.gz",
+  "source": "sys-304-0.tar.gz",
+  "site": "AMS",
+  "tree": [
+    {
+      "directory": "sys/",
+      "served_at": "sys/"
+    },
+    {
+      "directory": "ams/site/",
+      "served_at": "ams/site/"
+    }
+  ],
+  "checkpoint": null,
+  "cite": {
+    "name": "the profile directory profiles/304/ and the release's name, system-304-0 (profiles/304/sources.lock)",
+    "title": "the booted band's herald reads Experimental System 304.0 (profiles/304/evidence/site.md, result 2)",
+    "disk": "the release disk (profiles/304/sources.lock)",
+    "source": "the archive tools/build-source-archive builds from the two check-ins of profiles/304/sources.lock, the system-304 check-in under sys/ and amssite's site/ under ams/site/, and that lock pins by the SHA-256 of the built file (docs/worlds.md 3.5)",
+    "site": "the disk label's pack name AMS-LISPM-1 (profiles/304/evidence/site.md, Inputs) is the host of the site AMS (profiles/sites.json)",
+    "tree": "SYS: SITE; translates to /ams/site/, SYS: AMS; and its subdirectories to /ams/, and any other SYS: directory to /sys/<dir>/ on OZ (amssite site/sys.translations 3-16); observed for eight directories (profiles/304/evidence/site.md, result 6)",
+    "checkpoint": "provisional, W4 (docs/worlds.md 7): the forms typed after the boot and the boundary are not observed, so the world has no checkpoint and cold-boots"
+  }
+}

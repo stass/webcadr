@@ -1,0 +1,41 @@
+{
+  "comment": "The sites of docs/worlds.md 3.1: what a band expects of its network. tools/gen-sites writes this file as include/lm/site_table.h; no address or zone is written anywhere else. A Chaosnet address is a string of octal digits, as the host tables write it. timezone is whole hours west of GMT, the guest's own measure. cite gives the evidence for each field: sys/... is a file of the System 100 release archive sys-100-0.tar.gz (profiles/100/sources.lock), amssite site/... a file of the amssite check-in pinned in profiles/304/sources.lock, with line numbers.",
+  "sites": [
+    {
+      "name": "MIT",
+      "host": {
+        "name": "MIT-LISPM-1",
+        "address": "3050"
+      },
+      "server": {
+        "name": "MIT-OZ",
+        "address": "3060"
+      },
+      "timezone": 5,
+      "cite": {
+        "name": "the site MIT is defined at sys/site/site.lisp 69",
+        "host": "MIT-LISPM-1 is Chaosnet 3050, a LISPM user host (sys/site/hosts.text 3), and the pack name of System 100's release disk label (profiles/100/evidence/E11.md); the booted band's herald names it (profiles/100/evidence/E14.md, run 4)",
+        "server": "MIT-OZ, nickname OZ, is Chaosnet 3060, a UNIX server (sys/site/hosts.text 4), and the site's file and time server (sys/site/site.lisp 87, 89); 3050 and 3060 are both on subnet 6 (docs/chaosnet-peer.md 3.2)",
+        "timezone": "5, EST (sys/site/site.lisp 99)"
+      }
+    },
+    {
+      "name": "AMS",
+      "host": {
+        "name": "AMS-LISPM-1",
+        "address": "4401"
+      },
+      "server": {
+        "name": "AMS-BRIDGE-1",
+        "address": "4403"
+      },
+      "timezone": -1,
+      "cite": {
+        "name": "the site AMS is defined at amssite site/site.lisp 3; observed in the System 304 band's herald (profiles/304/evidence/site.md, result 2)",
+        "host": "AMS-LISPM-1 is Chaosnet 4401, a CADR running LISPM (amssite site/hosts.text 15), and the pack name of System 304's release disk label; observed as si:local-host-name (profiles/304/evidence/site.md, Inputs and result 2)",
+        "server": "AMS-BRIDGE-1, nickname OZ, is a UNIX host at Chaosnet 4403 and 3123 (amssite site/hosts.text 17) and the site's time server and first file server (amssite site/site.lisp 12-13); 4403 is the address on 4401's subnet, 9. Observed: the boot asks 4403 for the time and the band parses OZ as AMS-BRIDGE-1 at 4403 (profiles/304/evidence/site.md, results 1 and 2)",
+        "timezone": "-1, CET (amssite site/site.lisp 4); observed as time:*timezone* (profiles/304/evidence/site.md, result 3)"
+      }
+    }
+  ]
+}

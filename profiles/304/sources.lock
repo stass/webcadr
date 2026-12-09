@@ -1,0 +1,33 @@
+{
+  "comment": "System 304.0, https://tumbleweed.nu/system-304-0-release/ ; LM-3 publishes the disk and no source archive. Its sources are two Fossil check-ins, each pinned by repository URL and full check-in hash, the SHA3-256 of the check-in's manifest, which names every file by its SHA3-256 (docs/worlds.md 1, 3.5). A disk entry also pins the image the file unpacks to, by image_sha256 and image_size. license_note says on what ground the licence is recorded.",
+  "artifacts": [
+    {
+      "name": "disk-sys-304-0.img.gz",
+      "url": "https://tumbleweed.nu/system-304-0-release/disk-sys-304-0.img.gz",
+      "sha256": "87f0434b54dd86fa1df5251b04e0c48b86c804fa5c5fc6faba6dafa818e2e584",
+      "size": 76847673,
+      "image_sha256": "cee4cd172eb1f43166c03641685095322f40bf660a949d5f30d1b4e31fecac78",
+      "image_size": 269562880,
+      "license": "AGPL-3.0-or-later",
+      "license_note": "The licence follows the terms of the System 100 release by the owner's determination; LM-3 has published no licence statement for the System 304 disk.",
+      "role": "release disk: label, microcode and LOD bands; the System 304.0 world"
+    },
+    {
+      "name": "sys",
+      "url": "https://tumbleweed.nu/r/sys",
+      "checkin": "c576cb32425c8b17e56e908c7f64baa5e2ab47a41f3f0805c3ad33d9756850b6",
+      "license": "AGPL-3.0-or-later",
+      "license_note": "The licence follows the terms of the System 100 release by the owner's determination; LM-3 has published no licence statement for the system-304 branch.",
+      "role": "System 304.0 sources: the whole tree of the only check-in on the branch system-304, made on the date of the disk's cold-load band; evidence for the specification role, and the source archive's sys/"
+    },
+    {
+      "name": "amssite",
+      "url": "https://tumbleweed.nu/r/amssite",
+      "checkin": "299f1f87108d49da1fb277b40320a38f442d7761aae89e7d3a6ca14ae7b772ec",
+      "directory": "site/",
+      "license": "AGPL-3.0-or-later",
+      "license_note": "The licence follows the terms of the System 100 release by the owner's determination; LM-3 has published no licence statement for the amssite site files.",
+      "role": "the AMS site files the System 304 band reads at /ams/site/: evidence for the specification role, and the source archive's ams/site/"
+    }
+  ]
+}
