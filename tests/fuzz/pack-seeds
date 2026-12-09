@@ -5,9 +5,13 @@
 
 # Writes the seed corpus of build/fuzz/fuzz-pack (tests/fuzz/fuzz_pack.c)
 # into DIR: packs that tools/lib/lm/pack.rb builds from invented files, so
-# the fuzzer starts from valid headers, tables and names. One is empty, one
-# holds a single file, one names of every rule's edge (8 components, 255
-# bytes, case-folded order), one empty files, one QFASL files.
+# the fuzzer starts from valid headers, tables and names. The files are
+# served at tree/ (System 100's tree), except in "worlds", which serves two
+# directories as System 304 does, and "near-reserved", whose first
+# components are one byte from the reserved upload, download and user. One
+# is empty, one holds a single file, one names of every rule's edge (8
+# components counting tree, 255 bytes, case-folded order), one empty
+# files, one QFASL files.
 #
 #   tests/fuzz/pack-seeds DIR
 
@@ -15,18 +19,25 @@ require "fileutils"
 require_relative "../../tools/lib/lm/pack"
 require_relative "../../tools/lib/lm/source_archive"
 
-def file(name, bytes, mtime: 1_000_000) =
-  LM::SourceArchive::Item.new(path: "sys/#{name}", type: :file, mtime:, bytes: bytes.b)
+TREE = LM::Pack.parse_tree([{ directory: "sys/", served_at: "tree/" }])
+WORLDS = LM::Pack.parse_tree([{ directory: "sys/", served_at: "sys/" }, { directory: "ams/", served_at: "ams/site/" }])
+NEAR_RESERVED = LM::Pack.parse_tree(%w[uploads/ downloa/ User1/].map { { directory: "sys/#{_1}", served_at: _1 } })
+
+def file(name, bytes, mtime: 1_000_000, under: "sys/") =
+  LM::SourceArchive::Item.new(path: "#{under}#{name}", type: :file, mtime:, bytes: bytes.b)
 
 SEEDS = {
   "empty" => [],
   "one" => [file("file/fs.lisp", "(defun f ()\n\t1)\n")],
-  "edges" => [file("a/b/c/d/e/f/g/h", "x"), file("n" * 255, "y" * 40, mtime: LM::Pack::MTIME_LIMIT - 1),
+  "edges" => [file("a/b/c/d/e/f/g", "x"), file("n" * 250, "y" * 40, mtime: LM::Pack::MTIME_LIMIT - 1),
               file("_", "\x08\x0c\r\x7f"), file("B.TEXT", "b"), file("a.lisp", "a", mtime: 0)],
   "empty-files" => [file("x", ""), file("Y", ""), file("z/z", "")],
   "qfasl" => [file("file/fsdefs.qfasl", "\x68\xc6\xb0\x73\x01\x00"), file("file/short.qfasl", "\x68\xc6")]
-}.freeze
+}.transform_values { [_1, TREE] }.merge(
+  "worlds" => [[file("sys/qcom.lisp", "q"), file("hsttbl.lisp", "h", under: "ams/")], WORLDS],
+  "near-reserved" => [%w[uploads/a downloa/b User1/c].map { file(_1, "x") }, NEAR_RESERVED]
+).freeze
 
 dir = ARGV.fetch(0) { abort "usage: tests/fuzz/pack-seeds DIR" }
 FileUtils.mkdir_p(dir)
-SEEDS.each { |name, items| File.binwrite(File.join(dir, "#{name}.lmpk"), LM::Pack.build(items).bytes) }
+SEEDS.each { |name, (items, tree)| File.binwrite(File.join(dir, "#{name}.lmpk"), LM::Pack.build(items, tree:).bytes) }

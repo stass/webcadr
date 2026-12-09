@@ -47,7 +47,8 @@ check_entry(lm_pack_t *pack, uint32_t i)
 	const lm_store_t *store = &pack->store;
 	lm_store_entry_t e = store->entry(store, i);
 
-	if (!lm_store_name_valid(e.name, e.name_len) || e.length > LM_STORE_ENTRY_SIZE_MAX ||
+	if (!lm_store_name_valid(e.name, e.name_len) || lm_store_name_reserved(e.name, e.name_len) ||
+	    e.length > LM_STORE_ENTRY_SIZE_MAX ||
 	    e.mtime >= LM_STORE_MTIME_LIMIT || (e.qfasl && e.length < 4))
 		__builtin_trap();
 	if (i > 0) {

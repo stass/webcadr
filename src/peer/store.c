@@ -49,6 +49,23 @@ fold(char c)
 	return u >= 'A' && u <= 'Z' ? (unsigned char)(u - 'A' + 'a') : u;
 }
 
+bool
+lm_store_name_reserved(const char *name, size_t len)
+{
+	static const struct {
+		const char *text;
+		size_t len;
+	} reserved[] = {{"upload", 6}, {"download", 8}, {"user", 4}};
+	size_t first = 0;
+
+	while (first < len && name[first] != '/')
+		first++;
+	for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++)
+		if (lm_store_name_compare(name, first, reserved[i].text, reserved[i].len) == 0)
+			return true;
+	return false;
+}
+
 int
 lm_store_name_compare(const char *a, size_t alen, const char *b, size_t blen)
 {

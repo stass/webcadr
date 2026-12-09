@@ -189,7 +189,7 @@ take_option(peer_options_t *o, peer_values_t *v, const lm_cli_option_t *option)
 
 /*
  * Collects the flags and the options' values, each at most once, then
- * checks the values: --chudp and --peer-pack are required, the two
+ * checks the values: --chudp is required, --peer-pack optional, the two
  * ports differ, as usim requires, and --site, MIT when absent, names a
  * site.
  */
@@ -212,7 +212,7 @@ parse_peer_options(const lm_cli_args_t *args, peer_options_t *o)
 		fprintf(stderr, "lm peer: --site %s: no such site; the sites are %s\n", v.site, LM_SITE_NAMES);
 		return false;
 	}
-	return o->chudp && o->pack != NULL &&
+	return o->chudp &&
 	       (v.start_time == NULL || lm_parse_start_time(v.start_time, &o->start_time)) &&
 	       (v.bridgeport == NULL || parse_port(v.bridgeport, &o->bridgeport)) &&
 	       (v.bridgeport_local == NULL || parse_port(v.bridgeport_local, &o->bridgeport_local)) &&
@@ -302,12 +302,12 @@ lm_peer_main(const lm_cli_args_t *args)
 		config.time_mode = LM_PEER_TIME_INTERACTIVE;
 		config.time_of_day = lm_peer_host_time_of_day;
 	}
-	if ((pack = lm_peer_load_pack(o.pack, &store, error, sizeof error)) == NULL) {
+	if (o.pack != NULL && (pack = lm_peer_load_pack(o.pack, &store, error, sizeof error)) == NULL) {
 		fprintf(stderr, "lm peer: %s\n", error);
 		return 1;
 	}
 	if ((peer = calloc(1, sizeof *peer)) == NULL || !lm_peer_init(peer, &config) ||
-	    !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &store.store)) {
+	    (pack != NULL && !lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &store.store))) {
 		fprintf(stderr, "lm peer: %s\n", peer == NULL ? "out of memory" : "the peer refuses its configuration");
 		free(peer);
 		free(pack);
@@ -331,7 +331,7 @@ lm_peer_main(const lm_cli_args_t *args)
 
 	front.peer = peer;
 	front.trace = o.trace ? stderr : NULL;
-	fprintf(stderr, "lm peer: serving %s at 127.0.0.1:%u for usim at 127.0.0.1:%u\n", o.pack,
+	fprintf(stderr, "lm peer: serving %s at 127.0.0.1:%u for usim at 127.0.0.1:%u\n", o.pack != NULL ? o.pack : "no pack",
 	        (unsigned)socket.port, (unsigned)socket.remote_port);
 	served = serve(&front, o.seconds);
 	report_counts(&front.counts);

@@ -3,17 +3,19 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Builds the release pack (docs/chaosnet-peer.md section 6.2) from the
-# pinned sys-100-0.tar.gz, after checking it against
-# profiles/100/sources.lock. The pack is a build product: write it outside
-# the tree (make pack writes build/pack/). Prints what it wrote, every
-# member it dropped and the character census's summary; --census writes the
-# full census.
+# Builds a world's release pack (docs/chaosnet-peer.md section 6.2,
+# docs/worlds.md 3.4) from the source archive its record
+# (profiles/WORLD/world.json) names, after checking the archive against
+# profiles/WORLD/sources.lock, with each archive directory served where the
+# record's tree puts it. The pack is a build product: write it outside the
+# tree (make pack writes build/pack/). Prints what it wrote, every member it
+# dropped and the character census's summary; --census writes the full
+# census.
 #
-#   tools/build-pack [--sources DIR] --out FILE [--census FILE]
+#   tools/build-pack [--sources DIR] --out FILE [--census FILE] [--pin FILE] WORLD
 #
-# DIR holds sys-100-0.tar.gz as tools/fetch leaves it (default
-# $LM_SOURCES, else ./var/sources).
+# DIR holds the archive as tools/fetch or tools/build-source-archive leaves
+# it (default $LM_SOURCES, else ./var/sources).
 
 require "digest"
 require "json"
@@ -22,12 +24,24 @@ require_relative "lib/lm/pack"
 require_relative "lib/lm/source_archive"
 
 ROOT = File.expand_path("..", __dir__)
-LOCK = File.join(ROOT, "profiles/100/sources.lock")
-ARCHIVE = "sys-100-0.tar.gz"
 
-def archive(sources)
-  lock = LM::Sources.parse_lock(File.read(LOCK))
-  artifact = lock.artifacts.find { _1.name == ARCHIVE } || raise(LM::Sources::LockError, "sources.lock does not pin #{ARCHIVE}")
+World = Data.define(:source, :tree, :lock)
+
+# The world's record and lock. The world names a directory of profiles/.
+def load_world(name)
+  raise LM::Error, "#{name.dump} is not a world of profiles/" unless LM::Sources::NAME.match?(name)
+
+  dir = File.join(ROOT, "profiles", name)
+  record = JSON.parse(File.read(File.join(dir, "world.json")), symbolize_names: true)
+  raise LM::Error, "profiles/#{name}/world.json: not an object" unless record.is_a?(Hash)
+
+  World.new(source: record[:source], tree: LM::Pack.parse_tree(record[:tree]),
+            lock: LM::Sources.parse_lock(File.read(File.join(dir, "sources.lock"))))
+end
+
+def archive(world, sources)
+  artifact = world.lock.artifacts.find { _1.name == world.source } ||
+             raise(LM::Sources::LockError, "sources.lock does not pin #{world.source.inspect}")
   LM::SourceArchive.open(artifact, dir: sources)
 end
 
@@ -51,21 +65,23 @@ end
 begin
   options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")) }
   OptionParser.new do |o|
-    o.banner = "usage: tools/build-pack [--sources DIR] --out FILE [--census FILE] [--pin FILE]"
-    o.on("--sources DIR", "directory holding #{ARCHIVE}") { options[:sources] = _1 }
+    o.banner = "usage: tools/build-pack [--sources DIR] --out FILE [--census FILE] [--pin FILE] WORLD"
+    o.on("--sources DIR", "directory holding the world's source archive") { options[:sources] = _1 }
     o.on("--out FILE", "where to write the pack") { options[:out] = _1 }
     o.on("--census FILE", "where to write the full character census") { options[:census] = _1 }
     o.on("--pin FILE", "where to write the page's pin of the pack (web/release-pack.json)") { options[:pin] = _1 }
   end.parse!
   raise OptionParser::MissingArgument, "--out" unless options[:out]
+  raise OptionParser::ParseError, "give one WORLD" unless ARGV.size == 1
 
-  built = LM::Pack.build(archive(options[:sources]).items)
+  world = load_world(ARGV.first)
+  built = LM::Pack.build(archive(world, options[:sources]).items, tree: world.tree)
   LM::Sources.staged(options[:out]) { _1.write(built.bytes) }
   report(built, options[:out])
   census = LM::Pack.census_report(LM::Pack.census(built.entries))
   LM::Sources.staged(options[:census]) { _1.write(census) } if options[:census]
   LM::Sources.staged(options[:pin]) { _1.write(pin(built, options[:out])) } if options[:pin]
   puts census.lines.take_while { !_1.start_with?("name\t") }.join
-rescue LM::Error, OptionParser::ParseError, SystemCallError => e
+rescue LM::Error, OptionParser::ParseError, SystemCallError, JSON::ParserError => e
   abort "build-pack: #{e.message}"
 end

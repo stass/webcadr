@@ -7,13 +7,14 @@ require_relative "../../tools/lib/lm/source_archive"
 require_relative "../../tools/lib/lm/sources"
 
 # The pack tools/build-pack wrote from the pinned archive (make check-pack,
-# which sets LM_PACK and LM_SOURCES): its file/ entries, the files the
-# LOCAL-FILE load reads, hold the archive's names, times and bytes. The
+# which sets LM_PACK and LM_SOURCES): its tree/file/ entries, the files the
+# LOCAL-FILE load reads, hold the archive's sys/file/ names, served at
+# tree/ as profiles/100/world.json says, and their times and bytes. The
 # entries are decoded here straight from the layout of include/lm/pack.h;
 # the C reader's own test opens the same pack.
 class TestReleasePack < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
-  PREFIX = "file/"
+  PREFIX = "tree/file/"
 
   def pack_path = ENV.fetch("LM_PACK", "")
   def sources = ENV.fetch("LM_SOURCES", "")
@@ -26,7 +27,7 @@ class TestReleasePack < Minitest::Test
   def pack_entries
     bytes = File.binread(pack_path)
     _, version, count, names_size = bytes.unpack("a4V3")
-    assert_equal 2, version
+    assert_equal 3, version
     names = 20 + (32 * count)
     data = names + names_size + (32 * count)
     (0...count).to_h do |i|
@@ -39,8 +40,8 @@ class TestReleasePack < Minitest::Test
     lock = LM::Sources.parse_lock(File.read(File.join(ROOT, "profiles/100/sources.lock")))
     artifact = lock.artifacts.find { _1.name == "sys-100-0.tar.gz" }
     LM::SourceArchive.open(artifact, dir: sources).items
-                     .select { _1.type == :file && _1.path.start_with?("sys/#{PREFIX}") }
-                     .to_h { [_1.path.delete_prefix("sys/"), [_1.mtime, _1.bytes]] }
+                     .select { _1.type == :file && _1.path.start_with?("sys/file/") }
+                     .to_h { ["tree/#{_1.path.delete_prefix("sys/")}", [_1.mtime, _1.bytes]] }
   end
 
   def test_file_entries_match_the_archive

@@ -49,19 +49,20 @@ class TestLmPeer < Minitest::Test
   def with_pack
     Dir.mktmpdir("lm-peer") do |dir|
       pack = File.join(dir, "empty.pack")
-      File.binwrite(pack, ["LMPK", 2, 0, 0, 0].pack("a4V4"))
+      File.binwrite(pack, ["LMPK", 3, 0, 0, 0].pack("a4V4"))
       yield pack
     end
   end
 
   Peer = Data.define(:port, :stderr, :wait)
 
-  # Starts the peer for a usim at client_port on a free port, trying
-  # another when a different process took the chosen one first.
+  # Starts the peer, serving pack or none when it is nil, for a usim at
+  # client_port on a free port, trying another when a different process
+  # took the chosen one first.
   def start_peer(pack, client_port, attempts: 3, options: [])
     said = attempts.times.map do
       port = free_port
-      args = ["peer", "--chudp", "--peer-pack", pack, "--start-time", START, "--bridgeport", port.to_s,
+      args = ["peer", "--chudp", *(pack ? ["--peer-pack", pack] : []), "--start-time", START, "--bridgeport", port.to_s,
               "--bridgeport-local", client_port.to_s, "--seconds", "30", *options]
       stdin, stdout, stderr, wait = Open3.popen3(LM, *args)
       [stdin, stdout].each(&:close)
@@ -132,7 +133,6 @@ class TestLmPeer < Minitest::Test
       [
         ["--chudp", "--peer-pack", pack, "--bridgeport", "42043"],
         ["--peer-pack", pack],
-        ["--chudp"],
         ["--chudp", "--peer-pack", pack, "--bridgeport", "0"],
         ["--chudp", "--peer-pack", pack, "--bridgeport", "65536"],
         ["--chudp", "--peer-pack", pack, "--start-time", "2026-12-04"],
@@ -154,6 +154,21 @@ class TestLmPeer < Minitest::Test
         assert_match(/usage: lm peer/, err)
       end
     end
+  end
+
+  # The pack is optional (docs/worlds.md 3.4): without one the peer still answers TIME.
+  def test_peer_without_a_pack_answers_time
+    client = UDPSocket.new
+    client.bind("127.0.0.1", 0)
+    peer = start_peer(nil, client.addr[1])
+    client.connect("127.0.0.1", peer.port)
+    client.send(chudp(guest_packet(opcode: RFC, data: "TIME")), 0)
+    assert IO.select([client], nil, nil, 5), "no answer within 5 s"
+    assert_equal [ANS << 8, 4, LISPM, 0o101, OZ], unchudp(client.recv(1024))[2].first(5)
+  ensure
+    stop(peer.wait) if peer
+    peer&.stderr&.close
+    client&.close
   end
 
   def test_peer_refuses_a_bad_pack

@@ -51,15 +51,15 @@ static const uint8_t fsdefs[] = {0150, 0306, 0260, 0163, 0001, 0002};
 
 /* 536457600 is 1987-01-01 00:00 GMT, 12/31/86 19:00 at UTC-5. */
 static const mem_entry_t entries[] = {
-	{"file/bad.lisp", 0, NULL, 10, 0, false},
-	{"file/big.text", 0, big, BIG_LENGTH, 0, false},
-	{"file/cut.text", 0, big, 1000, 600, false},
-	{"file/empty.bad", 0, NULL, 0, 0, false},
-	{"file/fs.lisp", 536457600u, fs_lisp, sizeof(fs_lisp) - 1u, 0, false},
-	{"file/fsdefs.qfasl", 0, fsdefs, sizeof(fsdefs), 0, true},
-	{"file/odd.qfasl", 0, fsdefs, sizeof(fsdefs) - 1u, 0, true},
-	{"file/unread.qfasl", 0, NULL, 4, 0, true},
-	{"sys.translations", 0, fs_lisp, 0, 0, false},
+	{"tree/file/bad.lisp", 0, NULL, 10, 0, false},
+	{"tree/file/big.text", 0, big, BIG_LENGTH, 0, false},
+	{"tree/file/cut.text", 0, big, 1000, 600, false},
+	{"tree/file/empty.bad", 0, NULL, 0, 0, false},
+	{"tree/file/fs.lisp", 536457600u, fs_lisp, sizeof(fs_lisp) - 1u, 0, false},
+	{"tree/file/fsdefs.qfasl", 0, fsdefs, sizeof(fsdefs), 0, true},
+	{"tree/file/odd.qfasl", 0, fsdefs, sizeof(fsdefs) - 1u, 0, true},
+	{"tree/file/unread.qfasl", 0, NULL, 4, 0, true},
+	{"tree/sys.translations", 0, fs_lisp, 0, 0, false},
 };
 #define ENTRIES (uint32_t)(sizeof(entries) / sizeof(entries[0]))
 
@@ -109,7 +109,7 @@ slow_entry(const lm_store_t *store, uint32_t index)
 	(void)store;
 	if (index != 0)
 		return (lm_store_entry_t){.name = "", .name_len = 0};
-	return (lm_store_entry_t){.name = "file/slow.text", .name_len = 14, .length = SLOW_LENGTH};
+	return (lm_store_entry_t){.name = "tree/file/slow.text", .name_len = 19, .length = SLOW_LENGTH};
 }
 
 static lm_store_read_t
@@ -134,13 +134,14 @@ typedef struct session {
 	uint16_t dgi, di;     /* the data connection's guest and peer indexes */
 } session_t;
 
-/* A session with the FILE connection open on peer, store at /tree/. */
+/* A session with the FILE connection open on peer, store at the root, or none when store is NULL. */
 static session_t
 session_on(lm_peer_t *peer, const lm_store_t *store)
 {
 	session_t s = {.gi = 0201, .peer = peer};
 
-	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_TREE, store));
+	if (store != NULL)
+		LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_ROOT, store));
 	s.ci = guest_open_file(s.peer, s.gi);
 	for (uint32_t i = 0; i < BIG_LENGTH; i++)
 		big[i] = (uint8_t)('a' + i % 26u);
@@ -611,9 +612,9 @@ LM_TEST(peer_file_names_follow_the_store_rules)
 		command(&s, cases[i].command);
 		LM_CHECK(reply_starts(&s, cases[i].reply));
 	}
-	/* 256 bytes below the mount. */
-	memset(longname + at, 'a', 256);
-	longname[at + 256] = '\0';
+	/* A whole path of 256 bytes, tree/ and 251 more. */
+	memset(longname + at, 'a', 251);
+	longname[at + 251] = '\0';
 	command(&s, longname);
 	LM_CHECK(reply_starts(&s, "T0014  ERROR FNF F "));
 }
@@ -637,16 +638,16 @@ LM_TEST(peer_mount_refuses_no_store_a_bad_mount_a_pending_store_and_a_second_one
 {
 	lm_peer_t *peer = peer_deterministic(false, 0);
 
-	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, NULL));
+	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, NULL));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNTS, &mem_store));
 	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_UPLOAD, &slow_store));
 	/* A store that can answer pending would make the run depend on the
 	 * host's timing (section 7). */
-	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &slow_store));
-	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &mem_store));
-	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &mem_store));
+	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &slow_store));
+	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &mem_store));
+	LM_CHECK(!lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &mem_store));
 	peer = peer_interactive();
-	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &slow_store));
+	LM_CHECK(lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &slow_store));
 }
 
 LM_TEST(peer_file_login_accepts_a_32_character_user)
@@ -889,7 +890,7 @@ LM_TEST(peer_mount_invalidates_an_offered_packet)
 
 	command(&s, "T0001  LOGIN A B ");
 	LM_CHECK(lm_peer_next(s.peer, &count) != NULL);
-	LM_CHECK(!lm_peer_mount(s.peer, LM_PEER_MOUNT_TREE, &mem_store));
+	LM_CHECK(!lm_peer_mount(s.peer, LM_PEER_MOUNT_ROOT, &mem_store));
 	LM_CHECK(!lm_peer_taken(s.peer));
 }
 
@@ -909,10 +910,10 @@ LM_TEST(peer_file_pending_from_a_store_that_cannot_pend_loses)
 	LM_CHECK(data_conn(&s)->state == LM_PEER_CONN_FREE);
 }
 
-/* A version 2 pack of one 600-byte file, file/lazy.text, and the lazy
+/* A version 3 pack of one 600-byte file, tree/file/lazy.text, and the lazy
  * store over its index. */
 #define LAZY_LENGTH 600u
-#define LAZY_NAME "file/lazy.text"
+#define LAZY_NAME "tree/file/lazy.text"
 #define LAZY_INDEX (20u + 64u + sizeof(LAZY_NAME) - 1u)
 static uint8_t lazy_file[LAZY_INDEX + LAZY_LENGTH];
 static uint8_t lazy_buffer[LAZY_LENGTH];
@@ -932,7 +933,7 @@ lazy_pack_open(void)
 
 	memset(lazy_file, 0, sizeof(lazy_file));
 	memcpy(lazy_file, "LMPK", 4);
-	put32(lazy_file + 4, 2);
+	put32(lazy_file + 4, 3);
 	put32(lazy_file + 8, 1);
 	put32(lazy_file + 12, sizeof(LAZY_NAME) - 1u);
 	put32(lazy_file + 16, LAZY_LENGTH);
@@ -946,7 +947,7 @@ lazy_pack_open(void)
 	                            &lazy_pack, &bad) == LM_PACK_OK);
 }
 
-/* An interactive session reading file/lazy.text from the lazy pack, the
+/* An interactive session reading tree/file/lazy.text from the lazy pack, the
  * OPEN reply taken and the read pending; *f is the host's fetch. */
 static session_t
 lazy_session(lm_pack_fetch_t *f)
@@ -957,7 +958,7 @@ lazy_session(lm_pack_fetch_t *f)
 	lazy_pack_open();
 	s = session_on(peer_interactive(), &lazy_pack.store);
 	data_connection(&s, 5);
-	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/tree/" LAZY_NAME "\215");
+	command(&s, "T0003 I0001 OPEN READ CHARACTER\215/" LAZY_NAME "\215");
 	LM_CHECK(reply_starts(&s, "T0003 I0001 OPEN "));
 	LM_CHECK(!take(&s, &out));
 	LM_CHECK(lm_pack_wanted(&lazy_pack, f));
@@ -1587,20 +1588,20 @@ typedef struct dir_entry {
 #define D69 "12/31/69 19:00:00"
 
 static const dir_entry_t TREE[] = {
-	{"a.lisp", T86, 10, false},
-	{"doc/readme", T86, 5, false},
-	{"file/.lisp", T87, 1, false},
-	{"file/afs.lisp", T86, 1, false},
-	{"file/fs", T86, 2, false},
-	{"file/fs.lisp", T86, 11, false},
-	{"file/fs.qfasl", T86, 10244, true},
-	{"file/fs.tar.gz", T86, 3, false},
-	{"file/fsacc.lisp", T86, 4, false},
-	{"file/fsacc.qfasl", T86, 6, true},
-	{"file/sub/deep.lisp", T86, 7, false},
-	{"net/a.lisp", T86, 1, false},
-	{"net/chaos/x.lisp", T87, 1, false},
-	{"net/z.lisp", T86, 1, false},
+	{"tree/a.lisp", T86, 10, false},
+	{"tree/doc/readme", T86, 5, false},
+	{"tree/file/.lisp", T87, 1, false},
+	{"tree/file/afs.lisp", T86, 1, false},
+	{"tree/file/fs", T86, 2, false},
+	{"tree/file/fs.lisp", T86, 11, false},
+	{"tree/file/fs.qfasl", T86, 10244, true},
+	{"tree/file/fs.tar.gz", T86, 3, false},
+	{"tree/file/fsacc.lisp", T86, 4, false},
+	{"tree/file/fsacc.qfasl", T86, 6, true},
+	{"tree/file/sub/deep.lisp", T86, 7, false},
+	{"tree/net/a.lisp", T86, 1, false},
+	{"tree/net/chaos/x.lisp", T87, 1, false},
+	{"tree/net/z.lisp", T86, 1, false},
 };
 #define TREE_ENTRIES (uint32_t)(sizeof(TREE) / sizeof(TREE[0]))
 
@@ -1650,7 +1651,7 @@ dir_remove(uint32_t i)
 	dir_store.count--;
 }
 
-/* A session over TREE at /tree/, with the data connection open. */
+/* A session over TREE, its names under tree/, at the root, with the data connection open. */
 static session_t
 dir_session(lm_peer_t *peer)
 {
@@ -1746,7 +1747,7 @@ LM_TEST(peer_dir_lists_top_level_files_and_directories_in_table_order)
 	                    DIRECTORY_RECORD("/tree/net", D86)) == 0);
 	/* With a second entry under it, the stream is the first one's. */
 	dir_insert(1, TREE[1]);
-	dir_insert(2, (dir_entry_t){"doc/second", T87, 9, true});
+	dir_insert(2, (dir_entry_t){"tree/doc/second", T87, 9, true});
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/*\215"), TREE_LISTING) == 0);
 	LM_CHECK(dir_reads == 0);
 }
@@ -1828,13 +1829,13 @@ LM_TEST(peer_dir_directory_records_carry_their_first_entry_date_once)
 	dir_table[2].mtime = T86;
 	LM_CHECK(lists(listing_of(&s, "DIRECTORY\215/tree/*\215"), "/tree/file" R "BYTE-SIZE 8" R
 	                                                            "CREATION-DATE " D86));
-	/* A mount's record has time zero. */
-	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D69)) == 0);
+	/* The pack's first component, tree, is dated by its first entry. */
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D86)) == 0);
 	/* net/chaos/ sorts among net/'s files and is listed once, also with a second file in it. */
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/net/*\215"),
 	                HEADER FILE8("/tree/net/a.lisp", D86, "1") DIRECTORY_RECORD("/tree/net/chaos", D87)
 	                    FILE8("/tree/net/z.lisp", D86, "1")) == 0);
-	dir_insert(13, (dir_entry_t){"net/chaos/y.lisp", T86, 1, false});
+	dir_insert(13, (dir_entry_t){"tree/net/chaos/y.lisp", T86, 1, false});
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/net/*\215"),
 	                HEADER FILE8("/tree/net/a.lisp", D86, "1") DIRECTORY_RECORD("/tree/net/chaos", D87)
 	                    FILE8("/tree/net/z.lisp", D86, "1")) == 0);
@@ -1877,8 +1878,8 @@ LM_TEST(peer_dir_stars_resume_after_a_partial_match)
 	session_t s = dir_session(peer_deterministic(false, 0));
 	const char *l;
 
-	dir_insert(3, (dir_entry_t){"file/ababac.lisp", T86, 1, false});
-	dir_insert(4, (dir_entry_t){"file/ababax.lisp", T86, 1, false});
+	dir_insert(3, (dir_entry_t){"tree/file/ababac.lisp", T86, 1, false});
+	dir_insert(4, (dir_entry_t){"tree/file/ababax.lisp", T86, 1, false});
 	l = listing_of(&s, "DIRECTORY\215/tree/file/*abac.lisp\215");
 	LM_CHECK(lists(l, "/tree/file/ababac.lisp") && !lists(l, "/tree/file/ababax.lisp"));
 	l = listing_of(&s, "DIRECTORY\215/tree/file/a**b*c.*\215");
@@ -1909,25 +1910,25 @@ LM_TEST(peer_dir_root_lists_each_attached_mount_once)
 {
 	session_t s = dir_session(peer_deterministic(false, 0));
 
-	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D69)) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"), HEADER DIRECTORY_RECORD("/tree", D86)) == 0);
 	command(&s, "T0005 I0001 DIRECTORY\215/download/*\215");
 	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
 	/* With uploads alone. */
 	lm_upload_open(&uploads);
 	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
-	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/upload", D69)) == 0);
+	                HEADER DIRECTORY_RECORD("/tree", D86) DIRECTORY_RECORD("/upload", D69)) == 0);
 
 	lm_peer_config_t config = writing_config(LM_PEER_DOWNLOAD_LIMITS);
 	LM_CHECK(lm_peer_init(&test_peer, &config));
 	s = dir_session(&test_peer);
 	/* With downloads alone, then with both. */
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
-	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/download", D69)) == 0);
+	                HEADER DIRECTORY_RECORD("/tree", D86) DIRECTORY_RECORD("/download", D69)) == 0);
 	lm_upload_open(&uploads);
 	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
-	                HEADER DIRECTORY_RECORD("/tree", D69) DIRECTORY_RECORD("/upload", D69)
+	                HEADER DIRECTORY_RECORD("/tree", D86) DIRECTORY_RECORD("/upload", D69)
 	                    DIRECTORY_RECORD("/download", D69)) == 0);
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/download/*\215"), HEADER) == 0);
 	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/upload/*\215"), HEADER) == 0);
@@ -1953,10 +1954,12 @@ LM_TEST(peer_dir_refusals_beside_the_nearest_accepted_form)
 	snprintf(cmd, sizeof(cmd), "T0005 I0001 DIRECTORY\215%.*s\215", 268, deep);
 	command(&s, cmd);
 	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
-	/* 9 components, and 10. */
-	dir_insert(1, (dir_entry_t){"a/b/c/d/e/f/g/h", T86, 1, false});
-	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/a/b/c/d/e/f/g/*\215"),
-	                HEADER FILE8("/tree/a/b/c/d/e/f/g/h", D86, "1")) == 0);
+	/* A pack's deepest name, 8 components; a pattern of 9, and of 10. */
+	dir_insert(1, (dir_entry_t){"tree/a/b/c/d/e/f/h", T86, 1, false});
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/tree/a/b/c/d/e/f/*\215"),
+	                HEADER FILE8("/tree/a/b/c/d/e/f/h", D86, "1")) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/tree/a/b/c/d/e/f/h/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
 	command(&s, "T0005 I0001 DIRECTORY\215/tree/a/b/c/d/e/f/g/h/*\215");
 	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR IPS F "));
 	/* A space, a byte outside 041-176, and a relative pattern. */
@@ -2158,9 +2161,9 @@ LM_TEST(peer_dir_listing_over_a_lazy_pack_neither_reads_nor_fetches)
 	s = session_on(peer_interactive(), &lazy_pack.store);
 	data_connection(&s, 128);
 	l = listing_of(&s, "DIRECTORY\215/tree/file/*\215");
-	LM_CHECK(lists(l, "/tree/" LAZY_NAME) && strstr(l, "LENGTH-IN-BYTES 600" R) != NULL);
+	LM_CHECK(lists(l, "/" LAZY_NAME) && strstr(l, "LENGTH-IN-BYTES 600" R) != NULL);
 	LM_CHECK(!lm_pack_wanted(&lazy_pack, &f));
-	command(&s, "T0005 I0001 OPEN READ CHARACTER\215/tree/" LAZY_NAME "\215");
+	command(&s, "T0005 I0001 OPEN READ CHARACTER\215/" LAZY_NAME "\215");
 	LM_CHECK(reply_starts(&s, "T0005 I0001 OPEN "));
 	LM_CHECK(lm_pack_wanted(&lazy_pack, &f));
 }
@@ -2191,12 +2194,12 @@ LM_TEST(peer_complete_gives_old_new_and_nil_and_moves_with_the_store)
 	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "fsacc.q", "NIL", "fsacc.q"));
 	/* None, and one once the store holds it. */
 	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "zz", "NIL", "zz"));
-	dir_insert(9, (dir_entry_t){"file/zz.lisp", T86, 1, false});
+	dir_insert(9, (dir_entry_t){"tree/file/zz.lisp", T86, 1, false});
 	LM_CHECK(completes(&s, "/tree/file/fs.lisp", "zz", "OLD", "/tree/file/zz.lisp"));
 	/* One directory, with its '/'; with a file beside it nothing more is completed. */
 	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tree/fi", "NEW", "/tree/file/"));
 	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tr", "NEW", "/tree/"));
-	dir_insert(2, (dir_entry_t){"fig.lisp", T86, 1, false});
+	dir_insert(2, (dir_entry_t){"tree/fig.lisp", T86, 1, false});
 	LM_CHECK(completes(&s, "/tree/net/a.lisp", "/tree/fi", "NIL", "/tree/fi"));
 }
 
@@ -2225,7 +2228,7 @@ LM_TEST(peer_complete_with_a_star_anywhere_completes_nothing)
 	LM_CHECK(completes(&s, "/tree/file/x", "fsacc.q", "OLD", "/tree/file/fsacc.qfasl"));
 	/* The string NIL completes as any name does. */
 	LM_CHECK(completes(&s, "/tree/file/x", "NIL", "NIL", "NIL"));
-	dir_insert(10, (dir_entry_t){"file/nil.lisp", T86, 1, false});
+	dir_insert(10, (dir_entry_t){"tree/file/nil.lisp", T86, 1, false});
 	LM_CHECK(completes(&s, "/tree/file/x", "NIL", "OLD", "/tree/file/nil.lisp"));
 }
 
@@ -2275,4 +2278,85 @@ LM_TEST(peer_complete_refuses_lines_past_the_limits_and_malformed_commands)
 	command(&s, cmd);
 	LM_CHECK(reply_is(&s, "T0002  COMPLETE NIL\215x\215"));
 	(void)n;
+}
+
+/* The pack at the root (docs/worlds.md 3.4, 6): a pack's name is the guest's whole path. */
+LM_TEST(peer_pack_at_the_root_finds_the_whole_path)
+{
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	command(&s, "T0001  OPEN PROBE CHARACTER\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_is(&s, "T0001  OPEN 12/31/86 19:00:00 11 NIL T LISPM\215/tree/file/fs.lisp\215"));
+	command(&s, "T0002  OPEN PROBE CHARACTER\215/TREE//file/fs.lisp\215");
+	LM_CHECK(reply_is(&s, "T0002  OPEN 12/31/86 19:00:00 11 NIL T LISPM\215/tree/file/fs.lisp\215"));
+	/* A name of 8 components, the most a pack's name has. */
+	dir_insert(1, (dir_entry_t){"tree/a/b/c/d/e/f/h", T86, 1, false});
+	command(&s, "T0003  OPEN PROBE CHARACTER\215/tree/a/b/c/d/e/f/h\215");
+	LM_CHECK(reply_is(&s, "T0003  OPEN 12/31/86 19:00:00 1 NIL T LISPM\215/tree/a/b/c/d/e/f/h\215"));
+	/* The same path in a pack that names it under sys/ is not there. */
+	for (uint32_t i = 0; i < dir_store.count; i++)
+		if (strcmp(dir_table[i].name, "tree/file/fs.lisp") == 0)
+			dir_table[i].name = "sys/file/fs.lisp";
+	command(&s, "T0004  OPEN PROBE CHARACTER\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_starts(&s, "T0004  ERROR FNF F "));
+	command(&s, "T0005  OPEN PROBE CHARACTER\215/sys/file/fs.lisp\215");
+	LM_CHECK(reply_starts(&s, "T0005  OPEN "));
+	/* A name of 255 bytes, the most, tree/ included. */
+	static char longest[256], cmd[300];
+	memcpy(longest, "tree/", 5);
+	memset(longest + 5, 'b', 250);
+	dir_insert(1, (dir_entry_t){longest, T86, 1, false});
+	snprintf(cmd, sizeof(cmd), "T0006  OPEN PROBE CHARACTER\215/%s\215", longest);
+	command(&s, cmd);
+	LM_CHECK(reply_starts(&s, "T0006  OPEN "));
+}
+
+/* A peer without a pack: LOGIN, the uploads and the mounts' listing; every other path is FNF. */
+LM_TEST(peer_without_a_pack_logs_in_reads_uploads_and_lists_the_mounts)
+{
+	lm_peer_config_t config = writing_config(LM_PEER_DOWNLOAD_LIMITS);
+	session_t s;
+
+	LM_CHECK(lm_peer_init(&test_peer, &config));
+	s = session_on(&test_peer, NULL);
+	data_connection(&s, 128);
+	command(&s, "T0001  LOGIN LISPM LISPM ");
+	LM_CHECK(reply_is(&s, "T0001  LOGIN LISPM /user/\215LISPM\215 "));
+	command(&s, "T0002  OPEN PROBE CHARACTER\215/tree/file/fs.lisp\215");
+	LM_CHECK(reply_starts(&s, "T0002  ERROR FNF F "));
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(lm_upload_add(&uploads, "a.text", 6, fs_lisp, 3, 536457600) == LM_UPLOAD_OK);
+	command(&s, "T0003  OPEN PROBE CHARACTER\215//upload/a.text\215");
+	LM_CHECK(reply_is(&s, "T0003  OPEN 12/31/86 19:00:00 3 NIL T LISPM\215/upload/a.text\215"));
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/upload", D69) DIRECTORY_RECORD("/download", D69)) == 0);
+}
+
+/* The root's listing (chaosnet-peer.md 5.8): each of the pack's first components at its first entry's date, then the mounts. */
+LM_TEST(peer_dir_root_lists_the_packs_first_components_then_the_mounts)
+{
+	static const dir_entry_t worlds[] = {
+		{"ams/site/hsttbl.lisp", T87, 1, false},
+		{"ams/site/site.lisp", T86, 1, false},
+		{"sys/sys/qcom.lisp", T86, 1, false},
+		{"sys/zwei/patch/a.lisp", T87, 1, false},
+	};
+	session_t s = dir_session(peer_deterministic(false, 0));
+
+	memcpy(dir_table, worlds, sizeof(worlds));
+	dir_store.count = 4;
+	lm_upload_open(&uploads);
+	LM_CHECK(lm_peer_mount(s.peer, LM_PEER_MOUNT_UPLOAD, &uploads.store));
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/ams", D87) DIRECTORY_RECORD("/sys", D86)
+	                    DIRECTORY_RECORD("/upload", D69)) == 0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/ams/*\215"), HEADER DIRECTORY_RECORD("/ams/site", D87)) == 0);
+	/* Without the ams/ entries there is no ams record. */
+	dir_remove(0);
+	dir_remove(0);
+	LM_CHECK(strcmp(listing_of(&s, "DIRECTORY\215/*\215"),
+	                HEADER DIRECTORY_RECORD("/sys", D86) DIRECTORY_RECORD("/upload", D69)) == 0);
+	command(&s, "T0005 I0001 DIRECTORY\215/ams/*\215");
+	LM_CHECK(reply_starts(&s, "T0005 I0001 ERROR DNF F "));
 }

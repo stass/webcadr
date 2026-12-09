@@ -262,6 +262,8 @@ check_entry(areas_t a, uint32_t index, uint32_t names_size,
 	const char *name = (const char *)a.names + r.name_offset;
 	if (!lm_store_name_valid(name, r.name_length))
 		return LM_PACK_BAD_NAME;
+	if (lm_store_name_reserved(name, r.name_length))
+		return LM_PACK_RESERVED_NAME;
 	if (index > 0 && lm_store_name_compare(previous->name,
 	    previous->name_len, name, r.name_length) >= 0)
 		return LM_PACK_NAMES_UNORDERED;
@@ -542,7 +544,7 @@ lm_pack_strerror(lm_pack_error_t error)
 	case LM_PACK_TOO_LARGE:        return "pack is over 64 MiB";
 	case LM_PACK_TRUNCATED:        return "pack is shorter than its header";
 	case LM_PACK_BAD_MAGIC:        return "not a pack (bad magic)";
-	case LM_PACK_BAD_VERSION:      return "unsupported pack version (not 2)";
+	case LM_PACK_BAD_VERSION:      return "unsupported pack version (not 3)";
 	case LM_PACK_TOO_MANY_ENTRIES: return "pack has over 4096 entries";
 	case LM_PACK_BAD_SIZE:         return "pack areas do not add up to its size";
 	case LM_PACK_BAD_NAME_EXTENT:  return "a name is not where the previous one ended";
@@ -551,6 +553,7 @@ lm_pack_strerror(lm_pack_error_t error)
 	case LM_PACK_BAD_MTIME:        return "a modification time is not before 2100";
 	case LM_PACK_BAD_RESERVED:     return "an entry's reserved field is not zero";
 	case LM_PACK_BAD_NAME:         return "a name breaks the store's name rules";
+	case LM_PACK_RESERVED_NAME:    return "a name's first component is upload, download or user";
 	case LM_PACK_NAMES_UNORDERED:  return "names are not strictly ascending";
 	case LM_PACK_BAD_FLAGS:        return "an entry's flags are not a QFASL flag it can carry";
 	case LM_PACK_BAD_EMPTY_DIGEST: return "an empty entry's digest is not the empty data's";

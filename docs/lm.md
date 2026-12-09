@@ -153,6 +153,7 @@ stopped first, and 2 when the arguments or an output were refused.
 | `--save-disk OUT` | write the disk, with the run's writes, to `OUT` at the stop |
 | `--record LOG` | record the inputs delivered as an event log; not with `--load-state` |
 | `--peer-pack PACK` | attach the Chaosnet file server, serving the pack `PACK` |
+| `--peer` | attach the Chaosnet file server without a pack: the time, logging in, uploads and downloads |
 | `--start-time TIME` | the file server's clock at the start, `'YYYY-MM-DD HH:MM:SS'`; needed with `--upload` or `--download-dir` unless `--interactive` |
 | `--upload FILE` | offer the host file `FILE` to the guest through the file server; repeatable |
 | `--download-dir DIR` | keep the files the guest writes through the file server in the host directory `DIR` |
@@ -161,7 +162,7 @@ stopped first, and 2 when the arguments or an output were refused.
 | `--site NAME` | give the Chaosnet interface the address of site `NAME` (`MIT` or `AMS`) instead of the one the disk's pack name selects; not with `--load-state` |
 
 `--start-time`, `--peer-trace`, `--upload` and `--download-dir` need
-`--peer-pack`, and `--download-limit` needs `--download-dir`. A request
+the file server, `--peer` or `--peer-pack`, and `--download-limit` needs `--download-dir`. A request
 that breaks one of these rules, or the exclusions in the table, is
 refused with the usage line; a `--site` that names no site is refused
 with the list of sites.
@@ -174,9 +175,9 @@ it writes dates in. `--site` is the only override, for a disk whose pack
 name was changed. A state image carries the interface's address, so
 `--load-state` keeps the site the image was saved with. When no site's
 host has the interface's address (an image saved with other settings),
-`--peer-pack` is refused with the address on stderr and the machine runs
-isolated, as without the file server: transmissions are dropped. A
-continuation log (`--events` with `--peer-pack`) needs the file server,
+the file server is refused with the address on stderr and the machine
+runs isolated, as without it: transmissions are dropped. A
+continuation log (`--events` with the file server) needs the file server,
 so it is then refused.
 
 Without `--interactive` the run is deterministic: it is a function of the
@@ -213,24 +214,26 @@ lm boot --events tests/fixtures/100/listener-checkpoint.events \
 
 `--peer-pack` attaches the file server of
 [chaosnet-peer.md](chaosnet-peer.md) to the machine, so the guest can
-read the pack's files and, with `--download-dir`, write files out to the
-host. Under deterministic time `lm` prints the run's site on stderr with
-the pack's digest, as `site NAME HOST SERVER`, the two addresses in
-octal.
+read the pack's files at the paths the pack names (`/tree/` for System
+100's) and, with `--download-dir`, write files out to the host. `--peer`
+attaches it without a pack: every path but `/upload/` and `/download/`
+is then not found. Under deterministic time `lm` prints the run's site on
+stderr, as `site NAME HOST SERVER`, the two addresses in octal, and with
+a pack the pack's digest.
 
-### lm peer --chudp --peer-pack PACK [OPTIONS]
+### lm peer --chudp [--peer-pack PACK] [OPTIONS]
 
 Runs the Chaosnet file server on its own, for a reference `usim` reached
 through its CHUDP bridge on 127.0.0.1. It runs until interrupted or
 `--seconds` pass, then prints what it queued, sent and dropped.
-`--chudp` and `--peer-pack` are needed. It has no disk to read a pack
+`--chudp` is needed; without `--peer-pack` it serves no pack. It has no disk to read a pack
 name from, so `--site` names the site whose addresses and zone it takes;
 usim must be configured with that site's host address.
 
 | Option | Meaning |
 |---|---|
 | `--chudp` | talk CHUDP over UDP on 127.0.0.1 |
-| `--peer-pack PACK` | the pack of files to serve |
+| `--peer-pack PACK` | the pack of files to serve; none when absent |
 | `--start-time TIME` | the server's clock at the start, `'YYYY-MM-DD HH:MM:SS'` (default: the host's) |
 | `--bridgeport N` | this server's CHUDP port (default 42042) |
 | `--bridgeport-local N` | usim's CHUDP port (default 42043) |

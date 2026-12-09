@@ -7,7 +7,7 @@
  * it. All integers are unsigned little-endian; the areas are contiguous in
  * this order:
  *
- *   header   20 bytes: "LMPK", version 2, entry count n, the name area's
+ *   header   20 bytes: "LMPK", version 3, entry count n, the name area's
  *            size, the data area's size (32 bits each after the magic)
  *   entries  32 bytes each: name offset and length (32 bits each), the
  *            modification time (64 bits), data offset and length (32 bits
@@ -17,6 +17,9 @@
  *   digests  32 bytes each, in entry order: the SHA-256 of the entry's data
  *   data     the files' bytes
  *
+ * An entry's name is the guest's whole path without its leading '/'
+ * (tree/file/fs.lisp), so the pack is served at the root; no name's first
+ * component is upload, download or user (lm_store_name_reserved).
  * Each entry's name starts where the previous entry's ended, from 0, and
  * so does its data, so neither area has a gap or an overlap. The index is
  * everything but the data; its SHA-256 is the pack's identity.
@@ -46,7 +49,7 @@
 #include "lm/store.h"
 
 #define LM_PACK_MAGIC        "LMPK"
-#define LM_PACK_VERSION      2u
+#define LM_PACK_VERSION      3u
 #define LM_PACK_HEADER_BYTES 20u
 #define LM_PACK_ENTRY_BYTES  32u
 #define LM_PACK_DIGEST_BYTES 32u
@@ -63,7 +66,7 @@ typedef enum lm_pack_error {
 	LM_PACK_TOO_LARGE,         /* over LM_PACK_SIZE_MAX */
 	LM_PACK_TRUNCATED,         /* shorter than the header */
 	LM_PACK_BAD_MAGIC,
-	LM_PACK_BAD_VERSION,       /* not version 2 */
+	LM_PACK_BAD_VERSION,       /* not version 3 */
 	LM_PACK_TOO_MANY_ENTRIES,  /* over LM_STORE_ENTRIES_MAX */
 	LM_PACK_BAD_SIZE,          /* the areas do not add up to the size */
 	LM_PACK_BAD_NAME_EXTENT,   /* a name not where the last one ended */
@@ -72,6 +75,7 @@ typedef enum lm_pack_error {
 	LM_PACK_BAD_MTIME,         /* at or past LM_STORE_MTIME_LIMIT */
 	LM_PACK_BAD_RESERVED,      /* the entry's last 32 bits not zero */
 	LM_PACK_BAD_NAME,          /* outside the store's name rules */
+	LM_PACK_RESERVED_NAME,     /* a first component of upload, download or user */
 	LM_PACK_NAMES_UNORDERED,   /* not strictly ascending */
 	LM_PACK_BAD_FLAGS,         /* a flag but QFASL, or QFASL under 4 bytes */
 	LM_PACK_BAD_EMPTY_DIGEST,  /* an empty entry's digest not the empty data's */

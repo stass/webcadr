@@ -66,7 +66,7 @@ build(test_pack_t *t, const test_file_t *files, uint32_t n)
 	}
 	memset(t, 0, sizeof(*t));
 	memcpy(t->bytes, "LMPK", 4);
-	put32(t->bytes + 4, 2);
+	put32(t->bytes + 4, 3);
 	put32(t->bytes + 8, n);
 	put32(t->bytes + 12, names);
 	put32(t->bytes + 16, data);
@@ -440,7 +440,7 @@ LM_TEST(pack_lazy_read_ahead_keeps_within_its_window)
 	if (file == NULL)
 		return;
 	memcpy(file, "LMPK", 4);
-	put32(file + 4, 2);
+	put32(file + 4, 3);
 	put32(file + 8, N);
 	put32(file + 12, NAMES);
 	put32(file + 16, N * PIECE);
@@ -589,7 +589,9 @@ LM_TEST(store_name_compare_folds_ascii_case)
 
 static void corrupt_magic(test_pack_t *t) { t->bytes[3] = 'Q'; }
 static void corrupt_version_1(test_pack_t *t) { put32(t->bytes + 4, 1); }
-static void corrupt_version_3(test_pack_t *t) { put32(t->bytes + 4, 3); }
+/* Version 2, whose names are relative to /tree/, is refused whole (docs/worlds.md 3.4). */
+static void corrupt_version_2(test_pack_t *t) { put32(t->bytes + 4, 2); }
+static void corrupt_version_4(test_pack_t *t) { put32(t->bytes + 4, 4); }
 static void corrupt_count_big(test_pack_t *t)
 {
 	put32(t->bytes + 8, LM_STORE_ENTRIES_MAX + 1);
@@ -724,7 +726,8 @@ LM_TEST(pack_refuses_each_malformed_header)
 
 	check_refused(corrupt_magic, LM_PACK_BAD_MAGIC, LM_PACK_NO_ENTRY);
 	check_refused(corrupt_version_1, LM_PACK_BAD_VERSION, LM_PACK_NO_ENTRY);
-	check_refused(corrupt_version_3, LM_PACK_BAD_VERSION, LM_PACK_NO_ENTRY);
+	check_refused(corrupt_version_2, LM_PACK_BAD_VERSION, LM_PACK_NO_ENTRY);
+	check_refused(corrupt_version_4, LM_PACK_BAD_VERSION, LM_PACK_NO_ENTRY);
 	check_refused(corrupt_count_big, LM_PACK_TOO_MANY_ENTRIES,
 	    LM_PACK_NO_ENTRY);
 	check_refused(corrupt_count_more, LM_PACK_BAD_SIZE, LM_PACK_NO_ENTRY);
@@ -806,7 +809,7 @@ LM_TEST(pack_accepts_each_limit)
 	lm_sha256(NULL, 0, empty);
 	lm_sha256(p + index_size, LM_STORE_ENTRY_SIZE_MAX, last);
 	memcpy(p, "LMPK", 4);
-	put32(p + 4, 2);
+	put32(p + 4, 3);
 	put32(p + 8, n);
 	put32(p + 12, name_len * n);
 	put32(p + 16, LM_STORE_ENTRY_SIZE_MAX);
@@ -984,4 +987,42 @@ LM_TEST(pack_lazy_supply_from_the_buffer_itself)
 	LM_CHECK(lm_pack_supply(&pack, 3, buffer + 6, 2));
 	LM_CHECK(read_entry(&pack, 3, 0, 2, buf) == LM_STORE_BYTES);
 	LM_CHECK(memcmp(buf, "dd", 2) == 0);
+}
+
+/* The pack of one file named name, opened: its result and the entry it blames. */
+static lm_pack_error_t
+open_one(const char *name, uint32_t *bad)
+{
+	const test_file_t one[] = {{name, 0, "x"}};
+	test_pack_t t;
+	lm_pack_t pack;
+
+	build(&t, one, 1);
+	return open_pack(&t, &pack, bad);
+}
+
+/* upload, download and user are the peer's mounts and the LOGIN home: no pack names them (6.1). */
+LM_TEST(pack_refuses_a_reserved_first_component_ignoring_case)
+{
+	static const char *const reserved[] = {"upload/x", "Download/x", "USER/lispm.init", "user"};
+	static const char *const served[] = {"uploads/x", "tree/user/x", "users", "downloadx/y", "tree/upload"};
+	uint32_t bad;
+
+	for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++) {
+		LM_CHECK(open_one(reserved[i], &bad) == LM_PACK_RESERVED_NAME);
+		LM_CHECK(bad == 0);
+	}
+	for (size_t i = 0; i < sizeof(served) / sizeof(served[0]); i++)
+		LM_CHECK(open_one(served[i], &bad) == LM_PACK_OK);
+	LM_CHECK(lm_store_name_reserved("UpLoAd", 6));
+	LM_CHECK(!lm_store_name_reserved("up", 2));
+}
+
+/* A pack's name is the whole path, so the 8-component limit counts its first component. */
+LM_TEST(pack_name_limits_count_the_whole_path)
+{
+	uint32_t bad;
+
+	LM_CHECK(open_one("tree/a/b/c/d/e/f/g", &bad) == LM_PACK_OK);
+	LM_CHECK(open_one("tree/a/b/c/d/e/f/g/h", &bad) == LM_PACK_BAD_NAME);
 }

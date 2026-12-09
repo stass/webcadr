@@ -76,6 +76,13 @@ struct lm_store {
 /* Whether name, of len bytes, obeys the name rules. */
 bool lm_store_name_valid(const char *name, size_t len);
 
+/*
+ * Whether name's first component, up to its first '/' or its end, is
+ * upload, download or user, ASCII case ignored: the peer's two mounts and
+ * the LOGIN home directory, which no pack may name (section 6.1).
+ */
+bool lm_store_name_reserved(const char *name, size_t len);
+
 /* Orders two names by their bytes with ASCII letters folded to lower case,
  * a shorter name before any longer one it is a prefix of: negative, zero
  * or positive as a sorts before, with or after b. */

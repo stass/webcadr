@@ -49,15 +49,15 @@ export const ASSETS: AssetManifest = {
     "name": "release pack",
     "file": "sys-100-0.lmpk",
     "path": "assets/sys-100-0.lmpk",
-    "size": 38477135,
-    "sha256": "5a88dfe8cc94c7411442c359344e6ab0dc2b0f1fc80db951cab4c635c7e2c361",
+    "size": 38483635,
+    "sha256": "1ba9fe5c0682ae1d0846c6c0ceb2859d30ab7c7f087d08e9b4dbe9189ce755d9",
     "license": "AGPL-3.0-or-later",
     "notice": "The release pack (sys-100-0.lmpk) holds the files of the System 100.0 release's source archive, licensed under the GNU Affero General Public License, version 3 or later, which this emulator's Chaosnet peer serves to the machine (make pack). It is distributed beside this MIT-licensed emulator as a separate work; its corresponding source is the release's source archive, served beside it, with this emulator's tools/build-pack at the commit that built it.",
     "licenseText": "assets/COPYING.AGPL-3.0.txt",
     "source": "assets/sys-100-0.tar.gz",
     "index": {
-      "size": 105837,
-      "sha256": "bc4f22249041934c00aed1c5d2fc6ef4052892bddc641ed24d32b54d2478ebe2"
+      "size": 112337,
+      "sha256": "9b72eb639f88f8dec31bea2a980043a04fa3da910cc3e7015420ce14d43e4873"
     }
   },
   "t1": {

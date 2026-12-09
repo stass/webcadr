@@ -75,7 +75,7 @@ struct lm_micro_machine {
 	lm_cadr_address_counts_t *h18_by_address;
 	lm_cadr_address_counts_t *steps_by_address;
 	lm_cadr_h14_t *h14;
-	/* The Chaosnet peer, the pack bytes its /tree/ store reads, and the store. */
+	/* The Chaosnet peer, the pack bytes its root store reads (NULL for no pack), and the store. */
 	lm_peer_t *peer;
 	uint8_t *pack;
 	lm_pack_t pack_store;
@@ -521,11 +521,12 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options
 		config.time_of_day = lm_peer_host_time_of_day;
 		mtime = (uint64_t)time(NULL);
 	}
-	if ((vm->pack = lm_peer_load_pack(o->pack, &vm->pack_store, error, size)) == NULL)
+	if (o->pack != NULL && (vm->pack = lm_peer_load_pack(o->pack, &vm->pack_store, error, size)) == NULL)
 		return LM_MICRO_PEER_REFUSED;
 	if (vm->m.deterministic) {
 		print_site(stderr, site);
-		lm_peer_print_digest(stderr, "pack", "index", vm->pack_store.index, vm->pack_store.index_size);
+		if (vm->pack != NULL)
+			lm_peer_print_digest(stderr, "pack", "index", vm->pack_store.index, vm->pack_store.index_size);
 	}
 	if (o->nuploads > 0 && !load_uploads(vm, o, mtime, error, size)) {
 		detach_peer(vm);
@@ -547,7 +548,7 @@ lm_micro_machine_attach_peer(lm_micro_machine_t *vm, const lm_micro_peer_options
 	}
 	vm->peer = calloc(1, sizeof *vm->peer);
 	if (vm->peer == NULL || !lm_peer_init(vm->peer, &config) ||
-	    !lm_peer_mount(vm->peer, LM_PEER_MOUNT_TREE, &vm->pack_store.store) ||
+	    (vm->pack != NULL && !lm_peer_mount(vm->peer, LM_PEER_MOUNT_ROOT, &vm->pack_store.store)) ||
 	    (vm->uploads != NULL && !lm_peer_mount(vm->peer, LM_PEER_MOUNT_UPLOAD, &vm->uploads->store))) {
 		snprintf(error, size, "%s", vm->peer == NULL ? "out of memory" : "the peer refuses its configuration");
 		detach_peer(vm);

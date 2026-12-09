@@ -1536,10 +1536,17 @@ bytes and their recorded modification times. An entry's name is the
 guest's path without the `/` it starts with: the served directory, then
 the file's name relative to the archive directory, so `sys/file/fs.lisp`
 becomes `tree/file/fs.lisp`. It drops links,
-devices, modification times outside 1970-2099 and any name outside the
-store's name rules, and lists every dropped name. It refuses a `tree`
-field that serves anything under a reserved first component (section
-6.1). Two builds give
+devices, names with a version suffix (a last component ending in `.` and
+decimal digits, an older version kept as `name.type.N`, which a UNIX
+pathname never asks for; [worlds.md](worlds.md) 3.4), modification
+times outside 1970-2099 and any name outside the store's name rules,
+and lists every dropped name. It refuses a `tree` field that is not a
+non-empty list of `directory` and `served_at` pairs, each a relative
+path within the name rules that ends in `/`; that serves anything
+under a reserved first component (section 6.1); or in which one
+directory lies within another, or one `served_at` within another, ASCII
+case ignored, so that each archive file has at most one name and no
+two directories are served at one path. Two builds give
 identical bytes. Being generated from a pinned input, the pack is never
 committed (CLAUDE.md, Licensing).
 

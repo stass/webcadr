@@ -71,7 +71,7 @@ bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *err
 
 /* What lm_micro_machine_attach_peer() attaches. */
 typedef struct lm_micro_peer_options {
-	const char *pack;          /* the release pack's path, served at /tree/ */
+	const char *pack;          /* the release pack's path, served at the root; NULL for none */
 	bool has_start_time;       /* deterministic only */
 	uint64_t start_time;       /* seconds since 1900-01-01 GMT */
 	const char *const *uploads; /* nuploads paths, served at /upload/ */
@@ -84,7 +84,8 @@ typedef struct lm_micro_peer_options {
  * Attaches the Chaosnet peer (docs/chaosnet-peer.md 3.1) as the server
  * of the site whose host has the interface's address (lm_peer_site_config),
  * serving the release pack at o->pack, read whole into memory
- * and checked (lm_pack_open), at /tree/. Its TIME answer follows the
+ * and checked (lm_pack_open), at the root, or no pack when o->pack is
+ * NULL. Its TIME answer follows the
  * machine's time: under interactive time the host's clock, read at each
  * request; under deterministic time o->start_time plus the virtual
  * seconds since power-on when o->has_start_time, and no answer otherwise.

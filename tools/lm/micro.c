@@ -260,7 +260,8 @@ typedef struct boot_options {
 	save_at_t saves[MAX_SAVES]; /* images saved on the way, boundaries increasing */
 	size_t nsaves;
 	bool interactive;
-	const char *pack;    /* NULL: no Chaosnet peer */
+	bool peer;           /* attach the Chaosnet peer: --peer, or --peer-pack */
+	const char *pack;    /* NULL: the peer, if attached, serves no pack */
 	bool has_start_time; /* the peer's start time, deterministic only */
 	uint64_t start_time;
 	bool peer_trace;     /* trace the peer's packets on stderr */
@@ -376,6 +377,8 @@ take_boot_option(boot_options_t *o, const lm_cli_option_t *option)
 		return take_count(&o->boundaries, value);
 	case LM_BOOT_OPT_INTERACTIVE:
 		return take_switch(&o->interactive);
+	case LM_BOOT_OPT_PEER:
+		return take_switch(&o->peer);
 	case LM_BOOT_OPT_PEER_TRACE:
 		return take_switch(&o->peer_trace);
 	case LM_BOOT_OPT_EVENTS:
@@ -429,7 +432,7 @@ take_boot_option(boot_options_t *o, const lm_cli_option_t *option)
  * option at most once; --events only under deterministic time, which
  * delivers it. --load-state starts the run from a state image instead of
  * power-on, where a log given with it continues at the image's
- * events_delivered; with --peer-pack as well the log is a continuation
+ * events_delivered; with the peer (--peer or --peer-pack) the log is a continuation
  * script read from its start (lm_micro_machine_continue). --boundaries
  * counts from power-on either way, --steps from the run's start. --save-state saves the machine where the run stopped.
  * --save-state-at B:OUT, repeatable with B increasing and below
@@ -447,13 +450,14 @@ parse_boot_options(const lm_cli_args_t *args, boot_options_t *o)
 	for (size_t i = 0; i < args->noptions; i++)
 		if (!take_boot_option(o, &args->options[i]))
 			return false;
+	o->peer = o->peer || o->pack != NULL;
 	if (o->site != NULL && o->load != NULL) {
 		fprintf(stderr, "lm boot: --site with --load-state: the image carries the interface's address\n");
 		return false;
 	}
 	if (args->noperands != 2 || (o->steps == 0 && o->boundaries == 0) ||
 	    (o->interactive && (o->events != NULL || o->has_start_time || o->record != NULL)) ||
-	    (o->pack == NULL && (o->has_start_time || o->peer_trace || o->nuploads > 0 || o->download_dir != NULL)) ||
+	    (!o->peer && (o->has_start_time || o->peer_trace || o->nuploads > 0 || o->download_dir != NULL)) ||
 	    (o->download_limit != 0 && o->download_dir == NULL) ||
 	    (!o->interactive && (o->nuploads > 0 || o->download_dir != NULL) && !o->has_start_time) ||
 	    (o->nuploads > 0 && o->has_start_time && o->start_time < LM_PEER_SECONDS_1900_TO_1970) ||
@@ -610,7 +614,7 @@ lm_boot_main(const lm_cli_args_t *args)
 	 * position to the image's count and refuses a log that does not fit it.
 	 */
 	if (vm == NULL ||
-	    (o.events != NULL && o.pack == NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error)) ||
+	    (o.events != NULL && !o.peer && !lm_micro_machine_replay(vm, o.events, error, sizeof error)) ||
 	    (o.load != NULL && !lm_micro_machine_load_state(vm, o.load, error, sizeof error))) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
@@ -627,7 +631,7 @@ lm_boot_main(const lm_cli_args_t *args)
 	 * follows. A machine whose interface address no site has runs isolated
 	 * (docs/worlds.md 4): the refusal is reported and the run goes on.
 	 */
-	if (o.pack != NULL) {
+	if (o.peer) {
 		lm_micro_peer_options_t peer = {.pack = o.pack,
 		                                .has_start_time = o.has_start_time,
 		                                .start_time = o.start_time,
@@ -649,7 +653,7 @@ lm_boot_main(const lm_cli_args_t *args)
 		}
 	}
 	/* With the peer the log is a continuation script, read from its start after the load. */
-	if (o.events != NULL && o.pack != NULL && !lm_micro_machine_continue(vm, o.events, error, sizeof error)) {
+	if (o.events != NULL && o.peer && !lm_micro_machine_continue(vm, o.events, error, sizeof error)) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;

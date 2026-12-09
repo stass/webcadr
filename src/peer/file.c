@@ -74,14 +74,23 @@ static const uint8_t READ_FAILED[] = "Store read failed";
 static const uint8_t WRITE_FAILED[] = "Write failed";
 static const uint8_t LISTING_FAILED[] = "Listing failed";
 
-/* A mount's name in a guest path, without its closing '/' (section 6.1). */
-typedef struct mount_name {
+/*
+ * A place the peer serves (section 6.1): the pack at the root, /upload/
+ * or /download/. text is where its paths start, as a truename spells it,
+ * without the closing '/': nothing for the root, whose pack names whole
+ * paths, and '/' and the mount's name for a mount. components is how many
+ * of a path's first components that start takes, 0 or 1; the mount's
+ * name is text after its '/' (place_component()), empty for the root.
+ */
+typedef struct place {
 	const char *text;
 	uint32_t len;
-} mount_name_t;
+	uint32_t components;
+} place_t;
 
-static const mount_name_t MOUNT_NAMES[LM_PEER_MOUNTS] = {{"/tree", 5u}, {"/upload", 7u}};
-static const mount_name_t DOWNLOAD_MOUNT = {"/download", 9u};
+static const place_t PLACES[LM_PEER_MOUNTS] = {{"", 0u, 0u}, {"/upload", 7u, 1u}};
+static const place_t DOWNLOAD_PLACE = {"/download", 9u, 1u};
+
 
 /* Commands that would change a store, which the stores refuse with ACC (section 5.7). */
 static const char *const CHANGES[] = {
@@ -536,7 +545,7 @@ close_output(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c, lm_peer_fil
 	put_byte(&o, ' ');
 	put_decimal(&o, f->out_binary ? f->length / 2u : f->length);
 	put_byte(&o, RETURN);
-	put_text(&o, DOWNLOAD_MOUNT.text);
+	put_text(&o, DOWNLOAD_PLACE.text);
 	put_byte(&o, '/');
 	put(&o, (const uint8_t *)f->name, f->name_len);
 	put_byte(&o, RETURN);
@@ -598,38 +607,55 @@ typedef struct found {
 	uint32_t entry;
 } found_t;
 
+/* The place's name as a path component: empty for the root, the mount's name without its '/' otherwise. */
+static span_t
+place_component(place_t place)
+{
+	return (span_t){(const uint8_t *)place.text + place.components, place.len - place.components};
+}
+
 /*
- * Whether path names the mount: its name, ASCII case ignored, then '/'.
- * *rest is the path from that '/', which lm_store_path() skips.
+ * Whether path lies under the mount: after the run of '/' it starts with,
+ * its first component is the mount's name, ASCII case ignored, and a '/'
+ * follows. *rest is the path from that '/', which lm_store_path() skips.
  */
 static bool
-under(span_t path, mount_name_t mount, span_t *rest)
+under(span_t path, place_t mount, span_t *rest)
 {
-	if (path.n <= mount.len || path.p[mount.len] != '/' ||
-	    lm_store_name_compare((const char *)path.p, mount.len, mount.text, mount.len) != 0)
+	span_t name = place_component(mount);
+	uint32_t at = 0;
+
+	while (at < path.n && path.p[at] == '/')
+		at++;
+	if (at == 0 || name.n == 0 || path.n - at <= name.n || path.p[at + name.n] != '/' ||
+	    lm_store_name_compare((const char *)path.p + at, name.n, (const char *)name.p, name.n) != 0)
 		return false;
-	*rest = (span_t){path.p + mount.len, path.n - mount.len};
+	*rest = (span_t){path.p + at + name.n, path.n - at - name.n};
 	return true;
 }
 
-/* The stores' mounts only: /download/ and every path under no mount are never found (6.1). */
+/*
+ * The file a path names (section 6.1). A path under /upload/ is looked up
+ * in the upload store by what follows the mount's name; one under
+ * /download/ names nothing, as no file there is ever found; every other
+ * path is looked up whole in the pack at the root. A place with no store,
+ * and a path without its leading '/', find nothing.
+ */
 static bool
 resolve(const lm_peer_t *peer, span_t path, found_t *f)
 {
-	for (uint32_t m = 0; m < LM_PEER_MOUNTS; m++) {
-		const lm_store_t *store = peer->mounts[m];
-		span_t rest;
-		int32_t index;
+	lm_peer_mount_t m = LM_PEER_MOUNT_ROOT;
+	span_t name = path;
+	int32_t index;
 
-		if (store == NULL || !under(path, MOUNT_NAMES[m], &rest))
-			continue;
-		index = lm_store_find(store, (const char *)rest.p, rest.n);
-		if (index < 0)
-			return false;
-		*f = (found_t){store, (lm_peer_mount_t)m, (uint32_t)index};
-		return true;
-	}
-	return false;
+	if (path.n == 0 || path.p[0] != '/' || under(path, DOWNLOAD_PLACE, &name))
+		return false;
+	if (under(path, PLACES[LM_PEER_MOUNT_UPLOAD], &name))
+		m = LM_PEER_MOUNT_UPLOAD;
+	if (peer->mounts[m] == NULL || (index = lm_store_find(peer->mounts[m], (const char *)name.p, name.n)) < 0)
+		return false;
+	*f = (found_t){peer->mounts[m], m, (uint32_t)index};
+	return true;
 }
 
 /* An error reply's code and message (section 5.1); code is NULL for none. */
@@ -776,7 +802,7 @@ open_write(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c, const open_re
 	uint64_t now;
 	out_t o;
 
-	if (under(path, DOWNLOAD_MOUNT, &rest))
+	if (under(path, DOWNLOAD_PLACE, &rest))
 		n = lm_store_path((const char *)rest.p, rest.n, name);
 	if (sink == NULL || !download_name(name, n)) {
 		fail(peer, control, c, "ACC", "Writes go to one name in /download/");
@@ -823,7 +849,7 @@ open_write(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c, const open_re
 	put_now(peer, &o, c, &now);
 	put_text(&o, f->out_binary ? " 0 NIL NIL LISPM" : " 0 NIL T LISPM");
 	put_byte(&o, RETURN);
-	put_text(&o, DOWNLOAD_MOUNT.text);
+	put_text(&o, DOWNLOAD_PLACE.text);
 	put_byte(&o, '/');
 	put(&o, (const uint8_t *)f->name, f->name_len);
 	put_byte(&o, RETURN);
@@ -894,7 +920,7 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
 	put_decimal(&o, length);
 	put_text(&o, e.qfasl ? " T NIL LISPM" : " NIL T LISPM");
 	put_byte(&o, RETURN);
-	put_text(&o, MOUNT_NAMES[f.mount].text);
+	put_text(&o, PLACES[f.mount].text);
 	put_byte(&o, '/');
 	put(&o, (const uint8_t *)e.name, e.name_len);
 	put_byte(&o, RETURN);
@@ -918,11 +944,11 @@ open_file(lm_peer_t *peer, lm_peer_conn_t *control, command_t *c)
  * the record there, so nothing else is held.
  */
 
-/* A pattern's most components: a mount's name and a name's 8 (section 5.8). */
+/* A pattern's most components: a mount's name and a name's 8 (section 5.8); a pack's path has at most 8. */
 #define PATTERN_COMPONENTS (LM_STORE_COMPONENTS_MAX + 1u)
 
-/* The walk's mounts, in its order: the stores' two, then /download/, which has no table. */
-#define WALK_MOUNTS (LM_PEER_MOUNTS + 1u)
+/* The walk's places, in its order: the pack at the root, /upload/, then /download/, which has no table. */
+#define WALK_PLACES (LM_PEER_MOUNTS + 1u)
 
 /*
  * The longest record: a path of a mount and a 255-byte name and its
@@ -942,19 +968,11 @@ typedef struct pattern {
 	uint32_t n;
 } pattern_t;
 
-static mount_name_t
-walk_mount(uint32_t m)
+/* The walk's place m: a store's place, then /download/. */
+static place_t
+place_of(uint32_t m)
 {
-	return m < LM_PEER_MOUNTS ? MOUNT_NAMES[m] : DOWNLOAD_MOUNT;
-}
-
-/* A mount's name without its '/', as a path component. */
-static span_t
-mount_component(uint32_t m)
-{
-	mount_name_t name = walk_mount(m);
-
-	return (span_t){(const uint8_t *)name.text + 1, name.len - 1u};
+	return m < LM_PEER_MOUNTS ? PLACES[m] : DOWNLOAD_PLACE;
 }
 
 /* Mount m's table, or NULL for none: the store's, and /download/ never has one. */
@@ -964,7 +982,7 @@ walk_store(const lm_peer_t *peer, uint32_t m)
 	return m < LM_PEER_MOUNTS ? peer->mounts[m] : NULL;
 }
 
-/* Whether mount m is a directory: its store attached, or downloads enabled (section 6.1). */
+/* Whether place m is there: its store attached, or downloads enabled (section 6.1). */
 static bool
 attached(const lm_peer_t *peer, uint32_t m)
 {
@@ -1084,22 +1102,24 @@ component_matches(const pattern_t *p, uint32_t c, span_t s)
 typedef enum hit { HIT_NONE, HIT_FILE, HIT_DIRECTORY } hit_t;
 
 /*
- * What an entry, under a mount that matches the pattern's first
- * component, gives the pattern's first n components (n >= 2): a file
- * when its path has exactly n components and they match, a directory
- * when it has more and its first n match. For a directory, *prefix is
- * the length of the name's part of the directory's path. Only the
- * pattern's own last component is split at its '.' (component_matches),
- * so with n below the pattern's count every component is compared whole.
+ * What an entry of a place whose name takes the pattern's first `first`
+ * components (place_t) gives the pattern's first n components
+ * (n > first): a file when its path has exactly n components and they
+ * match, a directory when it has more and its first n match. The
+ * pattern's component `first` is compared with the name's first. For a
+ * directory, *prefix is the length of the name's part of the directory's
+ * path. Only the pattern's own last component is split at its '.'
+ * (component_matches), so with n below the pattern's count every
+ * component is compared whole.
  */
 static hit_t
-entry_hit(const pattern_t *p, uint32_t n, lm_store_entry_t e, uint32_t *prefix)
+entry_hit(const pattern_t *p, uint32_t first, uint32_t n, lm_store_entry_t e, uint32_t *prefix)
 {
 	span_t name = {(const uint8_t *)e.name, e.name_len};
 	uint32_t at = 0, end = 0;
 
-	for (uint32_t c = 1; c < n; c++) {
-		if (c > 1u) {
+	for (uint32_t c = first; c < n; c++) {
+		if (c > first) {
 			if (end == name.n)
 				return HIT_NONE; /* fewer than n components */
 			at = end + 1u;
@@ -1115,10 +1135,18 @@ entry_hit(const pattern_t *p, uint32_t n, lm_store_entry_t e, uint32_t *prefix)
 	return HIT_DIRECTORY;
 }
 
+/* Whether the pattern reaches place m: m is there and, for a mount, the pattern's first component matches its name. */
+static bool
+reaches(const lm_peer_t *peer, const pattern_t *p, uint32_t m)
+{
+	return attached(peer, m) && (place_of(m).components == 0u || component_matches(p, 0, place_component(place_of(m))));
+}
+
 /*
  * Whether the directory of the pattern's first n - 1 components exists
- * (section 6.1), by one pass over the table of each mount the first
- * component matches. A pattern of one component has the root.
+ * (section 6.1): a mount the pattern's first component matches, or, by
+ * one pass over the table of each place the pattern reaches, a
+ * directory of a path in it. A pattern of one component has the root.
  */
 static bool
 directory_found(const lm_peer_t *peer, const pattern_t *p)
@@ -1127,15 +1155,16 @@ directory_found(const lm_peer_t *peer, const pattern_t *p)
 
 	if (p->n == 1u)
 		return true;
-	for (uint32_t m = 0; m < WALK_MOUNTS; m++) {
+	for (uint32_t m = 0; m < WALK_PLACES; m++) {
 		const lm_store_t *store = walk_store(peer, m);
+		uint32_t first = place_of(m).components;
 
-		if (!attached(peer, m) || !component_matches(p, 0, mount_component(m)))
+		if (!reaches(peer, p, m))
 			continue;
-		if (p->n == 2u)
+		if (p->n - 1u == first)
 			return true;
 		for (uint32_t i = 0; store != NULL && i < store->count; i++)
-			if (entry_hit(p, p->n - 1u, store->entry(store, i), &prefix) == HIT_DIRECTORY)
+			if (entry_hit(p, first, p->n - 1u, store->entry(store, i), &prefix) == HIT_DIRECTORY)
 				return true;
 	}
 	return false;
@@ -1143,8 +1172,8 @@ directory_found(const lm_peer_t *peer, const pattern_t *p)
 
 /*
  * A record of a listing: a file, or a directory whose path is the
- * mount's name and the first name_len bytes of the entry's name. A
- * mount's record has an empty entry, of time zero.
+ * place's start (PLACES) and the first name_len bytes of the entry's
+ * name. A mount's own record has an empty entry, of time zero.
  */
 typedef struct record {
 	hit_t kind;
@@ -1154,7 +1183,7 @@ typedef struct record {
 } record_t;
 
 /*
- * The record the pattern gives at entry i of mount m, if any. A
+ * The record the pattern gives at entry i of place m, if any. A
  * directory is written at its first entry only: not when the entry just
  * before lies under it too, since the entries under one directory are
  * adjacent (section 6.1, "Table order").
@@ -1165,7 +1194,7 @@ record_at(const lm_store_t *store, const pattern_t *p, bool directories_only, ui
 {
 	lm_store_entry_t e = store->entry(store, i), before;
 	uint32_t prefix = 0;
-	hit_t kind = entry_hit(p, p->n, e, &prefix);
+	hit_t kind = entry_hit(p, place_of(m).components, p->n, e, &prefix);
 
 	if (kind == HIT_NONE || (kind == HIT_FILE && directories_only))
 		return false;
@@ -1181,22 +1210,23 @@ record_at(const lm_store_t *store, const pattern_t *p, bool directories_only, ui
 
 /*
  * Moves the listing's position forward from where it stands to the next
- * one that gives a record, and gives it; false past the last. The mounts
- * go in the order /tree/, /upload/, /download/. A pattern of one
- * component lists the mounts it matches, each at its entry 0; a longer
- * one walks, in index order, the table of each mount its first component
- * matches. The upload table is read as it stands, so an entry added
- * before the walk passes its index is listed.
+ * one that gives a record, and gives it; false past the last. The places
+ * go in the order the pack at the root, /upload/, /download/. The pack's
+ * table is walked, in index order, for every pattern, so the root lists
+ * its first components. A pattern of one component lists the mounts it
+ * matches, each at its entry 0; a longer one walks the table of each
+ * mount its first component matches. The upload table is read as it
+ * stands, so an entry added before the walk passes its index is listed.
  */
 static bool
 listing_next(const lm_peer_t *peer, lm_peer_listing_t *l, const pattern_t *p, record_t *r)
 {
-	for (; l->mount < WALK_MOUNTS; l->mount++, l->entry = 0) {
+	for (; l->mount < WALK_PLACES; l->mount++, l->entry = 0) {
 		const lm_store_t *store = walk_store(peer, l->mount);
 
-		if (!attached(peer, l->mount) || !component_matches(p, 0, mount_component(l->mount)))
+		if (!reaches(peer, p, l->mount))
 			continue;
-		if (p->n == 1u) {
+		if (p->n == place_of(l->mount).components) {
 			if (l->entry > 0)
 				continue;
 			*r = (record_t){HIT_DIRECTORY, l->mount, {.name = "", .name_len = 0, .mtime = 0}, 0};
@@ -1223,7 +1253,7 @@ format_record(out_t *o, const record_t *r, int32_t zone)
 	bool qfasl = r->kind == HIT_FILE && r->entry.qfasl;
 
 	o->n = 0;
-	put_text(o, walk_mount(r->mount).text);
+	put_text(o, place_of(r->mount).text);
 	if (r->name_len != 0) {
 		put_byte(o, '/');
 		put(o, (const uint8_t *)r->entry.name, r->name_len);
@@ -1381,7 +1411,7 @@ record_last(const record_t *r)
 	uint32_t at = r->name_len;
 
 	if (r->name_len == 0)
-		return mount_component(r->mount);
+		return place_component(place_of(r->mount));
 	while (at > 0 && r->entry.name[at - 1u] != '/')
 		at--;
 	return (span_t){(const uint8_t *)r->entry.name + at, r->name_len - at};

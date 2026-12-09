@@ -71,7 +71,7 @@ check(bool ok)
 		__builtin_trap();
 }
 
-/* The pack the FILE commands read: names in the store's order, each file's bytes. */
+/* The pack the FILE commands read: whole paths in the store's order, each file's bytes. */
 typedef struct pack_file {
 	const char *name;
 	const char *data;
@@ -82,11 +82,12 @@ typedef struct pack_file {
 static char big[BIG_LENGTH];
 
 static const pack_file_t pack_files[] = {
-	{"a/b.lisp", "(x)\n\t\010\014\015\177\032", 10},
-	{"a/c.qfasl", "\150\306\260\163\001\002", 6},
-	{"a/d/f.lisp", "(y)\n", 4},
-	{"BIG", big, BIG_LENGTH},
-	{"e", "", 0},
+	{"sys/x.lisp", "(z)\n", 4},
+	{"tree/a/b.lisp", "(x)\n\t\010\014\015\177\032", 10},
+	{"tree/a/c.qfasl", "\150\306\260\163\001\002", 6},
+	{"tree/a/d/f.lisp", "(y)\n", 4},
+	{"tree/BIG", big, BIG_LENGTH},
+	{"tree/e", "", 0},
 };
 #define PACK_FILES (sizeof(pack_files) / sizeof(pack_files[0]))
 
@@ -117,7 +118,7 @@ open_pack(void)
 		data += pack_files[i].length;
 	}
 	__builtin_memcpy(pack_bytes, "LMPK", 4);
-	put32(pack_bytes + 4, 2);
+	put32(pack_bytes + 4, 3);
 	put32(pack_bytes + 8, PACK_FILES);
 	put32(pack_bytes + 12, names);
 	put32(pack_bytes + 16, data);
@@ -630,7 +631,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	check(lm_peer_site_config(&config, GUEST) != NULL && config.address == OZ);
 	check(lm_peer_init(&peer, &config));
 	open_pack();
-	check(lm_peer_mount(&peer, LM_PEER_MOUNT_TREE, &pack.store));
+	check(lm_peer_mount(&peer, LM_PEER_MOUNT_ROOT, &pack.store));
 	memset(sink_files, 0, sizeof sink_files);
 	sink_open = 0;
 	sink_bytes = 0;

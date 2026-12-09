@@ -944,7 +944,7 @@ check-microload-fixtures:
 # (docs/chaosnet-peer.md 6.2) from the pinned archive in LM_SOURCES into
 # $(PACK_DIR), with its character census. check-pack builds it a second
 # time and requires the two to be byte-identical, opens it with the C
-# reader (lm-tests pack_release_opens) and compares its file/ entries with
+# reader (lm-tests pack_release_opens) and compares its tree/file/ entries with
 # the archive (tests/integration/test_release_pack.rb). Not part of check:
 # the archive is not in the repository. Skipped, with a message, when it
 # is absent. The pack is a build product and is never committed.
@@ -956,12 +956,12 @@ PACK     := $(PACK_DIR)/sys-100-0.lmpk
 # the pack's size and digests from it, and web-release refuses a tree
 # whose pack is not the pinned one.
 pin-web-pack:
-	$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" --pin web/release-pack.json
+	$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" --pin web/release-pack.json 100
 
 pack:
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
 		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" --out "$(PACK)" \
-			--census "$(PACK_DIR)/census.txt"; \
+			--census "$(PACK_DIR)/census.txt" 100; \
 	else \
 		echo "pack: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi
@@ -970,7 +970,7 @@ check-pack: $(TEST_BIN)
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
 		$(MAKE) pack && \
 		$(RUBY) tools/build-pack --sources "$(LM_SOURCES)" \
-			--out "$(PACK_DIR)/again.lmpk" > /dev/null && \
+			--out "$(PACK_DIR)/again.lmpk" 100 > /dev/null && \
 		cmp "$(PACK)" "$(PACK_DIR)/again.lmpk" && \
 		rm "$(PACK_DIR)/again.lmpk" && \
 		echo "check-pack: two builds are byte-identical" && \

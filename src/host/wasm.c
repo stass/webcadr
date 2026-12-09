@@ -195,7 +195,7 @@ typedef struct wasm_machine {
 	char *screen;
 	size_t screen_size;
 	/*
-	 * The Chaosnet peer, the lazy pack it serves at /tree/ and the upload
+	 * The Chaosnet peer, the lazy pack it serves at the root and the upload
 	 * store it serves at /upload/ (lm_peer_attach), NULL until attached;
 	 * fetches[i] is the fetch lm_pack_next_fetch last handed out headed by
 	 * entry i, and fetch_out its words for the host.
@@ -1032,7 +1032,7 @@ static const lm_sink_t browser_sink = {
 
 /*
  * Attaches the Chaosnet peer at MIT-OZ, serving the release pack at
- * /tree/ from a lazy store (lm_pack_open_index): the index_size bytes at
+ * the root from a lazy store (lm_pack_open_index): the index_size bytes at
  * index are the pack's index, which the host has checked against the
  * manifest's SHA-256, and file_size is the whole pack's size. The core
  * copies the index and allocates the data area, in which the host stages
@@ -1094,7 +1094,7 @@ lm_wasm_peer_attach(const uint8_t *index, size_t index_size, uint32_t file_size)
 		               lm_pack_strerror(refused));
 	}
 	lm_upload_open(uploads);
-	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_TREE, &pack->store) ||
+	if (!lm_peer_init(peer, &config) || !lm_peer_mount(peer, LM_PEER_MOUNT_ROOT, &pack->store) ||
 	    !lm_peer_mount(peer, LM_PEER_MOUNT_UPLOAD, &uploads->store))
 		return fail("the peer refuses its configuration", "");
 	vm->pack = pack;

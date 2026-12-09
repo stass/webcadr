@@ -138,7 +138,7 @@ class TestLmMicro < Minitest::Test
   end
 
   # A pack of no files, for a run with the peer attached.
-  def empty_pack(dir) = File.join(dir, "empty.pack").tap { File.binwrite(_1, ["LMPK", 2, 0, 0, 0].pack("a4V4")) }
+  def empty_pack(dir) = File.join(dir, "empty.pack").tap { File.binwrite(_1, ["LMPK", 3, 0, 0, 0].pack("a4V4")) }
 
   STATE_MODEL = ::LM::StateLayout.load(File.expand_path("../../profiles/100", __dir__))
 
@@ -171,6 +171,20 @@ class TestLmMicro < Minitest::Test
       _, err, status = lm("boot", "--steps", "10", "--peer-pack", empty_pack(dir), PROM, band_disk(dir))
       assert status.success?, err
       assert_equal ["site MIT 3050 3060"], err.lines(chomp: true).grep(/\Asite /)
+    end
+  end
+
+  # --peer attaches the file server without a pack (docs/worlds.md 3.7):
+  # the site is printed, no pack digest is, and --start-time is taken.
+  def test_boot_peer_attaches_the_file_server_without_a_pack
+    Dir.mktmpdir do |dir|
+      _, err, status = lm("boot", "--steps", "10", "--peer", "--start-time", "2026-12-04 12:00:00",
+                          PROM, band_disk(dir))
+      assert status.success?, err
+      assert_equal ["site MIT 3050 3060"], err.lines(chomp: true).grep(/\Asite /)
+      assert_empty err.lines.grep(/\Apack /)
+      _, err, status = lm("boot", "--steps", "10", "--start-time", "2026-12-04 12:00:00", PROM, band_disk(dir))
+      refute status.success?, "--start-time without the peer: #{err}"
     end
   end
 

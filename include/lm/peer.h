@@ -129,12 +129,12 @@ typedef enum lm_peer_conn_kind {
 } lm_peer_conn_kind_t;
 
 /*
- * Where a store is attached (section 6.1). The third mount, /download/,
- * holds no store: it is the sink's (lm_peer_config_t), and no file there
+ * Where a store is attached (section 6.1): the pack at the root, or the
+ * upload store at its mount. The other mount, /download/, holds no store: it is the sink's (lm_peer_config_t), and no file there
  * is ever found.
  */
 typedef enum lm_peer_mount {
-	LM_PEER_MOUNT_TREE,   /* /tree/: the release pack */
+	LM_PEER_MOUNT_ROOT,   /* the root: the release pack, whose names are whole paths */
 	LM_PEER_MOUNT_UPLOAD, /* /upload/: the upload store (lm/upload.h) */
 	LM_PEER_MOUNTS
 } lm_peer_mount_t;
@@ -155,7 +155,7 @@ typedef enum lm_peer_stream {
 
 /*
  * An open listing (section 5.8): its pattern and its position in the
- * tables, nothing else. The position is the walk's mount (0 /tree/, 1
+ * tables, nothing else. The position is the walk's place (0 the pack at the root, 1
  * /upload/, 2 /download/, 3 past the last), the entry's index in that
  * mount's table and how many bytes of the record there have been sent;
  * the header's two Returns come before the first position. The record

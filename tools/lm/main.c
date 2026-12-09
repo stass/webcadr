@@ -133,6 +133,7 @@ run_state_rewrite(const lm_cli_args_t *args)
 	{LM_BOOT_OPT_SAVE_DISK, "--save-disk", "OUT", "write the disk, with the run's writes, to OUT at the stop"}, \
 	{LM_BOOT_OPT_RECORD, "--record", "LOG", "record the inputs delivered as an event log (not with --load-state)"}, \
 	{LM_BOOT_OPT_PEER_PACK, "--peer-pack", "PACK", "attach the Chaosnet file server, serving the pack PACK (make pack builds one)"}, \
+	{LM_BOOT_OPT_PEER, "--peer", NULL, "attach the Chaosnet file server, with a pack only when --peer-pack gives one: the time, logging in, uploads and downloads"}, \
 	{LM_BOOT_OPT_START_TIME, "--start-time", "TIME", "the file server's clock at the start, 'YYYY-MM-DD HH:MM:SS'; needed with --upload or --download-dir unless --interactive"}, \
 	{LM_BOOT_OPT_UPLOAD, "--upload", "FILE", "offer the host file FILE to the guest through the file server (repeatable)"}, \
 	{LM_BOOT_OPT_DOWNLOAD_DIR, "--download-dir", "DIR", "keep the files the guest writes through the file server in the host directory DIR"}, \
@@ -266,13 +267,14 @@ static const command_t commands[] = {
     {.name = "peer",
      .summary = "serve a file pack to usim over Chaosnet (CHUDP)",
      .run = lm_peer_main,
-     .forms = {"--chudp --peer-pack PACK [OPTIONS]"},
+     .forms = {"--chudp [--peer-pack PACK] [OPTIONS]"},
      .min_args = 0, .max_args = 0,
      .about = "Runs the Chaosnet file server on its own, for a usim reached through\n"
               "its CHUDP bridge on 127.0.0.1, until interrupted or --seconds pass.\n"
-              "--chudp and --peer-pack are needed. It has no disk to read a pack\n"
-              "name from, so --site names the site whose addresses and zone it\n"
-              "takes; usim must be configured with that site's host address.\n",
+              "--chudp is needed; without --peer-pack it serves no pack. It has\n"
+              "no disk to read a pack name from, so --site names the site whose\n"
+              "addresses and zone it takes; usim must be configured with that\n"
+              "site's host address.\n",
      .options = (const option_t[]){
          {LM_PEER_OPT_CHUDP, "--chudp", NULL, "talk CHUDP over UDP on 127.0.0.1"},
          {LM_PEER_OPT_PEER_PACK, "--peer-pack", "PACK", "the pack of files to serve (make pack builds one)"},
