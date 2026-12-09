@@ -22,11 +22,12 @@ test("chromium: Help's Type it types (+ 1 2) into the running Listener", { skip:
     const session = await openPage("chromium", server.origin);
     t.after(() => session.close());
     const { page } = session;
-    const typeIt = page.locator("#help .typed", { has: page.locator("code", { hasText: /^\(\+ 1 2\)$/ }) }).locator("button");
+    /* Help holds a block per world; the page shows the starting world's, System 100's. */
+    const typeIt = page.locator("#help [data-world]:visible .typed", { has: page.locator("code", { hasText: /^\(\+ 1 2\)$/ }) }).locator("button");
 
     await page.click("#help-link");
     assert.equal(await page.locator("#help").isVisible(), true);
-    assert.equal(await page.locator("#help li").count(), 29);
+    assert.equal(await page.locator("#help [data-world]:visible li").count(), 29);
     assert.equal(await typeIt.isDisabled(), true, "disabled before the machine runs");
     await page.click("#help .close");
     await whenRunning(page);

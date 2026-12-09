@@ -101,7 +101,7 @@ replaces each:
 | The mount name `/tree` | `src/peer/file.c` 84 | the pack's own names (3.4) |
 | The release files, the pack, the checkpoint and the function-name table, by name | `Makefile` 529-530, 581, 945; `tools/build-pack` 26; `tools/gen-asset-manifest` 39, 41; `tools/build-listener-checkpoint`; `web/worker.ts` 113 | per-world rules and pins driven by the world record (3.5, 3.6) |
 | The release pack attached to whatever disk runs | `web/worker.ts` 293 | a world's assets go only to that world's release disk (3.6) |
-| Host and release names in the page's texts | `web/worker.ts`, `web/transfers.ts`, `web/tour.ts`, `web/index.html`, `web/licenses.html` | the world's title and tree from the manifest; the tour stays System 100's (3.6) |
+| Host and release names in the page's texts | `web/worker.ts`, `web/transfers.ts`, `web/tour.ts`, `web/index.html`, `web/licenses.html` | the world's title and tree from the manifest; the tour shows the running world's own items (3.6) |
 | Help texts that name the System 100 disk | `tools/lm/main.c` | texts that name a release disk (3.7) |
 
 The author `LISPM` in an `OPEN` reply stays a constant: it is the peer's
@@ -453,7 +453,7 @@ starts a picked disk (design.md 10.3): the running session is kept as
 its last checkpoint and nothing is asked.
 
 **A disk's world.** What a world adds to a running disk, the pack, the
-function-name table, the texts and the tour's offer, is paired with the
+function-name table, the texts and the tour, is paired with the
 disk by the disk's bytes and never by the setting. The worker takes the
 SHA-256 of the disk image it is about to start, the digest a state image
 names as its disk's base (state-contract.md 3.1), and the disk's world is
@@ -514,11 +514,19 @@ screens (evidence note, result 11).
 
 **Texts and tour.** Notices and Help name the world by the manifest's
 title and its tree roots (`the System 304 sources are under /sys/`), and
-name no host. The tour and the Demos are System 100's: they use the local
-file system in the `FILE` partition, which System 304's disk does not
-have, and `/tree/` paths. They are offered only while the running disk's
-world is System 100. The licences page draws one group per world from
-the manifest.
+name no host. The tour and the Demos are written for every world's
+release disk: they name the sources by logical path (`SYS: DEMO; QIX
+LISP`), which each world's site translates to its own tree. An item or
+demo whose text is true of some worlds only names them (`worlds` in
+`web/tour.ts` and `web/demos.ts`), and where the worlds differ each has
+its own item under the same title: the disk label (System 304's pack has
+no `FILE` partition), the SYSTEM key's programs and Qix. System 304's
+world does not have the HACKS demos loaded: its Qix loads `SYS: DEMO;
+HAKDEF` and `QIX` first, and Munching squares (System 304 lacks `ODDP`),
+the worm (its window stays blank) and the demo menu (it holds only Quit)
+are System 100's only. The page shows the running disk's world's items;
+a disk with no world gets none. The licences page draws one group per
+world from the manifest.
 
 **The Monitor.** The microcode labels and the profile-derived names are
 the machine's and shared. The function-name table is per world,
@@ -607,7 +615,7 @@ the code under test ran.
 | `check-world WORLD=100` | the same script passes, reading a `/tree/` path | the same seed with `--site=AMS` |
 | `check-boot-screen WORLD=304` (W5) | the reference, configured at 4401, and T0 show the same screen at one boundary | T0 on the System 100 disk at that boundary differs |
 | Manifest (`check-web`) | each world gets its group, with every source link at its served copy, its disk image's digest and System 304's licence notes | a fixture lock with one licence emptied fails the generator, and so does a record naming an unpinned source |
-| Page (`check-web`, scripted core) | the chosen world's disk starts with that world's pack; each world keeps its own overlay and session across a switch; the tour is offered on System 100 only; a picked file that is no world's image starts with a peer and no pack, whatever the World setting | an unknown stored world starts the default; one world's saved session is not offered to the other; a picked file equal to System 304's image gets System 304's pack while the setting says System 100 |
+| Page (`check-web`, scripted core) | the chosen world's disk starts with that world's pack; each world keeps its own overlay and session across a switch; each world's Help and Demos show that world's items; a picked file that is no world's image starts with a peer and no pack, whatever the World setting | an unknown stored world starts the default; one world's saved session is not offered to the other; a picked file equal to System 304's image gets System 304's pack while the setting says System 100 |
 
 `check-world` runs for every world whose disk is present; one cold boot
 to the Listener is some 48,000,000 boundaries. Only `check-boot-screen`
@@ -708,4 +716,4 @@ tests they touch.
    its refusals and limits. Tests: source archive, on fixtures.
 6. **Page (I).** The World setting, a disk's world by its image's
    digest, per-world assets, overlay and session, texts from the
-   manifest, the tour's condition, the licences page. Tests: page.
+   manifest, each world's tour, the licences page. Tests: page.

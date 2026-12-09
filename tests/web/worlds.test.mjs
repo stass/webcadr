@@ -10,14 +10,13 @@ import { test } from "node:test";
 import { ASSETS, WORLDS } from "../../web/asset-manifest.ts";
 import { releaseOverlay } from "../../web/assets.ts";
 import { OVERLAY_DIRECTORY, USER_OVERLAY_DIRECTORY } from "../../web/block-store.ts";
-import { askedWorld, chosenWorld, DEFAULT_WORLD, diskWorld, findWorld, findWorldOfImage, sourcesText, TOUR_WORLD,
+import { askedWorld, chosenWorld, DEFAULT_WORLD, diskWorld, findWorld, findWorldOfImage, sourcesText,
   worldManifest, WorldError } from "../../web/worlds.ts";
 
 const [sys100, sys304] = WORLDS;
 
 test("the stored World setting names a manifest world; anything else reads as the default, System 100", () => {
   assert.equal(DEFAULT_WORLD, sys100);
-  assert.equal(DEFAULT_WORLD.name, TOUR_WORLD);
   assert.equal(chosenWorld("304"), sys304);
   assert.equal(chosenWorld("100"), sys100);
   for (const stored of [null, "", "303", "304 ", "constructor", "__proto__"]) assert.equal(chosenWorld(stored), sys100, String(stored));

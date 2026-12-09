@@ -2,26 +2,34 @@
 
 A tour of the Lisp Machine for someone who has never used one, for the
 page's Help screen. The page starts at Lisp Listener 1 from the Listener
-checkpoint (dated 12/02/86) and logs in as LISPM by itself. The machine's
-file server is host OZ: `/tree/` holds the System 100 sources (read only),
-`/upload/` holds the files you upload, and a file written under
-`/download/` comes to your computer as a download.
+checkpoint of the system picked in the command bar, System 100.0 (dated
+12/02/86) or System 304.0, and logs in as LISPM by itself. The machine's
+file server is host OZ: it holds the system's sources (read only; under
+`/tree/` for System 100, `/sys/` for System 304), `/upload/` holds the
+files you upload, and a file written under `/download/` comes to your
+computer as a download. The tour names the sources by logical path,
+`SYS: DEMO; QIX LISP`, which each system translates to its own tree.
+
+The tour is written for both systems. Where they differ, an item says
+so; an item only one system can follow is marked with that system, and
+the page's Help panel shows each system its own items.
 
 Each item says what to type or press, what you see, and where the
 behaviour comes from: a file and line in the System 100 sources
 (`sys/...`), or "observed" for a run of `lm boot` from the Listener
 checkpoint with the Chaosnet peer. The screenshots of those runs are kept
 outside the repository, in `/Volumes/Optaine/lispm/review/try/`, one PNG
-per item, each named after its item's `run` name below. Items are in
-order: the show-offs first, then first steps onward.
+per item, each named after its item's `run` name below; a run named
+`100-...` or `304-...` was made on that system. Items are in order: the
+show-offs first, then first steps onward.
 
 The page's Help panel shows the same tour, shortened, from
 `web/tour.ts`; `tests/web/help.test.mjs` checks it against this file
-(sections, item titles, every form it types, the Keys table), so a
-change here goes there too. The Show-offs come from one table,
-`web/demos.ts`, which the page's Demos panel shares: its Run button
-types a show-off's form into the Listener and says how to stop it
-where the item below records a way.
+(sections, item titles, every form it types, the items marked
+"System 100 only", the Keys table), so a change here goes there too.
+The Show-offs come from one table, `web/demos.ts`, which the page's
+Demos panel shares: its Run button types a show-off's form into the
+Listener and says how to stop it where the item below records a way.
 
 ## Keys
 
@@ -57,8 +65,9 @@ not move the arrow. The keycaps carry the Space Cadet's legends:
 A chord such as CONTROL-META-ABORT holds the modifiers (your keyboard's,
 or the keycaps') while pressing the last key. Inside a Lisp string, `/`
 is the escape character, so a path typed in the Listener doubles each
-slash: `"OZ: //tree//demo//qix.lisp"`. In Zmacs's own prompts you type a
-path with single slashes.
+slash: `"OZ: //download//hello.text"`. In Zmacs's own prompts you type a
+path with single slashes. A logical path such as `SYS: DEMO; QIX LISP`
+has no slashes.
 
 The Listener reads a form as soon as its last parenthesis closes; RETURN
 is not needed after a form.
@@ -86,23 +95,30 @@ Source: `sys/window/graphics.lisp:149`; observed (run `circle`).
 ### 2. Qix
 
 Type `(hacks:qix)`. A bundle of lines sweeps and bounces across the
-Listener, each new line drawn with XOR. Press any key to stop.
-Source: `sys/demo/qix.lisp:3`, `:78`; observed (run `qix`).
+Listener, each new line drawn with XOR. Press any key to stop. System
+304's world does not have the demos loaded, so there type
+`(progn (load "SYS: DEMO; HAKDEF") (load "SYS: DEMO; QIX") (hacks:qix))`:
+it loads the demo, which takes a few seconds, then runs it.
+Source: `sys/demo/qix.lisp:3`, `:78`; observed (run `qix`; on System
+304, run `304-hqix`).
 
 ### 3. Munching squares
 
 Type `(hacks:munch)`. The Munching Squares window opens and draws the
 classic XOR pattern, with a large numeral and switch glyphs beside it.
-Source: observed (run `munch-after`).
+System 100 only: System 304 lacks `ODDP`, which the demo calls, so once
+loaded it stops with an error.
+Source: observed (run `munch-after`; on System 304, run `304-hmunch`).
 
 ### 4. The worm
 
 Type `(hacks:worm)`. A window opens on a fractal (Gosper and
 Holloway's), with the commands along the bottom. Press `P` to run it:
 the worms crawl over the fractal in gray, stripes and black. Press any
-key to stop and `Abort` to leave.
+key to stop and `Abort` to leave. System 100 only: on System 304,
+once loaded, the worm's window stays blank.
 Source: `sys/demo/worm.lisp:41`, `:158`; observed (runs `worm`,
-`wormrun`).
+`wormrun`; on System 304, run `304-hworm`).
 
 ### 5. The demo menu
 
@@ -112,10 +128,11 @@ Worm-Trails, Life, Escher, Birds, Lexiphage, Rotate and more. Point at
 one and click with the left button: Rotate, for one, turns a block of
 the screen on its side, a bit array rotated in place. Not every demo runs
 yet: some stop the machine at an operation the emulator does not
-implement.
+implement. System 100 only: on System 304, with HAKDEF loaded, the menu
+holds only Quit.
 Source: `sys/demo/hakdef.lisp:57-70`, `sys/demo/rotate.lisp:70`;
 observed (runs `demo`, `democpt`; `democlick`, without
-`(si:setup-cpt)`, ignores the click).
+`(si:setup-cpt)`, ignores the click; on System 304, run `304-hdemo`).
 
 ## First steps
 
@@ -147,10 +164,11 @@ Source: `sys/io/format.lisp:237-238`; observed (run `fmt`).
 
 ### 10. Search for names
 
-Type `(apropos "munch")`. Every symbol whose name contains MUNCH is
-listed with what it is (function, flavor, variable) and its arguments:
-the Munching Squares demo's pieces among them.
-Source: `sys/sys/qmisc.lisp:67`; observed (run `apropos`).
+Type `(apropos "disk-label")`. Every symbol whose name contains
+DISK-LABEL is listed with what it is (function, flavor, variable) and its
+arguments: PRINT-DISK-LABEL of item 14 among them.
+Source: `sys/sys/qmisc.lisp:67`; observed (runs `100-apropos2`,
+`304-apropos2`).
 
 ### 11. Ask for help
 
@@ -184,8 +202,11 @@ Source: `sys/io1/time.lisp:442`; observed (run `time`).
 Type `(print-disk-label)`. It prints the disk pack's label: a Trident
 T-300, its geometry, and its partitions: eight microcode partitions
 (MCR1 to MCR8), the paging area, eight world loads (LOD1 to LOD8) with
-`Exp 100.0` running from LOD2, and the FILE partition.
-Source: `sys/io/dledit.lisp:183`; observed (run `time`).
+`Exp 100.0` running from LOD2, and the FILE partition. On System 304 the
+pack has seven world loads, `Exp 304.0` runs from LOD2, and there is no
+FILE partition.
+Source: `sys/io/dledit.lisp:183`; observed (run `time`; on System 304,
+run `304-disk`).
 
 ### 15. How much memory?
 
@@ -199,11 +220,12 @@ Source: `sys/sys2/describe.lisp:579`; observed (run `room`).
 
 Press `system`, then `Help`. The list of programs comes up: C Converse,
 E Editor, F Font Edit, I Inspector, L Lisp, P Peek, S Supdup, T Telnet.
-Press Space to put it away. In this world Editor, Lisp, Peek and Font
+Press Space to put it away. On System 100, Editor, Lisp, Peek and Font
 Edit are the ones to use: Converse, Supdup and Telnet need a network
-beyond OZ, and the Inspector stops with an error when it starts.
+beyond OZ, and the Inspector stops with an error when it starts. On
+System 304 the list is E Editor, I Inspector, L Lisp and P Peek.
 Source: `sys/window/basstr.lisp:1488-1497`, `1554`; observed (runs
-`shelp`, `insp`).
+`shelp`, `insp`; on System 304, run `304-syshelp`).
 
 ### 17. A second Lisp Listener
 
@@ -246,27 +268,29 @@ nothing).
 
 ## The editor
 
-### 21. Open a System 100 source file
+### 21. Open a source file of the system
 
-Type `(ed "OZ: //tree//demo//qix.lisp")`. Zmacs, the Lisp Machine's
-Emacs, comes up with the Qix demo's source, read from OZ; the mode line
-says `ZMACS (LISP) qix.lisp /tree/demo/ OZ:`.
-Source: observed (run `ed`).
+Type `(ed "SYS: DEMO; QIX LISP")`. Zmacs, the Lisp Machine's Emacs, comes
+up with the Qix demo's source, read from OZ; the mode line names the
+file on OZ, `qix.lisp /tree/demo/ OZ:` on System 100 and
+`/sys/demo/` on System 304.
+Source: observed (runs `100-edqix`, `304-edqix`).
 
 ### 22. Find a file from inside Zmacs
 
 In Zmacs (`system` then `E`), press CONTROL-X CONTROL-F and type
-`OZ: /tree/demo/worm.lisp` (single slashes here), then RETURN. The Worm
-demo's source comes up in a new buffer.
-Source: observed (run `cxcf`).
+`SYS: DEMO; WORM LISP`, then RETURN. The Worm demo's source comes up in
+a new buffer.
+Source: observed (runs `100-cxcf`, `304-cxcf`).
 
 ### 23. Jump to a definition's source
 
-In Zmacs, press META-. (Alt-period), type `hacks:qix` and RETURN. Zmacs
-finds the file that defined QIX on OZ, reads it, and puts the cursor on
-`(defun qix`. This works for any function of the system whose source is
-in `/tree/`.
-Source: `sys/zwei/poss.lisp:777`; observed (run `mdot`).
+In Zmacs, press META-. (Alt-period), type `print-disk-label` and RETURN.
+Zmacs finds the file that defined PRINT-DISK-LABEL on OZ, reads it, and
+puts the cursor on `(defun print-disk-label`. This works for any
+function of the system whose source is on OZ.
+Source: `sys/zwei/poss.lisp:777`; observed (runs `100-metadot`,
+`304-metadot`).
 
 ### 24. Ask Zmacs for help
 
@@ -303,12 +327,12 @@ Source: `tests/integration/test_s4_peer_files.rb` (the upload session).
 
 ### 28. List a directory
 
-Type `(listf "OZ: //tree//demo//*")` for the files of the demo
-directory, or in Zmacs press CONTROL-X D and give `OZ: /tree/demo/*`
-for Dired, a directory editor. Zmacs's file-name prompts also complete
-a partly typed name on OZ.
+Type `(listf "SYS: DEMO; *")` for the files of the demo directory, or
+in Zmacs press CONTROL-X D and give `SYS: DEMO; *` for Dired, a
+directory editor. Zmacs's file-name prompts also complete a partly typed
+name on OZ.
 Source: `docs/chaosnet-peer.md` (directory listing and completion);
-not observed in a run.
+observed (runs `100-listf`, `304-listf`, `100-dired`, `304-dired`).
 
 ### 29. Share a program
 

@@ -34,7 +34,7 @@ import { GC_ON_FORM } from "./inside-memory.ts";
 import { InsideView, storedTab, tabAfter } from "./inside-view.ts";
 import { LABELS_FILE, MicroLabels } from "./micro-labels.ts";
 import { T1_SHA256, WORLDS } from "./asset-manifest.ts";
-import { chosenWorld, findWorld, sourcesText, TOUR_WORLD, WORLD_KEY } from "./worlds.ts";
+import { chosenWorld, findWorld, sourcesText, WORLD_KEY } from "./worlds.ts";
 import { T1_WORDS_FILE, T1Words } from "./t1-words.ts";
 import { readLoginSettings, type SettingsStore, writeLoginSetting } from "./login.ts";
 import { codeProblem, type Fragment, LINK_WARN, normalized, readFragment, SHARED_FILE, shareLink } from "./share.ts";
@@ -160,8 +160,8 @@ if (shared.kind !== "none") history.replaceState(history.state, "", location.pat
 const sharedDialog = byId<HTMLDialogElement>("shared");
 const sharedRun = byId<HTMLButtonElement>("shared-run");
 const typeButtons = [
-  ...renderHelp(document, byId<HTMLElement>("help-body"), typeAndShow),
-  ...renderDemos(document, byId<HTMLElement>("demos-body"), (demo) => {
+  ...renderHelp(document, byId<HTMLElement>("help-body"), WORLDS.map((world) => world.name), typeAndShow),
+  ...renderDemos(document, byId<HTMLElement>("demos-body"), WORLDS.map((world) => world.name), (demo) => {
     typeAndShow(demo.form);
     const stop = runNotice(demo);
     if (stop !== undefined) page.notice(stop);
@@ -189,8 +189,9 @@ worldPicker.value = startWorld.name;
 /*
  * The page's texts follow the running disk's world, by its image (the
  * worker's started message): which sources the file server serves, and the
- * tour and the Demos, which only System 100's disk can follow. Before the
- * first start they name the chosen world.
+ * world's own tour and Demos (web/help.ts), which a disk that is no world's
+ * release disk has none of. Before the first start they name the chosen
+ * world.
  */
 let shownWorld = startWorld.name;
 function showWorld(name: string | null): void {
@@ -199,10 +200,13 @@ function showWorld(name: string | null): void {
   const served = world === undefined ? "no system's sources (the disk is no release disk)" : sourcesText(world);
   for (const span of document.querySelectorAll<HTMLElement>(".world-sources")) span.textContent = served;
   byId<HTMLElement>("badge-world").textContent = world === undefined ? "/ disk image" : `/ system ${world.name}`;
-  const tour = world?.name === TOUR_WORLD;
+  const tour = world !== undefined;
   byId<HTMLElement>("help-body").hidden = !tour;
   byId<HTMLElement>("help-elsewhere").hidden = tour;
   byId<HTMLElement>("demos-link").hidden = !tour;
+  for (const body of ["help-body", "demos-body"])
+    for (const block of byId<HTMLElement>(body).querySelectorAll<HTMLElement>("[data-world]"))
+      block.hidden = block.dataset.world !== world?.name;
 }
 showWorld(startWorld.name);
 

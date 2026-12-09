@@ -26,8 +26,8 @@ import { Keyboard, Latches, Mouse, TextInput } from "../../web/input.ts";
 import { CADET_KEYS, RELEASE_BIT } from "../../web/keymap.ts";
 import { SOURCE_ARCHIVE, WORLDS } from "../../web/asset-manifest.ts";
 import { WORLD_KEY } from "../../web/worlds.ts";
-import { TOUR, typedText } from "../../web/tour.ts";
-import { DEMOS, runNotice } from "../../web/demos.ts";
+import { tourFor, typedText } from "../../web/tour.ts";
+import { demosFor, runNotice } from "../../web/demos.ts";
 import { AssetError } from "../../web/assets.ts";
 import { sharedRun } from "../../web/share.ts";
 import { COLD_BOOT_QUESTION, EXPORT_NAME, fileBytes, NOTICES_KEPT, Page, RESET_QUESTION, RESTART_HINT, SHARED_RESET_QUESTION,
@@ -1010,8 +1010,10 @@ test("Help's Type it types its form into the running machine as the soft keyboar
   assert.ok(buttons.every((button) => button.disabled), "disabled before the machine runs");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" } });
   assert.ok(buttons.every((button) => !button.disabled), "enabled while it runs");
-  /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each item's steps, then what you see. */
-  const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
+  /* The button of (+ 1 2), a form short enough to go in one piece; the panel shows each world's tour in the manifest's
+     order, and each item's steps, then what you see. */
+  const forms = WORLDS.flatMap((world) => tourFor(world.name)).flatMap((section) => section.items)
+    .flatMap((item) => [...item.steps, ...item.see])
     .filter((part) => typeof part === "object" && "type" in part).map(typedText);
   assert.equal(forms.length, buttons.length);
   buttons[forms.indexOf("(+ 1 2)")].onclick();
@@ -1027,12 +1029,14 @@ test("Help's Type it types its form into the running machine as the soft keyboar
 test("a demo's Run types its form into the running machine, closes the panel and says how to stop it", async () => {
   const { elements, workers } = await loadMain();
   const runs = descendants(elements["demos-body"]).filter((element) => element.textContent === "Run");
-  assert.equal(runs.length, DEMOS.length, "a Run button for every demo");
+  /* Each world's demos, in the manifest's order. */
+  const demos = WORLDS.flatMap((world) => demosFor(world.name));
+  assert.equal(runs.length, demos.length, "a Run button for every world's every demo");
   assert.ok(runs.every((button) => button.disabled), "disabled before the machine runs");
   workers[0].onmessage({ data: { type: "started", from: "power-on", peer: false, note: "", checkpoints: true, world: "100" } });
   assert.ok(runs.every((button) => !button.disabled), "enabled while it runs");
   globalThis.location.hash = "#demos";
-  const qix = DEMOS.findIndex((demo) => demo.form === "(hacks:qix)");
+  const qix = demos.findIndex((demo) => demo.form === "(hacks:qix)");
   runs[qix].onclick();
   workers[0].onmessage({ data: { type: "status", status } });
   const words = [];
@@ -1040,8 +1044,8 @@ test("a demo's Run types its form into the running machine, closes the panel and
   assert.deepEqual(workers[0].posted.filter((message) => message.type === "key").map((message) => message.word), words,
     "the form alone, no RETURN: the Listener reads it at its closing parenthesis");
   assert.equal(globalThis.location.hash, "", "the panel closes");
-  assert.deepEqual(elements.notices.children.map((item) => item.textContent), [runNotice(DEMOS[qix])]);
-  assert.equal(runNotice(DEMOS[qix]), "Qix: Any key stops it.");
+  assert.deepEqual(elements.notices.children.map((item) => item.textContent), [runNotice(demos[qix])]);
+  assert.equal(runNotice(demos[qix]), "Qix: Any key stops it.");
   workers[0].onmessage({ data: { type: "stop", report: { kind: "budget", steps: 1n } } });
   assert.ok(runs.every((button) => button.disabled), "disabled once the page has failed");
 });
@@ -1075,8 +1079,13 @@ test("the World picker lists the manifest's worlds and starts the stored one; a 
   assert.deepEqual(workers[0].posted, [{ ...RELEASE_START, disk: { kind: "release", world: "304" } }]);
   const started = (world) => ({ data: { type: "started", from: "listener", peer: true, note: "", checkpoints: true, world } });
   const tourShown = () => [elements["help-body"].hidden, elements["help-elsewhere"].hidden, elements["demos-link"].hidden];
+  /* Each panel's world blocks (web/help.ts): which world's is shown. */
+  const blocksShown = () => ["help-body", "demos-body"].map((id) => elements[id].children
+    .filter((child) => child.dataset.world !== undefined).map((block) => [block.dataset.world, !block.hidden]));
   workers[0].onmessage(started("304"));
-  assert.deepEqual(tourShown(), [true, false, true], "the tour and the Demos are System 100's only");
+  assert.deepEqual(tourShown(), [false, true, false], "every world has its tour and Demos");
+  assert.deepEqual(blocksShown(), [[["100", false], ["304", true]], [["100", false], ["304", true]]],
+    "Help and Demos show System 304's own");
   assert.equal(elements["badge-world"].textContent, "/ system 304");
   elements.world.value = "100";
   elements.world.onchange();
@@ -1086,6 +1095,7 @@ test("the World picker lists the manifest's worlds and starts the stored one; a 
   assert.deepEqual(workers[1].posted, [RELEASE_START]);
   workers[1].onmessage(started("100"));
   assert.deepEqual(tourShown(), [false, true, false]);
+  assert.deepEqual(blocksShown(), [[["100", true], ["304", false]], [["100", true], ["304", false]]]);
   /* A disk that is no world's release image has no world: no tour. */
   const absent = await loadMain({ stored: [[WORLD_KEY, "303"]] });
   await settle();

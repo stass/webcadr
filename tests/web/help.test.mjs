@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Keyboard, Latches, TextInput } from "../../web/input.ts";
-import { KEYS, TOUR, typedText } from "../../web/tour.ts";
-import { DEMOS } from "../../web/demos.ts";
+import { KEYS, TOUR, tourFor, typedText } from "../../web/tour.ts";
+import { DEMOS, demosFor } from "../../web/demos.ts";
+import { WORLDS } from "../../web/asset-manifest.ts";
 import { FUNCTION_KEYS } from "../../web/keymap.ts";
 import { PacedTyping, PIECE, SPACING } from "../../web/typing.ts";
 
@@ -31,13 +32,54 @@ const docCode = new Set([...docText.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
 const forms = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
   .filter((part) => typeof part === "object" && "type" in part);
 
-test("the tour has the doc's 29 items, its sections and titles in order", () => {
-  assert.equal(TOUR.flatMap((section) => section.items).length, 29);
-  assert.deepEqual(TOUR.map((section) => section.title), docSections.map((section) => section.title));
-  assert.deepEqual(TOUR.map((section) => section.items.map((item) => item.title)),
+test("System 100's tour has the doc's 29 items, its sections and titles in order", () => {
+  assert.deepEqual(tourFor("100").map((section) => section.title), docSections.map((section) => section.title));
+  assert.deepEqual(tourFor("100").map((section) => section.items.map((item) => item.title)),
     docSections.map((section) => section.items.map((item) => item.title)));
   assert.deepEqual(docSections.flatMap((section) => section.items.map((item) => item.number)),
     Array.from({ length: 29 }, (_, i) => i + 1), "the doc numbers its items 1 to 29");
+});
+
+test("every world's tour keeps the doc's order and holds each title once; only the worlds' variants share a title", () => {
+  const docTitles = docSections.flatMap((section) => section.items.map((item) => item.title));
+  for (const world of WORLDS.map((w) => w.name)) {
+    const titles = tourFor(world).flatMap((section) => section.items.map((item) => item.title));
+    assert.equal(new Set(titles).size, titles.length, `System ${world}'s tour holds each title once`);
+    assert.deepEqual(docTitles.filter((title) => titles.includes(title)), titles, `System ${world}'s tour is in the doc's order`);
+  }
+  const items = TOUR.flatMap((section) => section.items);
+  for (const title of new Set(items.map((item) => item.title))) {
+    const variants = items.filter((item) => item.title === title);
+    if (variants.length > 1) assert.ok(variants.every((item) => item.worlds !== undefined), `${title}'s variants name worlds`);
+  }
+  assert.deepEqual(TOUR.flatMap((section) => section.items).filter((item) => item.worlds !== undefined)
+    .flatMap((item) => item.worlds).filter((world) => !WORLDS.some((w) => w.name === world)), [], "items name manifest worlds");
+});
+
+test("a title's variants give it to every world once, and the doc marks the items only System 100 shows", () => {
+  const items = TOUR.flatMap((section) => section.items);
+  const names = WORLDS.map((w) => w.name).toSorted();
+  for (const title of new Set(items.map((item) => item.title))) {
+    const variants = items.filter((item) => item.title === title);
+    if (variants.length > 1)
+      assert.deepEqual(variants.flatMap((item) => item.worlds).toSorted(), names, `${title}'s variants cover every world once`);
+  }
+  /* Each doc item's text, from its heading to the next. */
+  const bodies = DOC.split(/^### \d+\. /m).slice(1).map((body) => ({ title: body.split("\n")[0], text: body.replace(/\n/g, " ") }));
+  const only100 = bodies.filter((body) => body.text.includes("System 100 only")).map((body) => body.title);
+  const shownBy = (world) => tourFor(world).flatMap((section) => section.items.map((item) => item.title));
+  assert.deepEqual(only100, shownBy("100").filter((title) => !shownBy("304").includes(title)));
+});
+
+test("each world's Demos are its tour's show-offs", () => {
+  for (const world of WORLDS.map((w) => w.name))
+    assert.deepEqual(tourFor(world)[0].items.map((item) => item.title), demosFor(world).map((demo) => demo.title));
+});
+
+test("the tour names its files by logical path, which each world's site translates, never by a world's tree", () => {
+  const texts = TOUR.flatMap((section) => section.items).flatMap((item) => [...item.steps, ...item.see])
+    .map((part) => typeof part === "string" ? part : "key" in part ? part.key : part.type);
+  for (const text of texts) assert.doesNotMatch(text, /\/tree\/|\/sys\//, text);
 });
 
 test("every form Type it types is written in the doc", () => {
@@ -47,7 +89,7 @@ test("every form Type it types is written in the doc", () => {
 
 test("Type it adds a RETURN only where the doc's item types one, and never after a Lisp form", () => {
   const entered = forms.filter((form) => form.enter === true).map((form) => form.type);
-  assert.deepEqual(entered, ["OZ: /tree/demo/worm.lisp", "hacks:qix"]);
+  assert.deepEqual(entered, ["SYS: DEMO; WORM LISP", "print-disk-label"]);
   /* In the doc, RETURN follows the form's code span in the same sentence. */
   for (const text of entered) {
     const at = docText.indexOf(`\`${text}\``);

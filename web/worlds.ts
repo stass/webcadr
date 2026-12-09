@@ -63,6 +63,3 @@ export const worldManifest = (world: WorldAssets): AssetManifest =>
 /* What the file server serves of the world, for notices and the page's texts: "the System 100.0 sources under /tree/". */
 export const sourcesText = (world: Pick<WorldAssets, "title" | "tree">): string =>
   `the ${world.title} sources under ${world.tree.join(" and ")}`;
-
-/* The world that the page's tour and Demos are written for, which they need to work (docs/worlds.md 3.6). */
-export const TOUR_WORLD = "100";

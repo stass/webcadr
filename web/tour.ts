@@ -9,6 +9,13 @@
 // order, every typed form in the doc, and the Keys table row for row.
 // The Show-offs section comes from web/demos.ts, which the Demos panel
 // shares.
+//
+// The tour is written for the release disks of every world the page
+// offers (docs/worlds.md 3.6). Paths are logical, SYS: DEMO; and the
+// like, which each world's site translates to its own tree. An item that
+// says something true of one world only names the worlds it is written
+// for, and a world shows only its own items (tourFor); where the worlds
+// differ, each has its own item under the same title.
 
 import { type Demo, DEMOS } from "./demos.ts";
 
@@ -25,6 +32,8 @@ export interface TourItem {
   steps: Part[];
   /* What you see. */
   see: Part[];
+  /* The worlds (by manifest name) whose disks the item is written for; absent, every world's. */
+  worlds?: readonly string[];
 }
 
 export interface TourSection { title: string; items: TourItem[] }
@@ -42,6 +51,7 @@ const k = (key: string): Pressed => ({ key });
 /* A show-off as a tour item: type its form, do what follows; what you see, then how to stop it. */
 const showOff = (demo: Demo): TourItem => ({
   title: demo.title,
+  worlds: demo.worlds,
   steps: ["Type ", t(demo.form), ...demo.then ?? [], "."],
   see: demo.stop === undefined ? [demo.shows] : [demo.shows, " ", ...demo.stop],
 });
@@ -55,7 +65,7 @@ export const KEYS_INTRO = "The page maps your keyboard by position: Enter is RET
 export const KEYS_NOTES = [
   "The Listener reads a form as soon as its last parenthesis closes: no RETURN is needed.",
   "Inside a Lisp string / is the escape character, so a path typed in the Listener doubles each slash; " +
-    "in Zmacs's own prompts a path has single slashes.",
+    "in Zmacs's own prompts a path has single slashes. A logical path such as SYS: DEMO; QIX LISP has no slashes.",
 ];
 
 /* The doc's Keys table, row for row. */
@@ -86,8 +96,8 @@ export const TOUR: readonly TourSection[] = [
         see: ["FACT is now a compiled function object (an FEF): its arguments and the definition it was compiled from."] },
       { title: "Print a number in words and in Roman numerals", steps: ["Type ", t("(format t \"~R is ~@R\" 1986 1986)"), "."],
         see: ["one thousand nine hundred eighty-six is MCMLXXXVI"] },
-      { title: "Search for names", steps: ["Type ", t("(apropos \"munch\")"), "."],
-        see: ["Every symbol whose name contains MUNCH, with what it is and its arguments."] },
+      { title: "Search for names", steps: ["Type ", t("(apropos \"disk-label\")"), "."],
+        see: ["Every symbol whose name contains DISK-LABEL, with what it is and its arguments."] },
       { title: "Ask for help", steps: ["Press ", k("Help"), " at the Listener."],
         see: ["Which window you are typing to, and where to go next: CONTROL-HELP, SYSTEM HELP and TERMINAL HELP."] },
       { title: "Make an error and leave the debugger",
@@ -96,9 +106,12 @@ export const TOUR: readonly TourSection[] = [
           "backtrace, and the Listener again. Answering N aborts at once."] },
       { title: "What time is it?", steps: ["Type ", t("(time:print-current-time)"), "."],
         see: ["The date and time; the same clock runs in the who-line, the black bar at the bottom of the screen."] },
-      { title: "Look at the disk", steps: ["Type ", t("(print-disk-label)"), "."],
+      { title: "Look at the disk", steps: ["Type ", t("(print-disk-label)"), "."], worlds: ["100"],
         see: ["The pack's label: a Trident T-300, its microcode partitions, the paging area, eight world loads " +
           "(Exp 100.0 runs from LOD2) and the FILE partition."] },
+      { title: "Look at the disk", steps: ["Type ", t("(print-disk-label)"), "."], worlds: ["304"],
+        see: ["The pack's label: a Trident T-300, its microcode partitions, the paging area and seven world loads " +
+          "(Exp 304.0 runs from LOD2). This disk has no FILE partition."] },
       { title: "How much memory?", steps: ["Type ", t("(room)"), "."],
         see: ["Physical memory (2048K), free space and the storage areas in use."] },
     ],
@@ -106,9 +119,11 @@ export const TOUR: readonly TourSection[] = [
   {
     title: "Windows and programs",
     items: [
-      { title: "The SYSTEM key", steps: ["Press ", k("system"), ", then ", k("Help"), "."],
+      { title: "The SYSTEM key", steps: ["Press ", k("system"), ", then ", k("Help"), "."], worlds: ["100"],
         see: ["The programs, one letter each. Editor, Lisp, Peek and Font Edit work here; Converse, Supdup and " +
           "Telnet need a network beyond OZ, and the Inspector stops with an error. ", k("Space"), " puts it away."] },
+      { title: "The SYSTEM key", steps: ["Press ", k("system"), ", then ", k("Help"), "."], worlds: ["304"],
+        see: ["The programs, one letter each: Editor, Inspector, Lisp and Peek. ", k("Space"), " puts it away."] },
       { title: "A second Lisp Listener", steps: ["Press ", k("system"), ", then ", k("CONTROL-L"), "."],
         see: ["A new, empty Lisp Listener 2. ", k("system"), " then ", k("L"), " selects a Lisp Listener again."] },
       { title: "The TERMINAL key", steps: ["Press ", k("terminal"), ", then ", k("Help"), "."],
@@ -128,15 +143,15 @@ export const TOUR: readonly TourSection[] = [
   {
     title: "The editor",
     items: [
-      { title: "Open a System 100 source file", steps: ["Type ", t("(ed \"OZ: //tree//demo//qix.lisp\")"), "."],
+      { title: "Open a source file of the system", steps: ["Type ", t("(ed \"SYS: DEMO; QIX LISP\")"), "."],
         see: ["Zmacs, the Lisp Machine's Emacs, with the Qix demo's source read from OZ."] },
       { title: "Find a file from inside Zmacs",
         steps: ["In Zmacs (", k("system"), " then ", k("E"), ") press ", k("CONTROL-X CONTROL-F"), " and type ",
-          tr("OZ: /tree/demo/worm.lisp"), " then ", k("RETURN"), "."],
+          tr("SYS: DEMO; WORM LISP"), " then ", k("RETURN"), "."],
         see: ["The Worm demo's source in a new buffer."] },
       { title: "Jump to a definition's source",
-        steps: ["In Zmacs press ", k("META-."), " (Alt-period), type ", tr("hacks:qix"), " and ", k("RETURN"), "."],
-        see: ["Zmacs reads the file that defined QIX from OZ and puts the cursor on its defun; this works for any " +
+        steps: ["In Zmacs press ", k("META-."), " (Alt-period), type ", tr("print-disk-label"), " and ", k("RETURN"), "."],
+        see: ["Zmacs reads the file that defined PRINT-DISK-LABEL from OZ and puts the cursor on its defun; this works for any " +
           "function of the system."] },
       { title: "Ask Zmacs for help", steps: ["In Zmacs press ", k("Help"), ", then ", k("Help"), " again."],
         see: ["The Documentation command's options: C describes a key, D a command, A lists commands by name, " +
@@ -158,8 +173,8 @@ export const TOUR: readonly TourSection[] = [
           " or ", t("(load \"OZ: //upload//mine.lisp\")"), " with your file's name."],
         see: ["Zmacs shows your file, or LOAD loads the Lisp in it."] },
       { title: "List a directory",
-        steps: ["Type ", t("(listf \"OZ: //tree//demo//*\")"), ", or in Zmacs press ", k("CONTROL-X D"), " and give ",
-          t("OZ: /tree/demo/*"), "."],
+        steps: ["Type ", t("(listf \"SYS: DEMO; *\")"), ", or in Zmacs press ", k("CONTROL-X D"), " and give ",
+          t("SYS: DEMO; *"), "."],
         see: ["The files of the demo directory, or Dired, a directory editor. Zmacs's file-name prompts also " +
           "complete a partly typed name on OZ."] },
       { title: "Share a program",
@@ -170,3 +185,7 @@ export const TOUR: readonly TourSection[] = [
     ],
   },
 ];
+
+/* The tour as the world's disk follows it: its own items, in order. */
+export const tourFor = (world: string): TourSection[] => TOUR.map((section) =>
+  ({ title: section.title, items: section.items.filter((item) => item.worlds?.includes(world) ?? true) }));

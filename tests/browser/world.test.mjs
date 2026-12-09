@@ -5,8 +5,9 @@
 // System 100 and fetches nothing of System 304's until System 304 is
 // picked; picking it starts System 304's release disk from its shipped
 // Listener checkpoint, whose screen, the boot banner, is the first one
-// shown, with System 304's pack served and the tour withdrawn; and the
-// choice is kept, so a reload starts System 304 again.
+// shown, with System 304's pack served and System 304's own tour and
+// Demos shown; and the choice is kept, so a reload starts System 304
+// again.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -55,7 +56,10 @@ for (const name of BROWSERS) {
       await waitFor("System 304's Listener screen", async () =>
         (await hook(page, "screenDigest")) === PIN_304.screen_sha256 ? true : undefined, { timeout: 30_000 });
       assert.deepEqual(await page.evaluate(() => ["help-body", "help-elsewhere", "demos-link"]
-        .map((id) => document.getElementById(id).hidden)), [true, false, true], "the tour is System 100's only");
+        .map((id) => document.getElementById(id).hidden)), [false, true, false], "System 304 has a tour");
+      assert.deepEqual(await page.$$eval("#help-body [data-world], #demos-body [data-world]",
+        (blocks) => blocks.filter((block) => !block.hidden).map((block) => block.dataset.world)), ["304", "304"],
+        "Help and Demos show System 304's own items");
 
       assert.equal(await page.evaluate(() => localStorage.getItem("webcadr.world")), "304");
       await page.reload();
