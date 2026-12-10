@@ -7,7 +7,7 @@
 #
 # Writes to stdout the files.json of a Doom bundle (web/doom.ts) in DIR:
 # the name, size and SHA-256 of every file the guest loads (the .lisp,
-# .map and .spr files), doom.lisp first, so the page offers Doom and
+# .qfasl, .map, .spr and .pic files), doom.lisp first, so the page offers Doom and
 # checks each file it fetches. Refuses a bundle the page would refuse: no
 # doom.lisp, a name that is not plain, or a file over the upload limit.
 
@@ -15,11 +15,12 @@ require "digest"
 require "json"
 
 USAGE = "usage: gen-doom-index DIR"
-GUEST_FILE = /\A[a-z0-9-]{1,32}\.(lisp|map|spr)\z/
+TYPES = %w[lisp qfasl map spr pic].freeze
+GUEST_FILE = /\A[a-z0-9-]{1,32}\.(#{TYPES.join("|")})\z/
 ENTRY = "doom.lisp"
 # web/protocol.ts UPLOAD_SIZE_MAX and the page's limit on the list's length (web/doom.ts).
 SIZE_MAX = 16 * 1024 * 1024
-FILES_MAX = 16
+FILES_MAX = 64
 
 def fail_with(message) = abort("gen-doom-index: #{message}")
 
@@ -32,7 +33,7 @@ end
 abort USAGE unless ARGV.size == 1
 dir = ARGV.first
 fail_with("#{dir}: no such directory") unless File.directory?(dir)
-names = Dir.children(dir).select { File.extname(_1).match?(/\A\.(lisp|map|spr)\z/) }.sort_by { [_1 == ENTRY ? 0 : 1, _1] }
+names = Dir.children(dir).select { TYPES.include?(File.extname(_1).delete_prefix(".")) }.sort_by { [_1 == ENTRY ? 0 : 1, _1] }
 names.reject { GUEST_FILE.match?(_1) }.each { fail_with("#{_1}: not a plain lower-case file name") }
 fail_with("#{dir}: no #{ENTRY}") unless names.include?(ENTRY)
 fail_with("#{dir}: over #{FILES_MAX} files") if names.size > FILES_MAX

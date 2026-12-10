@@ -9,7 +9,10 @@
 // Run fetches each file and checks its size and SHA-256 against the list,
 // as the machine's assets are checked (web/assets.ts, which this module does
 // not import: it draws in the worker's storage code), uploads them all to OZ: /upload/, as the Upload command does,
-// and types the form that loads doom.lisp, which loads the rest.
+// and types the form that loads doom.lisp, which loads the rest: the program's
+// QFASL files, compiled by cadr-doom's tools/compile-qfasl, then the title's
+// pictures. The .lisp source of each QFASL file is served and uploaded beside
+// it, so the machine holds the program's source too.
 //
 // The list is the server's word, so it is checked before use: a name is a
 // plain file name the page builds the file's path from, a size a count no
@@ -23,12 +26,12 @@ import { UPLOAD_TOTAL_MAX } from "./transfers.ts";
 
 export const DOOM_DIR = "assets/doom/";
 export const DOOM_INDEX = `${DOOM_DIR}files.json`;
-const DOOM_FILES_MAX = 16;
+const DOOM_FILES_MAX = 64;
 export const DOOM_ENTRY = "doom.lisp";
 const ENTRY = DOOM_ENTRY;
 /* What plays again after Q, with the files loaded. */
-export const DOOM_AGAIN = "(doom-play)";
-const NAME = /^[a-z0-9-]{1,32}\.(lisp|map|spr)$/;
+export const DOOM_AGAIN = "(doom-main)";
+const NAME = /^[a-z0-9-]{1,32}\.(lisp|qfasl|map|spr|pic)$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /* Why Doom is not offered or not run. */
@@ -39,28 +42,36 @@ export type DoomHost = { fetch: (url: string, init: RequestInit) => Promise<Resp
 
 /* The Demos panel's entry; its Run is runDoom's, not the typing every other demo's Run does. */
 export const DOOM: Demo = {
-  title: "Doom (E1M1, Freedoom)",
+  title: "Doom (Freedoom's first episode)",
   form: `(load "OZ: //upload//${ENTRY}")`,
   worlds: ["100"],
-  then: [" Run uploads Doom's files to OZ: /upload/, then types this. Loading and compiling takes a few minutes (two and a half on a fast computer); " +
+  then: [" Run uploads Doom's files to OZ: /upload/, then types this. Loading takes about two minutes, most of it reading the title screen's pictures; " +
     "the status line counts the files and the Listener shows what loads"],
-  shows: "A wireframe Doom covers the screen: Freedoom's first level, with monsters, and the status bar under it. " +
+  shows: "Doom's title screen; a key opens the menu (W and S move, Return chooses), where New Game starts " +
+    "a wireframe Freedoom, with monsters and the status bar under the view. " +
     "W and S walk forward and back, A and D turn, comma and period step sideways, E or Space opens a door, " +
-    "F fires the pistol. The page has no arrow keys: the game's keys are letters.",
+    "F fires the pistol, Tab opens the menu. The page has no arrow keys: the game's keys are letters.",
   stop: [{ key: "Q" }, " quits to the Listener; ", { type: DOOM_AGAIN }, " plays again."],
 };
 
-/* The program's files: each is its own source, and the repository holds the whole. */
+/* Who wrote the program, for the notice of each of its files. */
+const AUTHORS = "cadr-doom, Doom for the MIT CADR Lisp Machine in Zetalisp, Copyright (c) 2026 Stanislav Sedov, " +
+  "a translation in part of id Software's linuxdoom-1.10 (DOOM, Copyright (C) 1993-1996 id Software, Inc., GPL-2.0).";
+/* The program's .lisp files: each is its own source, and the repository holds the whole. */
 const PROGRAM = {
   name: "Doom for the Lisp Machine",
   license: "GPL-2.0-only",
-  notice: "cadr-doom, Doom for the MIT CADR Lisp Machine in Zetalisp, Copyright (c) 2026 Stanislav Sedov, " +
-    "a translation in part of id Software's linuxdoom-1.10 (DOOM, Copyright (C) 1993-1996 id Software, Inc., " +
-    "GPL-2.0). The file served is the program's source, as is the repository.",
+  notice: `${AUTHORS} The file served is the program's source, as is the repository.`,
   licenseText: `${DOOM_DIR}COPYING`,
   source: "https://github.com/stass/cadr-doom",
 };
-/* The map and the pictures, converted from Freedoom; each file carries Freedoom's notice and licence too. */
+/* The program's QFASL files, each compiled from the .lisp file of the same name, which is served beside it as its source. */
+const COMPILED = {
+  ...PROGRAM,
+  notice: `${AUTHORS} The file served is compiled by the CADR's compiler from the .lisp file of the same name, ` +
+    "served beside it as its source, as is the repository.",
+};
+/* The maps and the pictures, converted from Freedoom; each file carries Freedoom's notice and licence too. */
 const FREEDOOM = {
   name: "Freedoom data for Doom",
   license: "BSD-3-Clause",
@@ -78,7 +89,8 @@ function fileAsset(entry: unknown): Asset {
     throw new DoomError(`${DOOM_INDEX}: ${name} has no size an upload may have`);
   if (typeof sha256 !== "string" || !SHA256.test(sha256)) throw new DoomError(`${DOOM_INDEX}: ${name} has no SHA-256`);
   const path = DOOM_DIR + name;
-  return { ...name.endsWith(".lisp") ? PROGRAM : FREEDOOM, file: name, path, size, sha256 };
+  const facts = name.endsWith(".lisp") ? PROGRAM : name.endsWith(".qfasl") ? COMPILED : FREEDOOM;
+  return { ...facts, file: name, path, size, sha256 };
 }
 
 /* files.json's files as assets: distinct names, doom.lisp among them; DoomError otherwise. */

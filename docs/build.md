@@ -675,9 +675,11 @@ GitHub release, never by a commit (CLAUDE.md, Licensing):
     gh workflow run pages.yml -f tag=site-$(git rev-parse --short HEAD)
 
 Add `LM_DOOM=DIR` to serve Doom under Demos (design.md 10.3): DIR is a
-bundle written by `tools/web-bundle MAP SPR DIR` in
+bundle written by `tools/web-bundle MAP SPR QFASLDIR DIR` in
 [cadr-doom](https://github.com/stass/cadr-doom), whose `docs/levels.md`
-makes the map and sprite files from Freedoom. Without it the page has no
+makes the map, sprite and picture files from Freedoom and whose
+`tools/compile-qfasl QFASLDIR` compiles the program on this checkout's
+native `lm`. Without it the page has no
 Doom entry.
 
 Build from a clean, pushed commit: the checkpoint's source notice links

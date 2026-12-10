@@ -572,7 +572,7 @@ ifneq ($(LM_DOOM),)
 		[ -f "$(LM_DOOM)/$$f" ] || { echo "web-doom: no $(LM_DOOM)/$$f (set LM_DOOM to a web-bundle directory)" >&2; exit 2; }; \
 	done
 	mkdir -p $(DOOM_DIR)
-	cp "$(LM_DOOM)"/*.lisp "$(LM_DOOM)"/*.map "$(LM_DOOM)"/*.spr "$(LM_DOOM)"/NOTICE "$(LM_DOOM)"/COPYING $(DOOM_DIR)/
+	cp "$(LM_DOOM)"/*.lisp "$(LM_DOOM)"/*.qfasl "$(LM_DOOM)"/*.map "$(LM_DOOM)"/*.spr "$(LM_DOOM)"/*.pic "$(LM_DOOM)"/NOTICE "$(LM_DOOM)"/COPYING $(DOOM_DIR)/
 	$(RUBY) tools/gen-doom-index $(DOOM_DIR) > $(DOOM_DIR)/files.json.tmp
 	mv $(DOOM_DIR)/files.json.tmp $(DOOM_DIR)/files.json
 endif

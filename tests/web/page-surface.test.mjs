@@ -533,8 +533,7 @@ test("a shared link's long code is uploaded as shared.lisp, and its LOAD is type
   assert.equal(p.typed.slice(1).join(""), '(load "OZ: //upload//shared.lisp")');
   /* Another upload of that name, the user's or a second Run, is refused, and its LOAD is not typed. */
   await p.page.runShared(run);
-  assert.deepEqual(p.notices().slice(-2), ["upload shared.lisp refused: a file of that name, ignoring case, is uploaded already",
-    "the shared code was not run: its file was not uploaded"]);
+  assert.equal(p.notices().at(-1), "the shared code was not run: shared.lisp: a file of that name, ignoring case, is uploaded already");
   for (let i = 5n; i < 8n; i++) p.at(FIRST_AFTER + i * SPACING);
   assert.equal(p.typed.slice(1).join(""), '(load "OZ: //upload//shared.lisp")');
 });
@@ -556,7 +555,7 @@ test("a shared link's code is not typed when its upload is refused or the machin
 
 test("a demo's files are uploaded one after another, and its form typed only once the worker took every one", async () => {
   const files = [{ name: "doom.lisp", bytes: new TextEncoder().encode("(doom-play)\n") },
-    { name: "e1m1.map", bytes: new Uint8Array([1, 2, 3]) }];
+    { name: "render.qfasl", bytes: new Uint8Array([0x68, 0xc6, 0xb0, 0x73, 0x00, 0xff, 0x0d]) }];
   const p = await loggedIn();
   const running = p.page.uploadAndType(files, "(load 1)", "Doom");
   await settle();
@@ -565,17 +564,23 @@ test("a demo's files are uploaded one after another, and its form typed only onc
   p.fromWorker({ type: "uploaded", name: "doom.lisp", refused: null });
   await settle();
   const uploads = p.posted.filter((message) => message.type === "upload");
-  assert.deepEqual(uploads.map((message) => message.name), ["doom.lisp", "e1m1.map"]);
-  assert.deepEqual([...new Uint8Array(uploads[1].bytes)], [1, 2, 3]);
+  assert.deepEqual(uploads.map((message) => message.name), ["doom.lisp", "render.qfasl"]);
+  assert.deepEqual([...new Uint8Array(uploads[1].bytes)], [0x68, 0xc6, 0xb0, 0x73, 0x00, 0xff, 0x0d], "a binary file's bytes as given");
   p.at(FIRST_AFTER + SPACING);
   assert.deepEqual(p.typed, ["(login 'lispm)"], "nothing typed before the last upload is answered");
-  p.fromWorker({ type: "uploaded", name: "e1m1.map", refused: null });
+  p.fromWorker({ type: "uploaded", name: "render.qfasl", refused: null });
   assert.equal(await running, true);
   p.at(FIRST_AFTER + 2n * SPACING);
   assert.equal(p.typed.slice(1).join(""), "(load 1)");
   /* A second Run finds the names taken: nothing more is typed. */
   assert.equal(await p.page.uploadAndType(files, "(load 1)", "Doom"), false);
-  assert.equal(p.notices().at(-1), "Doom was not run: its files were not all uploaded");
+  assert.equal(p.notices().at(-1), "Doom was not run: doom.lisp: a file of that name, ignoring case, is uploaded already");
+  assert.equal(p.posted.filter((message) => message.type === "upload").length, 2, "a refused batch posts nothing");
+  /* A batch with no room for all of its files posts none of them. */
+  const big = ["a", "b", "c", "d", "e"].map((name) => ({ name: `${name}.map`, bytes: new Uint8Array(15 * 1024 * 1024) }));
+  assert.equal(await p.page.uploadAndType(big, "(load 1)", "Doom"), false);
+  assert.equal(p.notices().at(-1), "Doom was not run: the uploads would pass 64 MiB in all");
+  assert.equal(p.posted.filter((message) => message.type === "upload").length, 2);
 });
 
 test("the run light is dark until the machine runs, lit while it runs and red once the page fails", async () => {
@@ -1004,6 +1009,8 @@ async function loadMain({ search = "", hash = "", context = { putImageData() {},
   Object.assign(globalThis, {
     document, window,
     addEventListener: window.addEventListener.bind(window),
+    /* The page looks for Doom's files.json as it loads: this build has none, and no test reaches the network. */
+    fetch: async () => new Response("", { status: 404 }),
     location: { search, hash, origin: "http://127.0.0.1:8000", pathname: "/index.html", href: `http://127.0.0.1:8000/index.html${search}${hash}` },
     history: { state: null, replaceState: (state, unused, url) => replaced.push(url) },
     confirm: () => true,

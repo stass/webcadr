@@ -166,7 +166,7 @@ async function runDoom(): Promise<void> {
   /* The upload store keeps a name for the machine's life, so a second Run could only be refused. */
   if (page.uploadedAlready(DOOM_ENTRY))
     return page.notice(`Doom was not run: its files are uploaded already; once loaded, ${DOOM_AGAIN} plays again`);
-  if (doomFetching) return;
+  if (doomFetching || doomFiles.length === 0) return;
   doomFetching = true;
   try {
     const files = await fetchDoom(doomFiles, doomHost, (file, done) => page.notice(`Doom: fetching ${file}, ${done + 1} of ${doomFiles.length}`));

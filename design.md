@@ -811,11 +811,18 @@ LM_DOOM=DIR` copies a bundle written by cadr-doom's `tools/web-bundle`
 `files.json` listing each file the guest loads by name, size and SHA-256.
 The page fetches that list as it loads; a 404 means no Doom, and the
 Demos panel then shows no entry. Otherwise System 100's Demos show "Doom
-(E1M1, Freedoom)", whose Run fetches each file and checks it as the
-machine's assets are checked, uploads them through the same path as the
-Upload command and a shared link's file, and types the LOAD of
-`doom.lisp`. The list's names are plain file names the page builds paths
-from, never paths; the licences page lists the files with their notices.
+(Freedoom's first episode)", whose Run fetches each file and checks it
+as the machine's assets are checked, uploads them through the same path
+as the Upload command and a shared link's file, and types the LOAD of
+`doom.lisp`. The bundle holds the program compiled, as QFASL files
+cadr-doom's `tools/compile-qfasl` makes headless at build time, beside
+the `.lisp` source of each: `doom.lisp` loads each file without a type,
+which System 100's LOAD resolves to the QFASL file, so the guest neither
+reads nor compiles the sources. Uploads are bytes; the file server sends
+a file whose first two 16-bit elements are the QFASL check as binary.
+The list's names are plain file names the page builds paths from, never
+paths; the licences page lists the files with their notices, each QFASL
+file naming the `.lisp` file served beside it as its source.
 
 The worker calls `lm_run` in slices bounded by both the budget and elapsed
 time, and yields to its event loop between slices through a

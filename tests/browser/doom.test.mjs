@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 
 // Doom under Demos (web/doom.ts) in a build made with LM_DOOM: Run fetches,
-// checks and uploads the files, types the LOAD, and the game's window,
-// black with white edges, covers the screen. Skipped for a build without
-// Doom. DOOM_SCREENSHOT names a PNG to save the screen to once it plays.
+// checks and uploads the files, types the LOAD, and the game's title
+// screen, a dithered picture between black bands, covers the screen.
+// Skipped for a build without Doom. DOOM_SCREENSHOT names a PNG to save
+// the screen to once the title shows.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -16,7 +17,7 @@ const noDoom = existsSync(join(WEB_BUILD, "assets/doom/files.json")) ? false : "
 
 /*
  * The share of the screen's pixels that are black, as the user sees them:
- * the Listener's is small, the play window's most of it. The browser
+ * the Listener's is small, the title screen's most of it (0.85). The browser
  * decodes a screenshot of the screen, whatever draws it.
  */
 const blackShare = async (page) => page.evaluate(async (png) => {
@@ -33,7 +34,7 @@ const blackShare = async (page) => page.evaluate(async (png) => {
 }, (await page.locator("#screen").screenshot()).toString("base64"));
 
 for (const name of BROWSERS) {
-  test(`${name}: Doom's Run loads the game, whose window covers the screen`,
+  test(`${name}: Doom's Run loads the game, whose title screen covers the screen`,
     { skip: skipReason(name) || noDoom, timeout: 3_600_000 }, async (t) => {
       const server = await serve();
       t.after(() => server.close());
@@ -48,9 +49,9 @@ for (const name of BROWSERS) {
       await entry.getByRole("button", { name: "Run", exact: true }).click();
       await waitFor("the files uploaded and the LOAD typed", async () =>
         (await hook(page, "status")).notices.some((text) => text.startsWith("Doom: loading")) || undefined, { timeout: 120_000 });
-      await waitFor("the play window", async () => await blackShare(page) > 0.6 || undefined, { timeout: 3_000_000, interval: 5_000 });
+      await waitFor("the title screen", async () => await blackShare(page) > 0.6 || undefined, { timeout: 3_000_000, interval: 1_000 });
       const seconds = Math.round((Date.now() - started) / 1000);
-      t.diagnostic(`Doom played ${seconds} s after Run`);
+      t.diagnostic(`Doom's title showed ${seconds} s after Run`);
       if (process.env.DOOM_SCREENSHOT) await page.locator("#screen").screenshot({ path: process.env.DOOM_SCREENSHOT });
       const after = await hook(page, "status");
       assert.equal(after.failure, null);

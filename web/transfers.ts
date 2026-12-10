@@ -109,6 +109,24 @@ export class Transfers {
     return null;
   }
 
+  /*
+   * Why the page refuses files as one batch, before reading any, or null:
+   * each as refusal says, no two of one name, and all of them within the
+   * store's count and total. A batch taken whole cannot leave some of its
+   * files in the store and others refused for want of room.
+   */
+  batchRefusal(files: readonly Pick<File, "name" | "size">[]): string | null {
+    for (const file of files) {
+      const problem = this.refusal(file);
+      if (problem !== null) return `${file.name}: ${problem}`;
+    }
+    if (new Set(files.map((file) => folded(file.name))).size !== files.length) return "two files have one name, ignoring case";
+    if (this.uploaded.size + files.length > UPLOAD_FILES_MAX) return `the uploads would pass ${UPLOAD_FILES_MAX} files`;
+    if (files.reduce((sum, file) => sum + file.size, 0) > UPLOAD_TOTAL_MAX - this.uploadedBytes)
+      return `the uploads would pass ${UPLOAD_TOTAL_MAX / (1024 * 1024)} MiB in all`;
+    return null;
+  }
+
   /* The worker's answer to the upload in flight. */
   uploadAnswered(refused: string | null): void {
     const answer = this.uploadAnswer;

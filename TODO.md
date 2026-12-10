@@ -1057,6 +1057,14 @@ that falls outside or between its packages.
 
 ### Web page
 
+* [Medium] Doom's Run (`web/main.ts` `runDoom`) is not tied to the machine
+  it started on: a reset, cold boot or world switch while its files upload
+  leaves the upload promise unsettled (`web/transfers.ts` never answers an
+  old machine's uploads), so `doomFetching` stays set and Run does nothing
+  until the page reloads; a switch during the fetch uploads to the next
+  machine, System 304 included. Record the machine at Run and give up when
+  it changes.
+
 - [Low] tests/browser/pointer.test.mjs: under Firefox the guest's arrow
   sometimes stops two pixels short of the target (200,500 read as
   498), so the test fails intermittently (one of two runs on

@@ -690,6 +690,8 @@ export class Page {
       return false;
     };
     if (this.phase !== "running") return notRun("the machine is not running");
+    const refused = this.transfers.batchRefusal(files.map(({ name, bytes }) => ({ name, size: bytes.byteLength })));
+    if (refused !== null) return notRun(refused);
     const taken = await this.transfers.upload(files.map(({ name, bytes }) => ({ name, size: bytes.byteLength,
       arrayBuffer: async () => bytes.slice().buffer })));
     if (!taken.every(Boolean))
@@ -698,12 +700,12 @@ export class Page {
     return true;
   }
 
-  /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
   /* Whether this machine's upload store holds a file of that name, ignoring case. */
   uploadedAlready(name: string): boolean {
     return this.transfers.has(name);
   }
 
+  /* The user's files, dropped or picked, for the upload store: taken one at a time, in order. */
   upload(files: Iterable<UserFile>): Promise<boolean[]> {
     return this.transfers.upload(files);
   }

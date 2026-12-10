@@ -19,7 +19,11 @@ const RUBY = process.env.RUBY ?? "ruby";
 const BASE = "https://example.test/page/";
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const enc = (text) => new TextEncoder().encode(text);
-const FILES = new Map([["doom.lisp", enc("(load 1)\n")], ["e1m1.map", enc("; map\n")], ["e1m1.spr", enc("; spr\n")]]);
+/* A QFASL file's bytes: the QFASL check (143150 and 71660 octal, low byte first), then bytes no text decoder keeps. */
+const QFASL = new Uint8Array([0x68, 0xc6, 0xb0, 0x73, 0x00, 0xff, 0x0d, 0x0a, 0x80, 0xc3]);
+/* A bundle's kinds of file, in gen-doom-index's order: doom.lisp first, then by name. */
+const FILES = new Map([["doom.lisp", enc("(load 1)\n")], ["e1m1.map", enc("; map\n")], ["e1m1.spr", enc("; spr\n")],
+  ["front.pic", enc("; pic\n")], ["render.lisp", enc("(defun f ())\n")], ["render.qfasl", QFASL]]);
 const INDEX = { files: [...FILES].map(([name, bytes]) => ({ name, size: bytes.byteLength, sha256: sha(bytes) })) };
 
 /* A host whose fetch serves files under assets/doom/ and records each URL, checking the page fetches same-origin past the HTTP cache. */
@@ -43,9 +47,15 @@ test("files.json's files become assets served under assets/doom/, the program GP
   assert.deepEqual(assets.map((asset) => [asset.file, asset.path, asset.license]), [
     ["doom.lisp", "assets/doom/doom.lisp", "GPL-2.0-only"],
     ["e1m1.map", "assets/doom/e1m1.map", "BSD-3-Clause"],
-    ["e1m1.spr", "assets/doom/e1m1.spr", "BSD-3-Clause"]]);
+    ["e1m1.spr", "assets/doom/e1m1.spr", "BSD-3-Clause"],
+    ["front.pic", "assets/doom/front.pic", "BSD-3-Clause"],
+    ["render.lisp", "assets/doom/render.lisp", "GPL-2.0-only"],
+    ["render.qfasl", "assets/doom/render.qfasl", "GPL-2.0-only"]]);
   assert.equal(assets[0].source, "https://github.com/stass/cadr-doom");
   assert.equal(assets[1].licenseText, "assets/doom/NOTICE");
+  assert.match(assets[4].notice, /the program's source/);
+  assert.match(assets[5].notice, /compiled by the CADR's compiler from the \.lisp file of the same name/);
+  assert.equal(assets[5].licenseText, "assets/doom/COPYING");
 });
 
 test("a files.json the page cannot trust is refused: paths, sizes, digests, duplicates, no doom.lisp", () => {
@@ -63,12 +73,12 @@ test("a files.json the page cannot trust is refused: paths, sizes, digests, dupl
   refused([INDEX.files[1]]);
   refused([]);
   assert.throws(() => doomAssets(null));
-  assert.throws(() => doomAssets({ files: Array.from({ length: 17 }, (_, i) => ({ ...good, name: `f${i}.lisp` })) }));
+  assert.throws(() => doomAssets({ files: Array.from({ length: 65 }, (_, i) => ({ ...good, name: `f${i}.lisp` })) }));
 });
 
 test("a build without Doom answers 404 for files.json and the page finds no Doom; any other failure is an error", async () => {
   assert.equal(await findDoom(host(new Map())), null);
-  assert.equal((await findDoom(host(servedTree()))).length, 3);
+  assert.equal((await findDoom(host(servedTree()))).length, FILES.size);
   await assert.rejects(findDoom(host(new Map([[DOOM_INDEX, "not json"]]))), /not JSON/);
   await assert.rejects(findDoom({ base: BASE, fetch: async () => new Response("", { status: 500 }) }), /500/);
   await assert.rejects(findDoom({ base: BASE, fetch: async () => { throw new TypeError("offline"); } }), /fetch failed/);
@@ -78,9 +88,8 @@ test("Run's fetch checks every file against files.json, in order, telling each b
   const h = host(servedTree());
   const told = [];
   const files = await fetchDoom(doomAssets(INDEX), h, (file, done) => told.push([file, done]));
-  assert.deepEqual(files.map((file) => [file.name, new TextDecoder().decode(file.bytes)]),
-    [...FILES].map(([name, bytes]) => [name, new TextDecoder().decode(bytes)]));
-  assert.deepEqual(told, [["doom.lisp", 0], ["e1m1.map", 1], ["e1m1.spr", 2]]);
+  assert.deepEqual(files, [...FILES].map(([name, bytes]) => ({ name, bytes })), "each file's bytes as served, the QFASL's too");
+  assert.deepEqual(told, [...FILES.keys()].map((name, i) => [name, i]));
   assert.deepEqual(h.urls, [...FILES.keys()].map((name) => `${BASE}assets/doom/${name}`));
   const damaged = new Map(FILES).set("e1m1.map", enc("; MAP\n"));
   await assert.rejects(fetchDoom(doomAssets(INDEX), host(servedTree(INDEX, damaged)), () => {}), /e1m1\.map: its SHA-256/);
