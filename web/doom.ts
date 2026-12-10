@@ -11,8 +11,10 @@
 // not import: it draws in the worker's storage code), uploads them all to OZ: /upload/, as the Upload command does,
 // and types the form that loads doom.lisp, which loads the rest: the program's
 // QFASL files, compiled by cadr-doom's tools/compile-qfasl, then the title's
-// pictures. The .lisp source of each QFASL file is served and uploaded beside
-// it, so the machine holds the program's source too.
+// pictures from front.qfasl, saved by the same tool (front.pic, served too, is
+// their source and the fallback). The .lisp source of each of the program's
+// QFASL files is served and uploaded beside it, so the machine holds the
+// program's source too.
 //
 // The list is the server's word, so it is checked before use: a name is a
 // plain file name the page builds the file's path from, a size a count no
@@ -45,7 +47,7 @@ export const DOOM: Demo = {
   title: "Doom (Freedoom's first episode)",
   form: `(load "OZ: //upload//${ENTRY}")`,
   worlds: ["100"],
-  then: [" Run uploads Doom's files to OZ: /upload/, then types this. Loading takes about two minutes, most of it reading the title screen's pictures; " +
+  then: [" Run uploads Doom's files to OZ: /upload/, then types this. Loading takes about twenty seconds; " +
     "the status line counts the files and the Listener shows what loads"],
   shows: "Doom's title screen; a key opens the menu (W and S move, Return chooses), where New Game starts " +
     "a wireframe Freedoom, with monsters and the status bar under the view. " +
@@ -81,27 +83,43 @@ const FREEDOOM = {
   source: "https://github.com/freedoom/freedoom",
 };
 
-/* One entry of files.json as an asset, or DoomError saying what is wrong with it. */
-function fileAsset(entry: unknown): Asset {
+/* The one QFASL file that is not the program: the front end's pictures, converted from Freedoom. */
+const FRONT_QFASL = "front.qfasl";
+
+/* The facts for the file NAME of a bundle that lists NAMES: a .lisp file is the program, front.qfasl Freedoom's
+   data, any other .qfasl file the program compiled from the .lisp file listed beside it (DoomError if none is),
+   and anything else Freedoom's data. */
+function factsFor(name: string, names: ReadonlySet<string>) {
+  if (name.endsWith(".lisp")) return PROGRAM;
+  if (name.endsWith(".qfasl") && name !== FRONT_QFASL) {
+    const source = name.replace(/\.qfasl$/, ".lisp");
+    if (!names.has(source)) throw new DoomError(`${DOOM_INDEX}: ${name} is listed without its source ${source}`);
+    return COMPILED;
+  }
+  return FREEDOOM;
+}
+
+/* One entry of files.json with its name, size and digest checked, or DoomError saying what is wrong with it. */
+function fileEntry(entry: unknown): { file: string; path: string; size: number; sha256: string } {
   const { name, size, sha256 } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
   if (typeof name !== "string" || !NAME.test(name)) throw new DoomError(`${DOOM_INDEX}: a file has no plain name`);
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0 || size > UPLOAD_SIZE_MAX)
     throw new DoomError(`${DOOM_INDEX}: ${name} has no size an upload may have`);
   if (typeof sha256 !== "string" || !SHA256.test(sha256)) throw new DoomError(`${DOOM_INDEX}: ${name} has no SHA-256`);
-  const path = DOOM_DIR + name;
-  const facts = name.endsWith(".lisp") ? PROGRAM : name.endsWith(".qfasl") ? COMPILED : FREEDOOM;
-  return { ...facts, file: name, path, size, sha256 };
+  return { file: name, path: DOOM_DIR + name, size, sha256 };
 }
 
-/* files.json's files as assets: distinct names, doom.lisp among them; DoomError otherwise. */
+/* files.json's files as assets: distinct names, doom.lisp among them, each of the program's QFASL files with
+   its source; DoomError otherwise. */
 export function doomAssets(index: unknown): Asset[] {
   const files = typeof index === "object" && index !== null ? (index as Record<string, unknown>).files : undefined;
   if (!Array.isArray(files) || files.length === 0 || files.length > DOOM_FILES_MAX)
     throw new DoomError(`${DOOM_INDEX}: no list of 1 to ${DOOM_FILES_MAX} files`);
-  const assets = files.map(fileAsset);
-  const names = new Set(assets.map((asset) => asset.file));
-  if (names.size !== assets.length) throw new DoomError(`${DOOM_INDEX}: a file is listed twice`);
+  const entries = files.map(fileEntry);
+  const names = new Set(entries.map((entry) => entry.file));
+  if (names.size !== entries.length) throw new DoomError(`${DOOM_INDEX}: a file is listed twice`);
   if (!names.has(ENTRY)) throw new DoomError(`${DOOM_INDEX}: no ${ENTRY}`);
+  const assets: Asset[] = entries.map((entry) => ({ ...factsFor(entry.file, names), ...entry }));
   if (assets.reduce((sum, asset) => sum + asset.size, 0) > UPLOAD_TOTAL_MAX)
     throw new DoomError(`${DOOM_INDEX}: more than the uploads may hold in all`);
   return assets;

@@ -678,7 +678,8 @@ Add `LM_DOOM=DIR` to serve Doom under Demos (design.md 10.3): DIR is a
 bundle written by `tools/web-bundle MAP SPR QFASLDIR DIR` in
 [cadr-doom](https://github.com/stass/cadr-doom), whose `docs/levels.md`
 makes the map, sprite and picture files from Freedoom and whose
-`tools/compile-qfasl QFASLDIR` compiles the program on this checkout's
+`tools/compile-qfasl FRONT QFASLDIR` compiles the program, and saves the
+front end's pictures `front.pic` as `front.qfasl`, on this checkout's
 native `lm`. Without it the page has no
 Doom entry.
 

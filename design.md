@@ -818,11 +818,15 @@ as the Upload command and a shared link's file, and types the LOAD of
 cadr-doom's `tools/compile-qfasl` makes headless at build time, beside
 the `.lisp` source of each: `doom.lisp` loads each file without a type,
 which System 100's LOAD resolves to the QFASL file, so the guest neither
-reads nor compiles the sources. Uploads are bytes; the file server sends
+reads nor compiles the sources. `front.qfasl` holds the front end's
+pictures as `front.pic` loads them, saved at build time, so the guest
+normally does not decode `front.pic`, which is served as their source
+and the fallback. Uploads are bytes; the file server sends
 a file whose first two 16-bit elements are the QFASL check as binary.
 The list's names are plain file names the page builds paths from, never
 paths; the licences page lists the files with their notices, each QFASL
-file naming the `.lisp` file served beside it as its source.
+file of the program naming the `.lisp` file served beside it as its
+source, and `front.qfasl` listed with Freedoom's data.
 
 The worker calls `lm_run` in slices bounded by both the budget and elapsed
 time, and yields to its event loop between slices through a

@@ -23,7 +23,7 @@ const enc = (text) => new TextEncoder().encode(text);
 const QFASL = new Uint8Array([0x68, 0xc6, 0xb0, 0x73, 0x00, 0xff, 0x0d, 0x0a, 0x80, 0xc3]);
 /* A bundle's kinds of file, in gen-doom-index's order: doom.lisp first, then by name. */
 const FILES = new Map([["doom.lisp", enc("(load 1)\n")], ["e1m1.map", enc("; map\n")], ["e1m1.spr", enc("; spr\n")],
-  ["front.pic", enc("; pic\n")], ["render.lisp", enc("(defun f ())\n")], ["render.qfasl", QFASL]]);
+  ["front.pic", enc("; pic\n")], ["front.qfasl", QFASL], ["render.lisp", enc("(defun f ())\n")], ["render.qfasl", QFASL]]);
 const INDEX = { files: [...FILES].map(([name, bytes]) => ({ name, size: bytes.byteLength, sha256: sha(bytes) })) };
 
 /* A host whose fetch serves files under assets/doom/ and records each URL, checking the page fetches same-origin past the HTTP cache. */
@@ -42,23 +42,24 @@ function host(served) {
 const servedTree = (index = INDEX, files = FILES) => new Map([[DOOM_INDEX, JSON.stringify(index)],
   ...[...files].map(([name, bytes]) => [`assets/doom/${name}`, bytes])]);
 
-test("files.json's files become assets served under assets/doom/, the program GPL-2.0-only and Freedoom's data BSD-3-Clause", () => {
+test("files.json's files become assets served under assets/doom/, the program GPL-2.0-only and Freedoom's data BSD-3-Clause, a QFASL with no .lisp beside it included", () => {
   const assets = doomAssets(INDEX);
   assert.deepEqual(assets.map((asset) => [asset.file, asset.path, asset.license]), [
     ["doom.lisp", "assets/doom/doom.lisp", "GPL-2.0-only"],
     ["e1m1.map", "assets/doom/e1m1.map", "BSD-3-Clause"],
     ["e1m1.spr", "assets/doom/e1m1.spr", "BSD-3-Clause"],
     ["front.pic", "assets/doom/front.pic", "BSD-3-Clause"],
+    ["front.qfasl", "assets/doom/front.qfasl", "BSD-3-Clause"],
     ["render.lisp", "assets/doom/render.lisp", "GPL-2.0-only"],
     ["render.qfasl", "assets/doom/render.qfasl", "GPL-2.0-only"]]);
   assert.equal(assets[0].source, "https://github.com/stass/cadr-doom");
   assert.equal(assets[1].licenseText, "assets/doom/NOTICE");
-  assert.match(assets[4].notice, /the program's source/);
-  assert.match(assets[5].notice, /compiled by the CADR's compiler from the \.lisp file of the same name/);
-  assert.equal(assets[5].licenseText, "assets/doom/COPYING");
+  assert.match(assets[5].notice, /the program's source/);
+  assert.match(assets[6].notice, /compiled by the CADR's compiler from the \.lisp file of the same name/);
+  assert.equal(assets[6].licenseText, "assets/doom/COPYING");
 });
 
-test("a files.json the page cannot trust is refused: paths, sizes, digests, duplicates, no doom.lisp", () => {
+test("a files.json the page cannot trust is refused: paths, sizes, digests, duplicates, no doom.lisp, a program QFASL without its source", () => {
   const good = INDEX.files[0];
   const refused = (files) => assert.throws(() => doomAssets({ files }), DoomError, JSON.stringify(files));
   refused([{ ...good, name: "../doom.lisp" }]);
@@ -70,6 +71,7 @@ test("a files.json the page cannot trust is refused: paths, sizes, digests, dupl
   refused([{ ...good, size: "9" }]);
   refused([{ ...good, sha256: "00" }]);
   refused([good, good]);
+  refused([good, { ...good, name: "render.qfasl" }]);
   refused([INDEX.files[1]]);
   refused([]);
   assert.throws(() => doomAssets(null));
